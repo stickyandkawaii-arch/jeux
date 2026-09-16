@@ -11,6 +11,7 @@ import { SharedImageViewer } from './components/SharedImageViewer';
 import { SubscriberStatsModal } from './components/SubscriberStatsModal';
 import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
+import { VisitorPortalView } from './components/VisitorPortalView';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut } from 'lucide-react';
@@ -38,15 +39,14 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash || '';
   const search = window.location.search || '';
-  const href = window.location.href || '';
 
   // 1. Check hash
-  let rawHash = hash.replace(/^#\/?/, '');
+  let rawHash = hash.replace(/^#\/?/, '').trim();
   let code = '';
   let payload = '';
 
   if (rawHash) {
-    if (rawHash.includes('&')) {
+    if (rawHash.includes('&') || rawHash.includes('=')) {
       const p = new URLSearchParams(rawHash);
       code = p.get('g') || p.get('play') || p.get('game') || p.get('id') || '';
       payload = p.get('p') || '';
@@ -56,9 +56,8 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
       else if (rawHash.startsWith('play=')) code = rawHash.replace('play=', '');
       else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
       else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
-      else if (rawHash === '178868' || rawHash.startsWith('178868')) code = '178868';
       else if (rawHash.startsWith('game-')) code = rawHash;
-      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator'].includes(rawHash)) {
+      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', ''].includes(rawHash.toLowerCase())) {
         code = rawHash;
       }
     }
@@ -71,12 +70,7 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
     payload = payload || s.get('p') || '';
   }
 
-  // 3. Check href if hash is formatted in special cases
-  if (!code && href.includes('178868')) {
-    code = '178868';
-  }
-
-  if (code) {
+  if (code && code.trim()) {
     return { code: code.trim(), payload: payload.trim() };
   }
   return null;
@@ -512,27 +506,20 @@ export default function App() {
   }
 
   // ==========================================
-  // VIEW 4: UNAUTHENTICATED VISITOR PORTAL (ROOT URL OR DEFAULT GAME)
+  // VIEW 4: UNAUTHENTICATED VISITOR PORTAL (ROOT URL)
   // ==========================================
   if (!currentUserEmail) {
-    const defaultGame = games.find(g => g.id === 'game-178868' || g.shortCode === '178868') || games[0] || GAZETTE_178868_GAME;
     return (
-      <SingleGamePortal
-        game={defaultGame}
-        currentUserEmail={currentUserEmail}
-        onLoginOrRegister={(email, isNewAccount) => {
+      <VisitorPortalView
+        onLogin={(email) => {
           setCurrentUserEmail(email);
-          unlockGameForUser(email, defaultGame.id);
         }}
-        onLogout={() => {
-          setCurrentUserEmail('');
-        }}
-        onGameCompleted={(score, maxScore, timeSpent, moves) => {
-          handleGameComplete(score, maxScore, timeSpent, moves);
-        }}
-        onOpenMemberDashboard={() => {
-          setPlayingGame(null);
-          window.location.hash = '#dashboard';
+        onPlayCode={(code) => {
+          const resolved = resolveGameSynchronously(code, '', games);
+          if (resolved) {
+            setPlayingGame(resolved);
+            window.location.hash = `#g=${code}`;
+          }
         }}
       />
     );
