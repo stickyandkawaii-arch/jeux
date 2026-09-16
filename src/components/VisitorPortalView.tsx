@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, User, Play, ArrowRight, Lock, Gamepad2, KeyRound, Mail, Heart, Trophy, Puzzle, Info } from 'lucide-react';
+import { Sparkles, User, Play, ArrowRight, Lock, Gamepad2, KeyRound, Mail, Heart, Trophy, Puzzle, Info, ExternalLink } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 
@@ -77,8 +77,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
             </div>
           </form>
 
-          {/* MEMBER ACCESS BUTTON */}
-          <div className="pt-1">
+          {/* ACTION BUTTONS (MEMBER LOGIN & BECOME SUBSCRIBER LINK) */}
+          <div className="space-y-2.5 pt-1">
             <button
               onClick={() => {
                 setLoginRole('member');
@@ -89,6 +89,18 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
               <User className="w-4 h-4" />
               <span>Se connecter à mon Espace Membre</span>
             </button>
+
+            {/* BECOME A SUBSCRIBER PATREON LINK */}
+            <a
+              href="https://www.patreon.com/cw/Stickyandkawaii62"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3 bg-[#FFF0F3] hover:bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3] font-black rounded-2xl text-xs sm:text-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+            >
+              <Heart className="w-4 h-4 text-[#E11D48] fill-[#FFE4E6]" />
+              <span>Devenir abonné(e) à The Snail's Gazette</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#E11D48]" />
+            </a>
           </div>
         </div>
 

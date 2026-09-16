@@ -10,18 +10,20 @@ export const DEFAULT_GAMES: GameItem[] = [
     category: 'Logique',
     creatorName: 'Sticky & Kawaii',
     themeColor: 'rose',
-    createdAt: Date.now() - 3600000,
+    createdAt: 1726488000000,
+    updatedAt: 1726488000000,
     data: {
       gridSize: 3,
-      imageUrl: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+      imageUrl: "/assets/logo.png",
+      items: ["1", "2", "3", "4", "5", "6", "7", "8"]
     },
     settings: {
       allowRetry: true,
       showLeaderboard: true
     },
     stats: {
-      playsCount: 34,
-      completionsCount: 30
+      playsCount: 0,
+      completionsCount: 0
     }
   },
   {
@@ -66,9 +68,9 @@ export const DEFAULT_GAMES: GameItem[] = [
       showLeaderboard: true
     },
     stats: {
-      playsCount: 42,
-      completionsCount: 38,
-      averageScore: 3.5
+      playsCount: 0,
+      completionsCount: 0,
+      averageScore: 0
     }
   },
   {
@@ -87,8 +89,8 @@ export const DEFAULT_GAMES: GameItem[] = [
       allowRetry: true
     },
     stats: {
-      playsCount: 29,
-      completionsCount: 25
+      playsCount: 0,
+      completionsCount: 0
     }
   },
   {
@@ -109,8 +111,8 @@ export const DEFAULT_GAMES: GameItem[] = [
       allowRetry: true
     },
     stats: {
-      playsCount: 15,
-      completionsCount: 11
+      playsCount: 0,
+      completionsCount: 0
     }
   },
   {
@@ -133,8 +135,8 @@ export const DEFAULT_GAMES: GameItem[] = [
       allowRetry: true
     },
     stats: {
-      playsCount: 19,
-      completionsCount: 17
+      playsCount: 0,
+      completionsCount: 0
     }
   },
   {
@@ -152,8 +154,8 @@ export const DEFAULT_GAMES: GameItem[] = [
       allowRetry: true
     },
     stats: {
-      playsCount: 22,
-      completionsCount: 18
+      playsCount: 0,
+      completionsCount: 0
     }
   }
 ];

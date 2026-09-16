@@ -14,11 +14,12 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   description,
   onComplete
 }) => {
-  const imageUrl = gameData?.imageUrl;
+  const initialImageUrl = gameData?.imageUrl || '/assets/logo.png';
   const gridSize = gameData?.gridSize || 3;
   const totalTiles = gridSize * gridSize;
   const winningState = Array.from({ length: totalTiles }, (_, i) => i === totalTiles - 1 ? null : i);
 
+  const [activeImageUrl, setActiveImageUrl] = useState<string>(initialImageUrl);
   const [board, setBoard] = useState<(number | null)[]>([]);
   const [moves, setMoves] = useState(0);
   const [seconds, setSeconds] = useState(0);
@@ -27,16 +28,19 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
-    if (imageUrl) {
-      const img = new Image();
-      img.onload = () => {
-        setImageAspectRatio(img.naturalWidth / img.naturalHeight);
-      };
-      img.src = imageUrl;
-    } else {
+    const rawUrl = gameData?.imageUrl || '/assets/logo.png';
+    const img = new Image();
+    img.onload = () => {
+      setActiveImageUrl(rawUrl);
+      setImageAspectRatio(img.naturalWidth / img.naturalHeight);
+    };
+    img.onerror = () => {
+      // If image failed to load or link is dead, fallback to local logo safely
+      setActiveImageUrl('/assets/logo.png');
       setImageAspectRatio(1);
-    }
-  }, [imageUrl]);
+    };
+    img.src = rawUrl;
+  }, [gameData?.imageUrl]);
 
   // Initialize and shuffle board ensuring it's solvable
   const initBoard = () => {
@@ -161,20 +165,20 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
               key={idx}
               onClick={() => handleTileClick(idx)}
               disabled={isCompleted}
-              className="relative w-full h-full rounded-none overflow-hidden cursor-pointer transition-none border-0 focus:outline-none"
+              className="relative w-full h-full rounded-none overflow-hidden cursor-pointer transition-none border-0 focus:outline-none bg-cover bg-no-repeat"
               style={{
-                backgroundImage: imageUrl ? `url(${imageUrl})` : undefined,
+                backgroundImage: activeImageUrl ? `url("${activeImageUrl}")` : undefined,
                 backgroundSize: `${gridSize * 100}% ${gridSize * 100}%`,
                 backgroundPosition: `${(origCol / (gridSize - 1)) * 100}% ${(origRow / (gridSize - 1)) * 100}%`,
-                backgroundColor: imageUrl ? undefined : '#38bdf8'
+                backgroundColor: activeImageUrl ? '#fdf2f8' : '#38bdf8'
               }}
             >
-              {!imageUrl && (
+              {!activeImageUrl && (
                 <div className="absolute inset-0 flex items-center justify-center text-white font-extrabold text-2xl sm:text-3xl">
                   {currentTileIndex + 1}
                 </div>
               )}
-              {imageUrl && !isCompleted && (
+              {activeImageUrl && !isCompleted && (
                 <span className="absolute top-1.5 right-1.5 bg-black/70 backdrop-blur-xs text-white text-[10px] sm:text-xs font-extrabold px-1.5 py-0.5 rounded shadow-sm">
                   {currentTileIndex + 1}
                 </span>

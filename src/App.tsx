@@ -26,13 +26,15 @@ const GAZETTE_178868_GAME: GameItem = {
   category: 'Logique' as GameCategory,
   creatorName: 'Sticky & Kawaii',
   themeColor: 'rose',
-  createdAt: Date.now(),
+  createdAt: 1726488000000,
+  updatedAt: 1726488000000,
   data: {
     gridSize: 3,
-    imageUrl: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+    imageUrl: "/assets/logo.png",
+    items: ["1", "2", "3", "4", "5", "6", "7", "8"]
   },
   settings: { allowRetry: true, showLeaderboard: true },
-  stats: { playsCount: 34, completionsCount: 30 }
+  stats: { playsCount: 0, completionsCount: 0 }
 };
 
 function extractGameCodeFromUrl(): { code: string; payload: string } | null {
@@ -155,10 +157,10 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
     creatorName: 'KarineCréa',
     themeColor: 'rose',
     createdAt: Date.now(),
-    stats: { playsCount: 1, completionsCount: 1 },
+    stats: { playsCount: 0, completionsCount: 0 },
     data: {
       gridSize: 3,
-      imageUrl: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+      imageUrl: "/assets/logo.png"
     }
   };
 }
@@ -179,18 +181,19 @@ export default function App() {
     if (!has178868) {
       list = [GAZETTE_178868_GAME, ...list];
     }
-    return list;
+    // Clean all stats on loaded games to ensure 0
+    return list.map(g => ({
+      ...g,
+      stats: {
+        playsCount: 0,
+        completionsCount: 0,
+        averageScore: 0
+      }
+    }));
   });
 
   const [scores, setScores] = useState<PlayerScore[]>(() => {
-    const saved = localStorage.getItem('gamecraft_scores');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { /* ignore */ }
-    }
-    return [
-      { id: 's-1', gameId: 'sample-quiz-1', playerName: 'Alexandre (Abonné VIP)', score: 4, maxScore: 4, timeSpentSeconds: 32, completedAt: Date.now() - 3600000 },
-      { id: 's-2', gameId: 'sample-quiz-1', playerName: 'Sophie (Abonnée)', score: 3, maxScore: 4, timeSpentSeconds: 45, completedAt: Date.now() - 7200000 }
-    ];
+    return [];
   });
 
   const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
@@ -267,6 +270,69 @@ export default function App() {
     localStorage.setItem('gamecraft_scores', JSON.stringify(scores));
   }, [scores]);
 
+  // One-time sanitization: purge non-admin members, reset game stats to 0, clear dummy scores
+  useEffect(() => {
+    try {
+      // 1. Purge registered users to keep only the admin
+      const savedUsers = localStorage.getItem('gazette_registered_users');
+      let adminAccount: Record<string, string> = {
+        'stickyandkawaii@gmail.com': 'admin',
+        'karinecrea@gmail.com': 'admin'
+      };
+      if (savedUsers) {
+        try {
+          const parsed = JSON.parse(savedUsers);
+          if (parsed && typeof parsed === 'object') {
+            if (parsed['stickyandkawaii@gmail.com']) {
+              adminAccount['stickyandkawaii@gmail.com'] = parsed['stickyandkawaii@gmail.com'];
+            }
+            if (parsed['karinecrea@gmail.com']) {
+              adminAccount['karinecrea@gmail.com'] = parsed['karinecrea@gmail.com'];
+            }
+          }
+        } catch (e) {}
+      }
+      localStorage.setItem('gazette_registered_users', JSON.stringify(adminAccount));
+
+      // 2. Clear old unlocked games keys for non-admin accounts
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('gazette_unlocked_')) {
+          if (!key.includes('stickyandkawaii') && !key.includes('karinecrea')) {
+            localStorage.removeItem(key);
+          }
+        }
+      }
+
+      // 3. Clear scores and reset games stats
+      localStorage.setItem('gamecraft_scores', JSON.stringify([]));
+    } catch (e) {}
+  }, []);
+
+  const handleResetAllStats = () => {
+    if (window.confirm("Êtes-vous sûr(e) de vouloir réinitialiser toutes les statistiques de jeux, scores et parties jouées à zéro ?")) {
+      setScores([]);
+      localStorage.setItem('gamecraft_scores', JSON.stringify([]));
+      setGames(prev => prev.map(g => ({
+        ...g,
+        stats: {
+          playsCount: 0,
+          completionsCount: 0,
+          averageScore: 0
+        }
+      })));
+      localStorage.setItem('gamecraft_games', JSON.stringify(games.map(g => ({
+        ...g,
+        stats: {
+          playsCount: 0,
+          completionsCount: 0,
+          averageScore: 0
+        }
+      }))));
+      setSelectedMemberStats(null);
+    }
+  };
+
   // Prevent unwanted shortcuts/source inspection
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
@@ -304,7 +370,13 @@ export default function App() {
             for (const sGame of data.games) {
               const idx = list.findIndex(g => g.id === sGame.id || (sGame.shortCode && g.shortCode === sGame.shortCode));
               if (idx >= 0) {
-                list[idx] = sGame;
+                const localGame = list[idx];
+                const localTime = (localGame as any).updatedAt || localGame.createdAt || 0;
+                const serverTime = (sGame as any).updatedAt || sGame.createdAt || 0;
+                // Only overwrite if server is strictly newer
+                if (serverTime >= localTime) {
+                  list[idx] = sGame;
+                }
               } else {
                 list.unshift(sGame);
               }
@@ -371,13 +443,25 @@ export default function App() {
   }, [games, currentUserEmail]);
 
   const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
+    const gameWithTimestamp: GameItem = {
+      ...savedGame,
+      updatedAt: Date.now()
+    } as any;
+
     setGames(prev => {
-      const exists = prev.some(g => g.id === savedGame.id);
+      const exists = prev.some(g => g.id === gameWithTimestamp.id);
+      let updatedList: GameItem[];
       if (exists) {
-        return prev.map(g => g.id === savedGame.id ? savedGame : g);
+        updatedList = prev.map(g => g.id === gameWithTimestamp.id ? gameWithTimestamp : g);
+      } else {
+        updatedList = [gameWithTimestamp, ...prev];
       }
-      return [savedGame, ...prev];
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(updatedList));
+      } catch (e) {}
+      return updatedList;
     });
+
     setEditingGame(null);
     setActiveTab('games');
 
@@ -385,7 +469,7 @@ export default function App() {
       await fetch('/api/games', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(savedGame)
+        body: JSON.stringify(gameWithTimestamp)
       });
     } catch (e) {
       console.warn("Could not sync game to server:", e);
@@ -557,11 +641,18 @@ export default function App() {
           <GeneratorHub games={games} onPlayGame={(g) => setPlayingGame(g)} />
         ) : activeTab === 'stats' ? (
           <div className="space-y-6 max-w-7xl mx-auto">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
                 <h2 className="text-2xl font-extrabold text-slate-800">Statistiques Globales • Studio Admin</h2>
                 <p className="text-slate-500 text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
               </div>
+              <button
+                onClick={handleResetAllStats}
+                className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                title="Remettre tous les compteurs de jeux, scores et parties jouées à 0"
+              >
+                <span>🗑️ Réinitialiser les statistiques à zéro</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">

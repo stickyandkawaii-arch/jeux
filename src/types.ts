@@ -30,6 +30,7 @@ export interface GameItem {
   creatorName: string;
   themeColor: string;
   createdAt: number;
+  updatedAt?: number;
   data: any; // specific content depending on gameType
   settings?: {
     timeLimit?: number; // seconds

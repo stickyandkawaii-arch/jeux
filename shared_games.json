@@ -8,18 +8,20 @@
     "category": "Logique",
     "creatorName": "Sticky & Kawaii",
     "themeColor": "rose",
-    "createdAt": 1725696000000,
+    "createdAt": 1726488000000,
+    "updatedAt": 1726488000000,
     "data": {
       "gridSize": 3,
-      "imageUrl": "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+      "imageUrl": "/assets/logo.png",
+      "items": ["1", "2", "3", "4", "5", "6", "7", "8"]
     },
     "settings": {
       "allowRetry": true,
       "showLeaderboard": true
     },
     "stats": {
-      "playsCount": 34,
-      "completionsCount": 30
+      "playsCount": 0,
+      "completionsCount": 0
     }
   }
 ]
