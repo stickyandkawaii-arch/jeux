@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, Share2, Copy, Check, X, ExternalLink, ShieldCheck, User } from 'lucide-react';
 import { isAdminEmail, getPublicBaseUrl } from '../utils/categoriesAndUrls';
+import { OfficialShopHeader } from './OfficialShopHeader';
 
 interface HeaderProps {
   activeTab: 'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader';
@@ -42,8 +43,10 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-[#FFFBFB] border-b border-[#FFE3E8] shrink-0 shadow-2xs sticky top-0 z-30">
-      {/* TOP BRANDING & ACTION BAR */}
+    <div className="shrink-0 z-30">
+      <OfficialShopHeader />
+      <header className="bg-[#FFFBFB] border-b border-[#FFE3E8] shadow-2xs">
+        {/* TOP BRANDING & ACTION BAR */}
       <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4 border-b border-[#FFE3E8]/60">
         
         {/* BRANDING LOGO */}
@@ -343,6 +346,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       )}
-    </header>
+      </header>
+    </div>
   );
 };

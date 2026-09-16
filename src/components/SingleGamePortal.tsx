@@ -12,6 +12,7 @@ import { CrosswordPlayer } from './players/CrosswordPlayer';
 import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
 import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
+import { OfficialShopHeader } from './OfficialShopHeader';
 
 interface SingleGamePortalProps {
   game: GameItem;
@@ -223,6 +224,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-slate-800 flex flex-col font-sans select-none justify-between">
+      {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
+      <OfficialShopHeader />
+
       {/* TOAST NOTIFICATION */}
       {saveSuccessToast && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#059669] text-white px-5 py-2.5 rounded-full font-extrabold text-xs shadow-lg flex items-center gap-2 animate-fade-in">

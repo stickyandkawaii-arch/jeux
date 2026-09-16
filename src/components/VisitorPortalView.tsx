@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Sparkles, User, Play, ArrowRight, Lock, Gamepad2, KeyRound, Mail, Heart, Trophy, Puzzle, Info } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
+import { OfficialShopHeader } from './OfficialShopHeader';
 
 interface VisitorPortalViewProps {
   onLogin: (email: string) => void;
@@ -25,38 +26,17 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col items-center justify-between p-4 sm:p-8 select-none">
-      {/* HEADER LOGO */}
-      <header className="w-full max-w-4xl flex items-center justify-between py-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-11 h-11 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-2xl font-bold shadow-2xs">
-            🐌
-          </div>
-          <div>
-            <span className="text-base sm:text-lg font-black text-[#FF758F] block leading-none">The Snail's Gazette</span>
-            <span className="text-xs font-black text-slate-800 block mt-0.5">Le Club Numérique de Sticky & Kawaii</span>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
+      {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
+      <OfficialShopHeader />
 
-        <button
-          onClick={() => {
-            setLoginRole('member');
-            setShowLoginModal(true);
-          }}
-          className="bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] px-4 py-2.5 rounded-full text-xs font-black shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-        >
-          <User className="w-3.5 h-3.5 text-[#E11D48]" />
-          <span>Connexion / Espace Membre</span>
-        </button>
-      </header>
-
-      {/* MAIN CONTAINER */}
-      <main className="max-w-2xl w-full my-6 sm:my-10 space-y-6">
+      {/* 2. MAIN CONTAINER */}
+      <main className="max-w-2xl w-full px-4 my-6 sm:my-10 space-y-6">
         
         {/* HERO CARD */}
         <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5">
           <div className="w-14 h-14 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
-            ✨
+            🐌
           </div>
 
           <div className="space-y-2">
@@ -148,7 +128,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
       </main>
 
       {/* FOOTER WITH DISCREET ADMIN ACCESS */}
-      <footer className="w-full max-w-4xl text-center py-4 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2 border-t border-[#FFE3E8]/60 mt-4">
+      <footer className="w-full max-w-4xl text-center py-4 px-4 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2 border-t border-[#FFE3E8]/60 mt-4">
         <span>© The Snail's Gazette • Sticky & Kawaii</span>
         <button
           onClick={() => {
