@@ -2,6 +2,8 @@ import React from 'react';
 import { GameItem, PlayerScore } from '../types';
 import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock } from 'lucide-react';
 import { GameThumbnailVignette } from './GameCard';
+import { Footer } from './Footer';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface MemberDashboardViewProps {
   currentUserEmail: string;
@@ -146,6 +148,11 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
         )}
       </main>
+
+      <Footer />
+
+      {/* BOUTON REVENIR EN HAUT */}
+      <ScrollToTopButton />
     </div>
   );
 };

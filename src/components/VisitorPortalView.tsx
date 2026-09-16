@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Sparkles, User, Play, ArrowRight, Lock, Gamepad2, KeyRound, Mail, Heart, Trophy, Puzzle, Info, ExternalLink } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
+import { Footer } from './Footer';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface VisitorPortalViewProps {
   onLogin: (email: string) => void;
@@ -139,20 +141,16 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
 
       </main>
 
-      {/* FOOTER WITH DISCREET ADMIN ACCESS */}
-      <footer className="w-full max-w-4xl text-center py-4 px-4 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2 border-t border-[#FFE3E8]/60 mt-4">
-        <span>© The Snail's Gazette • Sticky & Kawaii</span>
-        <button
-          onClick={() => {
-            setLoginRole('admin');
-            setShowLoginModal(true);
-          }}
-          className="hover:text-slate-600 text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 text-slate-400 hover:underline"
-        >
-          <Lock className="w-3 h-3" />
-          <span>Accès Studio Créateur (Admin)</span>
-        </button>
-      </footer>
+      {/* FOOTER */}
+      <Footer
+        onAdminClick={() => {
+          setLoginRole('admin');
+          setShowLoginModal(true);
+        }}
+      />
+
+      {/* BOUTON REVENIR EN HAUT */}
+      <ScrollToTopButton />
 
       {/* LOGIN SCREEN MODAL */}
       {showLoginModal && (

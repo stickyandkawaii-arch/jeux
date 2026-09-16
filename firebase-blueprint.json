@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "games": {
+      "fields": {
+        "id": { "type": "string", "description": "Unique game ID" },
+        "shortCode": { "type": "string", "description": "Optional short numeric code" },
+        "title": { "type": "string", "description": "Title of the game" },
+        "description": { "type": "string", "description": "Description of the game" },
+        "gameType": { "type": "string", "description": "Type of game (quiz, wordsearch, hangman, memory, slidingpuzzle)" },
+        "category": { "type": "string", "description": "Category name" },
+        "creatorName": { "type": "string", "description": "Creator nickname" },
+        "themeColor": { "type": "string", "description": "Color theme" },
+        "createdAt": { "type": "number", "description": "Creation timestamp in ms" },
+        "updatedAt": { "type": "number", "description": "Last update timestamp in ms" },
+        "data": { "type": "any", "description": "Game configuration payload" },
+        "settings": { "type": "any", "description": "Settings options" },
+        "stats": { "type": "any", "description": "Play and completion counts" }
+      },
+      "indexes": []
+    },
+    "plays": {
+      "fields": {
+        "gameId": { "type": "string", "description": "Game ID" },
+        "email": { "type": "string", "description": "Player email" },
+        "score": { "type": "number", "description": "Score obtained" },
+        "maxScore": { "type": "number", "description": "Max possible score" },
+        "timeSpent": { "type": "number", "description": "Duration in seconds" },
+        "timestamp": { "type": "number", "description": "Play completion timestamp" },
+        "extraStats": { "type": "any", "description": "Optional extra metrics" }
+      },
+      "indexes": []
+    },
+    "subscribers": {
+      "fields": {
+        "email": { "type": "string", "description": "Subscriber email" },
+        "addedAt": { "type": "number", "description": "Subscription timestamp" },
+        "status": { "type": "string", "description": "Subscription status" }
+      },
+      "indexes": []
+    }
+  }
+}

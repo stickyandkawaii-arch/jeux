@@ -13,8 +13,13 @@ import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
+import { db, collection, doc, setDoc, deleteDoc, getDoc } from './firebase';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY } from './services/cloudSync';
+import { CloudSyncBar } from './components/CloudSyncBar';
+import { Footer } from './components/Footer';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 
-import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut } from 'lucide-react';
+import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check } from 'lucide-react';
 
 // Fallback Game for Gazette 178868
 const GAZETTE_178868_GAME: GameItem = {
@@ -243,7 +248,7 @@ export default function App() {
     }
   };
 
-  const unlockGameForUser = (email: string, gameId: string) => {
+  const unlockGameForUser = async (email: string, gameId: string) => {
     if (!email || !gameId) return;
     try {
       const cleanEmail = email.trim().toLowerCase();
@@ -251,9 +256,39 @@ export default function App() {
       if (!current.includes(gameId)) {
         const updated = [...current, gameId];
         localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(updated));
+
+        // Save to Firestore Cloud
+        try {
+          await setDoc(doc(db, 'subscribers', cleanEmail), {
+            email: cleanEmail,
+            unlockedGameIds: updated,
+            lastActive: Date.now()
+          }, { merge: true });
+        } catch (e) {}
       }
     } catch (e) {}
   };
+
+  // Sync user unlocks from Firestore when logging in
+  useEffect(() => {
+    if (!currentUserEmail) return;
+    const cleanEmail = currentUserEmail.trim().toLowerCase();
+    
+    getDoc(doc(db, 'subscribers', cleanEmail))
+      .then((docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data?.unlockedGameIds && Array.isArray(data.unlockedGameIds)) {
+            const localUnlocked = getUserUnlockedGameIds(cleanEmail);
+            const combined = Array.from(new Set([...localUnlocked, ...data.unlockedGameIds]));
+            try {
+              localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(combined));
+            } catch (e) {}
+          }
+        }
+      })
+      .catch(e => console.warn("Could not fetch cloud subscriber:", e));
+  }, [currentUserEmail]);
 
   // If initial playingGame is present, unlock it for user if logged in
   useEffect(() => {
@@ -359,34 +394,86 @@ export default function App() {
     };
   }, []);
 
-  // Sync shared games from server
+  // Cloud Sync State
+  const [lastSyncTime, setLastSyncTime] = useState<number | null>(() => getLastSyncTime());
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
+  const [isRestoringCloud, setIsRestoringCloud] = useState<boolean>(false);
+  const [syncToast, setSyncToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Manual Cloud Sync triggered by Admin
+  const handleManualCloudSync = async () => {
+    if (isSyncingCloud || isRestoringCloud) return;
+    setIsSyncingCloud(true);
+    try {
+      const result = await performCloudSync(games, scores);
+      setGames(result.games);
+      setScores(result.scores);
+      setLastSyncTime(result.timestamp);
+      setSyncToast({ message: '☁️ Sauvegarde Cloud effectuée avec succès !', type: 'success' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (e) {
+      console.error("Manual cloud sync error:", e);
+      setSyncToast({ message: '⚠️ Échec de la sauvegarde Cloud. Vérifiez la connexion.', type: 'error' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
+  // Manual Cloud Restore triggered by Admin
+  const handleManualCloudRestore = async () => {
+    if (isRestoringCloud || isSyncingCloud) return;
+    setIsRestoringCloud(true);
+    try {
+      const result = await restoreFromCloud();
+      if (result.games && result.games.length > 0) {
+        setGames(result.games);
+      }
+      setScores(result.scores);
+      setLastSyncTime(result.timestamp);
+      setSyncToast({
+        message: `☁️ Restauration réussie : ${result.games.length} jeux et ${result.scores.length} scores restaurés depuis le Cloud !`,
+        type: 'success'
+      });
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (e) {
+      console.error("Manual cloud restore error:", e);
+      setSyncToast({ message: '⚠️ Échec de la restauration depuis le Cloud.', type: 'error' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } finally {
+      setIsRestoringCloud(false);
+    }
+  };
+
+  // Scheduled Cloud Sync (Strictly 2 times per day: at 12:00 / 12h and 00:00 / 00h)
   useEffect(() => {
-    fetch('/api/games')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.games) && data.games.length > 0) {
-          setGames(prev => {
-            const list = [...prev];
-            for (const sGame of data.games) {
-              const idx = list.findIndex(g => g.id === sGame.id || (sGame.shortCode && g.shortCode === sGame.shortCode));
-              if (idx >= 0) {
-                const localGame = list[idx];
-                const localTime = (localGame as any).updatedAt || localGame.createdAt || 0;
-                const serverTime = (sGame as any).updatedAt || sGame.createdAt || 0;
-                // Only overwrite if server is strictly newer
-                if (serverTime >= localTime) {
-                  list[idx] = sGame;
-                }
-              } else {
-                list.unshift(sGame);
-              }
-            }
-            return list;
-          });
+    const checkAndRunScheduledSync = async () => {
+      const now = new Date();
+      const { slotId } = getCurrentScheduledSlot(now);
+      const lastSlot = localStorage.getItem(LAST_SYNC_SLOT_KEY);
+
+      // If the current slot (12h or 00h) hasn't been synced yet
+      if (lastSlot !== slotId) {
+        try {
+          const result = await performCloudSync(games, scores);
+          setGames(result.games);
+          setScores(result.scores);
+          setLastSyncTime(result.timestamp);
+          localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
+          console.log(`[CloudSync] Synchronisation planifiée effectuée pour le créneau : ${slotId}`);
+        } catch (e) {
+          console.warn("[CloudSync] Erreur lors de la synchronisation planifiée :", e);
         }
-      })
-      .catch(e => console.warn("Could not sync server games", e));
-  }, []);
+      }
+    };
+
+    // Check on startup
+    checkAndRunScheduledSync();
+
+    // Re-check every minute to trigger precisely at 12:00 and 00:00
+    const interval = setInterval(checkAndRunScheduledSync, 60000);
+    return () => clearInterval(interval);
+  }, [games, scores]);
 
   // Hash & URL Routing handling
   useEffect(() => {
@@ -465,6 +552,7 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
+    // Fallback sync to local server API
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -484,7 +572,15 @@ export default function App() {
   };
 
   const handleDeleteGame = async (gameId: string) => {
-    setGames(prev => prev.filter(g => g.id !== gameId));
+    setGames(prev => {
+      const updated = prev.filter(g => g.id !== gameId);
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    // Fallback delete on server API
     try {
       await fetch(`/api/games/${encodeURIComponent(gameId)}`, { method: 'DELETE' });
     } catch (e) {
@@ -497,7 +593,7 @@ export default function App() {
 
     const resolvedPlayerName = currentUserEmail || 'Invité';
     const newScoreRecord: PlayerScore = {
-      id: 'score-' + Date.now(),
+      id: 'score-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
       gameId: playingGame.id,
       playerName: resolvedPlayerName,
       score,
@@ -506,19 +602,32 @@ export default function App() {
       completedAt: Date.now(),
       moves
     };
-    setScores(prev => [newScoreRecord, ...prev]);
 
-    setGames(prev => prev.map(g => {
-      if (g.id === playingGame.id) {
-        const plays = (g.stats?.playsCount || 0) + 1;
-        const completions = (g.stats?.completionsCount || 0) + 1;
-        return {
-          ...g,
-          stats: { ...g.stats, playsCount: plays, completionsCount: completions }
-        };
-      }
-      return g;
-    }));
+    setScores(prev => {
+      const updated = [newScoreRecord, ...prev];
+      try {
+        localStorage.setItem('gamecraft_scores', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    const updatedGame = {
+      ...playingGame,
+      stats: {
+        ...playingGame.stats,
+        playsCount: (playingGame.stats?.playsCount || 0) + 1,
+        completionsCount: (playingGame.stats?.completionsCount || 0) + 1
+      },
+      updatedAt: Date.now()
+    };
+
+    setGames(prev => {
+      const updated = prev.map(g => g.id === playingGame.id ? updatedGame : g);
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
   };
 
   // ==========================================
@@ -620,6 +729,11 @@ export default function App() {
         gamesCount={games.length}
         currentUserEmail={currentUserEmail}
         setCurrentUserEmail={setCurrentUserEmail}
+        onManualCloudSync={handleManualCloudSync}
+        onManualCloudRestore={handleManualCloudRestore}
+        isSyncingCloud={isSyncingCloud}
+        isRestoringCloud={isRestoringCloud}
+        lastSyncTime={lastSyncTime}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-8">
@@ -927,6 +1041,33 @@ export default function App() {
           scores={scores}
           onClose={() => setSelectedGameForStats(null)}
         />
+      )}
+
+      {/* FOOTER */}
+      <Footer />
+
+      {/* BANDEAU DE SAUVEGARDE & RESTAURATION CLOUD FIRESTORE (ADMIN UNIQUEMENT - EN DESSOUS DU FOOTER) */}
+      {isAdminEmail(currentUserEmail) && (
+        <CloudSyncBar
+          lastSyncTime={lastSyncTime}
+          isSyncing={isSyncingCloud}
+          isRestoring={isRestoringCloud}
+          onBackup={handleManualCloudSync}
+          onRestore={handleManualCloudRestore}
+        />
+      )}
+
+      {/* BOUTON REVENIR EN HAUT DE PAGE */}
+      <ScrollToTopButton />
+
+      {syncToast && (
+        <div className={`fixed bottom-6 right-4 sm:right-8 z-50 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2 animate-bounce ${
+          syncToast.type === 'success' 
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
+            : 'bg-rose-50 border-rose-200 text-rose-800'
+        }`}>
+          <span>{syncToast.message}</span>
+        </div>
       )}
     </div>
   );

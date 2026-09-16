@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { UploadedImage } from '../types';
 import { Download, Copy, Check, ArrowLeft, Sparkles, Share2, ShieldCheck, Heart } from 'lucide-react';
 import { getImageShortUrl } from '../utils/categoriesAndUrls';
+import { Footer } from './Footer';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface SharedImageViewerProps {
   image: UploadedImage;
@@ -102,9 +104,10 @@ export const SharedImageViewer: React.FC<SharedImageViewerProps> = ({ image, onB
       </main>
 
       {/* FOOTER */}
-      <footer className="bg-white border-t border-[#FFE3E8] py-4 text-center text-xs font-bold text-slate-400">
-        Sticky & Kawaii • Partage de visuels & jeux pour abonnés ✨
-      </footer>
+      <Footer />
+
+      {/* BOUTON REVENIR EN HAUT */}
+      <ScrollToTopButton />
     </div>
   );
 };

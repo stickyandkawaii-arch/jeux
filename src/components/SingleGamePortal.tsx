@@ -13,6 +13,8 @@ import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
 import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
+import { Footer } from './Footer';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface SingleGamePortalProps {
   game: GameItem;
@@ -659,17 +661,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         )}
       </main>
 
-      {/* FOOTER WITH COPYRIGHT AND DISCREET ADMIN ACCESS */}
-      <footer className="w-full max-w-4xl mx-auto text-center py-4 px-4 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">
-        <span>© The Snail's Gazette • Sticky & Kawaii</span>
-        <button
-          onClick={() => setShowAdminLoginModal(true)}
-          className="hover:text-slate-600 text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 text-slate-400 hover:underline"
-        >
-          <Lock className="w-3 h-3" />
-          <span>Accès Studio Créateur (Admin)</span>
-        </button>
-      </footer>
+      <Footer onAdminClick={() => setShowAdminLoginModal(true)} />
+
+      {/* BOUTON REVENIR EN HAUT */}
+      <ScrollToTopButton />
 
       {/* MODAL: SAUVEGARDER MA PROGRESSION (AVEC GOOGLE & EMAIL) */}
       {showSaveProgressModal && (

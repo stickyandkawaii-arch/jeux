@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown } from 'lucide-react';
+import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
+import { formatLastSyncTime } from '../services/cloudSync';
 
 interface HeaderProps {
   activeTab: 'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader';
@@ -10,6 +11,11 @@ interface HeaderProps {
   currentUserEmail: string;
   setCurrentUserEmail: (email: string) => void;
   onOpenLoginModal?: () => void;
+  onManualCloudSync?: () => Promise<void>;
+  onManualCloudRestore?: () => Promise<void>;
+  isSyncingCloud?: boolean;
+  isRestoringCloud?: boolean;
+  lastSyncTime?: number | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -18,7 +24,12 @@ export const Header: React.FC<HeaderProps> = ({
   gamesCount,
   currentUserEmail,
   setCurrentUserEmail,
-  onOpenLoginModal
+  onOpenLoginModal,
+  onManualCloudSync,
+  onManualCloudRestore,
+  isSyncingCloud = false,
+  isRestoringCloud = false,
+  lastSyncTime = null
 }) => {
   const isCreator = isAdminEmail(currentUserEmail);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
@@ -173,6 +184,54 @@ export const Header: React.FC<HeaderProps> = ({
                       <Users className="w-3.5 h-3.5 text-[#FF758F]" />
                       <span>{isCreator ? 'Historique & Membres' : 'Mes Parties & Succès'}</span>
                     </button>
+
+                    {isCreator && onManualCloudSync && (
+                      <div className="bg-purple-50/70 border border-purple-100 rounded-xl p-2.5 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] text-purple-900 font-bold">
+                          <span className="flex items-center gap-1">
+                            <Cloud className="w-3.5 h-3.5 text-purple-600" />
+                            <span>Cloud Firestore</span>
+                          </span>
+                          <span className="text-[10px] text-purple-600 font-medium">12h & 00h</span>
+                        </div>
+                        <p className="text-[10px] text-purple-700 leading-tight">
+                          Dernière synchro : <span className="font-semibold">{formatLastSyncTime(lastSyncTime)}</span>
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              onManualCloudSync();
+                            }}
+                            disabled={isSyncingCloud || isRestoringCloud}
+                            className="flex-1 py-1.5 px-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer shadow-xs disabled:opacity-50"
+                          >
+                            {isSyncingCloud ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Cloud className="w-3 h-3" />
+                            )}
+                            <span>{isSyncingCloud ? 'Sauvegarde...' : 'Sauvegarder'}</span>
+                          </button>
+
+                          {onManualCloudRestore && (
+                            <button
+                              onClick={() => {
+                                onManualCloudRestore();
+                              }}
+                              disabled={isSyncingCloud || isRestoringCloud}
+                              className="flex-1 py-1.5 px-2 bg-white hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer shadow-2xs disabled:opacity-50"
+                            >
+                              {isRestoringCloud ? (
+                                <RefreshCw className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <DownloadCloud className="w-3 h-3" />
+                              )}
+                              <span>{isRestoringCloud ? 'Restauration...' : 'Restaurer'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="border-t border-stone-100 pt-1">
                       <button
