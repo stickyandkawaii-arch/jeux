@@ -1,0 +1,165 @@
+import { GameItem, GameCategory, GameType } from '../types';
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const clean = email.toLowerCase().trim();
+  return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com';
+}
+
+export function getGameCategory(game: GameItem): GameCategory {
+  if (game.category) return game.category;
+  
+  const typeMap: Record<GameType, GameCategory> = {
+    wordsearch: 'Mots',
+    crossword: 'Mots',
+    hangman: 'Mots',
+    scramble: 'Mots',
+    cryptogram: 'Mots',
+    typing: 'Mots',
+
+    memory: 'Mémoire',
+    flashcards: 'Mémoire',
+    association: 'Mémoire',
+
+    slidingpuzzle: 'Logique',
+    logigramme: 'Logique',
+    sudoku: 'Logique',
+    mathpuzzle: 'Logique',
+    sorting: 'Logique',
+    decomposer: 'Logique',
+
+    quiz: 'Quiz',
+    categorization: 'Quiz',
+    bingo: 'Quiz',
+  };
+
+  return typeMap[game.gameType] || 'Quiz';
+}
+
+export function getGameShortCode(game: GameItem): string {
+  if (game.shortCode) return game.shortCode;
+  return game.id.replace('game-', '').slice(0, 6);
+}
+
+export function getCustomDomain(): string {
+  try {
+    const saved = localStorage.getItem('gazette_custom_domain');
+    if (saved && saved.trim()) return saved.trim();
+  } catch (e) {}
+  return '';
+}
+
+export function setCustomDomain(domain: string) {
+  try {
+    if (!domain || !domain.trim()) {
+      localStorage.removeItem('gazette_custom_domain');
+    } else {
+      let clean = domain.trim();
+      if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
+        clean = `https://${clean}`;
+      }
+      if (!clean.endsWith('/')) {
+        clean = `${clean}/`;
+      }
+      localStorage.setItem('gazette_custom_domain', clean);
+    }
+  } catch (e) {}
+}
+
+export function getPublicBaseUrl(): string {
+  const custom = getCustomDomain();
+  if (custom) return custom;
+
+  if (typeof window === 'undefined') return '';
+  let origin = window.location.origin;
+  // CRITICAL: ais-dev- is Google's private dev iframe that forces Google OAuth login on external users.
+  // ais-pre- (or deployed Cloud Run / custom domain) is the public endpoint open to everyone without login!
+  if (origin.includes('ais-dev-')) {
+    origin = origin.replace('ais-dev-', 'ais-pre-');
+  }
+  const path = window.location.pathname || '/';
+  return `${origin}${path.endsWith('/') ? path : path + '/'}`;
+}
+
+export function encodeGamePayload(game: GameItem): string {
+  try {
+    let safeData = game.data;
+    if (game.data?.imageUrl && game.data.imageUrl.startsWith('data:image/') && game.data.imageUrl.length > 3000) {
+      safeData = { ...game.data, imageUrl: undefined };
+    }
+    const compact = {
+      t: game.title,
+      d: game.description,
+      gt: game.gameType,
+      c: game.category,
+      cr: game.creatorName,
+      tc: game.themeColor,
+      ca: game.createdAt,
+      da: safeData,
+      st: game.settings
+    };
+    return encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(compact)))));
+  } catch (e) {
+    return '';
+  }
+}
+
+export function getGameShortUrl(game: GameItem): string {
+  const shortCode = getGameShortCode(game);
+  if (game.id === 'game-178868' || shortCode === '178868' || game.id.startsWith('sample-')) {
+    return `${getPublicBaseUrl()}#g=${shortCode}`;
+  }
+  const payload = encodeGamePayload(game);
+  if (payload && payload.length < 2500) {
+    return `${getPublicBaseUrl()}#g=${shortCode}&p=${payload}`;
+  }
+  return `${getPublicBaseUrl()}#g=${shortCode}`;
+}
+
+export function getGameAppUrl(game: GameItem): string {
+  return getGameShortUrl(game);
+}
+
+export function getImageShortUrl(shortId: string): string {
+  return `${getPublicBaseUrl()}#i=${shortId}`;
+}
+
+export function getImageAppUrl(shortId: string): string {
+  return `${getPublicBaseUrl()}#i=${shortId}`;
+}
+
+export function getCustomSlugs(): Record<string, string> {
+  try {
+    const saved = localStorage.getItem('gazette_custom_slugs');
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return {};
+}
+
+export function saveCustomSlug(slug: string, targetCodeOrPayload: string) {
+  try {
+    const slugs = getCustomSlugs();
+    const cleanSlug = slug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-');
+    if (cleanSlug) {
+      slugs[cleanSlug] = targetCodeOrPayload;
+      localStorage.setItem('gazette_custom_slugs', JSON.stringify(slugs));
+    }
+  } catch (e) {}
+}
+
+export function removeCustomSlug(slug: string) {
+  try {
+    const slugs = getCustomSlugs();
+    delete slugs[slug.toLowerCase().trim()];
+    localStorage.setItem('gazette_custom_slugs', JSON.stringify(slugs));
+  } catch (e) {}
+}
+
+export function generateShortId(prefix: string = ''): string {
+  const chars = '23456789abcdefghjkmnpqrstuvwxyz';
+  let str = '';
+  for (let i = 0; i < 5; i++) {
+    str += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return prefix ? `${prefix}${str}` : str;
+}

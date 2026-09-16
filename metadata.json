@@ -1,0 +1,8 @@
+{
+  "name": "The snail's gazette",
+  "description": "Plateforme de création de jeux interactifs en ligne (The snail's gazette) pour abonnés.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
+

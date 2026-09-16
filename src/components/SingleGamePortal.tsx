@@ -1,0 +1,884 @@
+import React, { useState } from 'react';
+import { GameItem, PlayerScore, GameCategory } from '../types';
+import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
+import { GameThumbnailVignette } from './GameCard';
+import { WordSearchPlayer } from './players/WordSearchPlayer';
+import { QuizPlayer } from './players/QuizPlayer';
+import { HangmanPlayer } from './players/HangmanPlayer';
+import { MemoryPlayer } from './players/MemoryPlayer';
+import { ScramblePlayer } from './players/ScramblePlayer';
+import { FlashcardPlayer } from './players/FlashcardPlayer';
+import { CrosswordPlayer } from './players/CrosswordPlayer';
+import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { LoginScreen } from './SubscriberViews';
+
+interface SingleGamePortalProps {
+  game: GameItem;
+  currentUserEmail: string;
+  onLoginOrRegister: (email: string, isNewAccount: boolean) => void;
+  onLogout: () => void;
+  onGameCompleted: (score: number, maxScore: number, timeSpent: number, moves?: number) => void;
+  onOpenMemberDashboard?: () => void;
+}
+
+export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
+  game,
+  currentUserEmail,
+  onLoginOrRegister,
+  onLogout,
+  onGameCompleted,
+  onOpenMemberDashboard
+}) => {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playerGuestName, setPlayerGuestName] = useState('');
+  
+  // Auth Form State for initial selection
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Modal State for saving progress during / after guest play
+  const [showSaveProgressModal, setShowSaveProgressModal] = useState(false);
+  const [saveModalEmail, setSaveModalEmail] = useState('');
+  const [saveModalPassword, setSaveModalPassword] = useState('');
+  const [saveModalIsRegister, setSaveModalIsRegister] = useState(false); // default to false/smart so existing users connect smoothly
+  const [saveModalError, setSaveModalError] = useState<string | null>(null);
+  const [saveSuccessToast, setSaveSuccessToast] = useState<string | null>(null);
+
+  // Google Modal states
+  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [customGoogleEmail, setCustomGoogleEmail] = useState('');
+
+  // Admin login modal state
+  const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
+
+  // Result state
+  const [gameResult, setGameResult] = useState<{
+    score: number;
+    maxScore: number;
+    timeSpent: number;
+    moves?: number;
+  } | null>(null);
+
+  const category = getGameCategory(game);
+
+  const getRegisteredAccounts = (): Record<string, string> => {
+    try {
+      const saved = localStorage.getItem('gazette_registered_users');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {};
+  };
+
+  const handleStartGuest = () => {
+    const finalName = playerGuestName.trim() || 'Invité';
+    setPlayerGuestName(finalName);
+    setIsPlaying(true);
+    setGameResult(null);
+  };
+
+  const handleMemberSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanPwd = passwordInput.trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthError("Veuillez saisir une adresse e-mail valide.");
+      return;
+    }
+
+    if (cleanPwd.length < 3) {
+      setAuthError("Le mot de passe doit contenir au moins 3 caractères.");
+      return;
+    }
+
+    // Save/Check in localStorage accounts registry
+    try {
+      const accounts = getRegisteredAccounts();
+
+      if (isRegistering) {
+        if (accounts[cleanEmail]) {
+          setAuthError("Ce compte existe déjà. Veuillez vous connecter.");
+          return;
+        }
+        accounts[cleanEmail] = cleanPwd;
+        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+        onLoginOrRegister(cleanEmail, true);
+        setIsPlaying(true);
+      } else {
+        if (!accounts[cleanEmail]) {
+          // If not existing yet, create it seamlessly
+          accounts[cleanEmail] = cleanPwd;
+          localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+        } else if (accounts[cleanEmail] !== cleanPwd && accounts[cleanEmail] !== 'google-oauth') {
+          setAuthError("Mot de passe incorrect.");
+          return;
+        }
+        onLoginOrRegister(cleanEmail, false);
+        setIsPlaying(true);
+      }
+    } catch (err) {
+      onLoginOrRegister(cleanEmail, false);
+      setIsPlaying(true);
+    }
+  };
+
+  const handleSaveProgressSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveModalError(null);
+    const cleanEmail = saveModalEmail.trim().toLowerCase();
+    const cleanPwd = saveModalPassword.trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setSaveModalError("Veuillez saisir une adresse e-mail valide.");
+      return;
+    }
+
+    if (cleanPwd.length < 3) {
+      setSaveModalError("Le mot de passe doit contenir au moins 3 caractères.");
+      return;
+    }
+
+    try {
+      const accounts = getRegisteredAccounts();
+
+      if (saveModalIsRegister) {
+        if (accounts[cleanEmail]) {
+          setSaveModalError("Ce compte existe déjà. Cliquez sur 'Se connecter' ci-dessous.");
+          return;
+        }
+        accounts[cleanEmail] = cleanPwd;
+        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+        onLoginOrRegister(cleanEmail, true);
+      } else {
+        if (!accounts[cleanEmail]) {
+          // Seamless auto-register if user submitted in login mode
+          accounts[cleanEmail] = cleanPwd;
+          localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+          onLoginOrRegister(cleanEmail, true);
+        } else if (accounts[cleanEmail] !== cleanPwd && accounts[cleanEmail] !== 'google-oauth') {
+          setSaveModalError("Mot de passe incorrect pour cette adresse.");
+          return;
+        } else {
+          onLoginOrRegister(cleanEmail, false);
+        }
+      }
+
+      // If game has already ended, re-record score under the newly registered user email
+      if (gameResult) {
+        onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
+      }
+
+      setShowSaveProgressModal(false);
+      setSaveSuccessToast("✨ Progression et score sauvegardés avec succès !");
+      setTimeout(() => {
+        setSaveSuccessToast(null);
+      }, 4000);
+    } catch (err) {
+      onLoginOrRegister(cleanEmail, false);
+      setShowSaveProgressModal(false);
+    }
+  };
+
+  const handleGoogleSelect = (selectedEmail: string) => {
+    setShowGoogleModal(false);
+    setShowSaveProgressModal(false);
+    const accounts = getRegisteredAccounts();
+    const cleanEmail = selectedEmail.trim().toLowerCase();
+    const isNew = !accounts[cleanEmail];
+    if (isNew) {
+      accounts[cleanEmail] = 'google-oauth';
+      try {
+        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+      } catch (e) {}
+    }
+    onLoginOrRegister(cleanEmail, isNew);
+
+    if (gameResult) {
+      onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
+    }
+
+    setSaveSuccessToast("✨ Connecté avec Google ! Progression sauvegardée.");
+    setTimeout(() => {
+      setSaveSuccessToast(null);
+    }, 4000);
+  };
+
+  const handleComplete = (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => {
+    setGameResult({
+      score,
+      maxScore,
+      timeSpent,
+      moves: extraStats?.moves
+    });
+    onGameCompleted(score, maxScore, timeSpent, extraStats?.moves);
+  };
+
+  const resolvedPlayerDisplay = currentUserEmail
+    ? currentUserEmail.split('@')[0]
+    : (playerGuestName || 'Invité');
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-slate-800 flex flex-col font-sans select-none justify-between">
+      {/* TOAST NOTIFICATION */}
+      {saveSuccessToast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#059669] text-white px-5 py-2.5 rounded-full font-extrabold text-xs shadow-lg flex items-center gap-2 animate-fade-in">
+          <ShieldCheck className="w-4 h-4 text-white" />
+          <span>{saveSuccessToast}</span>
+        </div>
+      )}
+
+      {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-3 flex items-center justify-between shadow-2xs sticky top-0 z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-base shrink-0 font-bold">
+            🐌
+          </div>
+          <div className="truncate">
+            <span className="text-[10px] font-black text-[#FF758F] uppercase tracking-wider block leading-none">The Snail's Gazette</span>
+            <span className="text-xs sm:text-sm font-black text-slate-800 truncate block mt-0.5">{game.title}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {currentUserEmail ? (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-[#E11D48]" />
+                <span className="hidden sm:inline">Connecté :</span> {currentUserEmail.split('@')[0]}
+              </span>
+              {onOpenMemberDashboard && (
+                <button
+                  onClick={onOpenMemberDashboard}
+                  className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-stone-100 hover:bg-stone-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                >
+                  Mes Jeux 📋
+                </button>
+              )}
+              <button
+                onClick={onLogout}
+                className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                title="Se déconnecter"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 hidden sm:flex items-center gap-1">
+                <User className="w-3 h-3 text-emerald-600" />
+                <span>Invité</span>
+              </span>
+              {isPlaying && (
+                <button
+                  onClick={() => setShowSaveProgressModal(true)}
+                  className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] hover:bg-[#FFE4E6] border border-[#FECDD3] px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+                >
+                  <Sparkles className="w-3 h-3 text-[#E11D48]" />
+                  <span>Sauvegarder ma progression</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* MAIN CONTENT AREA */}
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex items-center justify-center my-auto">
+        {/* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) */}
+        {!isPlaying && !currentUserEmail && (
+          <div className="max-w-xl w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-6">
+            {/* Header / Game Summary */}
+            <div className="space-y-2 text-left">
+              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] text-[11px] font-black">
+                <span>{category}</span> • <span>{game.gameType.toUpperCase()}</span>
+              </div>
+              <h1 className="text-2xl font-black text-slate-800 leading-tight">{game.title}</h1>
+              <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed bg-[#FFFBFB] p-3.5 rounded-2xl border border-[#FFE3E8]/80">
+                {game.description || "Jeu interactif exclusif de The Snail's Gazette. Choisissez votre mode de jeu ci-dessous pour démarrer !"}
+              </p>
+
+              {/* Game Thumbnail Vignette */}
+              <div className="pt-1">
+                <GameThumbnailVignette game={game} />
+              </div>
+            </div>
+
+            {/* 2 DISTINCT MODES : GUEST OR MEMBER */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left pt-2">
+              {/* MODE 1: GUEST */}
+              <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                <div>
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                    <User className="w-4 h-4 text-slate-600" />
+                    <span>1. Jouer en Invité</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                    Jouez immédiatement et librement sans création de compte.
+                  </p>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-stone-200/60">
+                  <input
+                    type="text"
+                    value={playerGuestName}
+                    onChange={e => setPlayerGuestName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleStartGuest()}
+                    placeholder="Votre prénom (optionnel)..."
+                    className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-slate-800 placeholder-slate-400 text-xs font-bold focus:outline-none focus:border-[#FF758F]"
+                  />
+                  <button
+                    onClick={handleStartGuest}
+                    className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-2xs active:scale-95 flex items-center justify-center gap-1.5"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current text-white" />
+                    <span>Lancer la partie</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* MODE 2: REGISTER / MEMBER */}
+              <div className="bg-[#FFF0F3] border border-[#FECDD3] rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                <div>
+                  <div className="text-xs font-black text-[#E11D48] uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#E11D48]" />
+                    <span>2. Connexion / Inscription</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
+                    Sauvegardez ce jeu et vos records dans votre espace membre.
+                  </p>
+                </div>
+
+                {/* Google Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowGoogleModal(true)}
+                  className="w-full bg-white hover:bg-stone-50 border border-stone-300 text-slate-700 font-extrabold py-2 px-3 rounded-xl text-[11px] flex items-center justify-center gap-2 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                  <span>Continuer avec Google</span>
+                </button>
+
+                <div className="flex items-center">
+                  <div className="flex-1 border-t border-[#FECDD3]/80"></div>
+                  <span className="px-2 text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">ou par email</span>
+                  <div className="flex-1 border-t border-[#FECDD3]/80"></div>
+                </div>
+
+                <form onSubmit={handleMemberSubmit} className="space-y-2 pt-0.5">
+                  {authError && (
+                    <div className="bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold p-1.5 rounded-lg text-center flex items-center justify-center gap-1">
+                      <AlertCircle className="w-3 h-3 shrink-0" />
+                      <span>{authError}</span>
+                    </div>
+                  )}
+
+                  <input
+                    type="email"
+                    value={emailInput}
+                    onChange={e => { setEmailInput(e.target.value); setAuthError(null); }}
+                    placeholder="Adresse e-mail..."
+                    className="w-full bg-white border border-[#FECDD3] rounded-xl px-2.5 py-1.5 text-slate-800 placeholder-slate-400 text-[11px] font-bold focus:outline-none focus:border-[#FF758F]"
+                  />
+                  <input
+                    type="password"
+                    value={passwordInput}
+                    onChange={e => { setPasswordInput(e.target.value); setAuthError(null); }}
+                    placeholder="Mot de passe..."
+                    className="w-full bg-white border border-[#FECDD3] rounded-xl px-2.5 py-1.5 text-slate-800 placeholder-slate-400 text-[11px] font-bold focus:outline-none focus:border-[#FF758F]"
+                  />
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 font-bold px-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsRegistering(!isRegistering)}
+                      className="text-[#E11D48] hover:underline cursor-pointer"
+                    >
+                      {isRegistering ? "Déjà un compte ? Se connecter" : "Nouveau ? Créer un compte"}
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-xl text-xs shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1"
+                  >
+                    <span>{isRegistering ? "S'inscrire & Jouer" : "Connexion & Jouer"}</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. LOGGED IN MEMBER BUT NOT YET PLAYING */}
+        {!isPlaying && currentUserEmail && (
+          <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5">
+            <div className="w-14 h-14 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner">
+              ✨
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-slate-800">{game.title}</h2>
+              <p className="text-xs text-slate-500 mt-1 font-medium leading-relaxed">
+                Connecté en tant que <strong className="text-[#E11D48]">{currentUserEmail}</strong>.
+                Ce jeu est automatiquement enregistré dans vos jeux débloqués !
+              </p>
+            </div>
+
+            <div className="pt-2 space-y-2">
+              <button
+                onClick={() => {
+                  setIsPlaying(true);
+                  setGameResult(null);
+                }}
+                className="w-full py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-sm cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Démarrer le jeu</span>
+              </button>
+              {onOpenMemberDashboard && (
+                <button
+                  onClick={onOpenMemberDashboard}
+                  className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold rounded-2xl text-xs transition-colors cursor-pointer"
+                >
+                  Voir tous mes jeux débloqués
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
+        {isPlaying && (
+          <div className="w-full max-w-3xl space-y-4">
+            {/* GUEST BANNER WITH DIRECT BUTTON TO SAVE PROGRESS */}
+            {!currentUserEmail && !gameResult && (
+              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in">
+                <div className="flex items-center gap-2.5 text-left w-full sm:w-auto">
+                  <div className="w-8 h-8 rounded-xl bg-white text-[#E11D48] border border-[#FECDD3] flex items-center justify-center text-sm font-black shrink-0 shadow-2xs">
+                    💾
+                  </div>
+                  <div>
+                    <div className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                      <span>Partie en cours (Invité)</span>
+                      <span className="text-[10px] font-bold text-[#E11D48]">
+                        {playerGuestName ? `• ${playerGuestName}` : ''}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 font-medium">
+                      Connectez-vous ou créez votre compte pour sauvegarder vos scores.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowSaveProgressModal(true)}
+                  className="w-full sm:w-auto px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-white" />
+                  <span>Sauvegarder ma progression</span>
+                </button>
+              </div>
+            )}
+
+            {/* GAME RESULTS SUMMARY IF COMPLETED */}
+            {gameResult ? (
+              <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
+                <div className="w-16 h-16 bg-[#FFE4E6] text-[#E11D48] rounded-3xl flex items-center justify-center text-3xl mx-auto shadow-inner">
+                  🎉
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-800">Partie Terminée !</h2>
+                  <p className="text-xs text-slate-500 font-medium mt-1">
+                    Bravo <strong className="text-[#E11D48]">{resolvedPlayerDisplay}</strong>, votre score a été enregistré !
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md mx-auto pt-2">
+                  <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
+                    <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Score</div>
+                    <div className="text-xl font-black text-[#E11D48] mt-0.5">
+                      {gameResult.score} / {gameResult.maxScore}
+                    </div>
+                  </div>
+                  <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
+                    <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Temps</div>
+                    <div className="text-xl font-black text-slate-800 mt-0.5">
+                      {gameResult.timeSpent}s
+                    </div>
+                  </div>
+                  {gameResult.moves !== undefined && (
+                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl col-span-2 sm:col-span-1">
+                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Coups</div>
+                      <div className="text-xl font-black text-slate-800 mt-0.5">
+                        {gameResult.moves}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* GUEST RESULTS BANNER: SAVE PROGRESS BUTTON */}
+                {!currentUserEmail && (
+                  <div className="bg-[#FFF0F3] border border-[#FECDD3] rounded-2xl p-4 sm:p-5 text-center space-y-3 mt-4">
+                    <div className="flex items-center justify-center gap-2 text-xs font-black text-[#E11D48] uppercase tracking-wider">
+                      <Sparkles className="w-4 h-4 text-[#E11D48]" />
+                      <span>Conserver ce score et débloquer ce jeu</span>
+                    </div>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto font-medium">
+                      Connectez-vous ou créez votre compte gratuit pour enregistrer votre score de <strong>{gameResult.score}/{gameResult.maxScore}</strong> et retrouver ce jeu à tout moment dans votre espace personnel.
+                    </p>
+                    <button
+                      onClick={() => setShowSaveProgressModal(true)}
+                      className="w-full sm:w-auto px-6 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs shadow-sm cursor-pointer transition-all active:scale-95 inline-flex items-center justify-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-white" />
+                      <span>Sauvegarder ma progression</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <button
+                    onClick={() => {
+                      setGameResult(null);
+                      setIsPlaying(true);
+                    }}
+                    className="w-full sm:w-auto px-6 py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs shadow-sm cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Rejouer une partie</span>
+                  </button>
+
+                  {currentUserEmail && onOpenMemberDashboard && (
+                    <button
+                      onClick={onOpenMemberDashboard}
+                      className="w-full sm:w-auto px-6 py-3 bg-stone-100 hover:bg-stone-200 text-slate-700 font-black rounded-2xl text-xs cursor-pointer transition-colors"
+                    >
+                      <span>Accéder à mes jeux</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* DEDICATED GAME PLAYERS */
+              <div className="w-full">
+                {game.gameType === 'wordsearch' && (
+                  <WordSearchPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'quiz' && (
+                  <QuizPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'hangman' && (
+                  <HangmanPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'memory' && (
+                  <MemoryPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'scramble' && (
+                  <ScramblePlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'flashcards' && (
+                  <FlashcardPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'crossword' && (
+                  <CrosswordPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {game.gameType === 'slidingpuzzle' && (
+                  <SlidingPuzzlePlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing'].includes(game.gameType) && (
+                  <QuizPlayer
+                    gameData={{
+                      questions: [
+                        {
+                          question: `Valider votre participation au jeu "${game.title}" (${game.gameType})`,
+                          options: ["Terminer la partie avec succès", "Enregistrer mon score", "Valider", "Terminer"],
+                          correctIndex: 0,
+                          explanation: "Partie complétée en ligne avec succès !"
+                        }
+                      ]
+                    }}
+                    title={game.title}
+                    description={game.description}
+                    onComplete={handleComplete}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* FOOTER WITH COPYRIGHT AND DISCREET ADMIN ACCESS */}
+      <footer className="w-full max-w-4xl mx-auto text-center py-4 px-4 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">
+        <span>© The Snail's Gazette • Sticky & Kawaii</span>
+        <button
+          onClick={() => setShowAdminLoginModal(true)}
+          className="hover:text-slate-600 text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 text-slate-400 hover:underline"
+        >
+          <Lock className="w-3 h-3" />
+          <span>Accès Studio Créateur (Admin)</span>
+        </button>
+      </footer>
+
+      {/* MODAL: SAUVEGARDER MA PROGRESSION (AVEC GOOGLE & EMAIL) */}
+      {showSaveProgressModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-[#FFE3E8] relative space-y-4">
+            <button
+              onClick={() => {
+                setShowSaveProgressModal(false);
+                setSaveModalError(null);
+              }}
+              className="absolute top-4 right-4 w-8 h-8 bg-stone-100 hover:bg-stone-200 text-slate-600 rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors"
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-2xl font-black shrink-0 shadow-inner">
+                💾
+              </div>
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-slate-800 leading-tight">
+                  Sauvegarder ma progression
+                </h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  {saveModalIsRegister 
+                    ? "Créez votre compte pour enregistrer vos parties et vos scores." 
+                    : "Connectez-vous ou créez votre compte pour enregistrer vos scores."}
+                </p>
+              </div>
+            </div>
+
+            {/* GOOGLE SIGN IN BUTTON IN MODAL */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowGoogleModal(true)}
+                className="w-full bg-white hover:bg-stone-50 border border-stone-300 text-slate-700 font-extrabold py-3 px-4 rounded-2xl text-xs sm:text-sm flex items-center justify-center gap-3 shadow-2xs transition-all active:scale-95 cursor-pointer"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                </svg>
+                <span>Continuer avec Google</span>
+              </button>
+
+              <div className="flex items-center my-3">
+                <div className="flex-1 border-t border-stone-200"></div>
+                <span className="px-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">ou avec votre email</span>
+                <div className="flex-1 border-t border-stone-200"></div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveProgressSubmit} className="space-y-3">
+              {saveModalError && (
+                <div className="bg-red-50 border border-red-200 text-red-600 text-xs font-bold p-2.5 rounded-xl flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{saveModalError}</span>
+                </div>
+              )}
+
+              <div className="space-y-1 text-left">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider">
+                  Votre Adresse E-mail
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={saveModalEmail}
+                  onChange={e => { setSaveModalEmail(e.target.value); setSaveModalError(null); }}
+                  placeholder="exemple@email.com"
+                  className="w-full bg-[#FFFBFB] border border-[#FFE3E8] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#FF758F] shadow-2xs"
+                />
+              </div>
+
+              <div className="space-y-1 text-left">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider">
+                  Votre Mot de Passe
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={saveModalPassword}
+                  onChange={e => { setSaveModalPassword(e.target.value); setSaveModalError(null); }}
+                  placeholder="••••••••"
+                  className="w-full bg-[#FFFBFB] border border-[#FFE3E8] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#FF758F] shadow-2xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-500 font-bold px-1 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaveModalIsRegister(!saveModalIsRegister);
+                    setSaveModalError(null);
+                  }}
+                  className="text-[#E11D48] hover:underline cursor-pointer font-extrabold"
+                >
+                  {saveModalIsRegister ? "Déjà un compte ? Se connecter" : "Nouveau ? Créer un compte"}
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2 mt-2"
+              >
+                <Sparkles className="w-4 h-4 text-white" />
+                <span>
+                  {saveModalIsRegister ? "Créer mon compte & Sauvegarder" : "Connexion & Sauvegarder"}
+                </span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* GOOGLE POPUP MODAL */}
+      {showGoogleModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-sm w-full shadow-2xl border border-stone-200 text-center space-y-4 relative">
+            <button
+              onClick={() => {
+                setShowGoogleModal(false);
+                setCustomGoogleEmail('');
+              }}
+              className="absolute top-4 right-4 w-7 h-7 bg-stone-100 hover:bg-stone-200 text-slate-600 rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors text-xs"
+            >
+              ✕
+            </button>
+
+            <div className="w-14 h-14 bg-white rounded-2xl border border-stone-200 flex items-center justify-center mx-auto shadow-2xs">
+              <svg className="w-8 h-8" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+              </svg>
+            </div>
+
+            <div>
+              <h3 className="font-black text-slate-800 text-base sm:text-lg">Connexion avec Google</h3>
+              <p className="text-xs text-slate-500 font-medium mt-1">
+                Entrez votre adresse Google (Gmail) pour associer votre progression et débloquer ce jeu.
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customGoogleEmail.trim() && customGoogleEmail.includes('@')) {
+                  handleGoogleSelect(customGoogleEmail);
+                }
+              }}
+              className="space-y-3 pt-2 text-left"
+            >
+              <div>
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
+                  Votre compte Google
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoFocus
+                  value={customGoogleEmail}
+                  onChange={e => setCustomGoogleEmail(e.target.value)}
+                  placeholder="votre.adresse@gmail.com"
+                  className="w-full bg-[#FFFBFB] border border-stone-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#4285F4] shadow-2xs"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-[#4285F4] hover:bg-[#3367D6] text-white font-black rounded-xl text-xs sm:text-sm shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2"
+              >
+                <span>Continuer avec Google</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGoogleModal(false);
+                  setCustomGoogleEmail('');
+                }}
+                className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Annuler
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN LOGIN MODAL */}
+      {showAdminLoginModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="max-w-md w-full relative">
+            <button
+              onClick={() => setShowAdminLoginModal(false)}
+              className="absolute -top-3 -right-3 w-8 h-8 bg-white text-slate-600 rounded-full font-bold shadow-md hover:bg-slate-100 flex items-center justify-center z-10 cursor-pointer"
+            >
+              ✕
+            </button>
+            <LoginScreen
+              onLogin={(email) => {
+                setShowAdminLoginModal(false);
+                onLoginOrRegister(email, false);
+              }}
+              defaultRole="admin"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

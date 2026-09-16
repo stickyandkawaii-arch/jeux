@@ -1,0 +1,855 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory } from './types';
+import { DEFAULT_GAMES } from './data/defaultGames';
+import { Header } from './components/Header';
+import { GameCard } from './components/GameCard';
+import { GameCreator } from './components/GameCreator';
+import { GeneratorHub } from './components/GeneratorHub';
+import { CardGenerator } from './components/CardGenerator';
+import { ImageUploader } from './components/ImageUploader';
+import { SharedImageViewer } from './components/SharedImageViewer';
+import { SubscriberStatsModal } from './components/SubscriberStatsModal';
+import { SingleGamePortal } from './components/SingleGamePortal';
+import { MemberDashboardView } from './components/MemberDashboardView';
+import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
+
+import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut } from 'lucide-react';
+
+// Fallback Game for Gazette 178868
+const GAZETTE_178868_GAME: GameItem = {
+  id: 'game-178868',
+  shortCode: '178868',
+  title: 'Gazette Septembre 2025',
+  description: 'Édition spéciale de la Gazette de Septembre 2025 ! Reconstituez le puzzle coulissant interactif en déplaçant les pièces.',
+  gameType: 'slidingpuzzle' as GameType,
+  category: 'Logique' as GameCategory,
+  creatorName: 'Sticky & Kawaii',
+  themeColor: 'rose',
+  createdAt: Date.now(),
+  data: {
+    gridSize: 3,
+    imageUrl: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+  },
+  settings: { allowRetry: true, showLeaderboard: true },
+  stats: { playsCount: 34, completionsCount: 30 }
+};
+
+function extractGameCodeFromUrl(): { code: string; payload: string } | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash || '';
+  const search = window.location.search || '';
+  const href = window.location.href || '';
+
+  // 1. Check hash
+  let rawHash = hash.replace(/^#\/?/, '');
+  let code = '';
+  let payload = '';
+
+  if (rawHash) {
+    if (rawHash.includes('&')) {
+      const p = new URLSearchParams(rawHash);
+      code = p.get('g') || p.get('play') || p.get('game') || p.get('id') || '';
+      payload = p.get('p') || '';
+    }
+    if (!code) {
+      if (rawHash.startsWith('g=')) code = rawHash.replace('g=', '');
+      else if (rawHash.startsWith('play=')) code = rawHash.replace('play=', '');
+      else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
+      else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
+      else if (rawHash === '178868' || rawHash.startsWith('178868')) code = '178868';
+      else if (rawHash.startsWith('game-')) code = rawHash;
+      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator'].includes(rawHash)) {
+        code = rawHash;
+      }
+    }
+  }
+
+  // 2. Check search params
+  if (!code && search) {
+    const s = new URLSearchParams(search);
+    code = s.get('g') || s.get('play') || s.get('game') || s.get('id') || '';
+    payload = payload || s.get('p') || '';
+  }
+
+  // 3. Check href if hash is formatted in special cases
+  if (!code && href.includes('178868')) {
+    code = '178868';
+  }
+
+  if (code) {
+    return { code: code.trim(), payload: payload.trim() };
+  }
+  return null;
+}
+
+function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentGames: GameItem[]): GameItem | null {
+  if (!codeOrId) return null;
+
+  // 1. Try to decode payload if present
+  if (payloadStr) {
+    try {
+      const decodedJson = decodeURIComponent(escape(atob(decodeURIComponent(payloadStr))));
+      const parsed = JSON.parse(decodedJson);
+      if (parsed && parsed.t) {
+        return {
+          id: codeOrId.startsWith('game-') ? codeOrId : `game-${codeOrId}`,
+          shortCode: codeOrId,
+          title: parsed.t,
+          description: parsed.d || "Jeu exclusif partagé pour The Snail's Gazette !",
+          gameType: parsed.gt || 'wordsearch',
+          category: parsed.c || 'Mots',
+          creatorName: 'KarineCréa',
+          themeColor: 'rose',
+          createdAt: Date.now(),
+          data: parsed.da || {},
+          settings: { allowRetry: true, showLeaderboard: true },
+          stats: { playsCount: 1, completionsCount: 1 }
+        };
+      }
+    } catch (e) {}
+  }
+
+  // 1.5 Check custom alias / slug
+  try {
+    const customSlugs = getCustomSlugs();
+    const cleanKey = codeOrId.toLowerCase().trim();
+    if (customSlugs[cleanKey] && customSlugs[cleanKey] !== codeOrId) {
+      const target = customSlugs[cleanKey];
+      const directFound = currentGames.find(g => g.id === target || g.shortCode === target || g.id.replace('game-', '') === target);
+      if (directFound) return directFound;
+    }
+  } catch (e) {}
+
+  // 2. Search in current games
+  const found = currentGames.find(g => 
+    g.id === codeOrId || 
+    (g.shortCode && g.shortCode === codeOrId) ||
+    g.id.replace('game-', '') === codeOrId ||
+    g.id.slice(0, 6) === codeOrId ||
+    (codeOrId === '178868' && (g.id === 'game-178868' || g.shortCode === '178868'))
+  );
+  if (found) return found;
+
+  // 3. Search in localStorage
+  try {
+    const saved = localStorage.getItem('gamecraft_games');
+    if (saved) {
+      const parsed: GameItem[] = JSON.parse(saved);
+      const localFound = parsed.find(g => 
+        g.id === codeOrId || 
+        (g.shortCode && g.shortCode === codeOrId) ||
+        g.id.replace('game-', '') === codeOrId ||
+        (codeOrId === '178868' && (g.id === 'game-178868' || g.shortCode === '178868'))
+      );
+      if (localFound) return localFound;
+    }
+  } catch (e) {}
+
+  // 4. Default fallback for Gazette 178868
+  if (codeOrId === '178868' || codeOrId.includes('178868')) {
+    return GAZETTE_178868_GAME;
+  }
+
+  // 5. Generic dynamic fallback
+  return {
+    id: codeOrId.startsWith('game-') ? codeOrId : `game-${codeOrId}`,
+    shortCode: codeOrId,
+    title: `Jeu Spécial Gazette (${codeOrId})`,
+    description: "Jeu exclusif partagé par KarineCréa pour The Snail's Gazette !",
+    gameType: 'slidingpuzzle',
+    category: 'Logique',
+    creatorName: 'KarineCréa',
+    themeColor: 'rose',
+    createdAt: Date.now(),
+    stats: { playsCount: 1, completionsCount: 1 },
+    data: {
+      gridSize: 3,
+      imageUrl: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+    }
+  };
+}
+
+export default function App() {
+  const [games, setGames] = useState<GameItem[]>(() => {
+    const saved = localStorage.getItem('gamecraft_games');
+    let list: GameItem[] = DEFAULT_GAMES;
+    if (saved) {
+      try { 
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          list = parsed;
+        }
+      } catch (e) { /* ignore */ }
+    }
+    const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
+    if (!has178868) {
+      list = [GAZETTE_178868_GAME, ...list];
+    }
+    return list;
+  });
+
+  const [scores, setScores] = useState<PlayerScore[]>(() => {
+    const saved = localStorage.getItem('gamecraft_scores');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { /* ignore */ }
+    }
+    return [
+      { id: 's-1', gameId: 'sample-quiz-1', playerName: 'Alexandre (Abonné VIP)', score: 4, maxScore: 4, timeSpentSeconds: 32, completedAt: Date.now() - 3600000 },
+      { id: 's-2', gameId: 'sample-quiz-1', playerName: 'Sophie (Abonnée)', score: 3, maxScore: 4, timeSpentSeconds: 45, completedAt: Date.now() - 7200000 }
+    ];
+  });
+
+  const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('Toutes');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sharedImageViewing, setSharedImageViewing] = useState<UploadedImage | null>(null);
+
+  const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
+  const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
+  const [editingGame, setEditingGame] = useState<GameItem | null>(null);
+
+  const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
+    try {
+      return localStorage.getItem('gazette_user_email') || '';
+    } catch (e) {
+      return '';
+    }
+  });
+
+  // INITIALIZE playingGame SYNCHRONOUSLY SO URLS LIKE #g=178868 RENDER THE GAME IMMEDIATELY!
+  const [playingGame, setPlayingGame] = useState<GameItem | null>(() => {
+    const urlCode = extractGameCodeFromUrl();
+    if (urlCode) {
+      return resolveGameSynchronously(urlCode.code, urlCode.payload, games);
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    try {
+      if (currentUserEmail) {
+        localStorage.setItem('gazette_user_email', currentUserEmail);
+      } else {
+        localStorage.removeItem('gazette_user_email');
+      }
+    } catch (e) {}
+  }, [currentUserEmail]);
+
+  // Helper to get unlocked games for a member
+  const getUserUnlockedGameIds = (email: string): string[] => {
+    if (!email) return [];
+    try {
+      const saved = localStorage.getItem(`gazette_unlocked_${email.trim().toLowerCase()}`);
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+
+  const unlockGameForUser = (email: string, gameId: string) => {
+    if (!email || !gameId) return;
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const current = getUserUnlockedGameIds(cleanEmail);
+      if (!current.includes(gameId)) {
+        const updated = [...current, gameId];
+        localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(updated));
+      }
+    } catch (e) {}
+  };
+
+  // If initial playingGame is present, unlock it for user if logged in
+  useEffect(() => {
+    if (playingGame && currentUserEmail) {
+      unlockGameForUser(currentUserEmail, playingGame.id);
+    }
+  }, [playingGame, currentUserEmail]);
+
+  useEffect(() => {
+    localStorage.setItem('gamecraft_games', JSON.stringify(games));
+  }, [games]);
+
+  useEffect(() => {
+    localStorage.setItem('gamecraft_scores', JSON.stringify(scores));
+  }, [scores]);
+
+  // Prevent unwanted shortcuts/source inspection
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'PrintScreen' ||
+        (e.ctrlKey && (e.key === 'p' || e.key === 's' || e.key === 'u' || e.key === 'i')) ||
+        (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) ||
+        e.key === 'F12'
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Sync shared games from server
+  useEffect(() => {
+    fetch('/api/games')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.games) && data.games.length > 0) {
+          setGames(prev => {
+            const list = [...prev];
+            for (const sGame of data.games) {
+              const idx = list.findIndex(g => g.id === sGame.id || (sGame.shortCode && g.shortCode === sGame.shortCode));
+              if (idx >= 0) {
+                list[idx] = sGame;
+              } else {
+                list.unshift(sGame);
+              }
+            }
+            return list;
+          });
+        }
+      })
+      .catch(e => console.warn("Could not sync server games", e));
+  }, []);
+
+  // Hash & URL Routing handling
+  useEffect(() => {
+    const handleHashChange = async () => {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+
+      // 1. Handle Shortened Image URL
+      if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+        const shortId = hash.replace('#i=', '').replace('#img=', '').replace('#i_', '') || new URLSearchParams(search).get('i') || '';
+        if (shortId) {
+          try {
+            const savedImgs = localStorage.getItem('sticky_uploaded_images');
+            if (savedImgs) {
+              const parsed = JSON.parse(savedImgs);
+              const foundImg = parsed.find((i: UploadedImage) => i.shortId === shortId || i.id === shortId);
+              if (foundImg) {
+                setSharedImageViewing(foundImg);
+                setPlayingGame(null);
+                return;
+              }
+            }
+          } catch (e) {
+            console.error(e);
+          }
+        }
+      } else {
+        setSharedImageViewing(null);
+      }
+
+      // 2. Handle Game Direct URL
+      const urlCode = extractGameCodeFromUrl();
+      if (urlCode) {
+        const found = resolveGameSynchronously(urlCode.code, urlCode.payload, games);
+        if (found) {
+          if (currentUserEmail) {
+            unlockGameForUser(currentUserEmail, found.id);
+          }
+          setPlayingGame(found);
+          return;
+        }
+      } else {
+        setPlayingGame(null);
+      }
+    };
+
+    handleHashChange();
+    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
+    };
+  }, [games, currentUserEmail]);
+
+  const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
+    setGames(prev => {
+      const exists = prev.some(g => g.id === savedGame.id);
+      if (exists) {
+        return prev.map(g => g.id === savedGame.id ? savedGame : g);
+      }
+      return [savedGame, ...prev];
+    });
+    setEditingGame(null);
+    setActiveTab('games');
+
+    try {
+      await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(savedGame)
+      });
+    } catch (e) {
+      console.warn("Could not sync game to server:", e);
+    }
+  };
+
+  const handleEditGame = (game: GameItem) => {
+    setEditingGame(game);
+    setPlayingGame(null);
+    window.location.hash = '';
+    setActiveTab('create');
+  };
+
+  const handleDeleteGame = async (gameId: string) => {
+    setGames(prev => prev.filter(g => g.id !== gameId));
+    try {
+      await fetch(`/api/games/${encodeURIComponent(gameId)}`, { method: 'DELETE' });
+    } catch (e) {
+      console.warn("Could not delete game on server:", e);
+    }
+  };
+
+  const handleGameComplete = (score: number, maxScore: number, timeSpent: number, moves?: number) => {
+    if (!playingGame) return;
+
+    const resolvedPlayerName = currentUserEmail || 'Invité';
+    const newScoreRecord: PlayerScore = {
+      id: 'score-' + Date.now(),
+      gameId: playingGame.id,
+      playerName: resolvedPlayerName,
+      score,
+      maxScore,
+      timeSpentSeconds: timeSpent,
+      completedAt: Date.now(),
+      moves
+    };
+    setScores(prev => [newScoreRecord, ...prev]);
+
+    setGames(prev => prev.map(g => {
+      if (g.id === playingGame.id) {
+        const plays = (g.stats?.playsCount || 0) + 1;
+        const completions = (g.stats?.completionsCount || 0) + 1;
+        return {
+          ...g,
+          stats: { ...g.stats, playsCount: plays, completionsCount: completions }
+        };
+      }
+      return g;
+    }));
+  };
+
+  // ==========================================
+  // VIEW 1: DIRECT SINGLE GAME PORTAL (FOR GUEST OR MEMBER WITH DIRECT LINK)
+  // ==========================================
+  if (playingGame) {
+    return (
+      <SingleGamePortal
+        game={playingGame}
+        currentUserEmail={currentUserEmail}
+        onLoginOrRegister={(email) => {
+          setCurrentUserEmail(email);
+          unlockGameForUser(email, playingGame.id);
+        }}
+        onLogout={() => {
+          setCurrentUserEmail('');
+        }}
+        onGameCompleted={(score, maxScore, timeSpent, moves) => {
+          handleGameComplete(score, maxScore, timeSpent, moves);
+        }}
+        onOpenMemberDashboard={() => {
+          setPlayingGame(null);
+          window.location.hash = '#dashboard';
+        }}
+      />
+    );
+  }
+
+  // ==========================================
+  // VIEW 2: SHARED IMAGE VIEWER
+  // ==========================================
+  if (sharedImageViewing) {
+    return (
+      <SharedImageViewer
+        image={sharedImageViewing}
+        onBackToApp={() => {
+          setSharedImageViewing(null);
+          window.location.hash = '';
+        }}
+      />
+    );
+  }
+
+  // ==========================================
+  // VIEW 3: MEMBER DASHBOARD (NON-ADMIN MEMBER)
+  // ==========================================
+  if (currentUserEmail && !isAdminEmail(currentUserEmail)) {
+    const userUnlockedIds = getUserUnlockedGameIds(currentUserEmail);
+    const unlockedGames = games.filter(g => 
+      userUnlockedIds.includes(g.id) || 
+      scores.some(s => s.gameId === g.id && (s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]))
+    );
+
+    return (
+      <MemberDashboardView
+        currentUserEmail={currentUserEmail}
+        unlockedGames={unlockedGames}
+        scores={scores}
+        onPlayGame={(game) => {
+          setPlayingGame(game);
+          window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+        }}
+        onLogout={() => {
+          setCurrentUserEmail('');
+          window.location.hash = '';
+        }}
+      />
+    );
+  }
+
+  // ==========================================
+  // VIEW 4: UNAUTHENTICATED VISITOR PORTAL (ROOT URL OR DEFAULT GAME)
+  // ==========================================
+  if (!currentUserEmail) {
+    const defaultGame = games.find(g => g.id === 'game-178868' || g.shortCode === '178868') || games[0] || GAZETTE_178868_GAME;
+    return (
+      <SingleGamePortal
+        game={defaultGame}
+        currentUserEmail={currentUserEmail}
+        onLoginOrRegister={(email, isNewAccount) => {
+          setCurrentUserEmail(email);
+          unlockGameForUser(email, defaultGame.id);
+        }}
+        onLogout={() => {
+          setCurrentUserEmail('');
+        }}
+        onGameCompleted={(score, maxScore, timeSpent, moves) => {
+          handleGameComplete(score, maxScore, timeSpent, moves);
+        }}
+        onOpenMemberDashboard={() => {
+          setPlayingGame(null);
+          window.location.hash = '#dashboard';
+        }}
+      />
+    );
+  }
+
+  // ==========================================
+  // VIEW 5: ADMIN CREATOR STUDIO (STICKY & KAWAII / KARINECREA ONLY)
+  // ==========================================
+  return (
+    <div className="min-h-screen w-full bg-[#FFFBFB] font-sans text-slate-800 flex flex-col select-none">
+      <Header
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        gamesCount={games.length}
+        currentUserEmail={currentUserEmail}
+        setCurrentUserEmail={setCurrentUserEmail}
+      />
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-8">
+        {activeTab === 'create' ? (
+          <GameCreator
+            initialGame={editingGame}
+            onSaveGame={handleSaveOrUpdateGame}
+            onPreviewGame={(previewGame) => {
+              setPlayingGame(previewGame);
+            }}
+            onCancel={() => {
+              setEditingGame(null);
+              setActiveTab('games');
+            }}
+          />
+        ) : activeTab === 'uploader' ? (
+          <ImageUploader />
+        ) : activeTab === 'generator' ? (
+          <GeneratorHub games={games} onPlayGame={(g) => setPlayingGame(g)} />
+        ) : activeTab === 'stats' ? (
+          <div className="space-y-6 max-w-7xl mx-auto">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-2xl font-extrabold text-slate-800">Statistiques Globales • Studio Admin</h2>
+                <p className="text-slate-500 text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
+                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Jeux Actifs</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
+                  <span className="text-xs text-purple-600 font-bold">Modèles ✨</span>
+                </div>
+              </div>
+              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
+                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Parties Jouées Abonnés</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-purple-700">{scores.length}</span>
+                  <span className="text-xs text-purple-600 font-bold">Parties ✨</span>
+                </div>
+              </div>
+              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
+                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Taux de Réussite</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-slate-800">
+                    {scores.length > 0 ? Math.round((scores.reduce((a, b) => a + (b.score / b.maxScore), 0) / scores.length) * 100) + '%' : '0%'}
+                  </span>
+                  <span className="text-xs text-purple-600 font-bold">Moyen ✨</span>
+                </div>
+              </div>
+            </div>
+
+            {!selectedMemberStats ? (
+              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
+                <h3 className="font-extrabold text-slate-800 mb-4 text-lg">Membres & Joueurs Enregistrés</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  {Array.from(new Set(scores.map(s => s.playerName))).map(member => {
+                    const memberScores = scores.filter(s => s.playerName === member);
+                    return (
+                      <button
+                        key={member}
+                        onClick={() => setSelectedMemberStats(member)}
+                        className="p-4 bg-purple-50/60 hover:bg-purple-100/80 text-purple-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-purple-100"
+                      >
+                        <div className="text-sm truncate">{member}</div>
+                        <div className="text-xs text-purple-600 font-medium mt-1">{memberScores.length} parties</div>
+                      </button>
+                    );
+                  })}
+                  {scores.length === 0 && (
+                    <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun joueur n'a encore participé.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
+                <div className="flex justify-between items-center mb-6">
+                  <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                    Activité de <span className="text-purple-700">{selectedMemberStats}</span>
+                  </h3>
+                  <button 
+                    onClick={() => setSelectedMemberStats(null)} 
+                    className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
+                  >
+                    Retour aux membres
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  {Object.entries(
+                    scores.filter(s => s.playerName === selectedMemberStats).reduce((acc, s) => {
+                      if (!acc[s.gameId]) acc[s.gameId] = { plays: 0, score: 0, maxScore: 0, date: 0 };
+                      acc[s.gameId].plays++;
+                      acc[s.gameId].score += s.score;
+                      acc[s.gameId].maxScore += s.maxScore;
+                      acc[s.gameId].date = Math.max(acc[s.gameId].date, s.completedAt);
+                      return acc;
+                    }, {} as Record<string, { plays: number, score: number, maxScore: number, date: number }>)
+                  ).sort((a: any, b: any) => b[1].date - a[1].date).map(([gameId, data]: [string, any]) => {
+                    const game = games.find(g => g.id === gameId);
+                    const rate = data.maxScore > 0 ? Math.round((data.score / data.maxScore) * 100) : 0;
+                    return (
+                      <div key={gameId} className="p-4 bg-purple-50/40 rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <div className="font-bold text-slate-800 text-base">{game?.title || 'Jeu supprimé'}</div>
+                          <div className="text-xs text-slate-500 font-medium mt-1">
+                            Joué <span className="font-bold text-purple-700">{data.plays} fois</span> • Dernier essai : {new Date(data.date).toLocaleDateString()}
+                          </div>
+                        </div>
+                        <div className="text-left sm:text-right">
+                          <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mb-0.5">Taux de réussite global</div>
+                          <div className={`font-black text-xl ${rate >= 75 ? 'text-purple-700' : rate >= 40 ? 'text-purple-500' : 'text-slate-500'}`}>
+                            {rate}%
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6 max-w-7xl mx-auto">
+            {/* TOP SUMMARY STATS */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              <div className="bg-[#FFF9C4]/60 p-6 rounded-3xl border border-[#FEF08A] shadow-2xs">
+                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Jeux Actifs ({games.length} Modèles)</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
+                  <span className="text-xs text-[#A16207] font-bold">Prêts 🌸</span>
+                </div>
+              </div>
+              <div className="bg-[#FFE4E6]/60 p-6 rounded-3xl border border-[#FECDD3] shadow-2xs">
+                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Parties Totales</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-[#E11D48]">{scores.length}</span>
+                  <span className="text-xs text-[#E11D48] font-bold">Abonnés ✨</span>
+                </div>
+              </div>
+              <div className="bg-[#D1FAE5]/60 p-6 rounded-3xl border border-[#A7F3D0] shadow-2xs">
+                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Mode d'accès</p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xl font-extrabold text-[#047857]">100% en Ligne</span>
+                  <span className="text-xs text-[#047857]/80 font-bold">Liens directs 🎀</span>
+                </div>
+              </div>
+            </div>
+
+            {/* MAIN GAMES LIST CARD */}
+            <div className="bg-white border border-[#FFE3E8] rounded-3xl shadow-2xs overflow-hidden">
+              <div className="px-6 py-5 border-b border-[#FFE3E8] flex flex-wrap items-center justify-between gap-4 bg-[#FFF5F7]/40">
+                <div>
+                  <h2 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                    <span>Studio Créateur • Sticky & Kawaii</span>
+                    <span className="text-xs px-3 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold">
+                      👑 Mode Administrateur
+                    </span>
+                    <span className="text-xs px-3 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] font-bold">
+                      {games.length} jeu(x)
+                    </span>
+                  </h2>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Gérez vos jeux, modifiez les paramètres, ou copiez les liens publics pour vos publications.
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingGame(null);
+                    setActiveTab('create');
+                  }}
+                  className="bg-[#FF758F] hover:bg-[#FF5277] text-white px-5 py-2.5 rounded-full text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                >
+                  <PlusCircle className="w-4 h-4 text-white" />
+                  <span>Créer un nouveau jeu</span>
+                </button>
+              </div>
+
+              {/* CATEGORY FILTERING TABS & SEARCH BAR */}
+              <div className="px-6 py-4 border-b border-[#FFE3E8] bg-[#FFFBFB] space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                    {[
+                      { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid },
+                      { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen },
+                      { id: 'Mémoire', label: 'Mémoire & Cartes', icon: Brain },
+                      { id: 'Logique', label: 'Logique & Puzzles', icon: Puzzle },
+                      { id: 'Quiz', label: 'Quiz & Culture', icon: HelpCircle },
+                    ].map((cat) => {
+                      const Icon = cat.icon;
+                      const count = cat.id === 'Toutes'
+                        ? games.length
+                        : games.filter(g => getGameCategory(g) === cat.id).length;
+
+                      const isSelected = selectedCategoryFilter === cat.id;
+
+                      return (
+                        <button
+                          key={cat.id}
+                          onClick={() => setSelectedCategoryFilter(cat.id)}
+                          className={`px-4 py-2 rounded-full text-xs font-black flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                            isSelected
+                              ? 'bg-[#FF758F] text-white shadow-sm scale-[1.02]'
+                              : 'bg-white text-slate-600 hover:bg-[#FFE4E6]/50 border border-[#FFE3E8]'
+                          }`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
+                          <span>{cat.label}</span>
+                          <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
+                            isSelected ? 'bg-white text-[#E11D48]' : 'bg-[#FFE4E6] text-[#E11D48]'
+                          }`}>
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* SEARCH INPUT */}
+                  <div className="relative shrink-0 md:w-60">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Rechercher par titre..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full bg-white border border-[#FFE3E8] rounded-full pl-9 pr-8 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#FF758F] shadow-2xs"
+                    />
+                    {searchQuery && (
+                      <button
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* GAME CARDS GRID */}
+              {(() => {
+                const displayGames = games.filter(game => {
+                  const matchesCategory = selectedCategoryFilter === 'Toutes' || getGameCategory(game) === selectedCategoryFilter;
+                  const matchesSearch = !searchQuery || 
+                    game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                    game.description.toLowerCase().includes(searchQuery.toLowerCase());
+                  return matchesCategory && matchesSearch;
+                });
+
+                if (displayGames.length === 0) {
+                  return (
+                    <div className="p-12 text-center max-w-md mx-auto">
+                      <p className="text-sm font-extrabold text-slate-700 mb-2">
+                        Aucun jeu trouvé
+                      </p>
+                      <button
+                        onClick={() => {
+                          setSelectedCategoryFilter('Toutes');
+                          setSearchQuery('');
+                        }}
+                        className="text-xs font-bold bg-[#FFF0F3] text-[#E11D48] px-4 py-2 rounded-full border border-[#FECDD3]"
+                      >
+                        Réinitialiser les filtres
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {displayGames.map(game => (
+                      <GameCard
+                        key={game.id}
+                        game={game}
+                        canEdit={true}
+                        onEdit={handleEditGame}
+                        onPlay={(g) => {
+                          setPlayingGame(g);
+                          window.location.hash = `#g=${g.shortCode || g.id.replace('game-', '')}`;
+                        }}
+                        onViewStats={g => setSelectedGameForStats(g)}
+                        onDelete={handleDeleteGame}
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {selectedGameForStats && (
+        <SubscriberStatsModal
+          game={selectedGameForStats}
+          scores={scores}
+          onClose={() => setSelectedGameForStats(null)}
+        />
+      )}
+    </div>
+  );
+}

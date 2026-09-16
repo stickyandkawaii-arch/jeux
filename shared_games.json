@@ -1,0 +1,25 @@
+[
+  {
+    "id": "game-178868",
+    "shortCode": "178868",
+    "title": "Gazette Septembre 2025",
+    "description": "Édition spéciale de la Gazette de Septembre 2025 ! Reconstituez le puzzle coulissant interactif en déplaçant les pièces.",
+    "gameType": "slidingpuzzle",
+    "category": "Logique",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "rose",
+    "createdAt": 1725696000000,
+    "data": {
+      "gridSize": 3,
+      "imageUrl": "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80"
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": true
+    },
+    "stats": {
+      "playsCount": 34,
+      "completionsCount": 30
+    }
+  }
+]
