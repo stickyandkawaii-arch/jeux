@@ -6,7 +6,7 @@ export const OfficialShopHeader: React.FC = () => {
 
   return (
     <header className="w-full bg-white border-b border-stone-200/80 font-sans shrink-0 z-40 select-none shadow-2xs">
-      {/* 1. TOP ANNOUNCEMENT BANNER */}
+      {/* 1. TOP ANNOUNCEMENT BANNER (Patreon "S'abonner" opens in _blank) */}
       <a
         href="https://www.patreon.com/c/Stickyandkawaii62"
         target="_blank"
@@ -33,11 +33,9 @@ export const OfficialShopHeader: React.FC = () => {
         {/* DESKTOP LEFT BALANCER */}
         <div className="hidden md:flex items-center w-28"></div>
 
-        {/* CENTER MASCOT LOGO (LARGER SCALE) */}
+        {/* CENTER MASCOT LOGO */}
         <a
           href="https://stickyandkawaii.eu"
-          target="_blank"
-          rel="noopener noreferrer"
           className="flex flex-col items-center group transition-transform hover:scale-105"
           title="Sticky & Kawaii - Boutique Officielle"
         >
@@ -57,8 +55,6 @@ export const OfficialShopHeader: React.FC = () => {
         <div className="flex items-center gap-5 text-stone-800">
           <a
             href="https://stickyandkawaii.eu/produits"
-            target="_blank"
-            rel="noopener noreferrer"
             className="p-1.5 hover:text-[#5B2E91] transition-colors"
             title="Rechercher sur la boutique"
           >
@@ -66,8 +62,6 @@ export const OfficialShopHeader: React.FC = () => {
           </a>
           <a
             href="https://stickyandkawaii.eu/panier"
-            target="_blank"
-            rel="noopener noreferrer"
             className="p-1.5 hover:text-[#5B2E91] transition-colors relative"
             title="Mon Panier"
           >
@@ -76,12 +70,10 @@ export const OfficialShopHeader: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. DESKTOP NAVIGATION BAR (LARGER TYPOGRAPHY & GENEROUS GAPS) */}
+      {/* 3. DESKTOP NAVIGATION BAR */}
       <nav className="hidden md:flex items-center justify-center gap-8 lg:gap-12 py-3 sm:py-4 text-sm sm:text-[15px] lg:text-base font-semibold tracking-wider text-[#4A3B32]">
         <a
           href="https://stickyandkawaii.eu"
-          target="_blank"
-          rel="noopener noreferrer"
           className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors"
         >
           ACCUEIL
@@ -89,8 +81,6 @@ export const OfficialShopHeader: React.FC = () => {
 
         <a
           href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
-          target="_blank"
-          rel="noopener noreferrer"
           className="hover:text-[#4C2882] transition-colors"
         >
           NOUVEAUTES
@@ -99,8 +89,6 @@ export const OfficialShopHeader: React.FC = () => {
         <div className="relative group">
           <a
             href="https://stickyandkawaii.eu/produits"
-            target="_blank"
-            rel="noopener noreferrer"
             className="flex items-center gap-1.5 hover:text-[#4C2882] transition-colors py-1"
           >
             <span>BOUTIQUE</span>
@@ -110,16 +98,12 @@ export const OfficialShopHeader: React.FC = () => {
           <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-3 w-48 z-50 animate-fade-in">
             <a
               href="https://stickyandkawaii.eu/produits"
-              target="_blank"
-              rel="noopener noreferrer"
               className="block py-2 px-3 hover:bg-stone-50 rounded-lg text-sm text-stone-700 font-semibold"
             >
               Tous les produits
             </a>
             <a
               href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
-              target="_blank"
-              rel="noopener noreferrer"
               className="block py-2 px-3 hover:bg-stone-50 rounded-lg text-sm text-stone-700 font-semibold"
             >
               Nouveautés
@@ -158,8 +142,6 @@ export const OfficialShopHeader: React.FC = () => {
 
         <a
           href="https://stickyandkawaii.eu/contact"
-          target="_blank"
-          rel="noopener noreferrer"
           className="hover:text-[#4C2882] transition-colors"
         >
           ME CONTACTER
@@ -171,24 +153,18 @@ export const OfficialShopHeader: React.FC = () => {
         <nav className="md:hidden bg-[#FFFBFB] border-t border-stone-200 p-5 space-y-3.5 animate-fade-in text-base font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
-            target="_blank"
-            rel="noopener noreferrer"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100 text-[#4C2882]"
           >
             ACCUEIL
           </a>
           <a
             href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
-            target="_blank"
-            rel="noopener noreferrer"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100"
           >
             NOUVEAUTES
           </a>
           <a
             href="https://stickyandkawaii.eu/produits"
-            target="_blank"
-            rel="noopener noreferrer"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100"
           >
             PRODUITS / BOUTIQUE
@@ -199,13 +175,11 @@ export const OfficialShopHeader: React.FC = () => {
             rel="noopener noreferrer"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100 text-rose-600 flex items-center justify-between"
           >
-            <span>THE SNAIL'S GAZETTE</span>
+            <span>THE SNAIL'S GAZETTE (S'abonner)</span>
             <ExternalLink className="w-5 h-5" />
           </a>
           <a
             href="https://stickyandkawaii.eu/contact"
-            target="_blank"
-            rel="noopener noreferrer"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100"
           >
             ME CONTACTER
@@ -213,8 +187,6 @@ export const OfficialShopHeader: React.FC = () => {
           <div className="pt-3 border-t border-stone-200 flex gap-2">
             <a
               href="https://stickyandkawaii.eu/panier"
-              target="_blank"
-              rel="noopener noreferrer"
               className="flex-1 py-3 px-4 bg-stone-100 rounded-xl text-center text-sm font-bold text-stone-700 flex items-center justify-center gap-2"
             >
               <ShoppingCart className="w-5 h-5" />
