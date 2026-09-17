@@ -13,7 +13,7 @@ import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, query, where } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
@@ -475,6 +475,11 @@ export default function App() {
     return () => clearInterval(interval);
   }, [games, scores]);
 
+  const gamesRef = useRef<GameItem[]>(games);
+  useEffect(() => {
+    gamesRef.current = games;
+  }, [games]);
+
   // Hash & URL Routing handling
   useEffect(() => {
     const handleHashChange = async () => {
@@ -507,13 +512,66 @@ export default function App() {
       // 2. Handle Game Direct URL
       const urlCode = extractGameCodeFromUrl();
       if (urlCode) {
-        const found = resolveGameSynchronously(urlCode.code, urlCode.payload, games);
+        // Optimistic local resolve
+        const found = resolveGameSynchronously(urlCode.code, urlCode.payload, gamesRef.current);
         if (found) {
           if (currentUserEmail) {
             unlockGameForUser(currentUserEmail, found.id);
           }
           setPlayingGame(found);
-          return;
+        }
+
+        // ASYNC CLOUD FETCH TO ENSURE WE HAVE THE LATEST VERSION
+        const code = urlCode.code;
+        try {
+          let latestGame: GameItem | null = null;
+          const directId = code.startsWith('game-') ? code : `game-${code}`;
+          
+          // First try by ID
+          const docSnap = await getDoc(doc(db, 'games', directId));
+          if (docSnap.exists()) {
+            latestGame = { id: docSnap.id, ...docSnap.data() } as GameItem;
+          } else {
+            // Then try by shortCode
+            const q = query(collection(db, 'games'), where('shortCode', '==', code));
+            const querySnap = await getDocs(q);
+            if (!querySnap.empty) {
+              const d = querySnap.docs[0];
+              latestGame = { id: d.id, ...d.data() } as GameItem;
+            }
+          }
+          
+          if (latestGame) {
+            // Check if latest game is newer or if we didn't have a found local version
+            const localTime = found ? (found.updatedAt || found.createdAt || 0) : 0;
+            const cloudTime = latestGame.updatedAt || latestGame.createdAt || 0;
+            
+            if (!found || cloudTime > localTime) {
+              if (currentUserEmail) {
+                unlockGameForUser(currentUserEmail, latestGame.id);
+              }
+              setPlayingGame(latestGame);
+              
+              // Also update the local games array silently so it persists
+              setGames(prev => {
+                const updated = [...prev];
+                const idx = updated.findIndex(g => g.id === latestGame!.id);
+                if (idx >= 0) {
+                  updated[idx] = latestGame!;
+                } else {
+                  updated.unshift(latestGame!);
+                }
+                return updated;
+              });
+            }
+          } else if (!found) {
+            // Wait, we shouldn't reset if it's the 178868 fallback
+            if (code !== '178868' && !code.includes('178868')) {
+              setPlayingGame(null);
+            }
+          }
+        } catch (err) {
+          console.error("Error fetching latest game from cloud:", err);
         }
       } else {
         setPlayingGame(null);
@@ -527,7 +585,7 @@ export default function App() {
       window.removeEventListener('hashchange', handleHashChange);
       window.removeEventListener('popstate', handleHashChange);
     };
-  }, [games, currentUserEmail]);
+  }, [currentUserEmail]);
 
   const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
     const gameWithTimestamp: GameItem = {
