@@ -736,7 +736,11 @@ export default function App() {
         lastSyncTime={lastSyncTime}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-8">
+      <main className={`flex-1 w-full py-6 md:py-8 space-y-8 transition-all ${
+        activeTab === 'create'
+          ? 'w-full max-w-[99vw] xl:max-w-[98%] 2xl:max-w-[1920px] mx-auto px-2 sm:px-4 md:px-6'
+          : 'max-w-7xl mx-auto px-4 sm:px-8'
+      }`}>
         {activeTab === 'create' ? (
           <GameCreator
             initialGame={editingGame}
@@ -752,7 +756,11 @@ export default function App() {
         ) : activeTab === 'uploader' ? (
           <ImageUploader />
         ) : activeTab === 'generator' ? (
-          <GeneratorHub games={games} onPlayGame={(g) => setPlayingGame(g)} />
+          <GeneratorHub 
+            games={games} 
+            onPlayGame={(g) => setPlayingGame(g)} 
+            onSaveGame={handleSaveOrUpdateGame}
+          />
         ) : activeTab === 'stats' ? (
           <div className="space-y-6 max-w-7xl mx-auto">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -921,9 +929,9 @@ export default function App() {
               </div>
 
               {/* CATEGORY FILTERING TABS & SEARCH BAR */}
-              <div className="px-6 py-4 border-b border-[#FFE3E8] bg-[#FFFBFB] space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+              <div className="px-6 py-4 border-b border-[#FFE3E8] bg-white">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                  <div className="flex items-center flex-wrap gap-2">
                     {[
                       { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid },
                       { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen },
@@ -942,16 +950,16 @@ export default function App() {
                         <button
                           key={cat.id}
                           onClick={() => setSelectedCategoryFilter(cat.id)}
-                          className={`px-4 py-2 rounded-full text-xs font-black flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                          className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
                             isSelected
-                              ? 'bg-[#FF758F] text-white shadow-sm scale-[1.02]'
-                              : 'bg-white text-slate-600 hover:bg-[#FFE4E6]/50 border border-[#FFE3E8]'
+                              ? 'bg-[#FF758F] text-white shadow-xs scale-[1.02]'
+                              : 'bg-[#FFF8F9] text-slate-600 hover:bg-[#FFEAEF] hover:text-slate-900 border border-[#FFE3E8]'
                           }`}
                         >
-                          <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
                           <span>{cat.label}</span>
-                          <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
-                            isSelected ? 'bg-white text-[#E11D48]' : 'bg-[#FFE4E6] text-[#E11D48]'
+                          <span className={`text-[10px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full font-extrabold ${
+                            isSelected ? 'bg-white text-[#FF758F]' : 'bg-[#FFE4E8] text-[#E11D48]'
                           }`}>
                             {count}
                           </span>
@@ -961,19 +969,20 @@ export default function App() {
                   </div>
 
                   {/* SEARCH INPUT */}
-                  <div className="relative shrink-0 md:w-60">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <div className="relative shrink-0 w-full lg:w-64">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Rechercher par titre..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full bg-white border border-[#FFE3E8] rounded-full pl-9 pr-8 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#FF758F] shadow-2xs"
+                      className="w-full bg-[#FFF8F9] hover:bg-white focus:bg-white border border-[#FFE3E8] rounded-full pl-9.5 pr-8 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F] focus:ring-2 focus:ring-[#FF758F]/20 shadow-2xs transition-all"
                     />
                     {searchQuery && (
                       <button
                         onClick={() => setSearchQuery('')}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+                        aria-label="Effacer la recherche"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer p-0.5"
                       >
                         ✕
                       </button>

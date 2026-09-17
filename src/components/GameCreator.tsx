@@ -2,6 +2,9 @@ import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
 import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import { WordSearchEditor } from './WordSearchEditor';
+import { FortuneWheelGenerator } from './FortuneWheelGenerator';
+import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
 
 interface GameCreatorProps {
   initialGame?: GameItem | null;
@@ -74,7 +77,103 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     if (initialGame?.gameType === 'wordsearch' && initialGame.data?.words) {
       return initialGame.data.words;
     }
-    return ["CHAT", "CHIEN", "OISEAU"];
+    return ["CHAT", "CHIEN", "OISEAU", "LAPIN"];
+  });
+  const [wordSearchHiddenWord, setWordSearchHiddenWord] = useState<string>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.hiddenWord) {
+      return initialGame.data.hiddenWord;
+    }
+    return "";
+  });
+  const [wordSearchHiddenWordClue, setWordSearchHiddenWordClue] = useState<string>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.hiddenWordClue) {
+      return initialGame.data.hiddenWordClue;
+    }
+    return "";
+  });
+  const [wordSearchMinGridSize, setWordSearchMinGridSize] = useState<number>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.minGridSize) {
+      return initialGame.data.minGridSize;
+    }
+    return 12;
+  });
+  const [wordSearchAllowedDirections, setWordSearchAllowedDirections] = useState<WordSearchDirection[]>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.allowedDirections) {
+      return initialGame.data.allowedDirections;
+    }
+    return ALL_DIRECTIONS;
+  });
+  const [wordSearchShape, setWordSearchShape] = useState<WordSearchShape>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.shape) {
+      return initialGame.data.shape;
+    }
+    return 'square';
+  });
+  const [wordSearchWordMedia, setWordSearchWordMedia] = useState<Record<string, any>>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.wordMedia) {
+      return initialGame.data.wordMedia;
+    }
+    return {};
+  });
+  const [wordSearchClueMode, setWordSearchClueMode] = useState<'words' | 'definitions'>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.clueMode) {
+      return initialGame.data.clueMode;
+    }
+    return 'words';
+  });
+  const [wordSearchDefsPos, setWordSearchDefsPos] = useState<'right' | 'bottom' | 'left' | 'hidden'>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.definitionsPosition) {
+      return initialGame.data.definitionsPosition;
+    }
+    return 'right';
+  });
+  const [wordSearchShowFirstLetter, setWordSearchShowFirstLetter] = useState<boolean>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.showFirstLetterClue !== undefined) {
+      return initialGame.data.showFirstLetterClue;
+    }
+    return false;
+  });
+  const [wordSearchLetterCase, setWordSearchLetterCase] = useState<'upper' | 'lower'>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.letterCase) {
+      return initialGame.data.letterCase;
+    }
+    return 'upper';
+  });
+  const [wordSearchRemoveAccents, setWordSearchRemoveAccents] = useState<boolean>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.removeAccents !== undefined) {
+      return initialGame.data.removeAccents;
+    }
+    return true;
+  });
+  const [wordSearchHighlightTheme, setWordSearchHighlightTheme] = useState<string>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.highlightTheme) {
+      return initialGame.data.highlightTheme;
+    }
+    return 'pastel';
+  });
+  const [wordSearchRegenOnVisit, setWordSearchRegenOnVisit] = useState<boolean>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.regenerateOnEachVisit !== undefined) {
+      return initialGame.data.regenerateOnEachVisit;
+    }
+    return true;
+  });
+  const [wordSearchEmptyCellsMode, setWordSearchEmptyCellsMode] = useState<'colored_empty' | 'random_letters'>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.emptyCellsMode) {
+      return initialGame.data.emptyCellsMode;
+    }
+    return 'colored_empty';
+  });
+  const [wordSearchEmptyCellColor, setWordSearchEmptyCellColor] = useState<'amber' | 'slate' | 'sky' | 'lavender' | 'rose' | 'emerald'>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.emptyCellColor) {
+      return initialGame.data.emptyCellColor;
+    }
+    return 'amber';
+  });
+  const [wordSearchSavedGrid, setWordSearchSavedGrid] = useState<any>(() => {
+    if (initialGame?.gameType === 'wordsearch' && initialGame.data?.savedGrid) {
+      return initialGame.data.savedGrid;
+    }
+    return null;
   });
   const [hangmanItems, setHangmanItems] = useState(() => {
     if (initialGame?.gameType === 'hangman' && Array.isArray(initialGame.data)) {
@@ -202,7 +301,25 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     if (gameType === 'quiz') gameData = { questions: quizQuestions };
     else if (gameType === 'wordsearch') {
        const filteredWords = wordSearchWords.filter(w => w.trim().length > 0);
-       gameData = { words: filteredWords.length > 0 ? filteredWords : ["VIDE"] };
+       gameData = {
+         words: filteredWords.length > 0 ? filteredWords : ["VIDE"],
+         wordMedia: wordSearchWordMedia,
+         clueMode: wordSearchClueMode,
+         hiddenWord: wordSearchHiddenWord.trim(),
+         hiddenWordClue: wordSearchHiddenWordClue.trim(),
+         minGridSize: wordSearchMinGridSize,
+         allowedDirections: wordSearchAllowedDirections,
+         shape: wordSearchShape,
+         definitionsPosition: wordSearchDefsPos,
+         showFirstLetterClue: wordSearchShowFirstLetter,
+         letterCase: wordSearchLetterCase,
+         removeAccents: wordSearchRemoveAccents,
+         highlightTheme: wordSearchHighlightTheme,
+         regenerateOnEachVisit: wordSearchRegenOnVisit,
+         emptyCellsMode: wordSearchEmptyCellsMode,
+         emptyCellColor: wordSearchEmptyCellColor,
+         savedGrid: wordSearchSavedGrid,
+       };
     }
     else if (gameType === 'hangman') gameData = hangmanItems;
     else if (gameType === 'memory') gameData = memoryItems;
@@ -401,14 +518,18 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   };
 
   const interactiveGameTypes = [
-    { type: 'quiz', label: 'Quiz Interactif', icon: Brain },
     { type: 'wordsearch', label: 'Mots Mêlés', icon: BookOpen },
+    { type: 'quiz', label: 'Quiz Interactif', icon: Brain },
     { type: 'hangman', label: 'Le Pendu', icon: HelpCircle },
     { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles },
     { type: 'slidingpuzzle', label: 'Puzzle Coulissant', icon: Grid },
     { type: 'scramble', label: 'Brouillage de mots', icon: Shuffle },
     { type: 'flashcards', label: 'Cartes Éclair', icon: Layers },
-    { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2 }
+    { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2 },
+    { type: 'fortune_wheel', label: 'Roue de la Fortune', icon: Sparkles },
+    { type: 'sudoku', label: 'Sudoku Kawaii', icon: Grid },
+    { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle },
+    { type: 'association', label: 'Association & Paires', icon: Layers }
   ];
 
   const printableGameTypes = [
@@ -416,14 +537,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   ];
 
   return (
-    <div className="max-w-4xl mx-auto p-6 md:p-10 bg-white rounded-3xl shadow-sm border-2 border-sky-100 mb-12">
+    <div className="w-full mx-auto p-4 sm:p-6 md:p-8 lg:p-10 bg-white rounded-3xl shadow-sm border-2 border-sky-100 mb-12">
       <div className="flex justify-between items-center mb-6 pb-4 border-b border-sky-100">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2">
             <Sparkles className={`w-6 h-6 ${isEditing ? 'text-purple-600' : 'text-sky-500'}`} />
             {isEditing ? `Modifier le jeu : "${initialGame?.title}"` : "Studio de Création : Nouveau Jeu"}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 font-medium">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 font-medium">
             {isEditing ? "Modifiez le contenu, les questions, mots ou réglages du jeu puis enregistrez les modifications." : "Générez un jeu interactif élégant pour votre communauté"}
           </p>
         </div>
@@ -455,7 +576,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             1. Choisissez un modèle de jeu
           </label>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-3 border-2 border-sky-100 rounded-2xl bg-[#F8FBFC]">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-sky-100 rounded-2xl bg-[#F8FBFC]">
               {interactiveGameTypes.map(item => {
                 const Icon = item.icon;
                 const selected = gameType === item.type;
@@ -480,7 +601,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2 mt-4">
               Ressources Imprimables / Exportables (Hors ligne)
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-3 border-2 border-slate-100 rounded-2xl bg-slate-50">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-slate-100 rounded-2xl bg-slate-50">
               {printableGameTypes.map(item => {
                 const Icon = item.icon;
                 const selected = gameType === item.type;
@@ -503,6 +624,13 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Special Fortune Wheel Generator */}
+        {gameType === 'fortune_wheel' && (
+          <div className="pt-2">
+            <FortuneWheelGenerator initialGame={initialGame} onSaveGame={onSaveGame} />
+          </div>
+        )}
 
         {/* Special Sliding Puzzle Image Uploader */}
         {gameType === 'slidingpuzzle' && (
@@ -591,12 +719,12 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
           </div>
         )}
 
-        {gameType !== 'slidingpuzzle' && (
-          <div className="p-4 bg-[#F8FBFC] border-2 border-sky-100 rounded-3xl">
+        {gameType !== 'slidingpuzzle' && gameType !== 'fortune_wheel' && (
+          <div className="p-3 sm:p-5 md:p-6 bg-[#F8FBFC] border-2 border-sky-100 rounded-3xl">
             <div className="space-y-4">
-              <div className="p-4 bg-white border border-sky-100 rounded-2xl shadow-sm">
-                <h3 className="font-extrabold text-slate-700 mb-4 border-b border-slate-100 pb-3 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-sky-500" /> Éditeur Manuel
+              <div className="p-3 sm:p-5 md:p-6 bg-white border border-sky-100 rounded-2xl shadow-sm">
+                <h3 className="font-extrabold text-slate-700 mb-4 border-b border-slate-100 pb-3 flex items-center gap-2 text-sm sm:text-base">
+                  <BookOpen className="w-4 h-4 text-sky-500" /> {gameType === 'wordsearch' ? 'Atelier Mots Mêlés • Éditeur & Aperçu' : 'Éditeur Manuel'}
                 </h3>
                   
                   {gameType === 'quiz' && (
@@ -683,45 +811,49 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   )}
 
                   {gameType === 'wordsearch' && (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-bold text-slate-700">Mots à trouver</label>
-                        <button
-                          type="button"
-                          onClick={() => setWordSearchWords([...wordSearchWords, ''])}
-                          className="text-xs font-bold px-3 py-1.5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <Plus className="w-3 h-3" /> Ajouter un mot
-                        </button>
-                      </div>
-                      <div className="space-y-2">
-                        {wordSearchWords.map((word, idx) => (
-                          <div key={idx} className="flex gap-2 items-center">
-                            <input
-                              type="text"
-                              value={word}
-                              onChange={e => {
-                                const newItems = [...wordSearchWords];
-                                newItems[idx] = e.target.value.toUpperCase();
-                                setWordSearchWords(newItems);
-                              }}
-                              placeholder="MOT"
-                              className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold uppercase focus:ring-2 focus:ring-sky-400"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newItems = wordSearchWords.filter((_, i) => i !== idx);
-                                setWordSearchWords(newItems.length ? newItems : ['']);
-                              }}
-                              className="p-2 text-rose-400 hover:bg-rose-50 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <WordSearchEditor
+                      words={wordSearchWords}
+                      onChangeWords={setWordSearchWords}
+                      wordMedia={wordSearchWordMedia}
+                      onChangeWordMedia={setWordSearchWordMedia}
+                      clueMode={wordSearchClueMode}
+                      onChangeClueMode={setWordSearchClueMode}
+                      hiddenWord={wordSearchHiddenWord}
+                      onChangeHiddenWord={setWordSearchHiddenWord}
+                      hiddenWordClue={wordSearchHiddenWordClue}
+                      onChangeHiddenWordClue={setWordSearchHiddenWordClue}
+                      minGridSize={wordSearchMinGridSize}
+                      onChangeMinGridSize={setWordSearchMinGridSize}
+                      allowedDirections={wordSearchAllowedDirections}
+                      onChangeAllowedDirections={setWordSearchAllowedDirections}
+                      shape={wordSearchShape}
+                      onChangeShape={setWordSearchShape}
+                      definitionsPosition={wordSearchDefsPos}
+                      onChangeDefinitionsPosition={setWordSearchDefsPos}
+                      showFirstLetterClue={wordSearchShowFirstLetter}
+                      onChangeShowFirstLetterClue={setWordSearchShowFirstLetter}
+                      letterCase={wordSearchLetterCase}
+                      onChangeLetterCase={setWordSearchLetterCase}
+                      removeAccents={wordSearchRemoveAccents}
+                      onChangeRemoveAccents={setWordSearchRemoveAccents}
+                      highlightTheme={wordSearchHighlightTheme}
+                      onChangeHighlightTheme={setWordSearchHighlightTheme}
+                      regenerateOnEachVisit={wordSearchRegenOnVisit}
+                      onChangeRegenerateOnEachVisit={setWordSearchRegenOnVisit}
+                      emptyCellsMode={wordSearchEmptyCellsMode}
+                      onChangeEmptyCellsMode={setWordSearchEmptyCellsMode}
+                      emptyCellColor={wordSearchEmptyCellColor}
+                      onChangeEmptyCellColor={setWordSearchEmptyCellColor}
+                      onGridGenerated={setWordSearchSavedGrid}
+                      gameTitle={title}
+                    />
+                  )}
+
+                  {gameType === 'fortune_wheel' && (
+                    <FortuneWheelGenerator
+                      initialGame={initialGame}
+                      onSaveGame={onSaveGame}
+                    />
                   )}
 
                   {(gameType === 'hangman' || gameType === 'scramble') && (
@@ -1083,110 +1215,114 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </div>
         )}
 
-        {/* General Details */}
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-              {gameType === 'logigramme' ? "Titre du fichier (optionnel)" : "Titre du jeu"}
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder={gameType === 'logigramme' ? "Ex: Grille Logique Animaux" : "Ex: Le Défi de la Gazette #1"}
-              className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-sky-400 text-slate-800"
-            />
-          </div>
-
-          {gameType !== 'logigramme' && (
-            <div>
-              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
-              <textarea
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                rows={2}
-                placeholder="Consignes et règles du jeu..."
-                className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="pt-4 border-t border-sky-100 flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-6 py-3 bg-sky-50 text-sky-900 font-bold rounded-2xl text-sm hover:bg-sky-100 transition-colors cursor-pointer"
-          >
-            Annuler
-          </button>
-          
-          {gameType === 'logigramme' ? (
-            <div className="flex gap-2 items-center">
-              <label className="flex items-center gap-2 mr-4 text-sm font-medium text-slate-700 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  checked={exportWithClues} 
-                  onChange={(e) => setExportWithClues(e.target.checked)}
-                  className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 border-slate-300"
+        {/* General Details & Submit (for non-wheel games) */}
+        {gameType !== 'fortune_wheel' && (
+          <>
+            <div className={`grid gap-4 ${gameType !== 'logigramme' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}`}>
+              <div>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                  {gameType === 'logigramme' ? "Titre du fichier (optionnel)" : "Titre du jeu"}
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
+                  placeholder={gameType === 'logigramme' ? "Ex: Grille Logique Animaux" : "Ex: Le Défi de la Gazette #1"}
+                  className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-sky-400 text-slate-800"
                 />
-                Inclure les indices
-              </label>
+              </div>
+
+              {gameType !== 'logigramme' && (
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
+                  <textarea
+                    value={description}
+                    onChange={e => setDescription(e.target.value)}
+                    rows={2}
+                    placeholder="Consignes et règles du jeu..."
+                    className="w-full px-4 py-2.5 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-sky-100 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setLogigrammeAnswers({})}
-                className="px-6 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                onClick={onCancel}
+                className="px-6 py-3 bg-sky-50 text-sky-900 font-bold rounded-2xl text-sm hover:bg-sky-100 transition-colors cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" /> Vider la grille
+                Annuler
               </button>
-              <button
-                type="submit"
-                className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-extrabold rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-              >
-                <ImageIcon className="w-4 h-4" /> Exporter le tableau en PNG
-              </button>
+              
+              {gameType === 'logigramme' ? (
+                <div className="flex gap-2 items-center">
+                  <label className="flex items-center gap-2 mr-4 text-sm font-medium text-slate-700 cursor-pointer">
+                    <input 
+                      type="checkbox" 
+                      checked={exportWithClues} 
+                      onChange={(e) => setExportWithClues(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 border-slate-300"
+                    />
+                    Inclure les indices
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setLogigrammeAnswers({})}
+                    className="px-6 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    <Trash2 className="w-4 h-4" /> Vider la grille
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-extrabold rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    <ImageIcon className="w-4 h-4" /> Exporter le tableau en PNG
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!title.trim()) {
+                        setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
+                        return;
+                      }
+                      const gameData = getCurrentGameData();
+                      if (onPreviewGame) {
+                        onPreviewGame({
+                          id: 'preview',
+                          title: title + " (Aperçu)",
+                          description,
+                          gameType,
+                          creatorName: "Aperçu",
+                          themeColor: "sky",
+                          createdAt: Date.now(),
+                          data: gameData,
+                        });
+                      }
+                    }}
+                    className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    Tester l'aperçu
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                      isEditing
+                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-white" />
+                    {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
+                  </button>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!title.trim()) {
-                    setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
-                    return;
-                  }
-                  const gameData = getCurrentGameData();
-                  if (onPreviewGame) {
-                    onPreviewGame({
-                      id: 'preview',
-                      title: title + " (Aperçu)",
-                      description,
-                      gameType,
-                      creatorName: "Aperçu",
-                      themeColor: "sky",
-                      createdAt: Date.now(),
-                      data: gameData,
-                    });
-                  }
-                }}
-                className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-              >
-                Tester l'aperçu
-              </button>
-              <button
-                type="submit"
-                className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
-                  isEditing
-                    ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                    : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 text-white" />
-                {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
-              </button>
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </form>
     </div>
   );

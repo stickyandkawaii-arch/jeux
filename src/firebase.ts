@@ -9,10 +9,12 @@ import {
   getDoc, 
   deleteDoc,
   addDoc,
+  updateDoc,
   onSnapshot, 
   query, 
   orderBy, 
-  limit 
+  limit,
+  where 
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -32,10 +34,12 @@ export {
   getDoc, 
   deleteDoc,
   addDoc,
+  updateDoc,
   onSnapshot, 
   query, 
   orderBy, 
-  limit 
+  limit,
+  where 
 };
 
 export default app;

@@ -82,7 +82,24 @@ export const DEFAULT_GAMES: GameItem[] = [
     themeColor: 'emerald',
     createdAt: Date.now() - 86400000,
     data: {
-      words: ["TIGRE", "LION", "ZEBRE", "GIRAFE", "OURS", "LOUP", "RENARD", "SINGE"]
+      words: ["TIGRE", "LION", "ZEBRE", "GIRAFE", "OURS", "LOUP", "RENARD", "SINGE"],
+      wordMedia: {
+        "TIGRE": { definition: "Le plus grand félin sauvage d'Asie avec des rayures." },
+        "LION": { definition: "Le roi de la savane avec sa crinière majestueuse." },
+        "ZEBRE": { definition: "Équidé noir et blanc emblématique d'Afrique." },
+        "GIRAFE": { definition: "Le plus grand mammifère terrestre au long cou." },
+        "OURS": { definition: "Grand carnivore puissant friand de miel et de poissons." },
+        "LOUP": { definition: "Canidé sauvage vivant et chassant en meute." },
+        "RENARD": { definition: "Canidé rusé au pelage roux et à la queue touffue." },
+        "SINGE": { definition: "Primate agile très habile dans les branches." }
+      },
+      hiddenWord: "SAFARI",
+      hiddenWordClue: "Un grand voyage d'observation de la faune sauvage !",
+      minGridSize: 12,
+      shape: 'square',
+      showFirstLetterClue: true,
+      definitionsPosition: 'right',
+      regenerateOnEachVisit: true
     },
     settings: {
       timeLimit: 120,

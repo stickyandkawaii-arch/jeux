@@ -16,6 +16,9 @@ export function getGameCategory(game: GameItem): GameCategory {
     scramble: 'Mots',
     cryptogram: 'Mots',
     typing: 'Mots',
+    acrostic: 'Mots',
+    phrase: 'Mots',
+    strands: 'Mots',
 
     memory: 'Mémoire',
     flashcards: 'Mémoire',
@@ -27,10 +30,16 @@ export function getGameCategory(game: GameItem): GameCategory {
     mathpuzzle: 'Logique',
     sorting: 'Logique',
     decomposer: 'Logique',
+    spot_difference: 'Logique',
+    hidden_objects: 'Logique',
+    digital_lock: 'Logique',
+    treasure_hunt: 'Logique',
+    fortune_wheel: 'Logique',
+    bingo: 'Logique',
 
     quiz: 'Quiz',
     categorization: 'Quiz',
-    bingo: 'Quiz',
+    maze_quiz: 'Quiz',
   };
 
   return typeMap[game.gameType] || 'Quiz';

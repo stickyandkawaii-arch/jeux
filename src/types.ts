@@ -18,7 +18,70 @@ export type GameType =
   | 'bingo'
   | 'typing'
   | 'slidingpuzzle'
-  | 'logigramme';
+  | 'logigramme'
+  | 'acrostic'
+  | 'phrase'
+  | 'strands'
+  | 'spot_difference'
+  | 'hidden_objects'
+  | 'digital_lock'
+  | 'treasure_hunt'
+  | 'maze_quiz'
+  | 'fortune_wheel';
+
+export interface WheelSegment {
+  id: string;
+  label: string;
+  sublabel?: string;
+  color: string;
+  textColor?: string;
+  probability: number; // weight (e.g., 10)
+  isWin: boolean;
+  prizeCode?: string; // e.g. "KAWAII-15"
+  prizeDetails?: string; // instructions
+  icon?: string;
+  deliveryMode?: 'screen_and_email' | 'email_only' | 'screen_only'; // S'affiche à l'écran, uniquement par mail, ou les deux
+}
+
+export interface WheelGameData {
+  segments: WheelSegment[];
+  frequencyLimit: 'once_per_day' | 'once_per_week' | 'once_per_month' | 'once_per_account' | 'unlimited';
+  senderEmail?: string;
+  emailSubject?: string;
+  emailTemplate?: string;
+  centerLogoText?: string;
+  buttonText?: string;
+  // Advanced & Surprise modes matching user's requirements & screenshots
+  isSurpriseMode?: boolean; // Mode surprise / mystère : on ne voit pas les noms des lots sur la roue, uniquement les couleurs
+  playTickSound?: boolean; // Cliquetis pendant la rotation
+  spinDurationSeconds?: number; // Durée du lancer en secondes (1 à 60)
+  manualStop?: boolean; // Arrêter la roue manuellement
+  varySpins?: boolean; // Varier le nombre de tours (8 à 12 tours)
+  fullSpinsCount?: number; // Tours complets par lancer si non varié
+  fairDistribution?: boolean; // "Tous une fois avant quiconque deux fois"
+  // Tentatives et réponses (TEMPS ET TENTATIVES)
+  singleSpinOnly?: boolean; // Un seul lancer par joueur : L'activité est terminée après un seul lancer, et les joueurs n'ont pas de bouton de réinitialisation.
+  rememberResponses?: boolean; // Mémoriser les réponses d'une visite à l'autre : Les réponses reviennent quand un joueur rouvre l'activité dans le même navigateur.
+  singleAttemptOnly?: boolean; // Une seule tentative par joueur : L'activité ne peut plus être relancée une fois qu'elle est terminée.
+  // Participation & Collecte d'emails
+  allowAnonymousPlay?: boolean; // Permettre aux visiteurs de jouer anonymement sans renseigner d'email avant
+  anonymousMode?: '100_percent_anonymous' | 'require_email_after'; // 100% anonyme (pas de mail) ou demande mail après avoir joué
+  requireEmailTiming?: 'before' | 'after' | 'optional'; // 'before' = email avant de tourner, 'after' = email demandé après le gain, 'optional' = au choix
+}
+
+export interface WheelSpinRecord {
+  id: string;
+  gameId: string;
+  gameTitle?: string;
+  email: string;
+  firstName: string;
+  prizeLabel: string;
+  isWin: boolean;
+  prizeCode?: string;
+  timestamp: number;
+  emailSent?: boolean;
+  isAnonymous?: boolean;
+}
 
 export interface GameItem {
   id: string;

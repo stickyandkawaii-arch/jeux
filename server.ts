@@ -174,6 +174,163 @@ async function startServer() {
     }
   });
 
+  // Wheel of Fortune automated email prize delivery endpoint
+  app.post("/api/send-wheel-prize", async (req, res) => {
+    try {
+      const { email, firstName, prizeName, prizeCode, prizeInstructions, gameTitle } = req.body;
+      
+      if (!email || !email.includes('@')) {
+        return res.status(400).json({ success: false, error: "Adresse email requise." });
+      }
+
+      console.log(`[Wheel of Fortune] Envoi de gain pour ${firstName} <${email}>: ${prizeName} (Code: ${prizeCode || 'N/A'})`);
+
+      // Check if SMTP credentials are provided in environment
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+      const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+      const smtpPass = process.env.SMTP_PASS;
+
+      if (smtpHost && smtpPass) {
+        try {
+          const nodemailer = await import("nodemailer");
+          const transporter = nodemailer.createTransport({
+            host: smtpHost,
+            port: smtpPort,
+            secure: smtpPort === 465,
+            auth: {
+              user: smtpUser,
+              pass: smtpPass
+            }
+          });
+
+          const mailHtml = `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #FFE4E6; border-radius: 16px; background-color: #FFFDFD;">
+              <div style="text-align: center; margin-bottom: 20px;">
+                <h1 style="color: #E11D48; font-size: 24px; margin-bottom: 6px;">🎉 Félicitations ${firstName || ''} !</h1>
+                <p style="color: #64748B; font-size: 14px;">Votre participation à la Roue de la Fortune Sticky & Kawaii est un succès !</p>
+              </div>
+
+              <div style="background-color: #FFF0F3; border: 2px dashed #FF758F; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
+                <p style="font-size: 12px; text-transform: uppercase; font-weight: bold; color: #FF758F; margin: 0 0 6px 0;">Votre Gain Remporté</p>
+                <h2 style="color: #9F1239; font-size: 20px; margin: 0 0 10px 0;">${prizeName}</h2>
+                ${prizeCode ? `
+                  <div style="display: inline-block; background-color: #FFFFFF; border: 1px solid #FECDD3; border-radius: 8px; padding: 8px 16px; font-size: 18px; font-weight: bold; color: #E11D48; letter-spacing: 2px;">
+                    ${prizeCode}
+                  </div>
+                ` : ''}
+                ${prizeInstructions ? `<p style="font-size: 12px; color: #475569; margin-top: 10px;">${prizeInstructions}</p>` : ''}
+              </div>
+
+              <div style="text-align: center; margin-top: 25px;">
+                <a href="https://stickyandkawaii.eu" style="display: inline-block; background-color: #FF758F; color: #FFFFFF; font-weight: bold; padding: 12px 24px; border-radius: 20px; text-decoration: none; font-size: 14px;">
+                  Visiter la boutique Sticky & Kawaii
+                </a>
+              </div>
+
+              <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
+              <p style="text-align: center; font-size: 11px; color: #94A3B8;">
+                Cet e-mail automatique vous a été envoyé par <strong>contact@stickyandkawaii.eu</strong> suite à votre tirage à la Roue de la Fortune.
+              </p>
+            </div>
+          `;
+
+          await transporter.sendMail({
+            from: `"Sticky & Kawaii" <${smtpUser}>`,
+            to: email,
+            subject: `Félicitations ${firstName || ''} ! Voici votre gain à la Roue de la Fortune 🎁`,
+            html: mailHtml
+          });
+
+          return res.json({ success: true, delivered: true, message: `Email envoyé avec succès à ${email}` });
+        } catch (mailErr: any) {
+          console.error("Erreur SMTP Nodemailer:", mailErr);
+          // Return simulated success so user flow is not broken
+          return res.json({ 
+            success: true, 
+            delivered: false, 
+            simulated: true, 
+            errorDetails: mailErr.message,
+            message: `Lot enregistré pour ${email}. (Mode simulation car identifiants SMTP à vérifier)` 
+          });
+        }
+      }
+
+      // If SMTP is not yet configured, log and return graceful simulated success
+      res.json({ 
+        success: true, 
+        delivered: false, 
+        simulated: true, 
+        message: `Lot enregistré avec succès pour ${email}. (En attente de configuration SMTP dans Settings)` 
+      });
+    } catch (err: any) {
+      console.error("Erreur envoi gain roue:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur envoi lot" });
+    }
+  });
+
+  // Test SMTP endpoint to allow admin to verify credentials instantly
+  app.post("/api/test-smtp", async (req, res) => {
+    try {
+      const { testEmail } = req.body;
+      const target = testEmail || "stickyandkawaii@gmail.com";
+
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+      const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+      const smtpPass = process.env.SMTP_PASS;
+
+      if (!smtpHost || !smtpPass) {
+        return res.json({
+          configured: false,
+          success: false,
+          error: "Les variables SMTP_HOST et SMTP_PASS ne sont pas encore définies dans l'environnement."
+        });
+      }
+
+      const nodemailer = await import("nodemailer");
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass
+        }
+      });
+
+      // Verify connection configuration
+      await transporter.verify();
+
+      // Send test email
+      await transporter.sendMail({
+        from: `"Sticky & Kawaii" <${smtpUser}>`,
+        to: target,
+        subject: "🎉 Test de connexion SMTP réussi • Sticky & Kawaii",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 500px; padding: 20px; border: 1px solid #FFE4E6; border-radius: 12px; background: #FFFDFD;">
+            <h2 style="color: #E11D48;">Connexion SMTP Opérationnelle !</h2>
+            <p>Ce message confirme que les e-mails automatiques de la Roue de la Fortune partiront correctement depuis <strong>${smtpUser}</strong> vers vos abonnés.</p>
+            <p style="font-size: 12px; color: #64748B;">Date du test : ${new Date().toLocaleString('fr-FR')}</p>
+          </div>
+        `
+      });
+
+      res.json({
+        configured: true,
+        success: true,
+        message: `E-mail de test envoyé avec succès à ${target} !`
+      });
+    } catch (err: any) {
+      console.error("Erreur test SMTP:", err);
+      res.json({
+        configured: true,
+        success: false,
+        error: err.message || "Erreur de connexion au serveur SMTP."
+      });
+    }
+  });
+
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },

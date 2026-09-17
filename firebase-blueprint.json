@@ -37,6 +37,20 @@
         "status": { "type": "string", "description": "Subscription status" }
       },
       "indexes": []
+    },
+    "wheel_spins": {
+      "fields": {
+        "id": { "type": "string", "description": "Spin unique ID" },
+        "gameId": { "type": "string", "description": "Fortune Wheel Game ID" },
+        "email": { "type": "string", "description": "Player Email" },
+        "firstName": { "type": "string", "description": "Player First Name" },
+        "prizeLabel": { "type": "string", "description": "Prize or Outcome Label" },
+        "isWin": { "type": "boolean", "description": "Whether the spin was a win" },
+        "prizeCode": { "type": "string", "description": "Promo / Gift Code" },
+        "timestamp": { "type": "number", "description": "Spin timestamp in ms" },
+        "emailSent": { "type": "boolean", "description": "Email dispatch status" }
+      },
+      "indexes": []
     }
   }
 }

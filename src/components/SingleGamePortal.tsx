@@ -10,6 +10,7 @@ import { ScramblePlayer } from './players/ScramblePlayer';
 import { FlashcardPlayer } from './players/FlashcardPlayer';
 import { CrosswordPlayer } from './players/CrosswordPlayer';
 import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
+import { FortuneWheelPlayer } from './players/FortuneWheelPlayer';
 import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -529,6 +530,23 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   )}
                 </div>
 
+                {/* HIDDEN WORD REVELATION AT THE END OF GAME */}
+                {game.gameType === 'wordsearch' && game.data?.hiddenWord && (
+                  <div className="p-4 bg-gradient-to-r from-purple-50 via-pink-50 to-purple-50 border-2 border-purple-200 rounded-3xl max-w-md mx-auto text-center space-y-1.5 shadow-xs">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 block">
+                      ✨ Solution du Mot Caché Mystère ✨
+                    </span>
+                    <div className="text-2xl font-black text-purple-900 tracking-widest uppercase">
+                      {game.data.hiddenWord}
+                    </div>
+                    {game.data.hiddenWordClue && (
+                      <p className="text-xs text-purple-700 italic font-medium">
+                        Indice : "{game.data.hiddenWordClue}"
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* GUEST RESULTS BANNER: SAVE PROGRESS BUTTON */}
                 {!currentUserEmail && (
                   <div className="bg-[#FFF0F3] border border-[#FECDD3] rounded-2xl p-4 sm:p-5 text-center space-y-3 mt-4">
@@ -638,7 +656,16 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     onComplete={handleComplete}
                   />
                 )}
-                {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing'].includes(game.gameType) && (
+                {game.gameType === 'fortune_wheel' && (
+                  <FortuneWheelPlayer
+                    gameData={game.data}
+                    title={game.title}
+                    description={game.description}
+                    gameId={game.id}
+                    onComplete={handleComplete}
+                  />
+                )}
+                {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing', 'acrostic', 'phrase', 'strands', 'spot_difference', 'hidden_objects', 'digital_lock', 'treasure_hunt', 'maze_quiz'].includes(game.gameType) && (
                   <QuizPlayer
                     gameData={{
                       questions: [
