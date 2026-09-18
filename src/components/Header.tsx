@@ -98,18 +98,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
 
                 <button
-                  onClick={() => setActiveTab('dashboard')}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'dashboard'
-                      ? 'bg-[#FF758F] text-white shadow-2xs scale-[1.02]'
-                      : 'text-slate-600 hover:text-[#E11D48] hover:bg-[#FFE4E6]/60'
-                  }`}
-                >
-                  <Users className={`w-3.5 h-3.5 ${activeTab === 'dashboard' ? 'text-white' : 'text-[#FF758F]'}`} />
-                  <span>HISTORIQUE</span>
-                </button>
-
-                <button
                   onClick={() => setActiveTab('uploader')}
                   className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
                     activeTab === 'uploader'

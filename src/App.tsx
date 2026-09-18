@@ -199,7 +199,12 @@ export default function App() {
   });
 
   const [scores, setScores] = useState<PlayerScore[]>(() => {
-    return [];
+    try {
+      const saved = localStorage.getItem('gamecraft_scores');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
   });
 
   const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
@@ -210,6 +215,7 @@ export default function App() {
   const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
+  const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[] }[]>([]);
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
     try {
@@ -275,6 +281,22 @@ export default function App() {
     if (!currentUserEmail) return;
     const cleanEmail = currentUserEmail.trim().toLowerCase();
     
+    // Save/Ensure subscriber document exists in cloud
+    setDoc(doc(db, 'subscribers', cleanEmail), {
+      email: cleanEmail,
+      lastActive: Date.now()
+    }, { merge: true })
+      .then(() => {
+        // Update allSubscribers list locally
+        setAllSubscribers(prev => {
+          if (prev.some(s => s.email === cleanEmail)) {
+            return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now() } : s);
+          }
+          return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [] }];
+        });
+      })
+      .catch(() => {});
+
     getDoc(doc(db, 'subscribers', cleanEmail))
       .then((docSnap) => {
         if (docSnap.exists()) {
@@ -298,11 +320,12 @@ export default function App() {
     }
   }, [playingGame, currentUserEmail]);
 
-  // CLOUD FETCH ON STARTUP: Fetch current Cloud games on load so visitors & guests always see the latest admin games
+  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
   useEffect(() => {
     let isMounted = true;
-    const loadCloudGames = async () => {
+    const loadCloudData = async () => {
       try {
+        // 1. Fetch games
         const gamesSnap = await getDocs(collection(db, 'games'));
         if (!gamesSnap.empty && isMounted) {
           const cloudGames = gamesSnap.docs
@@ -316,12 +339,33 @@ export default function App() {
             } catch (e) {}
           }
         }
+
+        // 2. Fetch scores (plays)
+        const playsSnap = await getDocs(collection(db, 'plays'));
+        if (!playsSnap.empty && isMounted) {
+          const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
+          cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+          setScores(cloudScores);
+          try {
+            localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
+          } catch (e) {}
+        }
+
+        // 3. Fetch subscribers
+        const subSnap = await getDocs(collection(db, 'subscribers'));
+        if (!subSnap.empty && isMounted) {
+          const subs = subSnap.docs.map(d => ({
+            email: d.id,
+            ...d.data()
+          })) as any[];
+          setAllSubscribers(subs);
+        }
       } catch (e) {
-        console.warn("Error loading cloud games on startup:", e);
+        console.warn("Error loading cloud data on startup:", e);
       }
     };
 
-    loadCloudGames();
+    loadCloudData();
   }, []);
 
   useEffect(() => {
@@ -333,7 +377,7 @@ export default function App() {
     localStorage.setItem('gamecraft_scores', JSON.stringify(scores));
   }, [scores]);
 
-  // One-time sanitization: purge non-admin members, purge sample placeholder games, reset game stats to 0, clear dummy scores
+  // One-time sanitization: purge sample placeholder games and ensure default admin accounts exist
   useEffect(() => {
     try {
       // Purge all sample games from Firestore
@@ -363,19 +407,6 @@ export default function App() {
         } catch (e) {}
       }
       localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-
-      // 2. Clear old unlocked games keys for non-admin accounts
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('gazette_unlocked_')) {
-          if (!key.includes('stickyandkawaii') && !key.includes('karinecrea')) {
-            localStorage.removeItem(key);
-          }
-        }
-      }
-
-      // 3. Clear scores and reset games stats
-      localStorage.setItem('gamecraft_scores', JSON.stringify([]));
     } catch (e) {}
   }, []);
 
@@ -922,25 +953,86 @@ export default function App() {
             </div>
 
             {!selectedMemberStats ? (
-              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
-                <h3 className="font-extrabold text-slate-800 mb-4 text-lg">Membres & Joueurs Enregistrés</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                  {Array.from(new Set(scores.map(s => s.playerName))).map(member => {
-                    const memberScores = scores.filter(s => s.playerName === member);
-                    return (
-                      <button
-                        key={member}
-                        onClick={() => setSelectedMemberStats(member)}
-                        className="p-4 bg-purple-50/60 hover:bg-purple-100/80 text-purple-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-purple-100"
-                      >
-                        <div className="text-sm truncate">{member}</div>
-                        <div className="text-xs text-purple-600 font-medium mt-1">{memberScores.length} parties</div>
-                      </button>
-                    );
-                  })}
-                  {scores.length === 0 && (
-                    <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun joueur n'a encore participé.</p>
-                  )}
+              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6 space-y-6">
+                <div>
+                  <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                    <span>⚔️ Membres & Joueurs Enregistrés</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium mt-1">Tous vos abonnés inscrits et les invités ayant participé à vos jeux.</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {(() => {
+                    const allEmails = new Set<string>();
+                    const allGuests = new Set<string>();
+                    
+                    allSubscribers.forEach(s => {
+                      if (s.email) {
+                        const email = s.email.trim().toLowerCase();
+                        if (!isAdminEmail(email)) {
+                          allEmails.add(email);
+                        }
+                      }
+                    });
+                    
+                    scores.forEach(s => {
+                      if (s.playerName) {
+                        const name = s.playerName.trim();
+                        if (name.includes('@')) {
+                          const email = name.toLowerCase();
+                          if (!isAdminEmail(email)) {
+                            allEmails.add(email);
+                          }
+                        } else if (name.toLowerCase() !== 'admin' && name.toLowerCase() !== 'invité') {
+                          allGuests.add(name);
+                        }
+                      }
+                    });
+
+                    const memberList = Array.from(allEmails);
+                    const guestList = Array.from(allGuests);
+
+                    if (memberList.length === 0 && guestList.length === 0) {
+                      return (
+                        <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun membre ni joueur n'est encore enregistré.</p>
+                      );
+                    }
+
+                    return [
+                      ...memberList.map(member => {
+                        const memberScores = scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === member);
+                        return (
+                          <button
+                            key={member}
+                            onClick={() => setSelectedMemberStats(member)}
+                            className="p-4 bg-purple-50/60 hover:bg-purple-100/80 text-purple-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-purple-100 flex flex-col justify-center min-h-[110px]"
+                          >
+                            <div className="text-[10px] text-[#E11D48] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">⚔️ Mousquetaire</div>
+                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>{member}</div>
+                            <div className="text-[10px] text-purple-600 font-bold mt-2 bg-purple-100 px-2 py-0.5 rounded-full inline-block">
+                              {memberScores.length} {memberScores.length === 1 ? 'partie' : 'parties'}
+                            </div>
+                          </button>
+                        );
+                      }),
+                      ...guestList.map(guest => {
+                        const guestScores = scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === guest.toLowerCase());
+                        return (
+                          <button
+                            key={guest}
+                            onClick={() => setSelectedMemberStats(guest)}
+                            className="p-4 bg-stone-50 hover:bg-stone-100 text-stone-800 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-stone-200 flex flex-col justify-center min-h-[110px]"
+                          >
+                            <div className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">👤 Invité / Visiteur</div>
+                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={guest}>{guest}</div>
+                            <div className="text-[10px] text-slate-500 font-bold mt-2 bg-stone-200/60 px-2 py-0.5 rounded-full inline-block">
+                              {guestScores.length} {guestScores.length === 1 ? 'partie' : 'parties'}
+                            </div>
+                          </button>
+                        );
+                      })
+                    ];
+                  })()}
                 </div>
               </div>
             ) : (
@@ -958,7 +1050,7 @@ export default function App() {
                 </div>
                 <div className="space-y-3">
                   {Object.entries(
-                    scores.filter(s => s.playerName === selectedMemberStats).reduce((acc, s) => {
+                    scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase()).reduce((acc, s) => {
                       if (!acc[s.gameId]) acc[s.gameId] = { plays: 0, score: 0, maxScore: 0, date: 0 };
                       acc[s.gameId].plays++;
                       acc[s.gameId].score += s.score;
