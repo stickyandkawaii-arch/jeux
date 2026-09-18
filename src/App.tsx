@@ -14,7 +14,7 @@ import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, query, where } from './firebase';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -173,13 +173,12 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     const saved = localStorage.getItem('gamecraft_games');
-    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
     let list: GameItem[] = DEFAULT_GAMES;
     if (saved) {
       try { 
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          list = parsed.filter(g => !sampleIds.has(g.id));
+          list = parsed.filter(g => !isSampleGame(g));
         }
       } catch (e) { /* ignore */ }
     }
@@ -188,7 +187,7 @@ export default function App() {
       list = [GAZETTE_178868_GAME, ...list];
     }
     // Clean all stats on loaded games to ensure 0 and remove samples
-    return list.filter(g => !sampleIds.has(g.id)).map(g => ({
+    return list.filter(g => !isSampleGame(g)).map(g => ({
       ...g,
       stats: {
         playsCount: 0,
@@ -302,7 +301,6 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     const hasLocalCustomData = Boolean(localStorage.getItem('gamecraft_games'));
-    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
     
     // Only auto-fetch if we don't already have local state established
     if (!hasLocalCustomData) {
@@ -312,7 +310,7 @@ export default function App() {
           if (!gamesSnap.empty && isMounted) {
             const cloudGames = gamesSnap.docs
               .map(d => d.data() as GameItem)
-              .filter(g => !sampleIds.has(g.id));
+              .filter(g => !isSampleGame(g));
             if (cloudGames.length > 0) {
               setGames(cloudGames);
               try {
@@ -334,8 +332,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
-    const cleanGames = games.filter(g => !sampleIds.has(g.id));
+    const cleanGames = games.filter(g => !isSampleGame(g));
     localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
   }, [games]);
 
@@ -346,15 +343,17 @@ export default function App() {
   // One-time sanitization: purge non-admin members, purge sample placeholder games, reset game stats to 0, clear dummy scores
   useEffect(() => {
     try {
-      const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
-      
-      // Purge sample games from Firestore
-      sampleIds.forEach(async (id) => {
-        try {
-          await deleteDoc(doc(db, 'games', id));
-          await fetch(`/api/games/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        } catch (e) {}
-      });
+      // Purge all sample games from Firestore
+      getDocs(collection(db, 'games')).then(snap => {
+        snap.docs.forEach(async (d) => {
+          if (d.id.includes('sample') || isSampleGame(d.data())) {
+            try {
+              await deleteDoc(doc(db, 'games', d.id));
+              await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+            } catch (e) {}
+          }
+        });
+      }).catch(() => {});
 
       // 1. Purge registered users to keep only the admin
       const savedUsers = localStorage.getItem('gazette_registered_users');

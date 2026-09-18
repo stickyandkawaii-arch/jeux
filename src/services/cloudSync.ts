@@ -142,6 +142,15 @@ export async function performCloudSync(
   };
 }
 
+export const isSampleGame = (g: any): boolean => {
+  if (!g) return true;
+  const id = String(g.id || '');
+  const shortCode = String(g.shortCode || '');
+  if (id.includes('sample') || id.startsWith('sample-')) return true;
+  if (shortCode === 'sample' || shortCode.includes('sample')) return true;
+  return false;
+};
+
 /**
  * Restores all games and scores directly from Cloud Firestore.
  * Replaces the local state and localStorage with Cloud data.
@@ -155,18 +164,18 @@ export async function restoreFromCloud(): Promise<{
 
   // 1. Fetch all games from Firestore
   let cloudGames: GameItem[] = [];
-  const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
   try {
     const gamesSnap = await getDocs(collection(db, 'games'));
     if (!gamesSnap.empty) {
       for (const d of gamesSnap.docs) {
-        if (sampleIds.has(d.id)) {
+        const gData = d.data() as GameItem;
+        if (d.id.includes('sample') || isSampleGame(gData)) {
           // Permanently purge sample games from cloud
           try {
             await deleteDoc(doc(db, 'games', d.id));
           } catch (e) {}
         } else {
-          cloudGames.push(d.data() as GameItem);
+          cloudGames.push(gData);
         }
       }
     }
@@ -182,7 +191,7 @@ export async function restoreFromCloud(): Promise<{
       if (data && data.games && Array.isArray(data.games)) {
         const existingIds = new Set(cloudGames.map(g => g.id));
         data.games.forEach((sg: GameItem) => {
-          if (!existingIds.has(sg.id) && !sampleIds.has(sg.id)) {
+          if (!existingIds.has(sg.id) && !isSampleGame(sg)) {
             cloudGames.push(sg);
           }
         });
