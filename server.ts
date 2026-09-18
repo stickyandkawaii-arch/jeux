@@ -294,6 +294,78 @@ async function startServer() {
     }
   });
 
+  // POST send subscriber notifications via SMTP
+  app.post("/api/send-subscriber-notifications", async (req, res) => {
+    try {
+      const { subject, message, emails } = req.body;
+
+      if (!subject || !message) {
+        return res.status(400).json({ success: false, error: "Sujet et message requis." });
+      }
+
+      if (!emails || !Array.isArray(emails) || emails.length === 0) {
+        return res.status(400).json({ success: false, error: "Aucun abonné à notifier." });
+      }
+
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+      const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+      const smtpPass = process.env.SMTP_PASS;
+
+      if (!smtpHost || !smtpPass) {
+        return res.status(400).json({
+          success: false,
+          error: "Le serveur de messagerie (SMTP) n'est pas entièrement configuré dans l'application (SMTP_HOST et SMTP_PASS manquants)."
+        });
+      }
+
+      const nodemailer = await import("nodemailer");
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass
+        }
+      });
+
+      // Verify connection
+      await transporter.verify();
+
+      // Format message text with linebreaks to HTML
+      const htmlMessage = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 1px solid #FFE4E6; border-radius: 16px; background-color: #FFFDFD; line-height: 1.6; color: #334155;">
+          <div style="text-align: center; margin-bottom: 25px; border-bottom: 1px solid #FFE4E6; padding-bottom: 15px;">
+            <h1 style="color: #E11D48; font-size: 22px; margin: 0;">📬 Club des Mousquetaires</h1>
+            <p style="color: #64748B; font-size: 13px; margin: 5px 0 0 0;">The Snail's Gazette • Salle de jeux</p>
+          </div>
+          <div style="white-space: pre-wrap; font-size: 15px; color: #334155;">
+            ${message.replace(/\n/g, '<br/>')}
+          </div>
+          <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
+          <p style="text-align: center; font-size: 11px; color: #94A3B8; margin: 0;">
+            Cet e-mail a été envoyé à tous les abonnés inscrits du Club des Mousquetaires.
+          </p>
+        </div>
+      `;
+
+      await transporter.sendMail({
+        from: `"The Snail's Gazette" <${smtpUser}>`,
+        to: smtpUser, // To sender so they get a copy, and BCC to others
+        bcc: emails,
+        subject: subject,
+        text: message,
+        html: htmlMessage
+      });
+
+      res.json({ success: true, message: `Notification envoyée avec succès à ${emails.length} abonnés !` });
+    } catch (err: any) {
+      console.error("Erreur envoi notification abonnés:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur lors de l'envoi de la notification." });
+    }
+  });
+
   // Test SMTP endpoint to allow admin to verify credentials instantly
   app.post("/api/test-smtp", async (req, res) => {
     try {

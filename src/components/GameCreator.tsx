@@ -37,13 +37,57 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [copySuccess, setCopySuccess] = useState(false);
   const [editedSubject, setEditedSubject] = useState('');
   const [editedMessage, setEditedMessage] = useState('');
+  const [isSendingNotification, setIsSendingNotification] = useState(false);
+  const [notificationSuccess, setNotificationSuccess] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (showNotifyModal) {
       setEditedSubject(`[Club des Mousquetaires] ${isEditing ? 'Un jeu a été mis à jour' : 'Nouveau jeu disponible'} : ${title || 'Nouveau jeu'}`);
       setEditedMessage(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${window.location.origin}\n\nÀ très vite sur The Snail's Gazette !`);
+      setIsSendingNotification(false);
+      setNotificationSuccess(null);
+      setNotificationError(null);
     }
   }, [showNotifyModal, title, description, isEditing]);
+
+  const handleSendSMTPNotification = async () => {
+    const emails = getRegisteredSubscriberEmails();
+    if (emails.length === 0) {
+      setNotificationError("Aucun abonné à notifier.");
+      return;
+    }
+
+    setIsSendingNotification(true);
+    setNotificationSuccess(null);
+    setNotificationError(null);
+
+    try {
+      const response = await fetch('/api/send-subscriber-notifications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          subject: editedSubject,
+          message: editedMessage,
+          emails: emails
+        })
+      });
+
+      const resData = await response.json();
+      if (resData.success) {
+        setNotificationSuccess(resData.message || `Notification envoyée à ${emails.length} abonnés !`);
+      } else {
+        setNotificationError(resData.error || "Erreur lors de l'envoi de la notification.");
+      }
+    } catch (err: any) {
+      console.error("Error sending notification via SMTP:", err);
+      setNotificationError("Erreur réseau ou serveur inaccessible lors de l'envoi.");
+    } finally {
+      setIsSendingNotification(false);
+    }
+  };
 
   const getRegisteredSubscriberEmails = (): string[] => {
     const emails = new Set<string>();
@@ -1495,37 +1539,73 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </div>
 
             <div className="space-y-2 pt-1">
-              {getRegisteredSubscriberEmails().length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <a
-                    href={`mailto:?bcc=${encodeURIComponent(getRegisteredSubscriberEmails().join(','))}&subject=${encodeURIComponent(editedSubject)}&body=${encodeURIComponent(editedMessage)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer text-center"
-                  >
-                    <Mail className="w-4 h-4" />
-                    <span>Envoyer dans ma messagerie</span>
-                  </a>
+              {notificationSuccess && (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold text-left">
+                  🎉 {notificationSuccess}
+                </div>
+              )}
+              {notificationError && (
+                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold text-left space-y-1">
+                  <div className="font-bold">❌ Échec de l'envoi direct :</div>
+                  <div className="opacity-90">{notificationError}</div>
+                  <div className="text-[10px] text-rose-600 font-medium pt-1">
+                    💡 Si vos codes SMTP ne sont pas encore prêts, vous pouvez toujours utiliser le bouton de secours "Ouvrir dans ma messagerie" ou "Copier les e-mails" ci-dessous.
+                  </div>
+                </div>
+              )}
 
+              {getRegisteredSubscriberEmails().length > 0 && (
+                <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(getRegisteredSubscriberEmails().join(', '));
-                      setCopySuccess(true);
-                      setTimeout(() => setCopySuccess(false), 2500);
-                    }}
-                    className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-slate-700 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-300"
+                    onClick={handleSendSMTPNotification}
+                    disabled={isSendingNotification}
+                    className="w-full py-3 bg-[#E11D48] hover:bg-[#BE123C] disabled:bg-rose-300 text-white font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 shadow-xs transition-all active:scale-95 cursor-pointer text-center"
                   >
-                    {copySuccess ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                    <span>{copySuccess ? 'E-mails copiés !' : 'Copier la liste (BCC)'}</span>
+                    {isSendingNotification ? (
+                      <span className="flex items-center gap-2">
+                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Envoi de la notification par e-mail en cours...
+                      </span>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        <span>🚀 Envoyer directement depuis l'application</span>
+                      </>
+                    )}
                   </button>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <a
+                      href={`mailto:?bcc=${encodeURIComponent(getRegisteredSubscriberEmails().join(','))}&subject=${encodeURIComponent(editedSubject)}&body=${encodeURIComponent(editedMessage)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 text-[#E11D48] border border-rose-200 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer text-center"
+                    >
+                      <Mail className="w-4 h-4" />
+                      <span>Ouvrir dans ma messagerie (Secours)</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(getRegisteredSubscriberEmails().join(', '));
+                        setCopySuccess(true);
+                        setTimeout(() => setCopySuccess(false), 2500);
+                      }}
+                      className="w-full py-2.5 bg-stone-50 hover:bg-stone-100 text-slate-700 border border-stone-200 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      {copySuccess ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      <span>{copySuccess ? 'E-mails copiés !' : 'Copier la liste (BCC)'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
               <button
                 type="button"
                 onClick={() => setShowNotifyModal(false)}
-                className="w-full py-2 bg-stone-200 hover:bg-stone-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                className="w-full py-2.5 bg-stone-200 hover:bg-stone-300 text-slate-800 font-black rounded-xl text-xs transition-colors cursor-pointer mt-1"
               >
                 Fermer
               </button>
