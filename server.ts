@@ -9,18 +9,24 @@ dotenv.config();
 
 const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
 
+function isSampleGameServer(g: any): boolean {
+  if (!g) return false;
+  const id = String(g.id || '').toLowerCase();
+  const code = String(g.shortCode || '').toLowerCase();
+
+  if (id === 'game-178868' || code === '178868') return false;
+  if (id === 'sample' || id.startsWith('sample-') || code === 'sample') return true;
+
+  return false;
+}
+
 function loadSharedGames(): any[] {
   try {
     if (fs.existsSync(GAMES_FILE)) {
       const content = fs.readFileSync(GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
-        return parsed.filter(g => {
-          if (!g) return false;
-          const id = String(g.id || '');
-          const code = String(g.shortCode || '');
-          return !id.includes('sample') && !code.includes('sample');
-        });
+        return parsed.filter(g => !isSampleGameServer(g));
       }
     }
   } catch (e) {

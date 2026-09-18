@@ -143,11 +143,17 @@ export async function performCloudSync(
 }
 
 export const isSampleGame = (g: any): boolean => {
-  if (!g) return true;
-  const id = String(g.id || '');
-  const shortCode = String(g.shortCode || '');
-  if (id.includes('sample') || id.startsWith('sample-')) return true;
-  if (shortCode === 'sample' || shortCode.includes('sample')) return true;
+  if (!g) return false;
+  const id = String(g.id || '').toLowerCase();
+  const shortCode = String(g.shortCode || '').toLowerCase();
+
+  // Keep Gazette 178868 safe
+  if (id === 'game-178868' || shortCode === '178868') return false;
+
+  // ID and ShortCode check only for true samples
+  if (id === 'sample' || id.startsWith('sample-')) return true;
+  if (shortCode === 'sample') return true;
+
   return false;
 };
 
