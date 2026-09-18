@@ -297,68 +297,33 @@ export default function App() {
     }
   }, [playingGame, currentUserEmail]);
 
-  // AUTO-SYNC ON STARTUP: Automatically fetch all cloud games & scores from Firestore so new devices / cleared caches immediately have all user games!
+  // AUTO-SYNC ON STARTUP: If device has no custom local data, fetch cloud games from Firestore
   useEffect(() => {
     let isMounted = true;
-    const autoFetchCloudData = async () => {
-      try {
-        const gamesSnap = await getDocs(collection(db, 'games'));
-        if (!gamesSnap.empty && isMounted) {
-          const cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
-          if (cloudGames.length > 0) {
-            setGames(prev => {
-              const map = new Map<string, GameItem>();
-              prev.forEach(g => map.set(g.id, g));
-              cloudGames.forEach(cg => {
-                const local = map.get(cg.id);
-                if (!local) {
-                  map.set(cg.id, cg);
-                } else {
-                  const localTime = local.updatedAt || local.createdAt || 0;
-                  const cloudTime = cg.updatedAt || cg.createdAt || 0;
-                  if (cloudTime >= localTime) {
-                    map.set(cg.id, cg);
-                  }
-                }
-              });
-              const merged = Array.from(map.values());
+    const hasLocalCustomData = Boolean(localStorage.getItem('gamecraft_games'));
+    
+    // Only auto-fetch if we don't already have local state established
+    if (!hasLocalCustomData) {
+      const autoFetchCloudData = async () => {
+        try {
+          const gamesSnap = await getDocs(collection(db, 'games'));
+          if (!gamesSnap.empty && isMounted) {
+            const cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
+            if (cloudGames.length > 0) {
+              setGames(cloudGames);
               try {
-                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+                localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
               } catch (e) {}
-              return merged;
-            });
+            }
           }
+        } catch (e) {
+          console.warn("Could not auto-fetch games from Firestore on startup:", e);
         }
-      } catch (e) {
-        console.warn("Could not auto-fetch games from Firestore on startup:", e);
-      }
+      };
 
-      // Fallback from server /api/games
-      try {
-        const res = await fetch('/api/games');
-        if (res.ok && isMounted) {
-          const data = await res.json();
-          if (data && data.games && Array.isArray(data.games) && data.games.length > 0) {
-            setGames(prev => {
-              const map = new Map<string, GameItem>();
-              prev.forEach(g => map.set(g.id, g));
-              data.games.forEach((sg: GameItem) => {
-                if (!map.has(sg.id)) {
-                  map.set(sg.id, sg);
-                }
-              });
-              const merged = Array.from(map.values());
-              try {
-                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-              } catch (e) {}
-              return merged;
-            });
-          }
-        }
-      } catch (e) {}
-    };
+      autoFetchCloudData();
+    }
 
-    autoFetchCloudData();
     return () => {
       isMounted = false;
     };
@@ -677,6 +642,13 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
+    // Immediate sync to Firestore
+    try {
+      await setDoc(doc(db, 'games', gameWithTimestamp.id), gameWithTimestamp);
+    } catch (e) {
+      console.warn("Could not save game to Firestore:", e);
+    }
+
     // Fallback sync to local server API
     try {
       await fetch('/api/games', {
@@ -704,6 +676,13 @@ export default function App() {
       } catch (e) {}
       return updated;
     });
+
+    // Immediate delete in Firestore
+    try {
+      await deleteDoc(doc(db, 'games', gameId));
+    } catch (e) {
+      console.warn("Could not delete game from Firestore:", e);
+    }
 
     // Fallback delete on server API
     try {

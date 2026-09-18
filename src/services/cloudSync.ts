@@ -1,4 +1,4 @@
-import { db, collection, doc, setDoc, getDocs } from '../firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDocs } from '../firebase';
 import { GameItem, PlayerScore } from '../types';
 
 export const LAST_SYNC_KEY = 'gamecraft_last_cloud_sync';
@@ -43,10 +43,11 @@ export function formatLastSyncTime(timestamp: number | null): string {
 }
 
 /**
- * Performs a complete manual or scheduled Cloud Sync with Firestore.
- * - Pushes all local games & scores to Firestore
- * - Pulls all cloud games & scores from Firestore
- * - Merges data safely keeping newest updates
+ * Performs a complete Cloud Backup & Sync with Firestore:
+ * - Pushes all current local games to Firestore
+ * - Removes any games from Firestore that were deleted locally (prevents zombie games)
+ * - Pushes & merges player scores
+ * - Syncs to local storage
  */
 export async function performCloudSync(
   currentGames: GameItem[],
@@ -59,52 +60,57 @@ export async function performCloudSync(
   timestamp: number;
 }> {
   const now = Date.now();
+  const localGameIds = new Set(currentGames.map(g => g.id));
 
   // 1. PUSH all current local games to Firestore
   for (const game of currentGames) {
     try {
-      await setDoc(doc(db, 'games', game.id), game, { merge: true });
+      await setDoc(doc(db, 'games', game.id), game);
     } catch (e) {
       console.warn(`Error uploading game ${game.id} to cloud:`, e);
     }
   }
 
-  // 2. PUSH all current local scores to Firestore
-  for (const score of currentScores) {
-    try {
-      await setDoc(doc(db, 'plays', score.id), score, { merge: true });
-    } catch (e) {
-      console.warn(`Error uploading score ${score.id} to cloud:`, e);
-    }
-  }
-
-  // 3. PULL games from Firestore
-  let mergedGames = [...currentGames];
+  // 2. PURGE any games in Firestore that were deleted locally
   try {
     const gamesSnap = await getDocs(collection(db, 'games'));
     if (!gamesSnap.empty) {
-      const cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
-      for (const cGame of cloudGames) {
-        const idx = mergedGames.findIndex(g => g.id === cGame.id || (cGame.shortCode && g.shortCode === cGame.shortCode));
-        if (idx >= 0) {
-          const localGame = mergedGames[idx];
-          const localTime = localGame.updatedAt || localGame.createdAt || 0;
-          const cloudTime = cGame.updatedAt || cGame.createdAt || 0;
-          if (cloudTime >= localTime) {
-            mergedGames[idx] = cGame;
-          }
-        } else {
-          mergedGames.unshift(cGame);
+      for (const d of gamesSnap.docs) {
+        if (!localGameIds.has(d.id)) {
+          // This game was deleted by the user, remove it from cloud
+          await deleteDoc(doc(db, 'games', d.id));
+          try {
+            await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+          } catch (e) {}
         }
       }
     }
   } catch (e) {
-    console.warn("Error pulling games from Firestore:", e);
+    console.warn("Error cleaning deleted games in Firestore:", e);
   }
 
-  // 4. PULL scores from Firestore
+  // 3. Fallback sync to server /api/games
+  try {
+    for (const game of currentGames) {
+      await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(game)
+      });
+    }
+  } catch (e) {}
+
+  // 4. PULL & MERGE player scores from Firestore
   let mergedScores = [...currentScores];
   try {
+    // Push local scores
+    for (const score of currentScores) {
+      try {
+        await setDoc(doc(db, 'plays', score.id), score, { merge: true });
+      } catch (e) {}
+    }
+
+    // Pull cloud scores
     const playsSnap = await getDocs(collection(db, 'plays'));
     if (!playsSnap.empty) {
       const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
@@ -115,12 +121,12 @@ export async function performCloudSync(
       }
     }
   } catch (e) {
-    console.warn("Error pulling scores from Firestore:", e);
+    console.warn("Error syncing scores from Firestore:", e);
   }
 
-  // 5. Store merged data in LocalStorage
+  // 5. Store current cleaned data in LocalStorage
   try {
-    localStorage.setItem('gamecraft_games', JSON.stringify(mergedGames));
+    localStorage.setItem('gamecraft_games', JSON.stringify(currentGames));
     localStorage.setItem('gamecraft_scores', JSON.stringify(mergedScores));
     localStorage.setItem(LAST_SYNC_KEY, now.toString());
   } catch (e) {
@@ -128,9 +134,9 @@ export async function performCloudSync(
   }
 
   return {
-    games: mergedGames,
+    games: currentGames,
     scores: mergedScores,
-    syncedGamesCount: mergedGames.length,
+    syncedGamesCount: currentGames.length,
     syncedScoresCount: mergedScores.length,
     timestamp: now
   };
