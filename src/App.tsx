@@ -13,7 +13,7 @@ import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, query, where } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
@@ -297,37 +297,30 @@ export default function App() {
     }
   }, [playingGame, currentUserEmail]);
 
-  // AUTO-SYNC ON STARTUP: If device has no custom local data, fetch cloud games from Firestore
+  // REAL-TIME FIRESTORE SYNC: Connects directly to Firestore and updates games in real-time on all devices & domains
   useEffect(() => {
     let isMounted = true;
-    const hasLocalCustomData = Boolean(localStorage.getItem('gamecraft_games'));
-    
-    // Only auto-fetch if we don't already have local state established
-    if (!hasLocalCustomData) {
-      const autoFetchCloudData = async () => {
-        try {
-          const gamesSnap = await getDocs(collection(db, 'games'));
-          if (!gamesSnap.empty && isMounted) {
-            const cloudGames = gamesSnap.docs
-              .map(d => d.data() as GameItem)
-              .filter(g => !isSampleGame(g));
-            if (cloudGames.length > 0) {
-              setGames(cloudGames);
-              try {
-                localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
-              } catch (e) {}
-            }
-          }
-        } catch (e) {
-          console.warn("Could not auto-fetch games from Firestore on startup:", e);
+    const unsubscribe = onSnapshot(collection(db, 'games'), (snapshot) => {
+      if (!isMounted) return;
+      if (!snapshot.empty) {
+        const cloudGames = snapshot.docs
+          .map(d => d.data() as GameItem)
+          .filter(g => g && g.id && !isSampleGame(g));
+        
+        if (cloudGames.length > 0) {
+          setGames(cloudGames);
+          try {
+            localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
+          } catch (e) {}
         }
-      };
-
-      autoFetchCloudData();
-    }
+      }
+    }, (err) => {
+      console.warn("Firestore onSnapshot error:", err);
+    });
 
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, []);
 
