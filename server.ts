@@ -44,9 +44,11 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
-  // Prevent browser & proxy caching of dynamic app files and responses
+  // Prevent browser, Cloudflare & proxy caching of dynamic app files and responses
   app.use((req, res, next) => {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0");
+    res.setHeader("CDN-Cache-Control", "no-store, no-cache");
+    res.setHeader("Cloudflare-CDN-Cache-Control", "no-store, no-cache");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
     res.setHeader("Surrogate-Control", "no-store");
@@ -359,14 +361,18 @@ async function startServer() {
     app.use(express.static(distPath, {
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
-          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0');
+          res.setHeader('CDN-Cache-Control', 'no-store, no-cache');
+          res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store, no-cache');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
         }
       }
     }));
     app.get("*", (req, res) => {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0');
+      res.setHeader('CDN-Cache-Control', 'no-store, no-cache');
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store, no-cache');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, "index.html"));
