@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, User, Play, ArrowRight, Lock, Gamepad2, KeyRound, Mail, Heart, Trophy, Puzzle, Info, ExternalLink } from 'lucide-react';
+import { Sparkles, Play, KeyRound, Heart, ExternalLink, ShieldCheck, Gamepad2, Gift, Sword } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -27,8 +27,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   lastSyncTime = null,
   gamesCount = 0
 }) => {
-  const [showLoginModal, setShowLoginModal] = useState(false);
-  const [loginRole, setLoginRole] = useState<'member' | 'admin'>('member');
+  const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
   const [gameCodeInput, setGameCodeInput] = useState('');
 
   const handleLaunchCode = (e: React.FormEvent) => {
@@ -45,43 +44,77 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
-      {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
+      {/* 1. EN-TÊTE BOUTIQUE */}
       <OfficialShopHeader />
 
-      {/* 2. MAIN CONTAINER */}
+      {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-2xl w-full px-4 my-6 sm:my-10 space-y-6">
         
-        {/* HERO CARD */}
-        <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5">
-          <div className="w-14 h-14 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
-            🐌
+        {/* CARTE HERO : PRESENTATION SALLE DE JEUX DU CLUB DES MOUSQUETAIRES */}
+        <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-9 shadow-sm text-center space-y-6 relative overflow-hidden">
+          
+          {/* DECORATION VAGUE D'ARRIÈRE-PLAN */}
+          <div className="absolute -top-12 -right-12 w-32 h-32 bg-[#FFE4E6]/50 rounded-full blur-2xl pointer-events-none" />
+          <div className="absolute -bottom-12 -left-12 w-32 h-32 bg-[#FFF0F3]/80 rounded-full blur-2xl pointer-events-none" />
+
+          {/* ICONE LOGO GAZETTE / MOUSQUETAIRE */}
+          <div className="relative z-10">
+            <div className="w-16 h-16 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner border border-[#FECDD3]">
+              🐌
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF0F3] text-[#E11D48] rounded-full text-[11px] font-black border border-[#FECDD3]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Portail Interactif des Abonnés</span>
+          {/* TITRE ET BANNIÈRE OFFICIELLE */}
+          <div className="space-y-2.5 relative z-10">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-[#FFF0F3] text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
+              <Sword className="w-3.5 h-3.5 text-[#E11D48]" />
+              <span>La Salle de Jeux du Club des Mousquetaires</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
-              Bienvenue dans l'univers de la Gazette !
+            
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight leading-snug">
+              Bienvenue dans l'Espace Ludique de la Gazette !
             </h1>
+            
             <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed max-w-lg mx-auto">
-              Vous êtes sur la plateforme de jeux en ligne de <strong>The Snail's Gazette</strong>, le courrier créatif et kawaii qui voyage par la poste.
+              Cet espace interactif est la <strong>salle de jeux exclusive des abonnés du Club des Mousquetaires</strong> de <strong>The Snail's Gazette</strong>. Vous y retrouverez chaque mois les puzzles, quiz, mots croisés et jeux interactifs originaux créés spécialement pour accompagner vos courriers papier !
             </p>
           </div>
 
-          {/* CODE ENTRY FORM */}
-          <form onSubmit={handleLaunchCode} className="bg-[#FAF8F5] border border-[#FFE4E6] rounded-2xl p-4 text-left space-y-2.5">
+          {/* BLOC ACCÈS MOUSQUETAIRE (PATREON) - PROMINENT CALL TO ACTION */}
+          <div className="bg-gradient-to-b from-[#FFF0F3] to-[#FFE4E6]/60 border border-[#FECDD3] rounded-2xl p-5 sm:p-6 text-center space-y-3.5 shadow-xs relative z-10">
+            <div className="flex items-center justify-center gap-2 text-[#E11D48]">
+              <Sparkles className="w-4 h-4 fill-[#FF758F]" />
+              <span className="text-xs font-black uppercase tracking-wider">Comment accéder aux jeux ?</span>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-700 font-semibold leading-relaxed max-w-md mx-auto">
+              Pour débloquer tous les jeux, recevoir votre gazette mensuelle par la poste et rejoindre notre communauté, devenez membre du <strong>Club des Mousquetaires</strong> !
+            </p>
+
+            <a
+              href="https://www.patreon.com/cw/Stickyandkawaii62"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2.5 w-full py-3.5 px-6 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95 group"
+            >
+              <Heart className="w-4 h-4 fill-white text-white group-hover:scale-110 transition-transform" />
+              <span>Devenir Mousquetaire et s'abonner sur Patreon</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          </div>
+
+          {/* FORMULAIRE DE CODE DE JEU (POUR CEUX QUI ONT LE CODE DE LEUR GAZETTE PAPIER) */}
+          <form onSubmit={handleLaunchCode} className="bg-[#FAF8F5] border border-[#FFE4E6] rounded-2xl p-4 text-left space-y-2.5 relative z-10">
             <label className="block text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-[#FF758F]" />
-              <span>Vous avez reçu un QR Code ou un code de jeu dans votre Gazette ?</span>
+              <span>Vous avez déjà reçu votre Gazette papier avec un code de jeu ?</span>
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={gameCodeInput}
                 onChange={(e) => setGameCodeInput(e.target.value)}
-                placeholder="Ex: 178868, puzzle-septembre26..."
+                placeholder="Ex: 178868, puzzle-septembre..."
                 className="flex-1 bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
               />
               <button
@@ -90,82 +123,56 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 className="px-5 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
               >
                 <Play className="w-3 h-3 fill-current" />
-                <span>Jouer</span>
+                <span>Lancer le jeu</span>
               </button>
             </div>
           </form>
 
-          {/* ACTION BUTTONS (MEMBER LOGIN & BECOME SUBSCRIBER LINK) */}
-          <div className="space-y-2.5 pt-1">
-            <button
-              onClick={() => {
-                setLoginRole('member');
-                setShowLoginModal(true);
-              }}
-              className="w-full py-3.5 bg-gradient-to-r from-[#FF758F] to-[#FF8FA3] hover:from-[#FF5277] hover:to-[#FF758F] text-white font-black rounded-2xl text-xs sm:text-sm shadow-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
-            >
-              <User className="w-4 h-4" />
-              <span>Se connecter à mon Espace Membre</span>
-            </button>
-
-            {/* BECOME A SUBSCRIBER PATREON LINK */}
-            <a
-              href="https://www.patreon.com/cw/Stickyandkawaii62"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 bg-[#FFF0F3] hover:bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3] font-black rounded-2xl text-xs sm:text-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
-            >
-              <Heart className="w-4 h-4 text-[#E11D48] fill-[#FFE4E6]" />
-              <span>Devenir abonné(e) à The Snail's Gazette</span>
-              <ExternalLink className="w-3.5 h-3.5 text-[#E11D48]" />
-            </a>
-          </div>
         </div>
 
-        {/* EXPLANATORY FEATURES CARDS */}
+        {/* CARTES DE PRÉSENTATION DES AVANTAGES DU CLUB */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white/80 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
             <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold">
+              ⚔️
+            </div>
+            <h3 className="text-xs font-black text-slate-800">Club des Mousquetaires</h3>
+            <p className="text-[11px] text-slate-600 font-medium leading-normal">
+              Un univers créatif et ludique réservé exclusivement aux membres abonnés Patreon.
+            </p>
+          </div>
+
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-xl bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center text-sm font-bold">
               📬
             </div>
-            <h3 className="text-xs font-black text-slate-800">Le compagnon de vos courriers</h3>
+            <h3 className="text-xs font-black text-slate-800">Gazette Papier & Jeux</h3>
             <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Chaque édition de votre Gazette papier s'accompagne d'une version numérique interactive.
+              Chaque édition physique reçue chez vous contient vos accès secrets aux jeux interactifs.
             </p>
           </div>
 
-          <div className="bg-white/80 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-xl bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center text-sm font-bold">
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
+            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold">
               🧩
             </div>
-            <h3 className="text-xs font-black text-slate-800">Puzzles, Mots Croisés & Quiz</h3>
+            <h3 className="text-xs font-black text-slate-800">Puzzles & Défis Inédits</h3>
             <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Reconstituez les illustrations originales de l'Escargot, résolvez les grilles et battez votre record.
-            </p>
-          </div>
-
-          <div className="bg-white/80 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold">
-              ⭐
-            </div>
-            <h3 className="text-xs font-black text-slate-800">Badges & Succès du Club</h3>
-            <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Connectez votre adresse email pour sauvegarder vos trophées et vos étoiles de fidélité.
+              Reconstituez les illustrations originales de l'Escargot et relevez les défis mensuels.
             </p>
           </div>
         </div>
 
       </main>
 
-      {/* FOOTER */}
+      {/* PIED DE PAGE */}
       <Footer
         onAdminClick={() => {
-          setLoginRole('admin');
-          setShowLoginModal(true);
+          setShowAdminLoginModal(true);
         }}
       />
 
-      {/* CLOUD RESTORE & BACKUP BANNER (ALWAYS ACCESSIBLE AT BOTTOM) */}
+      {/* BARRE DE SYNCHRONISATION ET SAUVEGARDE DE MAINTENANCE */}
       {onManualCloudSync && onManualCloudRestore && (
         <CloudSyncBar
           lastSyncTime={lastSyncTime}
@@ -179,15 +186,15 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       {/* BOUTON REVENIR EN HAUT */}
       <ScrollToTopButton />
 
-      {/* LOGIN SCREEN MODAL */}
-      {showLoginModal && (
+      {/* MODAL DISCRÈTE D'ADMINISTRATION (RÉSERVÉE À L'ADMINISTRATION DU SITE) */}
+      {showAdminLoginModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
           <LoginScreen
             onLogin={(email) => {
-              setShowLoginModal(false);
+              setShowAdminLoginModal(false);
               onLogin(email);
             }}
-            onClose={() => setShowLoginModal(false)}
+            onClose={() => setShowAdminLoginModal(false)}
           />
         </div>
       )}

@@ -239,57 +239,60 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       )}
 
       {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-3 flex items-center justify-between shadow-2xs sticky top-0 z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-base shrink-0 font-bold">
-            🐌
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-3 shadow-2xs sticky top-0 z-20">
+        <div className="max-w-4xl mx-auto w-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-base shrink-0 font-bold">
+              🐌
+            </div>
+            <div className="truncate">
+              <span className="text-[10px] font-black text-[#FF758F] uppercase tracking-wider block leading-none">The Snail's Gazette</span>
+              <span className="text-xs sm:text-sm font-black text-slate-800 truncate block mt-0.5">{game.title}</span>
+            </div>
           </div>
-          <div className="truncate">
-            <span className="text-[10px] font-black text-[#FF758F] uppercase tracking-wider block leading-none">The Snail's Gazette</span>
-            <span className="text-xs sm:text-sm font-black text-slate-800 truncate block mt-0.5">{game.title}</span>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {currentUserEmail ? (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#E11D48]" />
-                <span className="hidden sm:inline">Connecté :</span> {currentUserEmail.split('@')[0]}
-              </span>
-              {onOpenMemberDashboard && (
-                <button
-                  onClick={onOpenMemberDashboard}
-                  className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-stone-100 hover:bg-stone-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
-                >
-                  Mes Jeux 📋
-                </button>
-              )}
-              <button
-                onClick={onLogout}
-                className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
-                title="Se déconnecter"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 hidden sm:flex items-center gap-1">
-                <User className="w-3 h-3 text-emerald-600" />
-                <span>Invité</span>
-              </span>
-              {isPlaying && (
-                <button
-                  onClick={() => setShowSaveProgressModal(true)}
-                  className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] hover:bg-[#FFE4E6] border border-[#FECDD3] px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
-                >
+          <div className="flex items-center gap-2 shrink-0">
+            {currentUserEmail ? (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-[#E11D48]" />
-                  <span>Sauvegarder ma progression</span>
+                  <span className="hidden sm:inline">Connecté :</span> {currentUserEmail.split('@')[0]}
+                </span>
+                {onOpenMemberDashboard && (
+                  <button
+                    onClick={onOpenMemberDashboard}
+                    className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-stone-100 hover:bg-stone-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                  >
+                    Mes Jeux 📋
+                  </button>
+                )}
+                <button
+                  onClick={onLogout}
+                  className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                  title="Se déconnecter"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
                 </button>
-              )}
-            </div>
-          )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
+                  <User className="w-3 h-3 text-emerald-600" />
+                  <span>Invité</span>
+                </span>
+                {isPlaying && (
+                  <button
+                    onClick={() => setShowSaveProgressModal(true)}
+                    className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] hover:bg-[#FFE4E6] border border-[#FECDD3] px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+                  >
+                    <Sparkles className="w-3 h-3 text-[#E11D48]" />
+                    <span className="hidden sm:inline">Sauvegarder ma progression</span>
+                    <span className="sm:hidden">Sauvegarder</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

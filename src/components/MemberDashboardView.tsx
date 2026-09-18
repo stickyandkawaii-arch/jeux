@@ -36,24 +36,26 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   return (
     <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col select-none">
       {/* HEADER MEMBRE PROPRE */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-2xs sticky top-0 z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-xl font-bold shadow-2xs">
-            🐌
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3.5 shadow-2xs sticky top-0 z-20">
+        <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-xl font-bold shadow-2xs">
+              🐌
+            </div>
+            <div>
+              <span className="text-sm font-black text-slate-800 block leading-tight">Mon Espace Membre Gazette</span>
+              <span className="text-[10px] font-bold text-[#E11D48] uppercase tracking-wider">{currentUserEmail}</span>
+            </div>
           </div>
-          <div>
-            <span className="text-sm font-black text-slate-800 block leading-tight">Mon Espace Membre Gazette</span>
-            <span className="text-[10px] font-bold text-[#E11D48] uppercase tracking-wider">{currentUserEmail}</span>
-          </div>
-        </div>
 
-        <button
-          onClick={onLogout}
-          className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 bg-stone-100 hover:bg-rose-50 px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Déconnexion</span>
-        </button>
+          <button
+            onClick={onLogout}
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 bg-stone-100 hover:bg-rose-50 px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Déconnexion</span>
+          </button>
+        </div>
       </header>
 
       {/* MAIN CONTAINER */}
