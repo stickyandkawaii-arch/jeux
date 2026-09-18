@@ -173,12 +173,13 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     const saved = localStorage.getItem('gamecraft_games');
+    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
     let list: GameItem[] = DEFAULT_GAMES;
     if (saved) {
       try { 
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          list = parsed;
+          list = parsed.filter(g => !sampleIds.has(g.id));
         }
       } catch (e) { /* ignore */ }
     }
@@ -186,8 +187,8 @@ export default function App() {
     if (!has178868) {
       list = [GAZETTE_178868_GAME, ...list];
     }
-    // Clean all stats on loaded games to ensure 0
-    return list.map(g => ({
+    // Clean all stats on loaded games to ensure 0 and remove samples
+    return list.filter(g => !sampleIds.has(g.id)).map(g => ({
       ...g,
       stats: {
         playsCount: 0,
@@ -301,6 +302,7 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     const hasLocalCustomData = Boolean(localStorage.getItem('gamecraft_games'));
+    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
     
     // Only auto-fetch if we don't already have local state established
     if (!hasLocalCustomData) {
@@ -308,7 +310,9 @@ export default function App() {
         try {
           const gamesSnap = await getDocs(collection(db, 'games'));
           if (!gamesSnap.empty && isMounted) {
-            const cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
+            const cloudGames = gamesSnap.docs
+              .map(d => d.data() as GameItem)
+              .filter(g => !sampleIds.has(g.id));
             if (cloudGames.length > 0) {
               setGames(cloudGames);
               try {
@@ -330,16 +334,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('gamecraft_games', JSON.stringify(games));
+    const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
+    const cleanGames = games.filter(g => !sampleIds.has(g.id));
+    localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
   }, [games]);
 
   useEffect(() => {
     localStorage.setItem('gamecraft_scores', JSON.stringify(scores));
   }, [scores]);
 
-  // One-time sanitization: purge non-admin members, reset game stats to 0, clear dummy scores
+  // One-time sanitization: purge non-admin members, purge sample placeholder games, reset game stats to 0, clear dummy scores
   useEffect(() => {
     try {
+      const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
+      
+      // Purge sample games from Firestore
+      sampleIds.forEach(async (id) => {
+        try {
+          await deleteDoc(doc(db, 'games', id));
+          await fetch(`/api/games/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        } catch (e) {}
+      });
+
       // 1. Purge registered users to keep only the admin
       const savedUsers = localStorage.getItem('gazette_registered_users');
       let adminAccount: Record<string, string> = {

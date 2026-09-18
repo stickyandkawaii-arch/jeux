@@ -155,10 +155,20 @@ export async function restoreFromCloud(): Promise<{
 
   // 1. Fetch all games from Firestore
   let cloudGames: GameItem[] = [];
+  const sampleIds = new Set(['sample-quiz-1', 'sample-wordsearch-1', 'sample-hangman-1', 'sample-memory-1', 'sample-slidingpuzzle-1']);
   try {
     const gamesSnap = await getDocs(collection(db, 'games'));
     if (!gamesSnap.empty) {
-      cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
+      for (const d of gamesSnap.docs) {
+        if (sampleIds.has(d.id)) {
+          // Permanently purge sample games from cloud
+          try {
+            await deleteDoc(doc(db, 'games', d.id));
+          } catch (e) {}
+        } else {
+          cloudGames.push(d.data() as GameItem);
+        }
+      }
     }
   } catch (e) {
     console.warn("Error fetching from Firestore during restore:", e);
@@ -172,7 +182,7 @@ export async function restoreFromCloud(): Promise<{
       if (data && data.games && Array.isArray(data.games)) {
         const existingIds = new Set(cloudGames.map(g => g.id));
         data.games.forEach((sg: GameItem) => {
-          if (!existingIds.has(sg.id)) {
+          if (!existingIds.has(sg.id) && !sampleIds.has(sg.id)) {
             cloudGames.push(sg);
           }
         });
