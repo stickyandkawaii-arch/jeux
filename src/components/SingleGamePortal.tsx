@@ -24,6 +24,7 @@ interface SingleGamePortalProps {
   onLogout: () => void;
   onGameCompleted: (score: number, maxScore: number, timeSpent: number, moves?: number) => void;
   onOpenMemberDashboard?: () => void;
+  scores?: PlayerScore[];
 }
 
 export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
@@ -32,7 +33,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   onLoginOrRegister,
   onLogout,
   onGameCompleted,
-  onOpenMemberDashboard
+  onOpenMemberDashboard,
+  scores = []
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playerGuestName, setPlayerGuestName] = useState('');
@@ -224,6 +226,31 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const resolvedPlayerDisplay = currentUserEmail
     ? currentUserEmail.split('@')[0]
     : (playerGuestName || 'Invité');
+
+  // Filter scores for the current game and current player (either by logged-in email or guest name)
+  const playerGameScores = scores.filter(s => 
+    s.gameId === game.id && 
+    s.playerName && (
+      (currentUserEmail && s.playerName.trim().toLowerCase() === currentUserEmail.trim().toLowerCase()) ||
+      (!currentUserEmail && playerGuestName && s.playerName.trim().toLowerCase() === playerGuestName.trim().toLowerCase()) ||
+      (!currentUserEmail && !playerGuestName && s.playerName.trim().toLowerCase() === 'invité')
+    )
+  );
+
+  // Exclude current score record if it was just appended (within the last 10 seconds)
+  const historicalScores = playerGameScores.filter(s => !s.completedAt || s.completedAt < (Date.now() - 10000));
+  const previousBestScore = historicalScores.length > 0 
+    ? Math.max(...historicalScores.map(s => s.score)) 
+    : 0;
+
+  // Best score of all time including the current result
+  const currentScoreVal = gameResult ? gameResult.score : 0;
+  const bestScoreOfAllTime = Math.max(previousBestScore, currentScoreVal);
+
+  const hasMultipleAttempts = historicalScores.length > 0;
+  const isNewRecord = gameResult && hasMultipleAttempts && currentScoreVal > previousBestScore;
+  const isTiedRecord = gameResult && hasMultipleAttempts && currentScoreVal === previousBestScore && currentScoreVal > 0;
+  const isWorseThanBest = gameResult && hasMultipleAttempts && currentScoreVal < previousBestScore;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-slate-800 flex flex-col font-sans select-none justify-between">
@@ -531,6 +558,69 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* ALL-TIME BEST SCORE BADGES & FEEDBACK */}
+                <div className="bg-purple-50/60 border border-purple-100 rounded-3xl p-4.5 max-w-md mx-auto flex flex-col gap-3 shadow-2xs">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-2.5 text-left">
+                      <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0 shadow-xs">
+                        👑
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-600 leading-none">Meilleur score historique</div>
+                        <div className="text-base font-black text-slate-800 mt-1">
+                          {bestScoreOfAllTime} / {gameResult.maxScore}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="text-right shrink-0">
+                      {isNewRecord ? (
+                        <span className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                          🏆 Nouveau Record !
+                        </span>
+                      ) : isTiedRecord ? (
+                        <span className="px-2.5 py-1 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                          ✨ Record Égalé !
+                        </span>
+                      ) : isWorseThanBest ? (
+                        <span className="px-2.5 py-1 bg-[#FF758F] text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                          💪 Presque !
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                          ⭐ Premier essai !
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Motivations and CTA to decide if they want to improve */}
+                  <div className="text-xs text-left border-t border-purple-100 pt-2.5 font-medium text-slate-600">
+                    {isNewRecord ? (
+                      <p className="text-slate-700 font-semibold">
+                        🎉 Félicitations ! Vous venez d'établir votre nouveau record absolu de tous les temps sur ce jeu !
+                      </p>
+                    ) : isTiedRecord ? (
+                      <p className="text-slate-700 font-semibold">
+                        🔥 Incroyable ! Vous avez égalé votre meilleur score historique de tous les temps. Tentez de battre votre chrono !
+                      </p>
+                    ) : isWorseThanBest ? (
+                      <div className="space-y-1.5">
+                        <p className="text-slate-700">
+                          Votre record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
+                        </p>
+                        <p className="text-[#E11D48] font-extrabold text-xs flex items-center gap-1 animate-pulse">
+                          <span>👉 Votre score actuel est de {currentScoreVal} pts. Voulez-vous rejouer pour tenter de l'améliorer ?</span>
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-slate-700">
+                        C'est votre toute première partie sur ce jeu ! Rejouez dès maintenant pour tenter de faire un sans-faute ou d'améliorer votre temps.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {/* HIDDEN WORD REVELATION AT THE END OF GAME */}

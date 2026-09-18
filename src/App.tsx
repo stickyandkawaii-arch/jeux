@@ -795,6 +795,7 @@ export default function App() {
           setPlayingGame(null);
           window.location.hash = '#dashboard';
         }}
+        scores={scores}
       />
     );
   }
@@ -901,6 +902,7 @@ export default function App() {
               setEditingGame(null);
               setActiveTab('games');
             }}
+            allSubscribers={allSubscribers}
           />
         ) : activeTab === 'uploader' ? (
           <ImageUploader />

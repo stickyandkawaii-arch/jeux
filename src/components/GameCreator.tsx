@@ -11,13 +11,15 @@ interface GameCreatorProps {
   onSaveGame: (newGame: GameItem) => void;
   onPreviewGame?: (previewGame: GameItem) => void;
   onCancel: () => void;
+  allSubscribers?: { email: string; lastActive?: number; unlockedGameIds?: string[] }[];
 }
 
 export const GameCreator: React.FC<GameCreatorProps> = ({
   initialGame,
   onSaveGame,
   onPreviewGame,
-  onCancel
+  onCancel,
+  allSubscribers = []
 }) => {
   const isEditing = Boolean(initialGame);
   const [gameType, setGameType] = useState<GameType>(initialGame?.gameType || 'quiz');
@@ -33,22 +35,50 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [notifySubscribers, setNotifySubscribers] = useState(false);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [editedSubject, setEditedSubject] = useState('');
+  const [editedMessage, setEditedMessage] = useState('');
+
+  React.useEffect(() => {
+    if (showNotifyModal) {
+      setEditedSubject(`[Club des Mousquetaires] ${isEditing ? 'Un jeu a été mis à jour' : 'Nouveau jeu disponible'} : ${title || 'Nouveau jeu'}`);
+      setEditedMessage(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${window.location.origin}\n\nÀ très vite sur The Snail's Gazette !`);
+    }
+  }, [showNotifyModal, title, description, isEditing]);
 
   const getRegisteredSubscriberEmails = (): string[] => {
+    const emails = new Set<string>();
+
+    // 1. Gather subscribers passed from Firestore in App.tsx
+    if (allSubscribers && allSubscribers.length > 0) {
+      allSubscribers.forEach(s => {
+        if (s.email && s.email.includes('@')) {
+          const e = s.email.trim().toLowerCase();
+          if (!e.includes('stickyandkawaii') && !e.includes('karinecrea')) {
+            emails.add(e);
+          }
+        }
+      });
+    }
+
+    // 2. Merge with legacy localStorage users if any (for maximum fallback security)
     try {
       const saved = localStorage.getItem('gazette_registered_users');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return Object.keys(parsed).filter(e => 
-            e.includes('@') && 
-            !e.toLowerCase().includes('stickyandkawaii') && 
-            !e.toLowerCase().includes('karinecrea')
-          );
+          Object.keys(parsed).forEach(e => {
+            if (e.includes('@')) {
+              const clean = e.trim().toLowerCase();
+              if (!clean.includes('stickyandkawaii') && !clean.includes('karinecrea')) {
+                emails.add(clean);
+              }
+            }
+          });
         }
       }
     } catch (e) {}
-    return [];
+
+    return Array.from(emails);
   };
 
   const [error, setError] = useState('');
@@ -1302,30 +1332,28 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </div>
 
             <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
-              {isEditing ? (
-                <div className="flex items-center gap-2 bg-[#FFF0F3] border border-[#FECDD3] px-3.5 py-2 rounded-2xl">
-                  <label htmlFor="notifySubscribers" className="flex items-center gap-2 cursor-pointer text-xs font-black text-[#E11D48] select-none">
-                    <input
-                      type="checkbox"
-                      id="notifySubscribers"
-                      checked={notifySubscribers}
-                      onChange={(e) => setNotifySubscribers(e.target.checked)}
-                      className="w-4 h-4 text-[#E11D48] rounded border-rose-300 focus:ring-[#FF758F] cursor-pointer"
-                    />
-                    <Mail className="w-4 h-4 text-[#E11D48]" />
-                    <span>Notifier les abonnés ({getRegisteredSubscriberEmails().length} inscrit{getRegisteredSubscriberEmails().length > 1 ? 's' : ''})</span>
-                  </label>
-                  
-                  <button
-                    type="button"
-                    onClick={() => setShowNotifyModal(true)}
-                    className="ml-1 px-2.5 py-1 bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-[11px] rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1 active:scale-95"
-                  >
-                    <Send className="w-3 h-3" />
-                    <span>Aperçu e-mail</span>
-                  </button>
-                </div>
-              ) : <div />}
+              <div className="flex items-center gap-2 bg-[#FFF0F3] border border-[#FECDD3] px-3.5 py-2 rounded-2xl">
+                <label htmlFor="notifySubscribers" className="flex items-center gap-2 cursor-pointer text-xs font-black text-[#E11D48] select-none">
+                  <input
+                    type="checkbox"
+                    id="notifySubscribers"
+                    checked={notifySubscribers}
+                    onChange={(e) => setNotifySubscribers(e.target.checked)}
+                    className="w-4 h-4 text-[#E11D48] rounded border-rose-300 focus:ring-[#FF758F] cursor-pointer"
+                  />
+                  <Mail className="w-4 h-4 text-[#E11D48]" />
+                  <span>Notifier les abonnés ({getRegisteredSubscriberEmails().length} inscrit{getRegisteredSubscriberEmails().length > 1 ? 's' : ''})</span>
+                </label>
+                
+                <button
+                  type="button"
+                  onClick={() => setShowNotifyModal(true)}
+                  className="ml-1 px-2.5 py-1 bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-[11px] rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1 active:scale-95"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>Aperçu e-mail</span>
+                </button>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button
@@ -1431,24 +1459,24 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
               </div>
             </div>
 
-            <div className="space-y-3 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200 text-xs">
+             <div className="space-y-3 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200 text-xs">
               <div>
                 <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Sujet de l'e-mail :</span>
                 <input
                   type="text"
-                  readOnly
-                  value={`[Club des Mousquetaires] Un jeu a été mis à jour : ${title}`}
-                  className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-slate-800 font-bold"
+                  value={editedSubject}
+                  onChange={(e) => setEditedSubject(e.target.value)}
+                  className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-slate-800 font-bold focus:ring-[#FF758F] focus:border-[#FF758F]"
                 />
               </div>
 
               <div>
-                <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Message pré-rédigé :</span>
+                <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Message de l'e-mail : <span className="text-[10px] text-purple-600 font-extrabold font-sans normal-case">(vous pouvez modifier ce texte)</span></span>
                 <textarea
-                  readOnly
-                  rows={5}
-                  value={`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title}" est désormais disponible et mis à jour dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${window.location.origin}\n\nÀ très vite sur The Snail's Gazette !`}
-                  className="w-full bg-white border border-stone-300 rounded-xl p-3 text-slate-700 font-medium font-sans leading-relaxed resize-none"
+                  rows={6}
+                  value={editedMessage}
+                  onChange={(e) => setEditedMessage(e.target.value)}
+                  className="w-full bg-white border border-stone-300 rounded-xl p-3 text-slate-700 font-medium font-sans leading-relaxed resize-y focus:ring-[#FF758F] focus:border-[#FF758F]"
                 />
               </div>
 
@@ -1470,7 +1498,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
               {getRegisteredSubscriberEmails().length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <a
-                    href={`mailto:?bcc=${encodeURIComponent(getRegisteredSubscriberEmails().join(','))}&subject=${encodeURIComponent(`[Club des Mousquetaires] Jeu disponible : ${title}`)}&body=${encodeURIComponent(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title}" est désormais mis à jour et disponible dans la salle de jeux !\n\nDescription : ${description || 'Accédez à votre espace pour y jouer !'}\n\n👉 Jouez dès maintenant : ${window.location.origin}\n\nÀ très vite !`)}`}
+                    href={`mailto:?bcc=${encodeURIComponent(getRegisteredSubscriberEmails().join(','))}&subject=${encodeURIComponent(editedSubject)}&body=${encodeURIComponent(editedMessage)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer text-center"
