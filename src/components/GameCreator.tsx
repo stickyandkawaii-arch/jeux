@@ -75,15 +75,24 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
         })
       });
 
-      const resData = await response.json();
-      if (resData.success) {
+      const responseText = await response.text();
+      let resData: any = {};
+      try {
+        resData = JSON.parse(responseText);
+      } catch (jsonErr) {
+        const statusText = response.statusText || `HTTP ${response.status}`;
+        const snippet = responseText.substring(0, 150);
+        throw new Error(`Réponse invalide du serveur (${statusText}). Détails: ${snippet}`);
+      }
+
+      if (response.ok && resData.success) {
         setNotificationSuccess(resData.message || `Notification envoyée à ${emails.length} abonnés !`);
       } else {
-        setNotificationError(resData.error || "Erreur lors de l'envoi de la notification.");
+        setNotificationError(resData.error || `Erreur serveur (Status ${response.status})`);
       }
     } catch (err: any) {
       console.error("Error sending notification via SMTP:", err);
-      setNotificationError("Erreur réseau ou serveur inaccessible lors de l'envoi.");
+      setNotificationError(err.message || "Erreur réseau ou serveur inaccessible lors de l'envoi.");
     } finally {
       setIsSendingNotification(false);
     }
@@ -163,6 +172,12 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       return initialGame.data.gridSize;
     }
     return 3;
+  });
+  const [showGuide, setShowGuide] = useState<boolean>(() => {
+    if (initialGame?.gameType === 'slidingpuzzle' && initialGame.data?.showGuide !== undefined) {
+      return initialGame.data.showGuide;
+    }
+    return true;
   });
 
   // Manual states
@@ -441,6 +456,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       gameData = {
         imageUrl: slidingImageUrl,
         gridSize: slidingGridSize,
+        showGuide,
         items
       };
     }
@@ -780,6 +796,18 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     <option value={7}>7x7 (49 cases, Difficile)</option>
                     <option value={9}>9x9 (81 cases, Extrême)</option>
                   </select>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showGuide}
+                      onChange={e => setShowGuide(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded border-sky-300 focus:ring-sky-500"
+                    />
+                    Afficher l'image en fond pour guider
+                  </label>
                 </div>
               </div>
 

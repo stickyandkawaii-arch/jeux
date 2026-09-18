@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw } from 'lucide-react';
+import { Trophy, RefreshCw, Pause, Play } from 'lucide-react';
 
 interface SlidingPuzzlePlayerProps {
   gameData: any;
@@ -15,6 +15,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   onComplete
 }) => {
   const initialImageUrl = gameData?.imageUrl || '/assets/logo.png';
+  const showGuide = gameData?.showGuide !== undefined ? gameData.showGuide : true;
   const gridSize = gameData?.gridSize || 3;
   const totalTiles = gridSize * gridSize;
   const winningState = Array.from({ length: totalTiles }, (_, i) => i === totalTiles - 1 ? null : i);
@@ -25,6 +26,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   const [seconds, setSeconds] = useState(0);
   const [isCompleted, setIsCompleted] = useState(false);
   const [timerActive, setTimerActive] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
   const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
@@ -80,16 +82,16 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
 
   useEffect(() => {
     let interval: any;
-    if (timerActive && !isCompleted) {
+    if (timerActive && !isCompleted && !isPaused) {
       interval = setInterval(() => {
         setSeconds(s => s + 1);
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [timerActive, isCompleted]);
+  }, [timerActive, isCompleted, isPaused]);
 
   const handleTileClick = (index: number) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const emptyIdx = board.indexOf(null);
     const row = Math.floor(index / gridSize);
     const col = index % gridSize;
@@ -132,30 +134,52 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
           <div className="hidden sm:block text-sky-200">|</div>
           <div>Temps : <span className="text-emerald-600 font-extrabold text-lg">{seconds}s</span></div>
         </div>
-        <button
-          onClick={initBoard}
-          className="flex items-center gap-2 text-xs sm:text-sm px-4 py-2 bg-white hover:bg-sky-50 text-sky-900 border border-sky-200 rounded-xl transition-colors font-bold shadow-2xs cursor-pointer w-full sm:w-auto justify-center"
-        >
-          <RefreshCw className="w-4 h-4 text-sky-500" /> Recommencer
-        </button>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            onClick={() => setIsPaused(prev => !prev)}
+            className="flex items-center gap-2 text-xs sm:text-sm px-4 py-2 bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 rounded-xl transition-colors font-bold shadow-2xs cursor-pointer w-full sm:w-auto justify-center"
+          >
+            {isPaused ? (
+              <>
+                <Play className="w-4 h-4 text-amber-500 fill-current" /> Reprendre
+              </>
+            ) : (
+              <>
+                <Pause className="w-4 h-4 text-amber-500" /> Pause
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => {
+              setIsPaused(false);
+              initBoard();
+            }}
+            className="flex items-center gap-2 text-xs sm:text-sm px-4 py-2 bg-white hover:bg-sky-50 text-sky-900 border border-sky-200 rounded-xl transition-colors font-bold shadow-2xs cursor-pointer w-full sm:w-auto justify-center"
+          >
+            <RefreshCw className="w-4 h-4 text-sky-500" /> Recommencer
+          </button>
+        </div>
       </div>
 
       {/* Fluid responsive puzzle grid with seamless tiles and sky blue frame */}
-      <div 
-        className="grid gap-0 w-full max-w-md sm:max-w-lg md:max-w-xl mx-auto bg-slate-900 p-0 rounded-2xl overflow-hidden shadow-2xl border-4 border-sky-200"
-        style={{ 
-          aspectRatio: imageAspectRatio || 1,
-          gridTemplateColumns: `repeat(${gridSize}, 1fr)`,
-          gridTemplateRows: `repeat(${gridSize}, 1fr)`
-        }}
-      >
+      <div className={`relative w-full max-w-md sm:max-w-lg md:max-w-xl mx-auto transition-all duration-300 ${isPaused ? 'blur-md pointer-events-none select-none' : ''}`}>
+        <div 
+          className="grid gap-0 w-full bg-slate-900 p-0 rounded-2xl overflow-hidden shadow-2xl border-4 border-sky-200"
+          style={{ 
+            aspectRatio: imageAspectRatio || 1,
+            gridTemplateColumns: `repeat(${gridSize}, 1fr)`,
+            gridTemplateRows: `repeat(${gridSize}, 1fr)`,
+            backgroundImage: showGuide && activeImageUrl ? `url("${activeImageUrl}")` : 'none',
+            backgroundSize: '100% 100%'
+          }}
+        >
         {board.map((tileIndex, idx) => {
           if (tileIndex === null && !isCompleted) {
             return <div key={idx} className="w-full h-full bg-slate-950/90"></div>;
           }
 
           const currentTileIndex = (isCompleted && tileIndex === null) ? totalTiles - 1 : tileIndex;
-          if (currentTileIndex === null) return <div key={idx} className="w-full h-full bg-slate-950"></div>;
+          if (currentTileIndex === null) return <div key={idx} className={`w-full h-full ${showGuide ? 'bg-transparent' : 'bg-slate-950'}`}></div>;
 
           const origRow = Math.floor(currentTileIndex / gridSize);
           const origCol = currentTileIndex % gridSize;
@@ -170,7 +194,8 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
                 backgroundImage: activeImageUrl ? `url("${activeImageUrl}")` : undefined,
                 backgroundSize: `${gridSize * 100}% ${gridSize * 100}%`,
                 backgroundPosition: `${(origCol / (gridSize - 1)) * 100}% ${(origRow / (gridSize - 1)) * 100}%`,
-                backgroundColor: activeImageUrl ? '#fdf2f8' : '#38bdf8'
+                backgroundColor: activeImageUrl ? '#fdf2f8' : '#38bdf8',
+                opacity: showGuide ? 0.85 : 1
               }}
             >
               {!activeImageUrl && (
@@ -186,6 +211,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
             </button>
           );
         })}
+        </div>
       </div>
 
       {isCompleted && (

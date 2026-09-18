@@ -366,6 +366,85 @@ async function startServer() {
     }
   });
 
+  // Account deletion request email alert route
+  app.post("/api/request-deletion", async (req, res) => {
+    try {
+      const { email, firstName } = req.body;
+      if (!email) {
+        return res.status(400).json({ success: false, error: "Email requis." });
+      }
+
+      console.log(`[Account Deletion] Demande de suppression reçue pour: ${firstName || 'Anonyme'} <${email}>`);
+
+      const adminEmails = ["stickyandkawaii@gmail.com", "karinecrea@gmail.com"];
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+      const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+      const smtpPass = process.env.SMTP_PASS;
+
+      if (smtpHost && smtpPass) {
+        const nodemailer = await import("nodemailer");
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass
+          }
+        });
+
+        const alertHtml = `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 2px solid #F43F5E; border-radius: 16px; background-color: #FFFDFD;">
+            <div style="text-align: center; margin-bottom: 20px; border-bottom: 1px solid #FFE4E6; padding-bottom: 15px;">
+              <h1 style="color: #E11D48; font-size: 22px; margin: 0;">🚨 Demande de suppression de compte</h1>
+              <p style="color: #64748B; font-size: 13px; margin: 5px 0 0 0;">The Snail's Gazette • Espace Admin</p>
+            </div>
+
+            <div style="background-color: #FFF5F5; border: 1px solid #FECDD3; border-radius: 12px; padding: 18px; margin: 20px 0;">
+              <p style="margin: 0 0 10px 0; font-size: 14px; color: #334155;">Un membre vient de demander la suppression définitive de son compte :</p>
+              <ul style="margin: 0; padding-left: 20px; font-size: 14px; color: #1E293B;">
+                <li style="margin-bottom: 6px;"><strong>Prénom :</strong> ${firstName || 'Non renseigné'}</li>
+                <li><strong>Adresse E-mail :</strong> <a href="mailto:${email}" style="color: #E11D48; font-weight: bold;">${email}</a></li>
+              </ul>
+            </div>
+
+            <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 15px; font-size: 13px; color: #475569; line-height: 1.5;">
+              💡 <strong>Que devez-vous faire ?</strong><br/>
+              Vous pouvez maintenant supprimer définitivement ce membre et toutes ses données associées en vous rendant dans votre <strong>Espace Admin</strong>, sous l'onglet <strong>Statistiques</strong>.
+            </div>
+
+            <div style="text-align: center; margin-top: 25px;">
+              <a href="https://stickyandkawaii.eu" style="display: inline-block; background-color: #E11D48; color: #FFFFFF; font-weight: bold; padding: 12px 24px; border-radius: 20px; text-decoration: none; font-size: 14px; shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                Accéder à l'Espace Admin
+              </a>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
+            <p style="text-align: center; font-size: 11px; color: #94A3B8; margin: 0;">
+              Cet e-mail automatique vous a été envoyé par la Gazette de l'Escargot (The Snail's Gazette).
+            </p>
+          </div>
+        `;
+
+        await transporter.sendMail({
+          from: `"The Snail's Gazette" <${smtpUser}>`,
+          to: adminEmails.join(','),
+          subject: `🚨 Demande de suppression de compte : ${firstName || email}`,
+          html: alertHtml
+        });
+
+        return res.json({ success: true, emailSent: true });
+      }
+
+      console.warn("[Account Deletion] SMTP n'est pas configuré. Notification envoyée sur la console.");
+      res.json({ success: true, emailSent: false, warning: "SMTP non configuré" });
+    } catch (err: any) {
+      console.error("Erreur traitement demande suppression de compte:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur interne" });
+    }
+  });
+
   // Test SMTP endpoint to allow admin to verify credentials instantly
   app.post("/api/test-smtp", async (req, res) => {
     try {

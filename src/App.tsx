@@ -20,7 +20,7 @@ import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 
-import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check } from 'lucide-react';
+import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart } from 'lucide-react';
 
 // Fallback Game for Gazette 178868
 const GAZETTE_178868_GAME: GameItem = {
@@ -216,6 +216,7 @@ export default function App() {
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
   const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[] }[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
     try {
@@ -308,6 +309,13 @@ export default function App() {
               localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(combined));
             } catch (e) {}
           }
+          if (data?.favorites && Array.isArray(data.favorites)) {
+            setFavorites(data.favorites);
+          } else {
+            setFavorites([]);
+          }
+        } else {
+          setFavorites([]);
         }
       })
       .catch(e => console.warn("Could not fetch cloud subscriber:", e));
@@ -546,6 +554,20 @@ export default function App() {
     return () => clearInterval(interval);
   }, [games, scores, currentUserEmail]);
 
+  const toggleFavorite = async (gameId: string) => {
+    if (!currentUserEmail) return;
+    const newFavorites = favorites.includes(gameId)
+      ? favorites.filter(id => id !== gameId)
+      : [...favorites, gameId];
+    
+    setFavorites(newFavorites);
+    try {
+        await updateDoc(doc(db, 'subscribers', currentUserEmail.toLowerCase()), { favorites: newFavorites });
+    } catch(e) {
+        console.error("Error updating favorites:", e);
+    }
+  };
+
   const gamesRef = useRef<GameItem[]>(games);
   useEffect(() => {
     gamesRef.current = games;
@@ -569,13 +591,15 @@ export default function App() {
               if (foundImg) {
                 setSharedImageViewing(foundImg);
                 setPlayingGame(null);
-                return;
+              } else {
+                setSharedImageViewing(null);
               }
             }
           } catch (e) {
             console.error(e);
           }
         }
+        return; // Important: Don't fall through to game processing!
       } else {
         setSharedImageViewing(null);
       }
@@ -815,6 +839,140 @@ export default function App() {
     );
   }
 
+  const handleUpdateAccount = async (newFirstName: string, newEmail: string): Promise<{ success: boolean; error?: string }> => {
+    if (!currentUserEmail) return { success: false, error: "Non connecté" };
+    const oldEmail = currentUserEmail.trim().toLowerCase();
+    const cleanNewEmail = newEmail.trim().toLowerCase();
+
+    try {
+      // 1. Check if the email is already in use by another subscriber
+      if (cleanNewEmail !== oldEmail) {
+        const docSnap = await getDoc(doc(db, 'subscribers', cleanNewEmail));
+        if (docSnap.exists()) {
+          return { success: false, error: "Cette adresse e-mail est déjà utilisée par un autre membre." };
+        }
+      }
+
+      // 2. Fetch the old subscriber document to get unlockedGameIds and stats
+      const oldDocSnap = await getDoc(doc(db, 'subscribers', oldEmail));
+      let unlockedIds: string[] = [];
+      let deleteRequested = false;
+      let deleteRequestedAt = null;
+
+      if (oldDocSnap.exists()) {
+        const oldData = oldDocSnap.data();
+        unlockedIds = oldData?.unlockedGameIds || [];
+        deleteRequested = oldData?.deleteRequested || false;
+        deleteRequestedAt = oldData?.deleteRequestedAt || null;
+      }
+
+      // 3. Create or Update the new subscriber document in Firestore
+      await setDoc(doc(db, 'subscribers', cleanNewEmail), {
+        email: cleanNewEmail,
+        firstName: newFirstName,
+        unlockedGameIds: unlockedIds,
+        lastActive: Date.now(),
+        deleteRequested,
+        deleteRequestedAt
+      }, { merge: true });
+
+      // 4. If email changed, delete the old document in Firestore & update LocalStorage
+      if (cleanNewEmail !== oldEmail) {
+        await deleteDoc(doc(db, 'subscribers', oldEmail));
+        
+        // Copy localStorage unlocks
+        const oldLocalUnlocked = localStorage.getItem(`gazette_unlocked_${oldEmail}`);
+        if (oldLocalUnlocked) {
+          localStorage.setItem(`gazette_unlocked_${cleanNewEmail}`, oldLocalUnlocked);
+          localStorage.removeItem(`gazette_unlocked_${oldEmail}`);
+        }
+      }
+
+      // 5. Update local allSubscribers state
+      setAllSubscribers(prev => {
+        const withoutOld = prev.filter(s => s.email !== oldEmail);
+        const exists = withoutOld.some(s => s.email === cleanNewEmail);
+        if (exists) {
+          return withoutOld.map(s => s.email === cleanNewEmail ? { ...s, firstName: newFirstName, lastActive: Date.now() } : s);
+        }
+        return [...withoutOld, { email: cleanNewEmail, firstName: newFirstName, unlockedGameIds: unlockedIds, lastActive: Date.now(), deleteRequested, deleteRequestedAt }];
+      });
+
+      // 6. Update currentUserEmail if it changed
+      if (cleanNewEmail !== oldEmail) {
+        setCurrentUserEmail(cleanNewEmail);
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      console.error("Error updating account:", err);
+      return { success: false, error: err.message || "Erreur de connexion lors de la mise à jour." };
+    }
+  };
+
+  const handleRequestDeletion = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!currentUserEmail) return { success: false, error: "Non connecté" };
+    const cleanEmail = currentUserEmail.trim().toLowerCase();
+
+    try {
+      // 1. Fetch current subscriber to get first name
+      const docSnap = await getDoc(doc(db, 'subscribers', cleanEmail));
+      const subData = docSnap.exists() ? docSnap.data() : null;
+      const firstName = subData?.firstName || cleanEmail.split('@')[0];
+
+      // 2. Mark deletion request in Firestore
+      await setDoc(doc(db, 'subscribers', cleanEmail), {
+        deleteRequested: true,
+        deleteRequestedAt: Date.now()
+      }, { merge: true });
+
+      // 3. Send email to admin via Express API route /api/request-deletion
+      try {
+        await fetch('/api/request-deletion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleanEmail,
+            firstName
+          })
+        });
+      } catch (emailErr) {
+        console.warn("Failed to notify admin via email:", emailErr);
+      }
+
+      // 4. Update local state
+      setAllSubscribers(prev => prev.map(s => s.email === cleanEmail ? { ...s, deleteRequested: true, deleteRequestedAt: Date.now() } : s));
+
+      return { success: true };
+    } catch (err: any) {
+      console.error("Error requesting deletion:", err);
+      return { success: false, error: err.message || "Erreur lors de l'envoi de la demande." };
+    }
+  };
+
+  const handleDeleteSubscriber = async (memberEmail: string) => {
+    if (!window.confirm(`Voulez-vous vraiment supprimer définitivement le compte de ${memberEmail} et toutes ses données d'inscription ? Cette action est irréversible.`)) {
+      return;
+    }
+    try {
+      const cleanEmail = memberEmail.trim().toLowerCase();
+      // Delete from Firestore
+      await deleteDoc(doc(db, 'subscribers', cleanEmail));
+      
+      // Update local state
+      setAllSubscribers(prev => prev.filter(s => s.email !== cleanEmail));
+      
+      // Reset selected view if we were looking at them
+      if (selectedMemberStats?.trim().toLowerCase() === cleanEmail) {
+        setSelectedMemberStats(null);
+      }
+      
+      alert(`Le compte de ${memberEmail} a été supprimé avec succès.`);
+    } catch (err: any) {
+      alert(`Erreur lors de la suppression : ${err.message}`);
+    }
+  };
+
   // ==========================================
   // VIEW 3: MEMBER DASHBOARD (NON-ADMIN MEMBER)
   // ==========================================
@@ -824,10 +982,12 @@ export default function App() {
       userUnlockedIds.includes(g.id) || 
       scores.some(s => s.gameId === g.id && (s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]))
     );
+    const currentSubscriber = allSubscribers.find(s => s.email.trim().toLowerCase() === currentUserEmail.trim().toLowerCase());
 
     return (
       <MemberDashboardView
         currentUserEmail={currentUserEmail}
+        subscriber={currentSubscriber}
         unlockedGames={unlockedGames}
         scores={scores}
         onPlayGame={(game) => {
@@ -838,6 +998,8 @@ export default function App() {
           setCurrentUserEmail('');
           window.location.hash = '';
         }}
+        onUpdateAccount={handleUpdateAccount}
+        onRequestDeletion={handleRequestDeletion}
       />
     );
   }
@@ -1003,15 +1165,32 @@ export default function App() {
                     return [
                       ...memberList.map(member => {
                         const memberScores = scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === member);
+                        const subData = allSubscribers.find(s => s.email.trim().toLowerCase() === member);
+                        const isDeleteRequested = !!subData?.deleteRequested;
+                        const hasFirstName = subData?.firstName;
                         return (
                           <button
                             key={member}
                             onClick={() => setSelectedMemberStats(member)}
-                            className="p-4 bg-purple-50/60 hover:bg-purple-100/80 text-purple-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-purple-100 flex flex-col justify-center min-h-[110px]"
+                            className={`p-4 rounded-2xl font-bold transition-all text-center shadow-2xs cursor-pointer border flex flex-col justify-center min-h-[115px] relative overflow-hidden ${
+                              isDeleteRequested 
+                                ? 'bg-rose-50 border-rose-200 hover:bg-rose-100/80 text-rose-950 animate-pulse' 
+                                : 'bg-purple-50/60 border-purple-100 hover:bg-purple-100/80 text-purple-950'
+                            }`}
                           >
-                            <div className="text-[10px] text-[#E11D48] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">⚔️ Mousquetaire</div>
-                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>{member}</div>
-                            <div className="text-[10px] text-purple-600 font-bold mt-2 bg-purple-100 px-2 py-0.5 rounded-full inline-block">
+                            <div className="text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
+                              {isDeleteRequested ? (
+                                <span className="text-rose-600 font-extrabold">🚨 Suppression Demandée</span>
+                              ) : (
+                                <span className="text-[#E11D48]">⚔️ Mousquetaire</span>
+                              )}
+                            </div>
+                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>
+                              {hasFirstName ? `${hasFirstName} (${member})` : member}
+                            </div>
+                            <div className={`text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full inline-block ${
+                              isDeleteRequested ? 'bg-rose-200 text-rose-800' : 'bg-purple-100 text-purple-600'
+                            }`}>
                               {memberScores.length} {memberScores.length === 1 ? 'partie' : 'parties'}
                             </div>
                           </button>
@@ -1039,16 +1218,48 @@ export default function App() {
               </div>
             ) : (
               <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                    Activité de <span className="text-purple-700">{selectedMemberStats}</span>
-                  </h3>
-                  <button 
-                    onClick={() => setSelectedMemberStats(null)} 
-                    className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
-                  >
-                    Retour aux membres
-                  </button>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                  <div>
+                    <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                      Activité de <span className="text-purple-700">{selectedMemberStats}</span>
+                    </h3>
+                    {(() => {
+                      const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
+                      if (sub) {
+                        return (
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                            {sub.firstName && (
+                              <span className="text-xs font-bold text-slate-600 bg-stone-100 px-2 py-0.5 rounded-lg border border-stone-200">
+                                Prénom : {sub.firstName}
+                              </span>
+                            )}
+                            {sub.deleteRequested && (
+                              <span className="text-xs font-black text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-200 animate-pulse">
+                                🚨 Suppression Demandée
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {allSubscribers.some(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase()) && (
+                      <button
+                        onClick={() => handleDeleteSubscriber(selectedMemberStats)}
+                        className="text-xs font-black text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-transparent px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                      >
+                        🗑️ Supprimer le compte
+                      </button>
+                    )}
+                    <button 
+                      onClick={() => setSelectedMemberStats(null)} 
+                      className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
+                    >
+                      Retour aux membres
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-3">
                   {Object.entries(
@@ -1146,6 +1357,7 @@ export default function App() {
                   <div className="flex items-center flex-wrap gap-2">
                     {[
                       { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid },
+                      ...(currentUserEmail ? [{ id: 'Favoris', label: 'Favoris', icon: Heart }] : []),
                       { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen },
                       { id: 'Mémoire', label: 'Mémoire & Cartes', icon: Brain },
                       { id: 'Logique', label: 'Logique & Puzzles', icon: Puzzle },
@@ -1154,7 +1366,9 @@ export default function App() {
                       const Icon = cat.icon;
                       const count = cat.id === 'Toutes'
                         ? games.length
-                        : games.filter(g => getGameCategory(g) === cat.id).length;
+                        : cat.id === 'Favoris' 
+                          ? favorites.length
+                          : games.filter(g => getGameCategory(g) === cat.id).length;
 
                       const isSelected = selectedCategoryFilter === cat.id;
 
@@ -1206,7 +1420,8 @@ export default function App() {
               {/* GAME CARDS GRID */}
               {(() => {
                 const displayGames = games.filter(game => {
-                  const matchesCategory = selectedCategoryFilter === 'Toutes' || getGameCategory(game) === selectedCategoryFilter;
+                  const matchesCategory = selectedCategoryFilter === 'Toutes' || 
+                                          (selectedCategoryFilter === 'Favoris' ? favorites.includes(game.id) : getGameCategory(game) === selectedCategoryFilter);
                   const matchesSearch = !searchQuery || 
                     game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                     game.description.toLowerCase().includes(searchQuery.toLowerCase());
@@ -1239,6 +1454,8 @@ export default function App() {
                         key={game.id}
                         game={game}
                         canEdit={true}
+                        isFavorite={favorites.includes(game.id)}
+                        onToggleFavorite={toggleFavorite}
                         onEdit={handleEditGame}
                         onPlay={(g) => {
                           setPlayingGame(g);

@@ -35,6 +35,12 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
   const [description, setDescription] = useState(
     initialGame?.description || 'Tournez la roue magique et tentez de remporter des réductions exclusives et des cadeaux kawaii !'
   );
+  const [preLaunchMessage, setPreLaunchMessage] = useState<string>(
+    initialGame?.data?.preLaunchMessage || ''
+  );
+  const [spinButtonLabel, setSpinButtonLabel] = useState<string>(
+    initialGame?.data?.spinButtonLabel || 'Lancer la Roue Directement'
+  );
   
   // Game rules & options
   const [frequencyLimit, setFrequencyLimit] = useState<WheelGameData['frequencyLimit']>(
@@ -261,6 +267,8 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
     setCurrentShortCode(wheel.shortCode || 'roue');
     setTitle(wheel.title || 'Roue de la Fortune');
     setDescription(wheel.description || '');
+    setPreLaunchMessage(wheel.data?.preLaunchMessage || '');
+    setSpinButtonLabel(wheel.data?.spinButtonLabel || 'Lancer la Roue Directement');
     if (wheel.data) {
       setSegments((wheel.data.segments || DEFAULT_SEGMENTS).map(s => ({
         ...s,
@@ -346,7 +354,9 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
       singleAttemptOnly,
       allowAnonymousPlay: computedAllowAnonymous,
       anonymousMode: computedAnonymousMode,
-      requireEmailTiming: computedRequireEmailTiming
+      requireEmailTiming: computedRequireEmailTiming,
+      preLaunchMessage,
+      spinButtonLabel
     };
 
     const wheelGame: GameItem = {
@@ -673,7 +683,9 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
     requireEmailTiming: participationMode === 'require_email_before' ? 'before' : 'after',
     senderEmail,
     emailSubject,
-    emailTemplate
+    emailTemplate,
+    preLaunchMessage,
+    spinButtonLabel
   };
 
   // The wheel currently selected in the dedicated Export Tab
@@ -908,6 +920,32 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   rows={2}
+                  className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-[#FF758F]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-[#E11D48] mb-1">
+                  Message personnalisé affiché juste avant de tourner la roue (optionnel)
+                </label>
+                <textarea
+                  value={preLaunchMessage}
+                  onChange={e => setPreLaunchMessage(e.target.value)}
+                  placeholder="Ex : 🎉 Tentez votre chance ! Entrez votre e-mail pour recevoir votre cadeau par e-mail !"
+                  rows={2}
+                  className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-[#FF758F]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-[#E11D48] mb-1">
+                  Texte du bouton de lancement (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={spinButtonLabel}
+                  onChange={e => setSpinButtonLabel(e.target.value)}
+                  placeholder="Ex : Lancer la Roue Directement, Tourner la roue !, Tenter ma chance"
                   className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-[#FF758F]"
                 />
               </div>

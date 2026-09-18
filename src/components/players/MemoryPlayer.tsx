@@ -11,6 +11,7 @@ interface MemoryPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isPaused?: boolean;
 }
 
 interface Card {
@@ -25,7 +26,8 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isPaused = false
 }) => {
   const items: MemoryItem[] = Array.isArray(gameData) ? gameData : [
     { term: "France", match: "Paris" },
@@ -38,7 +40,6 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   const [isChecking, setIsChecking] = useState(false);
   const [matchesCount, setMatchesCount] = useState(0);
   const [moves, setMoves] = useState(0);
-  const [startTime] = useState(Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
 
@@ -53,15 +54,15 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   }, [items]);
 
   useEffect(() => {
-    if (isFinished) return;
+    if (isFinished || isPaused) return;
     const interval = setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
+      setElapsedSeconds(prev => prev + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [startTime, isFinished]);
+  }, [isFinished, isPaused]);
 
   const handleCardClick = (clickedCard: Card) => {
-    if (isChecking || clickedCard.isFlipped || clickedCard.isMatched || isFinished) return;
+    if (isChecking || clickedCard.isFlipped || clickedCard.isMatched || isFinished || isPaused) return;
 
     // Flip card
     setCards(prev => prev.map(c => c.id === clickedCard.id ? { ...c, isFlipped: true } : c));
@@ -82,8 +83,7 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
         setMatchesCount(newMatches);
         if (newMatches === items.length) {
           setIsFinished(true);
-          const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-          onComplete(items.length, items.length, timeSpent);
+          onComplete(items.length, items.length, elapsedSeconds);
         }
       } else {
         // No match, flip back after 1 second

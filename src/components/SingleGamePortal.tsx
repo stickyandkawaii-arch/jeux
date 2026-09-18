@@ -11,7 +11,7 @@ import { FlashcardPlayer } from './players/FlashcardPlayer';
 import { CrosswordPlayer } from './players/CrosswordPlayer';
 import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
 import { FortuneWheelPlayer } from './players/FortuneWheelPlayer';
-import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -36,8 +36,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   onOpenMemberDashboard,
   scores = []
 }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(Boolean(currentUserEmail));
   const [playerGuestName, setPlayerGuestName] = useState('');
+
+  React.useEffect(() => {
+    if (currentUserEmail) {
+      setIsPlaying(true);
+    }
+  }, [currentUserEmail]);
   
   // Auth Form State for initial selection
   const [emailInput, setEmailInput] = useState('');
@@ -67,6 +73,33 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     timeSpent: number;
     moves?: number;
   } | null>(null);
+
+  // Game Pause states
+  const [isGamePaused, setIsGamePaused] = useState(false);
+  const [pauseStart, setPauseStart] = useState<number | null>(null);
+  const [totalPausedMs, setTotalPausedMs] = useState(0);
+
+  const handleTogglePause = () => {
+    if (isGamePaused) {
+      if (pauseStart) {
+        const pausedMs = Date.now() - pauseStart;
+        setTotalPausedMs(prev => prev + pausedMs);
+      }
+      setPauseStart(null);
+      setIsGamePaused(false);
+    } else {
+      setPauseStart(Date.now());
+      setIsGamePaused(true);
+    }
+  };
+
+  const handleResetGame = () => {
+    setGameResult(null);
+    setIsPlaying(true);
+    setIsGamePaused(false);
+    setPauseStart(null);
+    setTotalPausedMs(0);
+  };
 
   const category = getGameCategory(game);
 
@@ -214,13 +247,19 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   };
 
   const handleComplete = (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => {
+    let adjustedTimeSpent = timeSpent;
+    if (game.gameType !== 'wordsearch' && game.gameType !== 'memory') {
+      const pausedSec = Math.floor(totalPausedMs / 1000);
+      adjustedTimeSpent = Math.max(1, timeSpent - pausedSec);
+    }
+
     setGameResult({
       score,
       maxScore,
-      timeSpent,
+      timeSpent: adjustedTimeSpent,
       moves: extraStats?.moves
     });
-    onGameCompleted(score, maxScore, timeSpent, extraStats?.moves);
+    onGameCompleted(score, maxScore, adjustedTimeSpent, extraStats?.moves);
   };
 
   const resolvedPlayerDisplay = currentUserEmail
@@ -253,7 +292,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const isWorseThanBest = gameResult && hasMultipleAttempts && currentScoreVal < previousBestScore;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-slate-800 flex flex-col font-sans select-none justify-between">
+    <div className="min-h-screen bg-[#F5EEFE] text-slate-800 flex flex-col font-sans select-none justify-between">
       {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
       <OfficialShopHeader />
 
@@ -324,7 +363,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       </header>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex items-center justify-center my-auto">
+      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 flex flex-col items-center justify-center my-auto">
         {/* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) */}
         {!isPlaying && !currentUserEmail && (
           <div className="max-w-xl w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-6">
@@ -359,14 +398,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-stone-200/60">
-                  <input
-                    type="text"
-                    value={playerGuestName}
-                    onChange={e => setPlayerGuestName(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleStartGuest()}
-                    placeholder="Votre prénom (optionnel)..."
-                    className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-slate-800 placeholder-slate-400 text-xs font-bold focus:outline-none focus:border-[#FF758F]"
-                  />
                   <button
                     onClick={handleStartGuest}
                     className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-2xs active:scale-95 flex items-center justify-center gap-1.5"
@@ -494,7 +525,27 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
         {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
         {isPlaying && (
-          <div className="w-full max-w-3xl space-y-4">
+          <div className="w-full max-w-2xl space-y-4">
+            {/* LIVE GAME CONTROL & STATS BAR (BEST SCORE ONLY) */}
+            {!gameResult && (
+              <div className="bg-white border border-[#FFE3E8] rounded-2xl p-3 flex items-center justify-center gap-3 shadow-2xs animate-fade-in max-w-2xl mx-auto">
+                <div>
+                  {historicalScores.length > 0 ? (
+                    <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
+                      <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur score :</span>
+                      <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
+                        {previousBestScore} pts
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
+                      <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">⭐ Premier essai !</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* GUEST BANNER WITH DIRECT BUTTON TO SAVE PROGRESS */}
             {!currentUserEmail && !gameResult && (
               <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in">
@@ -505,9 +556,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   <div>
                     <div className="text-xs font-black text-slate-800 flex items-center gap-1.5">
                       <span>Partie en cours (Invité)</span>
-                      <span className="text-[10px] font-bold text-[#E11D48]">
-                        {playerGuestName ? `• ${playerGuestName}` : ''}
-                      </span>
                     </div>
                     <p className="text-[11px] text-slate-600 font-medium">
                       Connectez-vous ou créez votre compte pour sauvegarder vos scores.
@@ -662,10 +710,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                 <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
                   <button
-                    onClick={() => {
-                      setGameResult(null);
-                      setIsPlaying(true);
-                    }}
+                    onClick={handleResetGame}
                     className="w-full sm:w-auto px-6 py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs shadow-sm cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-4 h-4" />
@@ -684,96 +729,136 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               </div>
             ) : (
               /* DEDICATED GAME PLAYERS */
-              <div className="w-full">
-                {game.gameType === 'wordsearch' && (
-                  <WordSearchPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'quiz' && (
-                  <QuizPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'hangman' && (
-                  <HangmanPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'memory' && (
-                  <MemoryPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'scramble' && (
-                  <ScramblePlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'flashcards' && (
-                  <FlashcardPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'crossword' && (
-                  <CrosswordPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'slidingpuzzle' && (
-                  <SlidingPuzzlePlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {game.gameType === 'fortune_wheel' && (
-                  <FortuneWheelPlayer
-                    gameData={game.data}
-                    title={game.title}
-                    description={game.description}
-                    gameId={game.id}
-                    onComplete={handleComplete}
-                  />
-                )}
-                {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing', 'acrostic', 'phrase', 'strands', 'spot_difference', 'hidden_objects', 'digital_lock', 'treasure_hunt', 'maze_quiz'].includes(game.gameType) && (
-                  <QuizPlayer
-                    gameData={{
-                      questions: [
-                        {
-                          question: `Valider votre participation au jeu "${game.title}" (${game.gameType})`,
-                          options: ["Terminer la partie avec succès", "Enregistrer mon score", "Valider", "Terminer"],
-                          correctIndex: 0,
-                          explanation: "Partie complétée en ligne avec succès !"
-                        }
-                      ]
-                    }}
-                    title={game.title}
-                    description={game.description}
-                    onComplete={handleComplete}
-                  />
+              <div className="w-full relative">
+                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''}`}>
+                  {game.gameType === 'wordsearch' && (
+                    <WordSearchPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'quiz' && (
+                    <QuizPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'hangman' && (
+                    <HangmanPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'memory' && (
+                    <MemoryPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'scramble' && (
+                    <ScramblePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'flashcards' && (
+                    <FlashcardPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'crossword' && (
+                    <CrosswordPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'slidingpuzzle' && (
+                    <SlidingPuzzlePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {game.gameType === 'fortune_wheel' && (
+                    <FortuneWheelPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      gameId={game.id}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                  {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing', 'acrostic', 'phrase', 'strands', 'spot_difference', 'hidden_objects', 'digital_lock', 'treasure_hunt', 'maze_quiz'].includes(game.gameType) && (
+                    <QuizPlayer
+                      gameData={{
+                        questions: [
+                          {
+                            question: `Valider votre participation au jeu "${game.title}" (${game.gameType})`,
+                            options: ["Terminer la partie avec succès", "Enregistrer mon score", "Valider", "Terminer"],
+                            correctIndex: 0,
+                            explanation: "Partie complétée en ligne avec succès !"
+                          }
+                        ]
+                      }}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                    />
+                  )}
+                </div>
+
+                {/* PAUSE OVERLAY */}
+                {isGamePaused && (
+                  <div className="absolute inset-0 bg-white/75 backdrop-blur-xs rounded-3xl z-40 flex flex-col items-center justify-center p-6 text-center space-y-6 animate-fade-in shadow-inner border border-[#FFE3E8]">
+                    <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center text-3xl shadow-xs text-amber-500 animate-pulse">
+                      ⏸️
+                    </div>
+                    <div className="space-y-1 max-w-xs">
+                      <h3 className="text-lg font-black text-slate-800">Partie en pause</h3>
+                      <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                        Le chronomètre est suspendu. Reprenez le jeu à tout moment pour continuer !
+                      </p>
+                    </div>
+
+                    {historicalScores.length > 0 && (
+                      <div className="bg-purple-50/80 border border-purple-100 px-4 py-2.5 rounded-xl text-left max-w-xs w-full flex items-center gap-3">
+                        <div className="w-8 h-8 bg-purple-100 text-purple-700 rounded-lg flex items-center justify-center text-sm shadow-2xs">
+                          👑
+                        </div>
+                        <div>
+                          <div className="text-[9px] uppercase font-black tracking-wider text-purple-500 leading-none">Votre record actuel</div>
+                          <div className="text-xs font-black text-slate-800 mt-0.5">{previousBestScore} points</div>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleTogglePause}
+                      className="px-6 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current text-white" />
+                      <span>Reprendre la partie</span>
+                    </button>
+                  </div>
                 )}
               </div>
             )}

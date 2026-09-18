@@ -763,15 +763,22 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
             <div className="w-full max-w-md space-y-3 pt-2 text-center">
               
               {!isSpinning && !isWaitingManualStop && !cooldownMessage && (
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleStartSpin(true)}
-                    className="w-full sm:flex-1 py-3.5 px-6 bg-gradient-to-r from-[#FF758F] to-[#FF4D6D] hover:opacity-95 text-white font-black text-sm rounded-2xl shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    <Sparkles className="w-4 h-4 text-amber-200" />
-                    <span>Lancer la Roue Directement</span>
-                  </button>
+                <div className="space-y-3">
+                  {gameData?.preLaunchMessage && (
+                    <div className="p-3.5 bg-[#FFF0F3] border border-[#FECDD3] text-[#E11D48] text-xs font-black rounded-2xl animate-fade-in text-center shadow-2xs">
+                      {gameData.preLaunchMessage}
+                    </div>
+                  )}
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleStartSpin(true)}
+                      className="w-full sm:flex-1 py-3.5 px-6 bg-gradient-to-r from-[#FF758F] to-[#FF4D6D] hover:opacity-95 text-white font-black text-sm rounded-2xl shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <Sparkles className="w-4 h-4 text-amber-200" />
+                      <span>{gameData?.spinButtonLabel || 'Lancer la Roue Directement'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 

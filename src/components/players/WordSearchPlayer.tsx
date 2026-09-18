@@ -39,13 +39,15 @@ interface WordSearchPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isPaused?: boolean;
 }
 
 export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isPaused = false
 }) => {
   // Extract configuration
   const words = useMemo(() => {
@@ -169,12 +171,12 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
   // Timer interval
   useEffect(() => {
-    if (isFinished) return;
+    if (isFinished || isPaused) return;
     const interval = setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
+      setElapsedSeconds(prev => prev + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [startTime, isFinished]);
+  }, [isFinished, isPaused]);
 
   // Check if all list words are found
   const allListWordsFound = useMemo(() => {
@@ -198,7 +200,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     if (hiddenWord) {
       if (allListWordsFound && isWordFoundState) {
         setIsFinished(true);
-        const timeSpent = Math.max(1, Math.floor((Date.now() - startTime) / 1000));
+        const timeSpent = Math.max(1, elapsedSeconds);
         const maxScore = gridData.placedWords.length + 5;
         const score = gridData.placedWords.length + 5;
         onComplete(score, maxScore, timeSpent);
@@ -206,12 +208,12 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     } else {
       if (allListWordsFound) {
         setIsFinished(true);
-        const timeSpent = Math.max(1, Math.floor((Date.now() - startTime) / 1000));
+        const timeSpent = Math.max(1, elapsedSeconds);
         const score = gridData.placedWords.length;
         onComplete(score, score, timeSpent);
       }
     }
-  }, [allListWordsFound, isWordFoundState, hiddenWord, isFinished, gridData, startTime, onComplete]);
+  }, [allListWordsFound, isWordFoundState, hiddenWord, isFinished, gridData, elapsedSeconds, onComplete]);
 
   // Guess the hidden word directly
   const handleGuessHiddenWord = (e: React.FormEvent) => {

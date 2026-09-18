@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem } from '../types';
-import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3 } from 'lucide-react';
+import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart } from 'lucide-react';
 import { getGameCategory, getGameShortUrl, getGameShortCode } from '../utils/categoriesAndUrls';
 
 interface GameCardProps {
@@ -10,6 +10,8 @@ interface GameCardProps {
   onDelete: (gameId: string) => void;
   onEdit?: (game: GameItem) => void;
   canEdit?: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: (gameId: string) => void;
 }
 
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
@@ -176,7 +178,9 @@ export const GameCard: React.FC<GameCardProps> = ({
   onViewStats,
   onDelete,
   onEdit,
-  canEdit = false
+  canEdit = false,
+  isFavorite = false,
+  onToggleFavorite
 }) => {
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -230,9 +234,25 @@ export const GameCard: React.FC<GameCardProps> = ({
             </span>
           </div>
 
-          <span className="text-[10px] font-extrabold text-[#FF758F] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] font-mono" title="Code raccourci">
-            #g={shortCode}
-          </span>
+          <div className="flex items-center gap-2">
+            {onToggleFavorite && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(game.id);
+                }}
+                className={`p-1.5 rounded-full transition-colors ${
+                  isFavorite ? 'text-rose-500 bg-rose-50' : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50'
+                }`}
+                title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+              >
+                <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+              </button>
+            )}
+            <span className="text-[10px] font-extrabold text-[#FF758F] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] font-mono" title="Code raccourci">
+              #g={shortCode}
+            </span>
+          </div>
         </div>
 
         <div 

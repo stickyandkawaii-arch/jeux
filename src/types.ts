@@ -67,6 +67,8 @@ export interface WheelGameData {
   allowAnonymousPlay?: boolean; // Permettre aux visiteurs de jouer anonymement sans renseigner d'email avant
   anonymousMode?: '100_percent_anonymous' | 'require_email_after'; // 100% anonyme (pas de mail) ou demande mail après avoir joué
   requireEmailTiming?: 'before' | 'after' | 'optional'; // 'before' = email avant de tourner, 'after' = email demandé après le gain, 'optional' = au choix
+  preLaunchMessage?: string; // Custom message shown to visitor before spinning
+  spinButtonLabel?: string; // Custom label for the spin button
 }
 
 export interface WheelSpinRecord {
