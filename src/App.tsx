@@ -48,6 +48,11 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
   const hash = window.location.hash || '';
   const search = window.location.search || '';
 
+  // If this is an image link, don't treat it as a game
+  if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+    return null;
+  }
+
   // 1. Check hash
   let rawHash = hash.replace(/^#\/?/, '').trim();
   let code = '';
