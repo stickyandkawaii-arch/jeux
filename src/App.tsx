@@ -297,31 +297,30 @@ export default function App() {
     }
   }, [playingGame, currentUserEmail]);
 
-  // REAL-TIME FIRESTORE SYNC: Connects directly to Firestore and updates games in real-time on all devices & domains
+  // CLOUD FETCH ON STARTUP: Fetch current Cloud games on load so visitors & guests always see the latest admin games
   useEffect(() => {
     let isMounted = true;
-    const unsubscribe = onSnapshot(collection(db, 'games'), (snapshot) => {
-      if (!isMounted) return;
-      if (!snapshot.empty) {
-        const cloudGames = snapshot.docs
-          .map(d => d.data() as GameItem)
-          .filter(g => g && g.id && !isSampleGame(g));
-        
-        if (cloudGames.length > 0) {
-          setGames(cloudGames);
-          try {
-            localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
-          } catch (e) {}
+    const loadCloudGames = async () => {
+      try {
+        const gamesSnap = await getDocs(collection(db, 'games'));
+        if (!gamesSnap.empty && isMounted) {
+          const cloudGames = gamesSnap.docs
+            .map(d => d.data() as GameItem)
+            .filter(g => g && g.id && !isSampleGame(g));
+          
+          if (cloudGames.length > 0) {
+            setGames(cloudGames);
+            try {
+              localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
+            } catch (e) {}
+          }
         }
+      } catch (e) {
+        console.warn("Error loading cloud games on startup:", e);
       }
-    }, (err) => {
-      console.warn("Firestore onSnapshot error:", err);
-    });
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
     };
+
+    loadCloudGames();
   }, []);
 
   useEffect(() => {
@@ -485,24 +484,29 @@ export default function App() {
     }
   };
 
-  // Scheduled Cloud Sync (Strictly 2 times per day: at 12:00 / 12h and 00:00 / 00h)
+  // Scheduled Cloud Sync (Strictly 2 times per day: at 12:00 / 12h and 00:00 / 00h - Admin only)
   useEffect(() => {
     const checkAndRunScheduledSync = async () => {
       const now = new Date();
       const { slotId } = getCurrentScheduledSlot(now);
       const lastSlot = localStorage.getItem(LAST_SYNC_SLOT_KEY);
 
-      // If the current slot (12h or 00h) hasn't been synced yet
+      // Only run scheduled backup if slot changed AND user is Admin
       if (lastSlot !== slotId) {
-        try {
-          const result = await performCloudSync(games, scores);
-          setGames(result.games);
-          setScores(result.scores);
-          setLastSyncTime(result.timestamp);
+        if (currentUserEmail && isAdminEmail(currentUserEmail)) {
+          try {
+            const result = await performCloudSync(games, scores);
+            setGames(result.games);
+            setScores(result.scores);
+            setLastSyncTime(result.timestamp);
+            localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
+            console.log(`[CloudSync] Synchronisation planifiée effectuée pour le créneau : ${slotId}`);
+          } catch (e) {
+            console.warn("[CloudSync] Erreur lors de la synchronisation planifiée :", e);
+          }
+        } else {
+          // Mark as checked for guests/subscribers so they never overwrite Cloud
           localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
-          console.log(`[CloudSync] Synchronisation planifiée effectuée pour le créneau : ${slotId}`);
-        } catch (e) {
-          console.warn("[CloudSync] Erreur lors de la synchronisation planifiée :", e);
         }
       }
     };
@@ -513,7 +517,7 @@ export default function App() {
     // Re-check every minute to trigger precisely at 12:00 and 00:00
     const interval = setInterval(checkAndRunScheduledSync, 60000);
     return () => clearInterval(interval);
-  }, [games, scores]);
+  }, [games, scores, currentUserEmail]);
 
   const gamesRef = useRef<GameItem[]>(games);
   useEffect(() => {
