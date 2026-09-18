@@ -297,6 +297,73 @@ export default function App() {
     }
   }, [playingGame, currentUserEmail]);
 
+  // AUTO-SYNC ON STARTUP: Automatically fetch all cloud games & scores from Firestore so new devices / cleared caches immediately have all user games!
+  useEffect(() => {
+    let isMounted = true;
+    const autoFetchCloudData = async () => {
+      try {
+        const gamesSnap = await getDocs(collection(db, 'games'));
+        if (!gamesSnap.empty && isMounted) {
+          const cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
+          if (cloudGames.length > 0) {
+            setGames(prev => {
+              const map = new Map<string, GameItem>();
+              prev.forEach(g => map.set(g.id, g));
+              cloudGames.forEach(cg => {
+                const local = map.get(cg.id);
+                if (!local) {
+                  map.set(cg.id, cg);
+                } else {
+                  const localTime = local.updatedAt || local.createdAt || 0;
+                  const cloudTime = cg.updatedAt || cg.createdAt || 0;
+                  if (cloudTime >= localTime) {
+                    map.set(cg.id, cg);
+                  }
+                }
+              });
+              const merged = Array.from(map.values());
+              try {
+                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+              } catch (e) {}
+              return merged;
+            });
+          }
+        }
+      } catch (e) {
+        console.warn("Could not auto-fetch games from Firestore on startup:", e);
+      }
+
+      // Fallback from server /api/games
+      try {
+        const res = await fetch('/api/games');
+        if (res.ok && isMounted) {
+          const data = await res.json();
+          if (data && data.games && Array.isArray(data.games) && data.games.length > 0) {
+            setGames(prev => {
+              const map = new Map<string, GameItem>();
+              prev.forEach(g => map.set(g.id, g));
+              data.games.forEach((sg: GameItem) => {
+                if (!map.has(sg.id)) {
+                  map.set(sg.id, sg);
+                }
+              });
+              const merged = Array.from(map.values());
+              try {
+                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+              } catch (e) {}
+              return merged;
+            });
+          }
+        }
+      } catch (e) {}
+    };
+
+    autoFetchCloudData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   useEffect(() => {
     localStorage.setItem('gamecraft_games', JSON.stringify(games));
   }, [games]);
@@ -772,6 +839,12 @@ export default function App() {
             window.location.hash = `#g=${code}`;
           }
         }}
+        onManualCloudSync={handleManualCloudSync}
+        onManualCloudRestore={handleManualCloudRestore}
+        isSyncingCloud={isSyncingCloud}
+        isRestoringCloud={isRestoringCloud}
+        lastSyncTime={lastSyncTime}
+        gamesCount={games.length}
       />
     );
   }

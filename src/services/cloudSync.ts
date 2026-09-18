@@ -148,8 +148,31 @@ export async function restoreFromCloud(): Promise<{
   const now = Date.now();
 
   // 1. Fetch all games from Firestore
-  const gamesSnap = await getDocs(collection(db, 'games'));
-  const cloudGames: GameItem[] = gamesSnap.docs.map(d => d.data() as GameItem);
+  let cloudGames: GameItem[] = [];
+  try {
+    const gamesSnap = await getDocs(collection(db, 'games'));
+    if (!gamesSnap.empty) {
+      cloudGames = gamesSnap.docs.map(d => d.data() as GameItem);
+    }
+  } catch (e) {
+    console.warn("Error fetching from Firestore during restore:", e);
+  }
+
+  // Fallback to server API if needed
+  try {
+    const res = await fetch('/api/games');
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.games && Array.isArray(data.games)) {
+        const existingIds = new Set(cloudGames.map(g => g.id));
+        data.games.forEach((sg: GameItem) => {
+          if (!existingIds.has(sg.id)) {
+            cloudGames.push(sg);
+          }
+        });
+      }
+    }
+  } catch (e) {}
 
   // 2. Fetch all scores from Firestore
   const playsSnap = await getDocs(collection(db, 'plays'));

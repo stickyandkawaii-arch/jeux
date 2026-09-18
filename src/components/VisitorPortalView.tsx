@@ -4,13 +4,29 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { CloudSyncBar } from './CloudSyncBar';
 
 interface VisitorPortalViewProps {
   onLogin: (email: string) => void;
   onPlayCode?: (code: string) => void;
+  onManualCloudSync?: () => Promise<void>;
+  onManualCloudRestore?: () => Promise<void>;
+  isSyncingCloud?: boolean;
+  isRestoringCloud?: boolean;
+  lastSyncTime?: number | null;
+  gamesCount?: number;
 }
 
-export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, onPlayCode }) => {
+export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ 
+  onLogin, 
+  onPlayCode,
+  onManualCloudSync,
+  onManualCloudRestore,
+  isSyncingCloud = false,
+  isRestoringCloud = false,
+  lastSyncTime = null,
+  gamesCount = 0
+}) => {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginRole, setLoginRole] = useState<'member' | 'admin'>('member');
   const [gameCodeInput, setGameCodeInput] = useState('');
@@ -148,6 +164,17 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ onLogin, o
           setShowLoginModal(true);
         }}
       />
+
+      {/* CLOUD RESTORE & BACKUP BANNER (ALWAYS ACCESSIBLE AT BOTTOM) */}
+      {onManualCloudSync && onManualCloudRestore && (
+        <CloudSyncBar
+          lastSyncTime={lastSyncTime}
+          isSyncing={isSyncingCloud}
+          isRestoring={isRestoringCloud}
+          onBackup={onManualCloudSync}
+          onRestore={onManualCloudRestore}
+        />
+      )}
 
       {/* BOUTON REVENIR EN HAUT */}
       <ScrollToTopButton />
