@@ -21,7 +21,7 @@ export const SharedImageViewer: React.FC<SharedImageViewerProps> = ({ image, onB
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBFB] flex flex-col justify-between font-sans text-slate-800">
+    <div className="min-h-screen bg-[#F5EEFE] flex flex-col justify-between font-sans text-slate-800">
       {/* HEADER BAR */}
       <header className="bg-white border-b border-[#FFE3E8] py-4 px-6 sticky top-0 z-30 shadow-2xs">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">

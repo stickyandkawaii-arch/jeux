@@ -38,7 +38,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
   );
 
   return (
-    <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-[#FFFBFB] flex flex-col'} font-sans text-slate-800`}>
+    <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-[#F5EEFE] flex flex-col'} font-sans text-slate-800`}>
       {!isEmbedded && (
         <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-6 py-4 flex items-center justify-between shadow-2xs sticky top-0 z-10">
           <div className="flex items-center gap-3">
@@ -228,7 +228,7 @@ export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?:
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBFB] flex items-center justify-center p-4 font-sans text-slate-800 relative">
+    <div className="min-h-screen bg-[#F5EEFE] flex items-center justify-center p-4 font-sans text-slate-800 relative">
       <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-md border border-[#FFE3E8] text-center relative overflow-hidden">
         {/* CLOSE BUTTON IF MODAL */}
         {onClose && (

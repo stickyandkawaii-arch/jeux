@@ -34,7 +34,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   });
 
   return (
-    <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col select-none">
+    <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col select-none">
       {/* HEADER MEMBRE PROPRE */}
       <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3.5 shadow-2xs sticky top-0 z-20">
         <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 body {
+  background-color: #F5EEFE;
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;

@@ -150,7 +150,7 @@ export const OfficialShopHeader: React.FC = () => {
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
-        <nav className="md:hidden bg-[#FFFBFB] border-t border-stone-200 p-5 space-y-3.5 animate-fade-in text-base font-bold text-stone-800">
+        <nav className="md:hidden bg-[#F5EEFE] border-t border-stone-200 p-5 space-y-3.5 animate-fade-in text-base font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
             className="block py-2.5 px-3 rounded-lg hover:bg-stone-100 text-[#4C2882]"

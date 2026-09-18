@@ -49,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
       <OfficialShopHeader />
 
       {/* 2. CENTERED STUDIO NAVIGATION BAR (SINGLE CENTERED ROW WITH TABS + "MON COMPTE" AT THE END) */}
-      <div className="bg-[#FFFBFB] border-b border-[#FFE3E8] shadow-2xs py-2 px-3 sm:px-6">
+      <div className="bg-[#F5EEFE] border-b border-[#FFE3E8] shadow-2xs py-2 px-3 sm:px-6">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
           
           {/* TABS NAVIGATION */}

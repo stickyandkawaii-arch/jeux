@@ -844,7 +844,7 @@ export default function App() {
   // VIEW 5: ADMIN CREATOR STUDIO (STICKY & KAWAII / KARINECREA ONLY)
   // ==========================================
   return (
-    <div className="min-h-screen w-full bg-[#FFFBFB] font-sans text-slate-800 flex flex-col select-none">
+    <div className="min-h-screen w-full bg-[#F5EEFE] font-sans text-slate-800 flex flex-col select-none">
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}

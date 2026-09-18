@@ -43,7 +43,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBFB] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
+    <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
       {/* 1. EN-TÊTE BOUTIQUE */}
       <OfficialShopHeader />
 
