@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud } from 'lucide-react';
+import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
-import { formatLastSyncTime } from '../services/cloudSync';
+import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
 
 interface HeaderProps {
   activeTab: 'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader';
@@ -233,10 +233,23 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     )}
 
-                    <div className="border-t border-stone-100 pt-1">
+                    <div className="border-t border-stone-100 pt-1 space-y-1">
+                      <button
+                        onClick={() => {
+                          if (window.confirm("Voulez-vous forcer le nettoyage du cache du navigateur et recharger la dernière version ?")) {
+                            forceHardCacheReset();
+                          }
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                        title="Vide le cache navigateur, désenregistre les anciens scripts et recharge"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Vider le cache & Recharger</span>
+                      </button>
+
                       <button
                         onClick={handleLogout}
-                        className="w-full text-left px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
                       >
                         <LogOut className="w-3.5 h-3.5 text-rose-600" />
                         <span>Se déconnecter</span>

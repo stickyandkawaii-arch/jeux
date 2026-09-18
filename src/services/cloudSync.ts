@@ -240,3 +240,42 @@ export function getCurrentScheduledSlot(date = new Date()): { slotId: string; ta
     return { slotId: `${y}-${m}-${d}_00h`, targetHour: 0 };
   }
 }
+
+/**
+ * Force Hard Cache Reset:
+ * Purges Service Workers, CacheStorage, cleans sample games from LocalStorage, and hard-refreshes.
+ */
+export async function forceHardCacheReset(): Promise<void> {
+  try {
+    if (typeof window !== 'undefined') {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) {
+          await reg.unregister();
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          await caches.delete(k);
+        }
+      }
+      // Clean sample games from localStorage
+      const saved = localStorage.getItem('gamecraft_games');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed.filter(g => !isSampleGame(g));
+            localStorage.setItem('gamecraft_games', JSON.stringify(cleaned));
+          }
+        } catch (e) {}
+      }
+      // Reload bypassing cache
+      window.location.reload();
+    }
+  } catch (e) {
+    window.location.reload();
+  }
+}
+
