@@ -4,7 +4,6 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
-import { CloudSyncBar } from './CloudSyncBar';
 
 interface VisitorPortalViewProps {
   onLogin: (email: string) => void;
@@ -171,17 +170,6 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           setShowAdminLoginModal(true);
         }}
       />
-
-      {/* BARRE DE SYNCHRONISATION ET SAUVEGARDE DE MAINTENANCE */}
-      {onManualCloudSync && onManualCloudRestore && (
-        <CloudSyncBar
-          lastSyncTime={lastSyncTime}
-          isSyncing={isSyncingCloud}
-          isRestoring={isRestoringCloud}
-          onBackup={onManualCloudSync}
-          onRestore={onManualCloudRestore}
-        />
-      )}
 
       {/* BOUTON REVENIR EN HAUT */}
       <ScrollToTopButton />
