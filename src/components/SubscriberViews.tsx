@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GameItem, PlayerScore } from '../types';
 import { Play, Trophy, LogOut, Gamepad2, Sparkles, User, History, Lock, Unlock } from 'lucide-react';
+import { OfficialShopHeader } from './OfficialShopHeader';
 
 interface SubscriberDashboardProps {
   currentUserEmail: string;
@@ -39,13 +40,14 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
 
   return (
     <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-[#F5EEFE] flex flex-col'} font-sans text-slate-800`}>
+      {!isEmbedded && <OfficialShopHeader />}
       {!isEmbedded && (
-        <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-6 py-4 flex items-center justify-between shadow-2xs sticky top-0 z-10">
+        <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-6 py-3 flex items-center justify-between shadow-2xs z-10">
           <div className="flex items-center gap-3">
             <img
               src="/assets/logo.png"
               alt="The Snail's Gazette"
-              className="w-10 h-10 object-contain rounded-2xl shadow-2xs"
+              className="w-9 h-9 object-contain rounded-2xl shadow-2xs"
             />
             <div>
               <span className="font-extrabold text-slate-800 block text-sm leading-tight">Espace Abonné Sticky & Kawaii</span>

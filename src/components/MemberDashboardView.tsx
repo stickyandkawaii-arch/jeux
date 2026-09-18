@@ -2,6 +2,7 @@ import React from 'react';
 import { GameItem, PlayerScore } from '../types';
 import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock } from 'lucide-react';
 import { GameThumbnailVignette } from './GameCard';
+import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
 
@@ -35,11 +36,14 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col select-none">
-      {/* HEADER MEMBRE PROPRE */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3.5 shadow-2xs sticky top-0 z-20">
+      {/* HEADER BOUTIQUE OFFICIELLE */}
+      <OfficialShopHeader />
+
+      {/* BANDEAU STATUT MEMBRE */}
+      <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3 shadow-2xs z-10">
         <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-xl font-bold shadow-2xs">
+            <div className="w-9 h-9 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-lg font-bold shadow-2xs">
               🐌
             </div>
             <div>
@@ -56,7 +60,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             <span className="hidden sm:inline">Déconnexion</span>
           </button>
         </div>
-      </header>
+      </div>
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8 space-y-6">

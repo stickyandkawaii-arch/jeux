@@ -12,6 +12,7 @@ import { SubscriberStatsModal } from './components/SubscriberStatsModal';
 import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
+import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';

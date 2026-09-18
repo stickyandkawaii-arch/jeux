@@ -23,6 +23,11 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [gameType, setGameType] = useState<GameType>(initialGame?.gameType || 'quiz');
   const [title, setTitle] = useState(initialGame?.title || '');
   const [description, setDescription] = useState(initialGame?.description || '');
+  const [shortCode, setShortCode] = useState(() => {
+    if (initialGame?.shortCode) return initialGame.shortCode;
+    if (initialGame?.id) return initialGame.id.replace('game-', '').slice(0, 8);
+    return Math.floor(100000 + Math.random() * 900000).toString();
+  });
 
   // Email notification to registered subscribers on edit only
   const [notifySubscribers, setNotifySubscribers] = useState(false);
@@ -380,10 +385,10 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
     const gameData = getCurrentGameData();
 
-    const codeDigits = initialGame?.shortCode || (initialGame?.id ? initialGame.id.replace('game-', '').slice(0, 6) : Math.floor(100000 + Math.random() * 900000).toString());
+    const cleanCode = shortCode.trim().toUpperCase() || Math.floor(100000 + Math.random() * 900000).toString();
     const savedGame: GameItem = {
-      id: initialGame ? initialGame.id : ('game-' + codeDigits),
-      shortCode: codeDigits,
+      id: initialGame ? initialGame.id : ('game-' + cleanCode),
+      shortCode: cleanCode,
       title,
       description: description || "Jeu interactif en ligne pour nos abonnés.",
       gameType,
@@ -1244,7 +1249,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
         {/* General Details & Submit (for non-wheel games) */}
         {gameType !== 'fortune_wheel' && (
           <>
-            <div className={`grid gap-4 ${gameType !== 'logigramme' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}`}>
+            <div className={`grid gap-4 ${gameType !== 'logigramme' ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-1 md:grid-cols-2'}`}>
               <div>
                 <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
                   {gameType === 'logigramme' ? "Titre du fichier (optionnel)" : "Titre du jeu"}
@@ -1258,14 +1263,38 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1 flex items-center justify-between">
+                  <span>Code du jeu (Partage)</span>
+                  <span className="text-[10px] text-sky-600 font-bold lowercase">#g=code</span>
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    value={shortCode}
+                    onChange={e => setShortCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+                    placeholder="Ex: 123456 ou DEFI1"
+                    className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-mono font-bold focus:ring-2 focus:ring-sky-400 text-slate-800 tracking-wider pr-20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShortCode(Math.floor(100000 + Math.random() * 900000).toString())}
+                    className="absolute right-2 text-[10px] font-black uppercase px-2.5 py-1.5 bg-sky-100 hover:bg-sky-200 text-sky-800 rounded-xl transition-colors cursor-pointer"
+                    title="Générer un code aléatoire"
+                  >
+                    Nouveau
+                  </button>
+                </div>
+              </div>
+
               {gameType !== 'logigramme' && (
                 <div>
                   <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
                   <textarea
                     value={description}
                     onChange={e => setDescription(e.target.value)}
-                    rows={2}
-                    placeholder="Consignes et règles du jeu..."
+                    rows={1}
+                    placeholder="Consignes et règles..."
                     className="w-full px-4 py-2.5 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
                   />
                 </div>
