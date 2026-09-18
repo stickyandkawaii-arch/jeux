@@ -42,9 +42,11 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
       {!isEmbedded && (
         <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-6 py-4 flex items-center justify-between shadow-2xs sticky top-0 z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center font-bold text-xl text-[#E11D48] shadow-2xs">
-              🐌
-            </div>
+            <img
+              src="/assets/logo.png"
+              alt="The Snail's Gazette"
+              className="w-10 h-10 object-contain rounded-2xl shadow-2xs"
+            />
             <div>
               <span className="font-extrabold text-slate-800 block text-sm leading-tight">Espace Abonné Sticky & Kawaii</span>
               <span className="text-[10px] font-bold text-[#E11D48] uppercase tracking-widest">{currentUserEmail}</span>
@@ -160,7 +162,6 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
 export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?: () => void }> = ({ onLogin, onClose }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [googleEmailInput, setGoogleEmailInput] = useState('');
@@ -191,27 +192,15 @@ export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?:
 
     const accounts = getRegisteredAccounts();
 
-    if (isRegistering) {
-      if (accounts[trimmedEmail]) {
-        setAuthError("Ce compte existe déjà. Veuillez cliquer sur 'Déjà un compte ? Se connecter' pour vous connecter !");
-        return;
-      }
-      accounts[trimmedEmail] = trimmedPwd;
-      try {
-        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-      } catch (e) {}
-      onLogin(trimmedEmail);
-    } else {
-      if (!accounts[trimmedEmail]) {
-        setAuthError("Ce compte n'a pas encore été créé ! Cliquez sur 'Pas de compte ? Créer un compte' ci-dessous pour vous inscrire.");
-        return;
-      }
-      if (accounts[trimmedEmail] !== trimmedPwd) {
-        setAuthError("Mot de passe incorrect pour cette adresse e-mail !");
-        return;
-      }
-      onLogin(trimmedEmail);
+    if (!accounts[trimmedEmail]) {
+      setAuthError("Aucun compte n'est enregistré avec cette adresse e-mail. En tant qu'abonné(e) au Club des Mousquetaires, vous recevez vos codes de jeu avec votre Gazette papier ou sur Patreon. Lorsque vous lancez un jeu grâce à son code, vous pouvez vous inscrire à la salle de jeux directement dans le jeu. C'est le seul moyen de créer votre compte !");
+      return;
     }
+    if (accounts[trimmedEmail] !== 'google-oauth' && accounts[trimmedEmail] !== trimmedPwd) {
+      setAuthError("Mot de passe incorrect pour cette adresse e-mail !");
+      return;
+    }
+    onLogin(trimmedEmail);
   };
 
   const handleGoogleSelect = (selectedEmail: string) => {
@@ -219,23 +208,21 @@ export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?:
     const accounts = getRegisteredAccounts();
     const cleanEmail = selectedEmail.trim().toLowerCase();
     if (!accounts[cleanEmail]) {
-      accounts[cleanEmail] = 'google-oauth';
-      try {
-        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-      } catch (e) {}
+      setAuthError("Aucun compte n'est enregistré avec cette adresse e-mail. En tant qu'abonné(e) au Club des Mousquetaires, vous recevez vos codes de jeu avec votre Gazette papier ou sur Patreon. Lorsque vous lancez un jeu grâce à son code, vous pouvez vous inscrire à la salle de jeux directement dans le jeu. C'est le seul moyen de créer votre compte !");
+      return;
     }
     onLogin(cleanEmail);
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] flex items-center justify-center p-4 font-sans text-slate-800 relative">
+    <div className={`${onClose ? 'w-full flex items-center justify-center p-0' : 'min-h-screen bg-[#F5EEFE] flex items-center justify-center p-4'} font-sans text-slate-800 relative`}>
       <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-md border border-[#FFE3E8] text-center relative overflow-hidden">
         {/* CLOSE BUTTON IF MODAL */}
         {onClose && (
           <button
             onClick={onClose}
             className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-black transition-colors cursor-pointer z-10"
-            title="Fermer et continuer en accès libre"
+            title="Fermer"
           >
             ✕
           </button>
@@ -244,21 +231,16 @@ export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?:
         {/* DECORATIVE CORNER BADGE */}
         <div className="absolute -top-10 -right-10 w-28 h-28 bg-[#FFE4E6] rounded-full blur-xl opacity-60"></div>
 
-        <div className="w-16 h-16 bg-[#FFE4E6] rounded-3xl flex items-center justify-center text-white font-bold shadow-2xs mx-auto mb-4 text-3xl">
-          🐌
-        </div>
-
         <div className="inline-flex items-center gap-1 px-3 py-1 bg-[#FFF0F3] text-[#E11D48] rounded-full text-[11px] font-black mb-3 border border-[#FECDD3]">
           <Sparkles className="w-3 h-3 text-[#E11D48]" />
-          <span>Espace Membre / Admin</span>
+          <span>Espace Membre Club des Mousquetaires</span>
         </div>
 
         <h1 className="text-2xl font-black text-slate-800 mb-1">
-          {isRegistering ? 'Créer un compte abonné' : 'Connexion à votre espace'}
+          Connexion à votre espace
         </h1>
         <p className="text-slate-500 text-xs font-medium mb-6">
-          Optionnel : Sauvegardez vos scores ou administrez vos jeux.
-          <br /><span className="text-emerald-600 font-bold">Tous les jeux sont en accès libre sans connexion !</span>
+          Saisissez votre adresse email pour vous connecter à votre compte abonné et retrouver vos jeux débloqués.
         </p>
 
         {/* GOOGLE ONE-CLICK SIGN IN BUTTON */}
@@ -333,38 +315,9 @@ export const LoginScreen: React.FC<{ onLogin: (email: string) => void; onClose?:
             type="submit"
             className="w-full py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-extrabold rounded-2xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 text-xs sm:text-sm mt-2"
           >
-            {isRegistering ? 'Créer mon compte abonné' : 'Se connecter'}
+            Se connecter
           </button>
         </form>
-
-        <div className="mt-6 pt-4 border-t border-stone-100 flex items-center justify-between text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegistering(!isRegistering);
-              setAuthError(null);
-            }}
-            className="text-[#E11D48] font-black hover:underline cursor-pointer"
-          >
-            {isRegistering ? 'Déjà un compte ? Se connecter' : 'Pas de compte ? Créer un compte'}
-          </button>
-
-          <span className="text-[10px] text-slate-400 font-bold bg-stone-100 px-2 py-0.5 rounded-full">
-            100% Gratuit ✨
-          </span>
-        </div>
-
-        {onClose && (
-          <div className="mt-4 pt-3 border-t border-stone-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold rounded-2xl text-xs transition-colors cursor-pointer border border-emerald-200 flex items-center justify-center gap-1.5 active:scale-95"
-            >
-              <span>🎀 Continuer en Accès Libre (aucun compte requis)</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* GOOGLE AUTH MODAL */}

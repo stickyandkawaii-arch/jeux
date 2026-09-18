@@ -347,9 +347,9 @@ export default function App() {
         });
       }).catch(() => {});
 
-      // 1. Purge registered users to keep only the admin
+      // Ensure default admin accounts exist without erasing subscriber accounts
       const savedUsers = localStorage.getItem('gazette_registered_users');
-      let adminAccount: Record<string, string> = {
+      let accounts: Record<string, string> = {
         'stickyandkawaii@gmail.com': 'admin',
         'karinecrea@gmail.com': 'admin'
       };
@@ -357,16 +357,11 @@ export default function App() {
         try {
           const parsed = JSON.parse(savedUsers);
           if (parsed && typeof parsed === 'object') {
-            if (parsed['stickyandkawaii@gmail.com']) {
-              adminAccount['stickyandkawaii@gmail.com'] = parsed['stickyandkawaii@gmail.com'];
-            }
-            if (parsed['karinecrea@gmail.com']) {
-              adminAccount['karinecrea@gmail.com'] = parsed['karinecrea@gmail.com'];
-            }
+            accounts = { ...accounts, ...parsed };
           }
         } catch (e) {}
       }
-      localStorage.setItem('gazette_registered_users', JSON.stringify(adminAccount));
+      localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
 
       // 2. Clear old unlocked games keys for non-admin accounts
       for (let i = 0; i < localStorage.length; i++) {

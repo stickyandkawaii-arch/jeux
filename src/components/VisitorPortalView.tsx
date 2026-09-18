@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Play, KeyRound, Heart, ExternalLink, ShieldCheck, Gamepad2, Gift, Sword } from 'lucide-react';
+import { Sparkles, Play, KeyRound, Heart, ExternalLink, ShieldCheck, Gamepad2, Gift, Sword, UserCheck } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -56,13 +56,6 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           <div className="absolute -top-12 -right-12 w-32 h-32 bg-[#FFE4E6]/50 rounded-full blur-2xl pointer-events-none" />
           <div className="absolute -bottom-12 -left-12 w-32 h-32 bg-[#FFF0F3]/80 rounded-full blur-2xl pointer-events-none" />
 
-          {/* ICONE LOGO GAZETTE / MOUSQUETAIRE */}
-          <div className="relative z-10">
-            <div className="w-16 h-16 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner border border-[#FECDD3]">
-              🐌
-            </div>
-          </div>
-
           {/* TITRE ET BANNIÈRE OFFICIELLE */}
           <div className="space-y-2.5 relative z-10">
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-[#FFF0F3] text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
@@ -103,61 +96,82 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
 
           {/* FORMULAIRE DE CODE DE JEU (POUR CEUX QUI ONT LE CODE DE LEUR GAZETTE PAPIER) */}
-          <form onSubmit={handleLaunchCode} className="bg-[#FAF8F5] border border-[#FFE4E6] rounded-2xl p-4 text-left space-y-2.5 relative z-10">
-            <label className="block text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-[#FF758F]" />
+          <form onSubmit={handleLaunchCode} className="bg-[#FAF8F5] border border-[#FFE4E6] rounded-2xl p-3.5 sm:p-4 text-left space-y-2.5 relative z-10 overflow-hidden">
+            <label className="block text-xs font-extrabold text-slate-800 flex items-center gap-1.5 flex-wrap">
+              <KeyRound className="w-3.5 h-3.5 text-[#FF758F] shrink-0" />
               <span>Vous avez déjà reçu votre Gazette papier avec un code de jeu ?</span>
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2 w-full min-w-0">
               <input
                 type="text"
                 value={gameCodeInput}
                 onChange={(e) => setGameCodeInput(e.target.value)}
                 placeholder="Ex: 178868, puzzle-septembre..."
-                className="flex-1 bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
+                className="w-full sm:flex-1 min-w-0 bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
               />
               <button
                 type="submit"
                 disabled={!gameCodeInput.trim()}
-                className="px-5 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                className="w-full sm:w-auto px-5 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs shrink-0"
               >
-                <Play className="w-3 h-3 fill-current" />
+                <Play className="w-3 h-3 fill-current shrink-0" />
                 <span>Lancer le jeu</span>
               </button>
             </div>
           </form>
 
+          {/* LIEN DE CONNEXION POUR CEUX QUI ONT DÉJÀ UN COMPTE */}
+          <div className="pt-2 border-t border-[#FFE4E6]/80 text-center relative z-10 space-y-2">
+            <p className="text-xs text-slate-600 font-medium">
+              Vous avez déjà joué ou vous possédez un compte abonné ?
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAdminLoginModal(true)}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 group"
+            >
+              <UserCheck className="w-4 h-4 text-[#E11D48] group-hover:scale-110 transition-transform" />
+              <span>Se connecter à mon compte abonné</span>
+            </button>
+          </div>
+
         </div>
 
         {/* CARTES DE PRÉSENTATION DES AVANTAGES DU CLUB */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold">
-              ⚔️
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-2.5 sm:p-4 text-left shadow-2xs flex flex-col justify-between">
+            <div>
+              <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-xs sm:text-sm font-bold mb-1 sm:mb-1.5">
+                ⚔️
+              </div>
+              <h3 className="text-[11px] sm:text-xs font-black text-slate-800 leading-tight mb-1">Club des Mousquetaires</h3>
             </div>
-            <h3 className="text-xs font-black text-slate-800">Club des Mousquetaires</h3>
-            <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Un univers créatif et ludique réservé exclusivement aux membres abonnés Patreon.
+            <p className="text-[9px] sm:text-[11px] text-slate-600 font-medium leading-tight sm:leading-normal">
+              Un univers créatif et ludique réservé aux membres abonnés Patreon.
             </p>
           </div>
 
-          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-xl bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center text-sm font-bold">
-              📬
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-2.5 sm:p-4 text-left shadow-2xs flex flex-col justify-between">
+            <div>
+              <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center text-xs sm:text-sm font-bold mb-1 sm:mb-1.5">
+                📬
+              </div>
+              <h3 className="text-[11px] sm:text-xs font-black text-slate-800 leading-tight mb-1">Gazette Papier & Jeux</h3>
             </div>
-            <h3 className="text-xs font-black text-slate-800">Gazette Papier & Jeux</h3>
-            <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Chaque édition physique reçue chez vous contient vos accès secrets aux jeux interactifs.
+            <p className="text-[9px] sm:text-[11px] text-slate-600 font-medium leading-tight sm:leading-normal">
+              Chaque édition contient vos accès secrets aux jeux interactifs.
             </p>
           </div>
 
-          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-4 text-left space-y-1.5 shadow-2xs">
-            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold">
-              🧩
+          <div className="bg-white/90 border border-[#FFE3E8] rounded-2xl p-2.5 sm:p-4 text-left shadow-2xs flex flex-col justify-between">
+            <div>
+              <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-xs sm:text-sm font-bold mb-1 sm:mb-1.5">
+                🧩
+              </div>
+              <h3 className="text-[11px] sm:text-xs font-black text-slate-800 leading-tight mb-1">Puzzles & Défis Inédits</h3>
             </div>
-            <h3 className="text-xs font-black text-slate-800">Puzzles & Défis Inédits</h3>
-            <p className="text-[11px] text-slate-600 font-medium leading-normal">
-              Reconstituez les illustrations originales de l'Escargot et relevez les défis mensuels.
+            <p className="text-[9px] sm:text-[11px] text-slate-600 font-medium leading-tight sm:leading-normal">
+              Illustrations originales de l'Escargot et défis mensuels.
             </p>
           </div>
         </div>

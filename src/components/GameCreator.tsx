@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
@@ -23,6 +23,28 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [gameType, setGameType] = useState<GameType>(initialGame?.gameType || 'quiz');
   const [title, setTitle] = useState(initialGame?.title || '');
   const [description, setDescription] = useState(initialGame?.description || '');
+
+  // Email notification to registered subscribers on edit only
+  const [notifySubscribers, setNotifySubscribers] = useState(false);
+  const [showNotifyModal, setShowNotifyModal] = useState(false);
+  const [copySuccess, setCopySuccess] = useState(false);
+
+  const getRegisteredSubscriberEmails = (): string[] => {
+    try {
+      const saved = localStorage.getItem('gazette_registered_users');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return Object.keys(parsed).filter(e => 
+            e.includes('@') && 
+            !e.toLowerCase().includes('stickyandkawaii') && 
+            !e.toLowerCase().includes('karinecrea')
+          );
+        }
+      }
+    } catch (e) {}
+    return [];
+  };
 
   const [error, setError] = useState('');
   const gridRef = useRef<HTMLDivElement>(null);
@@ -381,6 +403,10 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     };
 
     onSaveGame(savedGame);
+
+    if (isEditing && notifySubscribers) {
+      setShowNotifyModal(true);
+    }
   };
 
   const handleExportPNG = async () => {
@@ -1246,84 +1272,210 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
               )}
             </div>
 
-            <div className="pt-4 border-t border-sky-100 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="px-6 py-3 bg-sky-50 text-sky-900 font-bold rounded-2xl text-sm hover:bg-sky-100 transition-colors cursor-pointer"
-              >
-                Annuler
-              </button>
-              
-              {gameType === 'logigramme' ? (
-                <div className="flex gap-2 items-center">
-                  <label className="flex items-center gap-2 mr-4 text-sm font-medium text-slate-700 cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      checked={exportWithClues} 
-                      onChange={(e) => setExportWithClues(e.target.checked)}
-                      className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 border-slate-300"
+            <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
+              {isEditing ? (
+                <div className="flex items-center gap-2 bg-[#FFF0F3] border border-[#FECDD3] px-3.5 py-2 rounded-2xl">
+                  <label htmlFor="notifySubscribers" className="flex items-center gap-2 cursor-pointer text-xs font-black text-[#E11D48] select-none">
+                    <input
+                      type="checkbox"
+                      id="notifySubscribers"
+                      checked={notifySubscribers}
+                      onChange={(e) => setNotifySubscribers(e.target.checked)}
+                      className="w-4 h-4 text-[#E11D48] rounded border-rose-300 focus:ring-[#FF758F] cursor-pointer"
                     />
-                    Inclure les indices
+                    <Mail className="w-4 h-4 text-[#E11D48]" />
+                    <span>Notifier les abonnés ({getRegisteredSubscriberEmails().length} inscrit{getRegisteredSubscriberEmails().length > 1 ? 's' : ''})</span>
                   </label>
+                  
                   <button
                     type="button"
-                    onClick={() => setLogigrammeAnswers({})}
-                    className="px-6 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    onClick={() => setShowNotifyModal(true)}
+                    className="ml-1 px-2.5 py-1 bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-[11px] rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1 active:scale-95"
                   >
-                    <Trash2 className="w-4 h-4" /> Vider la grille
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-extrabold rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    <ImageIcon className="w-4 h-4" /> Exporter le tableau en PNG
+                    <Send className="w-3 h-3" />
+                    <span>Aperçu e-mail</span>
                   </button>
                 </div>
-              ) : (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!title.trim()) {
-                        setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
-                        return;
-                      }
-                      const gameData = getCurrentGameData();
-                      if (onPreviewGame) {
-                        onPreviewGame({
-                          id: 'preview',
-                          title: title + " (Aperçu)",
-                          description,
-                          gameType,
-                          creatorName: "Aperçu",
-                          themeColor: "sky",
-                          createdAt: Date.now(),
-                          data: gameData,
-                        });
-                      }
-                    }}
-                    className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    Tester l'aperçu
-                  </button>
-                  <button
-                    type="submit"
-                    className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
-                      isEditing
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-white" />
-                    {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
-                  </button>
-                </div>
-              )}
+              ) : <div />}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="px-6 py-3 bg-sky-50 text-sky-900 font-bold rounded-2xl text-sm hover:bg-sky-100 transition-colors cursor-pointer"
+                >
+                  Annuler
+                </button>
+                
+                {gameType === 'logigramme' ? (
+                  <div className="flex gap-2 items-center">
+                    <label className="flex items-center gap-2 mr-4 text-sm font-medium text-slate-700 cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        checked={exportWithClues} 
+                        onChange={(e) => setExportWithClues(e.target.checked)}
+                        className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 border-slate-300"
+                      />
+                      Inclure les indices
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setLogigrammeAnswers({})}
+                      className="px-6 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <Trash2 className="w-4 h-4" /> Vider la grille
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-extrabold rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <ImageIcon className="w-4 h-4" /> Exporter le tableau en PNG
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!title.trim()) {
+                          setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
+                          return;
+                        }
+                        const gameData = getCurrentGameData();
+                        if (onPreviewGame) {
+                          onPreviewGame({
+                            id: 'preview',
+                            title: title + " (Aperçu)",
+                            description,
+                            gameType,
+                            creatorName: "Aperçu",
+                            themeColor: "sky",
+                            createdAt: Date.now(),
+                            data: gameData,
+                          });
+                        }
+                      }}
+                      className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      Tester l'aperçu
+                    </button>
+                    <button
+                      type="submit"
+                      className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                        isEditing
+                          ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                          : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-white" />
+                      {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}
       </form>
+
+      {/* MODAL NOTIFICATION EMAIL AUX ABONNÉS (UNIQUEMENT LORS DE LA MODIFICATION D'UN JEU) */}
+      {showNotifyModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-rose-200 text-left space-y-5 relative">
+            <button
+              type="button"
+              onClick={() => setShowNotifyModal(false)}
+              className="absolute top-4 right-4 w-8 h-8 bg-stone-100 hover:bg-stone-200 text-slate-600 rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors text-xs"
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-[#FFE4E6] text-[#E11D48] rounded-2xl flex items-center justify-center text-xl font-bold shrink-0">
+                <Mail className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-black text-slate-800 text-lg">Notifier vos abonnés par e-mail</h3>
+                <p className="text-xs text-slate-500 font-semibold">
+                  {getRegisteredSubscriberEmails().length} abonné(s) inscrit(s) ayant un compte
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200 text-xs">
+              <div>
+                <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Sujet de l'e-mail :</span>
+                <input
+                  type="text"
+                  readOnly
+                  value={`[Club des Mousquetaires] Un jeu a été mis à jour : ${title}`}
+                  className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-slate-800 font-bold"
+                />
+              </div>
+
+              <div>
+                <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Message pré-rédigé :</span>
+                <textarea
+                  readOnly
+                  rows={5}
+                  value={`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title}" est désormais disponible et mis à jour dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${window.location.origin}\n\nÀ très vite sur The Snail's Gazette !`}
+                  className="w-full bg-white border border-stone-300 rounded-xl p-3 text-slate-700 font-medium font-sans leading-relaxed resize-none"
+                />
+              </div>
+
+              {getRegisteredSubscriberEmails().length > 0 ? (
+                <div>
+                  <span className="font-black text-slate-700 uppercase tracking-wider block mb-1">Abonnés destinataires ({getRegisteredSubscriberEmails().length}) :</span>
+                  <div className="bg-white border border-stone-200 rounded-xl p-2.5 max-h-24 overflow-y-auto text-[11px] font-mono text-slate-600 break-all">
+                    {getRegisteredSubscriberEmails().join(', ')}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-medium">
+                  💡 Aucun abonné n'a encore créé de compte pour le moment. Vos abonnés apparaîtront ici automatiquement dès qu'ils créeront leur compte dans un jeu !
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              {getRegisteredSubscriberEmails().length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <a
+                    href={`mailto:?bcc=${encodeURIComponent(getRegisteredSubscriberEmails().join(','))}&subject=${encodeURIComponent(`[Club des Mousquetaires] Jeu disponible : ${title}`)}&body=${encodeURIComponent(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title}" est désormais mis à jour et disponible dans la salle de jeux !\n\nDescription : ${description || 'Accédez à votre espace pour y jouer !'}\n\n👉 Jouez dès maintenant : ${window.location.origin}\n\nÀ très vite !`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer text-center"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>Envoyer dans ma messagerie</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(getRegisteredSubscriberEmails().join(', '));
+                      setCopySuccess(true);
+                      setTimeout(() => setCopySuccess(false), 2500);
+                    }}
+                    className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-slate-700 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-300"
+                  >
+                    {copySuccess ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{copySuccess ? 'E-mails copiés !' : 'Copier la liste (BCC)'}</span>
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowNotifyModal(false)}
+                className="w-full py-2 bg-stone-200 hover:bg-stone-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
