@@ -357,21 +357,21 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-1.5">
                   <button
                     type="button"
                     onClick={() => handleOpenAuth('signup')}
-                    className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                    className="flex-1 py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
                   >
-                    <UserPlus className="w-4 h-4 text-white" />
+                    <UserPlus className="w-4 h-4 text-white shrink-0" />
                     <span>Créer mon compte gratuit</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleOpenAuth('login')}
-                    className="w-full py-2 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                    className="flex-1 py-2.5 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
                   >
-                    <LogIn className="w-4 h-4 text-[#E11D48]" />
+                    <LogIn className="w-4 h-4 text-[#E11D48] shrink-0" />
                     <span>Me connecter</span>
                   </button>
                 </div>
