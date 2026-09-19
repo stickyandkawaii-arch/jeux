@@ -633,9 +633,11 @@ export const GameCard: React.FC<GameCardProps> = ({
                 <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
               </button>
             )}
-            <span className="text-[10px] font-extrabold text-[#FF758F] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] font-mono" title="Code raccourci">
-              #g={shortCode}
-            </span>
+            {canEdit && (
+              <span className="text-[10px] font-extrabold text-[#FF758F] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] font-mono" title="Code raccourci">
+                #g={shortCode}
+              </span>
+            )}
           </div>
         </div>
 

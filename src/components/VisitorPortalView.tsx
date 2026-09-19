@@ -64,7 +64,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   // Spotlight game is the top featured public game or the latest public game
   const spotlightGame = sortedPublicGames[0] || null;
 
-  // Generate 6 random games for the home preview (50% public gratuit, 50% abonné payant)
+  // Generate exactly 3 random games for the home preview (1 public gratuit, 2 abonnés payants)
+  // We exclude the spotlightGame from the public list to avoid duplication on the homepage
   const homeRandomGames = React.useMemo(() => {
     if (!games || games.length === 0) return [];
     
@@ -81,26 +82,33 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       return copy;
     };
 
-    const shuffledPublic = shuffle(publicList);
+    // Filter out spotlightGame from publicList if possible to ensure variety
+    const remainingPublic = spotlightGame 
+      ? publicList.filter(g => g.id !== spotlightGame.id) 
+      : publicList;
+
+    const finalPublicSource = remainingPublic.length > 0 ? remainingPublic : publicList;
+
+    const shuffledPublic = shuffle(finalPublicSource);
     const shuffledMembers = shuffle(membersList);
 
-    // Aim for 3 public & 3 member (or balanced based on available)
-    let pickPublicCount = 3;
-    let pickMemberCount = 3;
+    // Aim for 1 public & 2 member
+    let pickPublicCount = 1;
+    let pickMemberCount = 2;
 
     if (shuffledPublic.length < pickPublicCount) {
       pickPublicCount = shuffledPublic.length;
-      pickMemberCount = Math.min(shuffledMembers.length, 6 - pickPublicCount);
+      pickMemberCount = Math.min(shuffledMembers.length, 3 - pickPublicCount);
     } else if (shuffledMembers.length < pickMemberCount) {
       pickMemberCount = shuffledMembers.length;
-      pickPublicCount = Math.min(shuffledPublic.length, 6 - pickMemberCount);
+      pickPublicCount = Math.min(shuffledPublic.length, 3 - pickMemberCount);
     }
 
     const selectedPublic = shuffledPublic.slice(0, pickPublicCount);
     const selectedMembers = shuffledMembers.slice(0, pickMemberCount);
 
     return shuffle([...selectedPublic, ...selectedMembers]);
-  }, [games]);
+  }, [games, spotlightGame]);
 
   const handleOpenAuth = (mode: 'login' | 'signup') => {
     setAuthMode(mode);
@@ -132,12 +140,6 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       window.open("https://www.patreon.com/cw/Stickyandkawaii62", "_blank");
     }
   };
-
-  // Filter the 9 random home games by category if selected
-  const displayedHomeGames = homeRandomGames.filter(g => {
-    if (selectedCategory !== 'Toutes' && getGameCategory(g) !== selectedCategory) return false;
-    return true;
-  });
 
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
@@ -189,7 +191,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
         )}
 
-        {/* SECTION 2 : 9 JEUX ALÉATOIRES (50% GRATUITS / 50% MEMBRES PAYANTS) */}
+        {/* SECTION 2 : 3 JEUX ALÉATOIRES (1 GRATUIT / 2 MEMBRES) */}
         <div id="apercu-jeux" className="space-y-6">
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
@@ -197,52 +199,23 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               <span>Aperçu des jeux</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
-              Découvrez notre sélection
+              Découvre ma sélection
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-lg mx-auto">
               Jouez directement aux jeux publics ou découvrez les aventures réservées aux membres du Club des Mousquetaires.
             </p>
           </div>
 
-          {/* FILTRES PAR CATÉGORIE */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {[
-              { id: 'Toutes', label: 'Toutes les catégories' },
-              { id: 'Mots', label: 'Mots & Lettres' },
-              { id: 'Mémoire', label: 'Mémoire' },
-              { id: 'Logique', label: 'Logique & Puzzles' },
-              { id: 'Quiz', label: 'Quiz' },
-            ].map(cat => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedCategory === cat.id
-                    ? 'bg-[#FF758F] text-white shadow-xs'
-                    : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          {/* GRILLE DES 6 CARTES DE JEUX */}
-          {displayedHomeGames.length === 0 ? (
-            <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 text-center space-y-2">
+          {/* GRILLE DES 3 CARTES DE JEUX */}
+          {homeRandomGames.length === 0 ? (
+            <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 text-center">
               <p className="text-sm font-bold text-slate-600">
-                Aucun jeu de cette sélection ne correspond à cette catégorie.
+                Aucun jeu disponible pour le moment.
               </p>
-              <button
-                onClick={() => setSelectedCategory('Toutes')}
-                className="text-xs text-[#E11D48] font-bold underline cursor-pointer"
-              >
-                Afficher toute la sélection
-              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {displayedHomeGames.map((game) => {
+              {homeRandomGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
                   <GameCard
@@ -326,118 +299,85 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             </div>
           </div>
 
-          {/* Cartes d'avantages du Club */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-6 border-t border-[#FFE4E6]">
-            <div className="bg-white/95 border border-[#FFE3E8] rounded-2xl p-3.5 text-left shadow-2xs">
-              <div className="w-7 h-7 rounded-lg bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold mb-1.5">
-                📬
+          {/* BLOC DE CONNEXION ET DE CODE D'ACCÈS (REMPLACE LES TROIS BLOCS D'AVANTAGES EN BAS) */}
+          <div ref={codeSectionRef} id="espace-codes-comptes" className="pt-8 border-t border-[#FFE4E6] space-y-6">
+            <div className="text-center space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3]">
+                <KeyRound className="w-3.5 h-3.5 text-[#E11D48]" />
+                <span>Accès Abonnés & Codes d'accès</span>
               </div>
-              <h3 className="text-xs font-black text-slate-800 mb-0.5">Courrier Papier Mensuel</h3>
-              <p className="text-[11px] text-slate-500 font-medium leading-snug">
-                Une enveloppe illustrée et remplie de surprises dans votre boîte aux lettres.
+              
+              <h2 className="text-xl font-black text-slate-800">
+                Déjà inscrit ou membre du club ?
+              </h2>
+              
+              <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed max-w-md mx-auto">
+                Débloquez un jeu grâce au code secret reçu avec votre abonnement ou connectez-vous à votre espace personnel.
               </p>
             </div>
 
-            <div className="bg-white/95 border border-[#FFE3E8] rounded-2xl p-3.5 text-left shadow-2xs">
-              <div className="w-7 h-7 rounded-lg bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center text-sm font-bold mb-1.5">
-                ⚔️
-              </div>
-              <h3 className="text-xs font-black text-slate-800 mb-0.5">Jeux & Quêtes Exclusifs</h3>
-              <p className="text-[11px] text-slate-500 font-medium leading-snug">
-                Débloquez tous les puzzles secrets réservés aux membres abonnés.
-              </p>
-            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch pt-2">
+              {/* Formulaire de code de jeu reçu grâce à l'abonnement */}
+              <form onSubmit={handleLaunchCode} className="bg-white/95 border border-[#FFE4E6] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5 shadow-2xs">
+                <div>
+                  <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
+                    <KeyRound className="w-4 h-4 text-[#FF758F]" />
+                    <span>Vous avez reçu un code via votre abonnement ?</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Saisissez le code d'accès secret obtenu grâce à votre abonnement (courrier, Patreon, etc.).
+                  </p>
+                </div>
 
-            <div className="bg-white/95 border border-[#FFE3E8] rounded-2xl p-3.5 text-left shadow-2xs">
-              <div className="w-7 h-7 rounded-lg bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-sm font-bold mb-1.5">
-                ✨
-              </div>
-              <h3 className="text-xs font-black text-slate-800 mb-0.5">Archives & Classement</h3>
-              <p className="text-[11px] text-slate-500 font-medium leading-snug">
-                Conservez vos scores, vos réussites et rejouez à tous les anciens numéros.
-              </p>
-            </div>
-          </div>
-        </div>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={gameCodeInput}
+                    onChange={(e) => setGameCodeInput(e.target.value)}
+                    placeholder="Entrez votre code (ex: 178868)"
+                    className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!gameCodeInput.trim()}
+                    className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                  >
+                    <Play className="w-3 h-3 fill-current shrink-0" />
+                    <span>Débloquer le jeu</span>
+                  </button>
+                </div>
+              </form>
 
-        {/* SECTION 4 : CODE D'ACCÈS ABONNEMENT ET CONNEXION COMPTE */}
-        <div ref={codeSectionRef} id="espace-codes-comptes" className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-9 shadow-sm space-y-6 scroll-mt-6">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF0F3] text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3]">
-              <Sword className="w-3.5 h-3.5 text-[#E11D48]" />
-              <span>Accès Abonnés & Codes d'accès</span>
-            </div>
-            
-            <h2 className="text-xl sm:text-2xl font-black text-slate-800">
-              Déjà inscrit ou membre du club ?
-            </h2>
-            
-            <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed max-w-md mx-auto">
-              Débloquez un jeu grâce au code secret reçu avec votre abonnement ou connectez-vous à votre espace personnel.
-            </p>
-          </div>
+              {/* Boutons de connexion et création de compte */}
+              <div className="bg-white/95 border border-[#FECDD3] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5 shadow-2xs">
+                <div>
+                  <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
+                    <UserCheck className="w-4 h-4 text-[#E11D48]" />
+                    <span>Votre compte personnel</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                    Créez gratuitement votre compte ou connectez-vous pour retrouver vos favoris et vos parties sauvegardées.
+                  </p>
+                </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch pt-2">
-            {/* Formulaire de code de jeu reçu grâce à l'abonnement */}
-            <form onSubmit={handleLaunchCode} className="bg-[#FAF8F5] border border-[#FFE4E6] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5">
-              <div>
-                <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
-                  <KeyRound className="w-4 h-4 text-[#FF758F]" />
-                  <span>Vous avez reçu un code via votre abonnement ?</span>
-                </label>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Saisissez le code d'accès secret obtenu grâce à votre abonnement (courrier, Patreon, etc.).
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={gameCodeInput}
-                  onChange={(e) => setGameCodeInput(e.target.value)}
-                  placeholder="Entrez votre code (ex: 178868)"
-                  className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
-                />
-                <button
-                  type="submit"
-                  disabled={!gameCodeInput.trim()}
-                  className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                >
-                  <Play className="w-3 h-3 fill-current shrink-0" />
-                  <span>Débloquer le jeu</span>
-                </button>
-              </div>
-            </form>
-
-            {/* Boutons de connexion et création de compte */}
-            <div className="bg-[#FFF9FA] border border-[#FECDD3] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5">
-              <div>
-                <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
-                  <UserCheck className="w-4 h-4 text-[#E11D48]" />
-                  <span>Votre compte personnel</span>
-                </label>
-                <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                  Créez gratuitement votre compte ou connectez-vous pour retrouver vos favoris et vos parties sauvegardées.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => handleOpenAuth('signup')}
-                  className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
-                >
-                  <UserPlus className="w-4 h-4 text-white" />
-                  <span>Créer mon compte gratuit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenAuth('login')}
-                  className="w-full py-2 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
-                >
-                  <LogIn className="w-4 h-4 text-[#E11D48]" />
-                  <span>Me connecter</span>
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAuth('signup')}
+                    className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <UserPlus className="w-4 h-4 text-white" />
+                    <span>Créer mon compte gratuit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAuth('login')}
+                    className="w-full py-2 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <LogIn className="w-4 h-4 text-[#E11D48]" />
+                    <span>Me connecter</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
