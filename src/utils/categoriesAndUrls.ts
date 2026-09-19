@@ -26,6 +26,12 @@ export function getGameCategory(game: GameItem): GameCategory {
 
     slidingpuzzle: 'Logique',
     logigramme: 'Logique',
+    nonogram: 'Logique',
+    takuzu: 'Logique',
+    kakuro: 'Logique',
+    secret_code: 'Logique',
+    maze: 'Logique',
+    odd_one_out: 'Logique',
     sudoku: 'Logique',
     mathpuzzle: 'Logique',
     sorting: 'Logique',
@@ -36,10 +42,20 @@ export function getGameCategory(game: GameItem): GameCategory {
     treasure_hunt: 'Logique',
     fortune_wheel: 'Logique',
     bingo: 'Logique',
+    logical_sequence: 'Logique',
+    battleship: 'Logique',
+    magic_square: 'Logique',
+    hitori: 'Logique',
+    futoshiki: 'Logique',
+    hashi: 'Logique',
+    slitherlink: 'Logique',
+    shadow_match: 'Logique',
 
     quiz: 'Quiz',
     categorization: 'Quiz',
     maze_quiz: 'Quiz',
+    true_false: 'Quiz',
+    who_am_i: 'Quiz',
   };
 
   return typeMap[game.gameType] || 'Quiz';

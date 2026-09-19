@@ -14,7 +14,7 @@ import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
@@ -191,6 +191,13 @@ export default function App() {
     const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
     if (!has178868) {
       list = [GAZETTE_178868_GAME, ...list];
+    }
+    // Merge any missing games from DEFAULT_GAMES
+    const existingIds = new Set(list.map(g => g.id));
+    for (const defGame of DEFAULT_GAMES) {
+      if (!existingIds.has(defGame.id)) {
+        list.push(defGame);
+      }
     }
     // Clean all stats on loaded games to ensure 0 and remove samples
     return list.filter(g => !isSampleGame(g)).map(g => ({
@@ -1015,8 +1022,13 @@ export default function App() {
   if (!currentUserEmail) {
     return (
       <VisitorPortalView
+        games={games}
         onLogin={(email) => {
           setCurrentUserEmail(email);
+        }}
+        onPlayGame={(game) => {
+          setPlayingGame(game);
+          window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
         }}
         onPlayCode={(code) => {
           const resolved = resolveGameSynchronously(code, '', games);

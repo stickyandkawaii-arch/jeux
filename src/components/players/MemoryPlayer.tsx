@@ -43,14 +43,23 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
 
-  useEffect(() => {
+  const resetGame = () => {
     const deck: Card[] = [];
     items.forEach((item, index) => {
       deck.push({ id: index * 2, text: item.term, pairId: index, isFlipped: false, isMatched: false });
       deck.push({ id: index * 2 + 1, text: item.match, pairId: index, isFlipped: false, isMatched: false });
     });
-    // Shuffle
     setCards(deck.sort(() => Math.random() - 0.5));
+    setFirstSelection(null);
+    setIsChecking(false);
+    setMatchesCount(0);
+    setMoves(0);
+    setElapsedSeconds(0);
+    setIsFinished(false);
+  };
+
+  useEffect(() => {
+    resetGame();
   }, [items]);
 
   useEffect(() => {
@@ -113,8 +122,8 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
           </div>
         </div>
         <button
-          onClick={() => window.location.reload()}
-          className="inline-flex items-center gap-2 px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl shadow-md transition-colors"
+          onClick={resetGame}
+          className="inline-flex items-center gap-2 px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl shadow-md transition-colors cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" /> Recommencer
         </button>

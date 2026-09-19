@@ -19,6 +19,12 @@ export type GameType =
   | 'typing'
   | 'slidingpuzzle'
   | 'logigramme'
+  | 'nonogram'
+  | 'takuzu'
+  | 'kakuro'
+  | 'secret_code'
+  | 'maze'
+  | 'odd_one_out'
   | 'acrostic'
   | 'phrase'
   | 'strands'
@@ -27,7 +33,17 @@ export type GameType =
   | 'digital_lock'
   | 'treasure_hunt'
   | 'maze_quiz'
-  | 'fortune_wheel';
+  | 'fortune_wheel'
+  | 'logical_sequence'
+  | 'true_false'
+  | 'who_am_i'
+  | 'battleship'
+  | 'magic_square'
+  | 'hitori'
+  | 'futoshiki'
+  | 'hashi'
+  | 'slitherlink'
+  | 'shadow_match';
 
 export interface WheelSegment {
   id: string;
@@ -96,6 +112,8 @@ export interface GameItem {
   themeColor: string;
   createdAt: number;
   updatedAt?: number;
+  accessType?: 'public' | 'members'; // 'public' = accessible à tous gratuitement, 'members' = réservé au Club des Mousquetaires
+  featuredInHome?: boolean; // Mise en avant à la une sur l'accueil
   data: any; // specific content depending on gameType
   settings?: {
     timeLimit?: number; // seconds

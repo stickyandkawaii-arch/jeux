@@ -155,6 +155,329 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     );
   }
 
+  if (gameType === 'nonogram') {
+    return (
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-14 h-14 bg-slate-800 rounded-xl p-1 grid grid-cols-5 gap-0.5 shrink-0 shadow-2xs">
+          {Array.from({ length: 25 }).map((_, i) => (
+            <div key={i} className={`rounded-xs ${[1,2,5,6,7,8,10,12,13,14,15,16,17,18,19,21,22,23,24].includes(i) ? 'bg-purple-400' : 'bg-slate-700'}`} />
+          ))}
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-purple-900">Grille {data?.gridSize || 5}x{data?.gridSize || 5} • Pixel Art</div>
+          <div className="text-[10px] font-medium text-slate-500">Indices de lignes et colonnes à déduire</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'takuzu') {
+    return (
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-14 h-14 bg-sky-200/70 rounded-xl p-1 grid grid-cols-4 gap-1 shrink-0 shadow-2xs">
+          {['1', '0', '0', '1', '0', '1', '1', '0', '1', '1', '0', '0', '0', '0', '1', '1'].map((v, i) => (
+            <div key={i} className={`rounded-xs font-black text-[9px] flex items-center justify-center ${v === '0' ? 'bg-sky-500 text-white' : 'bg-pink-400 text-white'}`}>
+              {v}
+            </div>
+          ))}
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-sky-900">Takuzu Binaire 0 et 1</div>
+          <div className="text-[10px] font-medium text-slate-500">Équilibre et logique binaire sans triplet</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'kakuro') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-14 h-14 bg-slate-800 rounded-xl p-1 grid grid-cols-3 gap-0.5 shrink-0 shadow-2xs">
+          <div className="bg-slate-900 rounded-xs" />
+          <div className="bg-slate-700 rounded-xs text-[7px] text-amber-300 font-bold flex items-center justify-center">11\</div>
+          <div className="bg-slate-700 rounded-xs text-[7px] text-amber-300 font-bold flex items-center justify-center">4\</div>
+          <div className="bg-slate-700 rounded-xs text-[7px] text-sky-300 font-bold flex items-center justify-center">\3</div>
+          <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">2</div>
+          <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">1</div>
+          <div className="bg-slate-700 rounded-xs text-[7px] text-sky-300 font-bold flex items-center justify-center">\16</div>
+          <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">9</div>
+          <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">3</div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-amber-900">Kakuro Croisé</div>
+          <div className="text-[10px] font-medium text-slate-500">Mots croisés avec sommes de chiffres</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'secret_code') {
+    return (
+      <div className="bg-pink-50 border border-pink-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1 bg-white p-1.5 rounded-xl border border-pink-200 shrink-0">
+          <span className="text-base">🐌</span>
+          <span className="text-base">🍓</span>
+          <span className="text-base">⭐</span>
+          <span className="text-base">🌸</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-pink-900">Code Secret Mastermind</div>
+          <div className="text-[10px] font-medium text-slate-500">Déduction logique en 8 essais max</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'maze') {
+    return (
+      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-14 h-14 bg-slate-700 rounded-xl p-1 flex items-center justify-between relative shrink-0">
+          <span className="text-lg">🐌</span>
+          <div className="border-t-2 border-emerald-400 border-dashed flex-1 mx-1" />
+          <span className="text-lg">🥬</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-emerald-900">Labyrinthe Interactif</div>
+          <div className="text-[10px] font-medium text-slate-500">Guidez l’escargot vers sa gourmandise</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'odd_one_out') {
+    return (
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1 bg-white p-1.5 rounded-xl border border-purple-200 shrink-0">
+          <span className="text-base">🐌</span>
+          <span className="text-base">🪱</span>
+          <span className="text-base bg-purple-100 rounded-md">🚀</span>
+          <span className="text-base">🐞</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-purple-900">Trouver l’Intrus</div>
+          <div className="text-[10px] font-medium text-slate-500">Séries logiques et explications amusantes</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'hidden_objects') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-14 h-14 bg-gradient-to-b from-sky-100 to-emerald-100 rounded-xl p-1 relative flex items-center justify-center shrink-0 border border-amber-200">
+          <span className="text-lg">🐌</span>
+          <span className="absolute bottom-1 right-1 text-xs">🔍</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-amber-900">Cherche & Trouve</div>
+          <div className="text-[10px] font-medium text-slate-500">Trésors et détails cachés dans la scène</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'sudoku') {
+    return (
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="grid grid-cols-2 gap-0.5 w-12 h-12 bg-indigo-900 p-1 rounded-xl shrink-0 text-center font-black text-xs text-white">
+          <div className="bg-indigo-700 rounded-xs flex items-center justify-center">1</div>
+          <div className="bg-white text-indigo-900 rounded-xs flex items-center justify-center">2</div>
+          <div className="bg-white text-indigo-900 rounded-xs flex items-center justify-center">3</div>
+          <div className="bg-indigo-700 rounded-xs flex items-center justify-center">4</div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-indigo-900">Sudoku Kawaii</div>
+          <div className="text-[10px] font-medium text-slate-500">Grille logique avec détection d'erreurs</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'spot_difference') {
+    return (
+      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex gap-1 shrink-0">
+          <div className="w-8 h-10 rounded-lg bg-sky-200 flex items-center justify-center text-xs">🐌</div>
+          <div className="w-8 h-10 rounded-lg bg-sky-200 flex items-center justify-center text-xs relative">
+            🐌
+            <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full animate-ping" />
+          </div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-rose-900">Trouve les Différences</div>
+          <div className="text-[10px] font-medium text-slate-500">5 anomalies à repérer sur les scènes</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'cryptogram') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex gap-1 shrink-0">
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
+            <span>S</span><span className="text-[8px] text-slate-400">12</span>
+          </div>
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
+            <span>N</span><span className="text-[8px] text-slate-400">07</span>
+          </div>
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
+            <span>A</span><span className="text-[8px] text-slate-400">19</span>
+          </div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-amber-900">Code Secret Symboles</div>
+          <div className="text-[10px] font-medium text-slate-500">Chiffres & symboles à décrypter</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'logical_sequence') {
+    return (
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-xl border border-indigo-200 shrink-0 text-xs">
+          <span>🐌</span><span>🌿</span><span>🐌</span><span className="font-black text-amber-500">?</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-indigo-900">Suite Logique</div>
+          <div className="text-[10px] font-medium text-slate-500">Trouvez l'élément suivant dans la série</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'true_false') {
+    return (
+      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex gap-1 shrink-0 font-black text-xs">
+          <span className="px-1.5 py-1 bg-emerald-500 text-white rounded-lg">V</span>
+          <span className="px-1.5 py-1 bg-rose-500 text-white rounded-lg">F</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-emerald-900">Vrai ou Faux</div>
+          <div className="text-[10px] font-medium text-slate-500">Anecdotes surprenantes et explications</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'who_am_i') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-10 h-10 bg-amber-100 border border-amber-300 rounded-xl flex items-center justify-center text-xl shrink-0">
+          ❓
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-amber-900">Qui suis-je ?</div>
+          <div className="text-[10px] font-medium text-slate-500">Indices successifs pour démasquer le mystère</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'battleship') {
+    return (
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-10 h-10 bg-sky-200 border border-sky-300 rounded-xl flex items-center justify-center text-xl shrink-0">
+          🚢
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-sky-900">Bataille Navale Solo</div>
+          <div className="text-[10px] font-medium text-slate-500">Placement tactique avec décompte par rangée</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'magic_square') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-10 h-10 bg-amber-200 border border-amber-300 rounded-xl flex items-center justify-center font-black text-amber-900 text-sm shrink-0">
+          =15
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-amber-900">Carré Magique</div>
+          <div className="text-[10px] font-medium text-slate-500">Somme constante sur toutes les lignes</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'hitori') {
+    return (
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex gap-1 shrink-0">
+          <div className="w-5 h-5 bg-slate-900 rounded"></div>
+          <div className="w-5 h-5 bg-white border border-slate-300 rounded flex items-center justify-center text-[10px] font-bold">2</div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-slate-900">Hitori</div>
+          <div className="text-[10px] font-medium text-slate-500">Élimination logique des doublons</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'futoshiki') {
+    return (
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1 shrink-0 font-black text-xs text-purple-800">
+          <span>2</span><span>&gt;</span><span>1</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-purple-900">Futoshiki</div>
+          <div className="text-[10px] font-medium text-slate-500">Grille latine avec inégalités &lt; et &gt;</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'hashi') {
+    return (
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1 shrink-0">
+          <div className="w-5 h-5 rounded-full bg-sky-500 text-white font-black text-[10px] flex items-center justify-center">2</div>
+          <div className="w-4 h-0.5 bg-sky-600"></div>
+          <div className="w-5 h-5 rounded-full bg-sky-500 text-white font-black text-[10px] flex items-center justify-center">3</div>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-sky-900">Hashi (Ponts)</div>
+          <div className="text-[10px] font-medium text-slate-500">Reliez les îles avec 1 ou 2 ponts</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'slitherlink') {
+    return (
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="w-10 h-10 border-2 border-indigo-600 rounded-xl flex items-center justify-center text-xs font-black text-indigo-900 shrink-0">
+          3
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-indigo-900">Slitherlink</div>
+          <div className="text-[10px] font-medium text-slate-500">Tracez une boucle unique continue</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'shadow_match') {
+    return (
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-base">🐌</span>
+          <span className="text-base" style={{ filter: 'brightness(0)' }}>🐌</span>
+        </div>
+        <div>
+          <div className="text-xs font-extrabold text-slate-900">Jeu des Ombres</div>
+          <div className="text-[10px] font-medium text-slate-500">Retrouvez la silhouette exacte du modèle</div>
+        </div>
+      </div>
+    );
+  }
+
   // Fallback vignette
   return (
     <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl p-3 my-3 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
@@ -195,6 +518,27 @@ export const GameCard: React.FC<GameCardProps> = ({
       case 'memory': return { label: 'Mémoire', color: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' };
       case 'flashcards': return { label: 'Cartes Éclair', color: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' };
       case 'slidingpuzzle': return { label: 'Puzzle', color: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' };
+      case 'nonogram': return { label: 'Nonogramme', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+      case 'takuzu': return { label: 'Takuzu', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+      case 'kakuro': return { label: 'Kakuro', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'secret_code': return { label: 'Code Secret', color: 'bg-pink-100 text-pink-800 border-pink-200' };
+      case 'maze': return { label: 'Labyrinthe', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      case 'odd_one_out': return { label: 'Intrus', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+      case 'hidden_objects': return { label: 'Cherche & Trouve', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'sudoku': return { label: 'Sudoku', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
+      case 'spot_difference': return { label: 'Trouve les Différences', color: 'bg-rose-100 text-rose-800 border-rose-200' };
+      case 'cryptogram': return { label: 'Code Secret Symboles', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'logical_sequence': return { label: 'Suite Logique', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
+      case 'true_false': return { label: 'Vrai ou Faux', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      case 'who_am_i': return { label: 'Qui suis-je ?', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'association': return { label: 'Association', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+      case 'battleship': return { label: 'Bataille Navale', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+      case 'magic_square': return { label: 'Carré Magique', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'hitori': return { label: 'Hitori', color: 'bg-slate-200 text-slate-800 border-slate-300' };
+      case 'futoshiki': return { label: 'Futoshiki', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+      case 'hashi': return { label: 'Hashi (Ponts)', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+      case 'slitherlink': return { label: 'Slitherlink', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
+      case 'shadow_match': return { label: 'Jeu des Ombres', color: 'bg-slate-200 text-slate-800 border-slate-300' };
       case 'logigramme': return { label: 'Logigramme', color: 'bg-[#F3E8FF] text-[#6B21A8] border-[#E9D5FF]' };
       default: return { label: type, color: 'bg-[#E0E7FF] text-[#3730A3] border-[#C7D2FE]' };
     }
@@ -232,6 +576,15 @@ export const GameCard: React.FC<GameCardProps> = ({
             <span className={`text-xs font-bold px-3 py-0.5 rounded-full border ${typeInfo.color}`}>
               {typeInfo.label}
             </span>
+            {game.accessType === 'public' ? (
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                🌸 Gratuit
+              </span>
+            ) : (
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3]">
+                ⚔️ Membres
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">

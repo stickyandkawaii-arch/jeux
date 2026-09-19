@@ -1,9 +1,31 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
+import { LogigrammeGenerator } from './LogigrammeGenerator';
+import { NonogramGenerator } from './NonogramGenerator';
+import { SimpleGameEditor } from './SimpleGameEditor';
+import { SudokuEditor } from './editors/SudokuEditor';
+import { CryptogramEditor } from './editors/CryptogramEditor';
+import { TrueFalseEditor } from './editors/TrueFalseEditor';
+import { WhoAmIEditor } from './editors/WhoAmIEditor';
+import { AssociationEditor } from './editors/AssociationEditor';
+import { LogicalSequenceEditor } from './editors/LogicalSequenceEditor';
+import { OddOneOutEditor } from './editors/OddOneOutEditor';
+import { BattleshipEditor } from './editors/BattleshipEditor';
+import { MagicSquareEditor } from './editors/MagicSquareEditor';
+import { HitoriEditor } from './editors/HitoriEditor';
+import { FutoshikiEditor } from './editors/FutoshikiEditor';
+import { HashiEditor } from './editors/HashiEditor';
+import { SlitherlinkEditor } from './editors/SlitherlinkEditor';
+import { ShadowMatchEditor } from './editors/ShadowMatchEditor';
+import { SpotDifferenceEditor } from './editors/SpotDifferenceEditor';
+import { TakuzuEditor } from './editors/TakuzuEditor';
+import { KakuroEditor } from './editors/KakuroEditor';
+import { SecretCodeEditor } from './editors/SecretCodeEditor';
+import { MazeEditor } from './editors/MazeEditor';
 import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
 
 interface GameCreatorProps {
@@ -30,6 +52,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     if (initialGame?.id) return initialGame.id.replace('game-', '').slice(0, 8);
     return Math.floor(100000 + Math.random() * 900000).toString();
   });
+  const [accessType, setAccessType] = useState<'public' | 'members'>(initialGame?.accessType || 'members');
+  const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
 
   // Email notification to registered subscribers on edit only
   const [notifySubscribers, setNotifySubscribers] = useState(false);
@@ -159,6 +183,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     ];
   });
   const [exportWithClues, setExportWithClues] = useState(true);
+  const [customGameData, setCustomGameData] = useState<any>(() => initialGame?.data || null);
 
   // Sliding puzzle image state
   const [slidingImageUrl, setSlidingImageUrl] = useState(() => {
@@ -291,6 +316,13 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     }
     return null;
   });
+  const [nonogramData, setNonogramData] = useState(() => {
+    if (initialGame?.gameType === 'nonogram') {
+      return initialGame.data;
+    }
+    return { gridSize: 20 };
+  });
+
   const [hangmanItems, setHangmanItems] = useState(() => {
     if (initialGame?.gameType === 'hangman' && Array.isArray(initialGame.data)) {
       return initialGame.data;
@@ -442,12 +474,12 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     else if (gameType === 'flashcards') gameData = flashcardItems;
     else if (gameType === 'scramble') gameData = scrambleItems;
     else if (gameType === 'crossword') gameData = crosswordItems;
-    else if (gameType === 'association') gameData = associationItems;
+    else if (gameType === 'association') gameData = customGameData || associationItems;
     else if (gameType === 'categorization') gameData = categorizationItems;
-    else if (gameType === 'sudoku') gameData = { grid: sudokuGrid };
+    else if (gameType === 'sudoku') gameData = customGameData || { grid: sudokuGrid };
     else if (gameType === 'mathpuzzle') gameData = mathItems;
     else if (gameType === 'sorting') gameData = sortingItems;
-    else if (gameType === 'cryptogram') gameData = cryptogramData;
+    else if (gameType === 'cryptogram') gameData = customGameData || cryptogramData;
     else if (gameType === 'decomposer') gameData = decomposerData;
     else if (gameType === 'bingo') gameData = { items: bingoItems };
     else if (gameType === 'typing') gameData = { sentences: typingItems };
@@ -462,6 +494,12 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     }
     else if (gameType === 'logigramme') {
        gameData = { categories: logigrammeCategories, clues: logigrammeClues };
+    }
+    else if (gameType === 'nonogram') {
+       gameData = nonogramData;
+    }
+    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match'].includes(gameType)) {
+       gameData = customGameData || initialGame?.data || {};
     }
     return gameData;
   };
@@ -486,6 +524,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       creatorName: initialGame?.creatorName || "Créateur",
       themeColor: initialGame?.themeColor || "sky",
       createdAt: initialGame?.createdAt || Date.now(),
+      accessType,
+      featuredInHome,
       data: gameData,
       settings: initialGame?.settings || {
         allowRetry: true,
@@ -640,20 +680,35 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
   const interactiveGameTypes = [
     { type: 'wordsearch', label: 'Mots Mêlés', icon: BookOpen },
+    { type: 'nonogram', label: 'Nonogramme', icon: Grid },
+    { type: 'takuzu', label: 'Takuzu / Binero', icon: Grid },
+    { type: 'kakuro', label: 'Kakuro', icon: Calculator },
+    { type: 'secret_code', label: 'Code Secret', icon: Lock },
+    { type: 'maze', label: 'Labyrinthe', icon: Compass },
+    { type: 'odd_one_out', label: 'Trouver l’Intrus', icon: HelpCircle },
+    { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles },
+    { type: 'hidden_objects', label: 'Cherche & Trouve', icon: Search },
+    { type: 'slidingpuzzle', label: 'Puzzle Coulissant', icon: Grid },
     { type: 'quiz', label: 'Quiz Interactif', icon: Brain },
     { type: 'hangman', label: 'Le Pendu', icon: HelpCircle },
-    { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles },
-    { type: 'slidingpuzzle', label: 'Puzzle Coulissant', icon: Grid },
     { type: 'scramble', label: 'Brouillage de mots', icon: Shuffle },
     { type: 'flashcards', label: 'Cartes Éclair', icon: Layers },
     { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2 },
     { type: 'fortune_wheel', label: 'Roue de la Fortune', icon: Sparkles },
     { type: 'sudoku', label: 'Sudoku Kawaii', icon: Grid },
     { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle },
-    { type: 'association', label: 'Association & Paires', icon: Layers }
-  ];
-
-  const printableGameTypes = [
+    { type: 'association', label: 'Association & Paires', icon: Layers },
+    { type: 'spot_difference', label: 'Différences', icon: Search },
+    { type: 'logical_sequence', label: 'Suite Logique', icon: Shuffle },
+    { type: 'true_false', label: 'Vrai ou Faux', icon: HelpCircle },
+    { type: 'who_am_i', label: 'Qui suis-je ?', icon: HelpCircle },
+    { type: 'battleship', label: 'Bataille Navale', icon: Compass },
+    { type: 'magic_square', label: 'Carré Magique', icon: Calculator },
+    { type: 'hitori', label: 'Hitori', icon: Grid },
+    { type: 'futoshiki', label: 'Futoshiki', icon: Grid },
+    { type: 'hashi', label: 'Hashi (Ponts)', icon: Layers },
+    { type: 'slitherlink', label: 'Slitherlink', icon: Grid },
+    { type: 'shadow_match', label: 'Jeu des Ombres', icon: Sparkles },
     { type: 'logigramme', label: 'Logigramme (Tableau)', icon: Table }
   ];
 
@@ -684,14 +739,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
         </div>
       )}
 
-      <form onSubmit={(e) => {
-        if (gameType === 'logigramme') {
-          e.preventDefault();
-          handleExportPNG();
-        } else {
-          handleSave(e);
-        }
-      }} className="space-y-6">
+      <form onSubmit={handleSave} className="space-y-6">
         <div>
           <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">
             1. Choisissez un modèle de jeu
@@ -713,31 +761,6 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     }`}
                   >
                     <Icon className={`w-5 h-5 ${selected ? 'text-sky-800' : 'text-sky-500'}`} />
-                    <span className="font-bold text-xs leading-tight">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2 mt-4">
-              Ressources Imprimables / Exportables (Hors ligne)
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-slate-100 rounded-2xl bg-slate-50">
-              {printableGameTypes.map(item => {
-                const Icon = item.icon;
-                const selected = gameType === item.type;
-                return (
-                  <button
-                    type="button"
-                    key={item.type}
-                    onClick={() => setGameType(item.type as GameType)}
-                    className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-2 cursor-pointer ${
-                      selected 
-                        ? 'bg-sky-200/80 border-sky-400 text-sky-950 shadow-xs scale-[1.02]' 
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon className={`w-5 h-5 ${selected ? 'text-sky-800' : 'text-slate-500'}`} />
                     <span className="font-bold text-xs leading-tight">{item.label}</span>
                   </button>
                 );
@@ -1226,121 +1249,85 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                       </div>
                     </div>
                   )}
+                  {gameType === 'nonogram' && (
+                    <NonogramGenerator
+                      initialGame={initialGame}
+                      nonogramData={nonogramData}
+                      setNonogramData={setNonogramData}
+                    />
+                  )}
                   {gameType === 'logigramme' && (
-                    <div className="space-y-4">
-                      {logigrammeCategories.map((cat, catIdx) => (
-                        <div key={catIdx} className="mb-4 p-4 border border-slate-200 bg-slate-50 rounded-xl">
-                          <div className="flex justify-between items-center mb-3">
-                            <input 
-                              type="text" 
-                              value={cat.name} 
-                              onChange={(e) => {
-                                const newCats = [...logigrammeCategories];
-                                newCats[catIdx].name = e.target.value;
-                                setLogigrammeCategories(newCats);
-                              }}
-                              placeholder="Nom de la catégorie"
-                              className="font-bold text-sm bg-white border border-slate-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-sky-400"
-                            />
-                            <button type="button" onClick={() => {
-                                if (logigrammeCategories.length <= 3) return; // Prevent removing below 3
-                                const newCats = logigrammeCategories.filter((_, i) => i !== catIdx);
-                                setLogigrammeCategories(newCats);
-                            }} className={`p-1.5 rounded-lg transition-colors ${logigrammeCategories.length <= 3 ? 'text-slate-300 cursor-not-allowed' : 'text-rose-400 hover:bg-rose-100'}`}>
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                             {cat.items.map((item, itemIdx) => (
-                                 <input 
-                                   key={itemIdx}
-                                   type="text"
-                                   value={item}
-                                   onChange={(e) => {
-                                      const newCats = [...logigrammeCategories];
-                                      newCats[catIdx].items[itemIdx] = e.target.value;
-                                      setLogigrammeCategories(newCats);
-                                   }}
-                                   placeholder={`Élément ${itemIdx + 1}`}
-                                   className="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-400"
-                                 />
-                             ))}
-                          </div>
-                        </div>
-                      ))}
-                      
-                      <div className="flex justify-between mt-4">
-                        <button type="button" onClick={() => {
-                            if (logigrammeCategories.length >= 5) return;
-                            const newItemCount = logigrammeCategories[0]?.items.length || 4;
-                            setLogigrammeCategories([...logigrammeCategories, { name: `Catégorie ${logigrammeCategories.length + 1}`, items: Array(newItemCount).fill("") }]);
-                        }} className={`text-xs px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 ${logigrammeCategories.length >= 5 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-sky-100 text-sky-700 hover:bg-sky-200'}`}>
-                          <Plus className="w-3 h-3"/> Ajouter une catégorie
-                        </button>
-
-                        <div className="flex items-center gap-2 text-xs">
-                           <span className="font-bold text-slate-700">Taille de la grille:</span>
-                           <button type="button" onClick={() => {
-                              const newCats = logigrammeCategories.map(c => ({...c, items: [...c.items, ""]}));
-                              setLogigrammeCategories(newCats);
-                           }} className="px-2 py-1 bg-slate-200 rounded-lg font-bold hover:bg-slate-300 transition-colors">+1 Élément</button>
-                           <button type="button" onClick={() => {
-                              if (logigrammeCategories[0].items.length <= 2) return;
-                              const newCats = logigrammeCategories.map(c => ({...c, items: c.items.slice(0, -1)}));
-                              setLogigrammeCategories(newCats);
-                           }} className={`px-2 py-1 rounded-lg font-bold transition-colors ${logigrammeCategories[0].items.length <= 2 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-200 hover:bg-slate-300'}`}>-1 Élément</button>
-                        </div>
-                      </div>
-
-                      {/* Logigramme Clues */}
-                      <div className="mt-6">
-                        <div className="flex items-center justify-between mb-3">
-                          <label className="block text-xs font-bold text-slate-700">Indices et Enigmes</label>
-                          <button
-                            type="button"
-                            onClick={() => setLogigrammeClues([...logigrammeClues, ""])}
-                            className="text-xs font-bold px-3 py-1.5 bg-sky-100 hover:bg-sky-200 text-sky-700 rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <Plus className="w-3 h-3" /> Ajouter un indice
-                          </button>
-                        </div>
-                        <div className="space-y-2">
-                          {logigrammeClues.map((clue, idx) => (
-                            <div key={idx} className="flex gap-2 items-center">
-                              <span className="text-xs font-bold text-slate-400">{idx + 1}.</span>
-                              <input
-                                type="text"
-                                value={clue}
-                                onChange={(e) => {
-                                  const newClues = [...logigrammeClues];
-                                  newClues[idx] = e.target.value;
-                                  setLogigrammeClues(newClues);
-                                }}
-                                placeholder="Indice de résolution..."
-                                className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-sky-400"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newClues = logigrammeClues.filter((_, i) => i !== idx);
-                                  setLogigrammeClues(newClues.length ? newClues : [""]);
-                                }}
-                                className="p-2 text-rose-400 hover:bg-rose-50 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-6 p-4 bg-[#F8FBFC] border border-sky-100 rounded-2xl shadow-inner overflow-x-auto">
-                        <h4 className="font-bold text-xs text-sky-700 uppercase mb-4 text-center">Aperçu interactif de la grille</h4>
-                        <div className="flex justify-center min-w-max">
-                           {renderLogigrammeGrid()}
-                        </div>
-                      </div>
-                    </div>
+                    <LogigrammeGenerator
+                      initialGame={initialGame}
+                      logigrammeCategories={logigrammeCategories}
+                      setLogigrammeCategories={setLogigrammeCategories}
+                      logigrammeClues={logigrammeClues}
+                      setLogigrammeClues={setLogigrammeClues}
+                      renderLogigrammeGrid={renderLogigrammeGrid}
+                    />
+                  )}
+                  {gameType === 'sudoku' && (
+                    <SudokuEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'cryptogram' && (
+                    <CryptogramEditor
+                      data={customGameData || cryptogramData}
+                      setData={(d) => {
+                        setCustomGameData(d);
+                        setCryptogramData(d);
+                      }}
+                    />
+                  )}
+                  {gameType === 'true_false' && (
+                    <TrueFalseEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'who_am_i' && (
+                    <WhoAmIEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'association' && (
+                    <AssociationEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'logical_sequence' && (
+                    <LogicalSequenceEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'odd_one_out' && (
+                    <OddOneOutEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'battleship' && (
+                    <BattleshipEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'magic_square' && (
+                    <MagicSquareEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'hitori' && (
+                    <HitoriEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'futoshiki' && (
+                    <FutoshikiEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'hashi' && (
+                    <HashiEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'slitherlink' && (
+                    <SlitherlinkEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'shadow_match' && (
+                    <ShadowMatchEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'spot_difference' && (
+                    <SpotDifferenceEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'takuzu' && (
+                    <TakuzuEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'kakuro' && (
+                    <KakuroEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'secret_code' && (
+                    <SecretCodeEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'maze' && (
+                    <MazeEditor data={customGameData} setData={setCustomGameData} />
                   )}
 
                 </div>
@@ -1351,16 +1338,16 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
         {/* General Details & Submit (for non-wheel games) */}
         {gameType !== 'fortune_wheel' && (
           <>
-            <div className={`grid gap-4 ${gameType !== 'logigramme' ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-1 md:grid-cols-2'}`}>
+            <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
               <div>
                 <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                  {gameType === 'logigramme' ? "Titre du fichier (optionnel)" : "Titre du jeu"}
+                  Titre du jeu
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  placeholder={gameType === 'logigramme' ? "Ex: Grille Logique Animaux" : "Ex: Le Défi de la Gazette #1"}
+                  placeholder="Ex: Le Défi de la Gazette #1"
                   className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-bold focus:ring-2 focus:ring-sky-400 text-slate-800"
                 />
               </div>
@@ -1389,18 +1376,85 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                 </div>
               </div>
 
-              {gameType !== 'logigramme' && (
-                <div>
-                  <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
-                  <textarea
-                    value={description}
-                    onChange={e => setDescription(e.target.value)}
-                    rows={1}
-                    placeholder="Consignes et règles..."
-                    className="w-full px-4 py-2.5 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
-                  />
+              <div>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
+                <textarea
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  rows={1}
+                  placeholder="Consignes et règles..."
+                  className="w-full px-4 py-2.5 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+
+              {/* NOUVELLE GESTION : TYPE D'ACCÈS & MISE EN AVANT SUR L'ACCUEIL */}
+              <div className="p-4 bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl space-y-3">
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  Type d'accès & Visibilité sur la page d'accueil
+                </label>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
+                    accessType === 'public' 
+                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950' 
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="accessType"
+                      value="public"
+                      checked={accessType === 'public'}
+                      onChange={() => setAccessType('public')}
+                      className="mt-0.5 text-emerald-600 focus:ring-emerald-400"
+                    />
+                    <div>
+                      <div className="font-extrabold text-xs flex items-center gap-1.5">
+                        <span>🌸 Jeu Gratuit & Public</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                        Accessible à tous sur la page d'accueil sans compte, sans code et sans abonnement.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
+                    accessType === 'members' 
+                      ? 'bg-rose-50 border-rose-400 text-rose-950' 
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="accessType"
+                      value="members"
+                      checked={accessType === 'members'}
+                      onChange={() => setAccessType('members')}
+                      className="mt-0.5 text-[#E11D48] focus:ring-[#FF758F]"
+                    />
+                    <div>
+                      <div className="font-extrabold text-xs flex items-center gap-1.5">
+                        <span>⚔️ Réservé au Club des Mousquetaires</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                        Accessible avec le code secret mensuel ou par connexion au compte abonné.
+                      </div>
+                    </div>
+                  </label>
                 </div>
-              )}
+
+                {accessType === 'public' && (
+                  <div className="pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 select-none bg-white p-2.5 rounded-xl border border-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={featuredInHome}
+                        onChange={(e) => setFeaturedInHome(e.target.checked)}
+                        className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-400"
+                      />
+                      <span>🌟 Mettre en avant ce jeu à la une sur l'accueil public</span>
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
@@ -1435,72 +1489,57 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                 >
                   Annuler
                 </button>
-                
-                {gameType === 'logigramme' ? (
-                  <div className="flex gap-2 items-center">
-                    <label className="flex items-center gap-2 mr-4 text-sm font-medium text-slate-700 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={exportWithClues} 
-                        onChange={(e) => setExportWithClues(e.target.checked)}
-                        className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 border-slate-300"
-                      />
-                      Inclure les indices
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setLogigrammeAnswers({})}
-                      className="px-6 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                    >
-                      <Trash2 className="w-4 h-4" /> Vider la grille
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-extrabold rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                    >
-                      <ImageIcon className="w-4 h-4" /> Exporter le tableau en PNG
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!title.trim()) {
-                          setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
-                          return;
-                        }
-                        const gameData = getCurrentGameData();
-                        if (onPreviewGame) {
-                          onPreviewGame({
-                            id: 'preview',
-                            title: title + " (Aperçu)",
-                            description,
-                            gameType,
-                            creatorName: "Aperçu",
-                            themeColor: "sky",
-                            createdAt: Date.now(),
-                            data: gameData,
-                          });
-                        }
-                      }}
-                      className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                    >
-                      Tester l'aperçu
-                    </button>
-                    <button
-                      type="submit"
-                      className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
-                        isEditing
-                          ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                          : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-white" />
-                      {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
-                    </button>
-                  </div>
+
+                {gameType === 'logigramme' && (
+                  <button
+                    type="button"
+                    onClick={handleExportPNG}
+                    className="px-4 py-3 bg-purple-100 hover:bg-purple-200 text-purple-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    title="Télécharger une version image PNG pour impression"
+                  >
+                    <ImageIcon className="w-4 h-4" />
+                    <span>Exporter PNG</span>
+                  </button>
                 )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!title.trim()) {
+                        setError("Veuillez donner un titre à votre jeu pour l'aperçu.");
+                        return;
+                      }
+                      const gameData = getCurrentGameData();
+                      if (onPreviewGame) {
+                        onPreviewGame({
+                          id: 'preview',
+                          title: title + " (Aperçu)",
+                          description,
+                          gameType,
+                          creatorName: "Aperçu",
+                          themeColor: "sky",
+                          createdAt: Date.now(),
+                          data: gameData,
+                        });
+                      }
+                    }}
+                    className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    Tester l'aperçu
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                      isEditing
+                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-white" />
+                    {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
+                  </button>
+                </div>
               </div>
             </div>
           </>

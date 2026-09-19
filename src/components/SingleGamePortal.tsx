@@ -11,7 +11,29 @@ import { FlashcardPlayer } from './players/FlashcardPlayer';
 import { CrosswordPlayer } from './players/CrosswordPlayer';
 import { SlidingPuzzlePlayer } from './players/SlidingPuzzlePlayer';
 import { FortuneWheelPlayer } from './players/FortuneWheelPlayer';
-import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause } from 'lucide-react';
+import { NonogramPlayer } from './players/NonogramPlayer';
+import { LogigrammePlayer } from './players/LogigrammePlayer';
+import { TakuzuPlayer } from './players/TakuzuPlayer';
+import { KakuroPlayer } from './players/KakuroPlayer';
+import { SecretCodePlayer } from './players/SecretCodePlayer';
+import { MazePlayer } from './players/MazePlayer';
+import { OddOneOutPlayer } from './players/OddOneOutPlayer';
+import { HiddenObjectsPlayer } from './players/HiddenObjectsPlayer';
+import { SudokuPlayer } from './players/SudokuPlayer';
+import { SpotDifferencePlayer } from './players/SpotDifferencePlayer';
+import { CryptogramPlayer } from './players/CryptogramPlayer';
+import { LogicSequencePlayer } from './players/LogicSequencePlayer';
+import { TrueFalsePlayer } from './players/TrueFalsePlayer';
+import { WhoAmIPlayer } from './players/WhoAmIPlayer';
+import { AssociationPlayer } from './players/AssociationPlayer';
+import { BattleshipPlayer } from './players/BattleshipPlayer';
+import { MagicSquarePlayer } from './players/MagicSquarePlayer';
+import { HitoriPlayer } from './players/HitoriPlayer';
+import { FutoshikiPlayer } from './players/FutoshikiPlayer';
+import { HashiPlayer } from './players/HashiPlayer';
+import { SlitherlinkPlayer } from './players/SlitherlinkPlayer';
+import { ShadowMatchPlayer } from './players/ShadowMatchPlayer';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -276,20 +298,55 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     )
   );
 
+  // Move-based game detection (user preference: games without score, only moves)
+  const isMoveBasedGame = 
+    game.gameType === 'secret_code' ||
+    game.gameType === 'nonogram' ||
+    game.gameType === 'logigramme' ||
+    game.gameType === 'slidingpuzzle' ||
+    game.gameType === 'maze' ||
+    game.gameType === 'sudoku' ||
+    (gameResult?.maxScore === 0) ||
+    (gameResult?.moves !== undefined && (gameResult?.maxScore === 0 || gameResult?.score === 0));
+
   // Exclude current score record if it was just appended (within the last 10 seconds)
   const historicalScores = playerGameScores.filter(s => !s.completedAt || s.completedAt < (Date.now() - 10000));
   const previousBestScore = historicalScores.length > 0 
     ? Math.max(...historicalScores.map(s => s.score)) 
     : 0;
 
+  // Best moves calculation (lower is better)
+  const historicalMoves = historicalScores
+    .filter(s => s.moves !== undefined && s.moves > 0)
+    .map(s => s.moves as number);
+  const previousBestMoves = historicalMoves.length > 0 
+    ? Math.min(...historicalMoves) 
+    : undefined;
+
   // Best score of all time including the current result
   const currentScoreVal = gameResult ? gameResult.score : 0;
   const bestScoreOfAllTime = Math.max(previousBestScore, currentScoreVal);
 
-  const hasMultipleAttempts = historicalScores.length > 0;
-  const isNewRecord = gameResult && hasMultipleAttempts && currentScoreVal > previousBestScore;
-  const isTiedRecord = gameResult && hasMultipleAttempts && currentScoreVal === previousBestScore && currentScoreVal > 0;
-  const isWorseThanBest = gameResult && hasMultipleAttempts && currentScoreVal < previousBestScore;
+  const currentMovesVal = gameResult?.moves;
+  const bestMovesOfAllTime = previousBestMoves !== undefined && currentMovesVal !== undefined
+    ? Math.min(previousBestMoves, currentMovesVal)
+    : currentMovesVal || previousBestMoves;
+
+  const hasMultipleAttempts = isMoveBasedGame 
+    ? (previousBestMoves !== undefined)
+    : (historicalScores.length > 0);
+
+  const isNewRecord = isMoveBasedGame
+    ? (currentMovesVal !== undefined && previousBestMoves !== undefined && currentMovesVal < previousBestMoves)
+    : (gameResult && hasMultipleAttempts && currentScoreVal > previousBestScore);
+
+  const isTiedRecord = isMoveBasedGame
+    ? (currentMovesVal !== undefined && previousBestMoves !== undefined && currentMovesVal === previousBestMoves)
+    : (gameResult && hasMultipleAttempts && currentScoreVal === previousBestScore && currentScoreVal > 0);
+
+  const isWorseThanBest = isMoveBasedGame
+    ? (currentMovesVal !== undefined && previousBestMoves !== undefined && currentMovesVal > previousBestMoves)
+    : (gameResult && hasMultipleAttempts && currentScoreVal < previousBestScore);
 
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 flex flex-col font-sans select-none justify-between">
@@ -526,21 +583,36 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
         {isPlaying && (
           <div className="w-full max-w-2xl space-y-4">
-            {/* LIVE GAME CONTROL & STATS BAR (BEST SCORE ONLY) */}
+            {/* LIVE GAME CONTROL & STATS BAR (BEST SCORE OR BEST MOVES) */}
             {!gameResult && (
               <div className="bg-white border border-[#FFE3E8] rounded-2xl p-3 flex items-center justify-center gap-3 shadow-2xs animate-fade-in max-w-2xl mx-auto">
                 <div>
-                  {historicalScores.length > 0 ? (
-                    <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
-                      <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur score :</span>
-                      <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
-                        {previousBestScore} pts
-                      </span>
-                    </div>
+                  {isMoveBasedGame ? (
+                    previousBestMoves !== undefined ? (
+                      <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
+                        <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur record :</span>
+                        <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
+                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
+                        <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">🎯 Objectif : Réussir en un minimum de {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !</span>
+                      </div>
+                    )
                   ) : (
-                    <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
-                      <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">⭐ Premier essai !</span>
-                    </div>
+                    historicalScores.length > 0 ? (
+                      <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
+                        <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur score :</span>
+                        <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
+                          {previousBestScore} pts
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
+                        <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">⭐ Premier essai !</span>
+                      </div>
+                    )
                   )}
                 </div>
               </div>
@@ -558,7 +630,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <span>Partie en cours (Invité)</span>
                     </div>
                     <p className="text-[11px] text-slate-600 font-medium">
-                      Connectez-vous ou créez votre compte pour sauvegarder vos scores.
+                      Connectez-vous ou créez votre compte pour sauvegarder vos résultats.
                     </p>
                   </div>
                 </div>
@@ -581,17 +653,19 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 <div>
                   <h2 className="text-2xl font-black text-slate-800">Partie Terminée !</h2>
                   <p className="text-xs text-slate-500 font-medium mt-1">
-                    Bravo <strong className="text-[#E11D48]">{resolvedPlayerDisplay}</strong>, votre score a été enregistré !
+                    Bravo <strong className="text-[#E11D48]">{resolvedPlayerDisplay}</strong>, {isMoveBasedGame ? 'vous avez réussi le défi !' : 'votre score a été enregistré !'}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md mx-auto pt-2">
-                  <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
-                    <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Score</div>
-                    <div className="text-xl font-black text-[#E11D48] mt-0.5">
-                      {gameResult.score} / {gameResult.maxScore}
+                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-3 max-w-md mx-auto pt-2`}>
+                  {!isMoveBasedGame && (
+                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
+                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Score</div>
+                      <div className="text-xl font-black text-[#E11D48] mt-0.5">
+                        {gameResult.score} / {gameResult.maxScore}
+                      </div>
                     </div>
-                  </div>
+                  )}
                   <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
                     <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Temps</div>
                     <div className="text-xl font-black text-slate-800 mt-0.5">
@@ -599,16 +673,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     </div>
                   </div>
                   {gameResult.moves !== undefined && (
-                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl col-span-2 sm:col-span-1">
-                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Coups</div>
-                      <div className="text-xl font-black text-slate-800 mt-0.5">
+                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
+                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+                        {game.gameType === 'secret_code' ? 'Tentatives' : 'Nombre de Coups'}
+                      </div>
+                      <div className="text-xl font-black text-[#E11D48] mt-0.5">
                         {gameResult.moves}
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* ALL-TIME BEST SCORE BADGES & FEEDBACK */}
+                {/* ALL-TIME BEST BADGES & FEEDBACK */}
                 <div className="bg-purple-50/60 border border-purple-100 rounded-3xl p-4.5 max-w-md mx-auto flex flex-col gap-3 shadow-2xs">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2.5 text-left">
@@ -616,9 +692,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         👑
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-600 leading-none">Meilleur score historique</div>
+                        <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-600 leading-none">
+                          {isMoveBasedGame ? 'Meilleur record de coups' : 'Meilleur score historique'}
+                        </div>
                         <div className="text-base font-black text-slate-800 mt-1">
-                          {bestScoreOfAllTime} / {gameResult.maxScore}
+                          {isMoveBasedGame 
+                            ? `${bestMovesOfAllTime !== undefined ? bestMovesOfAllTime : (gameResult.moves || 1)} ${game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}`
+                            : `${bestScoreOfAllTime} / ${gameResult.maxScore}`
+                          }
                         </div>
                       </div>
                     </div>
@@ -646,27 +727,47 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                   {/* Motivations and CTA to decide if they want to improve */}
                   <div className="text-xs text-left border-t border-purple-100 pt-2.5 font-medium text-slate-600">
-                    {isNewRecord ? (
-                      <p className="text-slate-700 font-semibold">
-                        🎉 Félicitations ! Vous venez d'établir votre nouveau record absolu de tous les temps sur ce jeu !
-                      </p>
-                    ) : isTiedRecord ? (
-                      <p className="text-slate-700 font-semibold">
-                        🔥 Incroyable ! Vous avez égalé votre meilleur score historique de tous les temps. Tentez de battre votre chrono !
-                      </p>
-                    ) : isWorseThanBest ? (
-                      <div className="space-y-1.5">
+                    {isMoveBasedGame ? (
+                      isNewRecord ? (
+                        <p className="text-slate-700 font-semibold">
+                          🎉 Félicitations ! Vous venez de battre votre record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
+                        </p>
+                      ) : isTiedRecord ? (
+                        <p className="text-slate-700 font-semibold">
+                          🔥 Excellent ! Vous avez égalé votre record de {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}.
+                        </p>
+                      ) : isWorseThanBest ? (
                         <p className="text-slate-700">
-                          Votre record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
+                          Votre record est de <strong className="text-purple-700 font-extrabold">{previousBestMoves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}</strong>. Réessayez pour faire encore mieux !
                         </p>
-                        <p className="text-[#E11D48] font-extrabold text-xs flex items-center gap-1 animate-pulse">
-                          <span>👉 Votre score actuel est de {currentScoreVal} pts. Voulez-vous rejouer pour tenter de l'améliorer ?</span>
+                      ) : (
+                        <p className="text-slate-700">
+                          Partie terminée en {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}. Rejouez pour tenter de réduire ce nombre !
                         </p>
-                      </div>
+                      )
                     ) : (
-                      <p className="text-slate-700">
-                        C'est votre toute première partie sur ce jeu ! Rejouez dès maintenant pour tenter de faire un sans-faute ou d'améliorer votre temps.
-                      </p>
+                      isNewRecord ? (
+                        <p className="text-slate-700 font-semibold">
+                          🎉 Félicitations ! Vous venez d'établir votre nouveau record absolu de tous les temps sur ce jeu !
+                        </p>
+                      ) : isTiedRecord ? (
+                        <p className="text-slate-700 font-semibold">
+                          🔥 Incroyable ! Vous avez égalé votre meilleur score historique de tous les temps. Tentez de battre votre chrono !
+                        </p>
+                      ) : isWorseThanBest ? (
+                        <div className="space-y-1.5">
+                          <p className="text-slate-700">
+                            Votre record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
+                          </p>
+                          <p className="text-[#E11D48] font-extrabold text-xs flex items-center gap-1 animate-pulse">
+                            <span>👉 Votre score actuel est de {currentScoreVal} pts. Voulez-vous rejouer pour tenter de l'améliorer ?</span>
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-slate-700">
+                          C'est votre toute première partie sur ce jeu ! Rejouez dès maintenant pour tenter de faire un sans-faute ou d'améliorer votre temps.
+                        </p>
+                      )
                     )}
                   </div>
                 </div>
@@ -806,7 +907,205 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       onComplete={handleComplete}
                     />
                   )}
-                  {['association', 'categorization', 'sudoku', 'mathpuzzle', 'sorting', 'cryptogram', 'decomposer', 'bingo', 'typing', 'acrostic', 'phrase', 'strands', 'spot_difference', 'hidden_objects', 'digital_lock', 'treasure_hunt', 'maze_quiz'].includes(game.gameType) && (
+                  {game.gameType === 'nonogram' && (
+                    <NonogramPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'logigramme' && (
+                    <LogigrammePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'takuzu' && (
+                    <TakuzuPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'kakuro' && (
+                    <KakuroPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {(game.gameType === 'secret_code' || game.gameType === 'digital_lock') && (
+                    <SecretCodePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {(game.gameType === 'maze' || game.gameType === 'maze_quiz') && (
+                    <MazePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'odd_one_out' && (
+                    <OddOneOutPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'hidden_objects' && (
+                    <HiddenObjectsPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'sudoku' && (
+                    <SudokuPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'spot_difference' && (
+                    <SpotDifferencePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'cryptogram' && (
+                    <CryptogramPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'logical_sequence' && (
+                    <LogicSequencePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'true_false' && (
+                    <TrueFalsePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'who_am_i' && (
+                    <WhoAmIPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'association' && (
+                    <AssociationPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'battleship' && (
+                    <BattleshipPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'magic_square' && (
+                    <MagicSquarePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'hitori' && (
+                    <HitoriPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'futoshiki' && (
+                    <FutoshikiPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'hashi' && (
+                    <HashiPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'slitherlink' && (
+                    <SlitherlinkPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {game.gameType === 'shadow_match' && (
+                    <ShadowMatchPlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                    />
+                  )}
+                  {['categorization', 'mathpuzzle', 'sorting', 'decomposer', 'bingo', 'typing', 'acrostic', 'phrase', 'strands', 'treasure_hunt'].includes(game.gameType) && (
                     <QuizPlayer
                       gameData={{
                         questions: [
@@ -862,6 +1161,37 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES POUR LES JEUX PUBLICS */}
+        {game.accessType === 'public' && (
+          <div className="bg-gradient-to-b from-[#FFF0F3] via-white to-[#FFE4E6]/50 border border-[#FECDD3] rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+              <span>Envie de plus de jeux et d'aventures ?</span>
+            </div>
+            
+            <h3 className="text-xl sm:text-2xl font-black text-slate-800">
+              Rejoignez le Club des Mousquetaires !
+            </h3>
+            
+            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-xl mx-auto leading-relaxed">
+              Chaque mois, les membres reçoivent par la poste un univers illustré original, de nouveaux puzzles, quiz exclusifs et rendez-vous créatifs dans leur boîte aux lettres.
+            </p>
+            
+            <div className="pt-1">
+              <a
+                href="https://www.patreon.com/cw/Stickyandkawaii62"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2.5 py-3.5 px-7 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95 group"
+              >
+                <Heart className="w-4 h-4 fill-white text-white group-hover:scale-110 transition-transform" />
+                <span>Découvrir le Club & s'abonner</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
           </div>
         )}
       </main>

@@ -16,7 +16,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
 }) => {
   const initialImageUrl = gameData?.imageUrl || '/assets/logo.png';
   const showGuide = gameData?.showGuide !== undefined ? gameData.showGuide : true;
-  const gridSize = gameData?.gridSize || 3;
+  const [gridSize, setGridSize] = useState<number>(() => gameData?.gridSize || 3);
   const totalTiles = gridSize * gridSize;
   const winningState = Array.from({ length: totalTiles }, (_, i) => i === totalTiles - 1 ? null : i);
 
@@ -45,25 +45,27 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   }, [gameData?.imageUrl]);
 
   // Initialize and shuffle board ensuring it's solvable
-  const initBoard = () => {
-    let current = [...winningState];
+  const initBoard = (customSize = gridSize) => {
+    const tiles = customSize * customSize;
+    const targetWinState = Array.from({ length: tiles }, (_, i) => i === tiles - 1 ? null : i);
+    let current = [...targetWinState];
     for (let i = 0; i < 150; i++) {
       const emptyIdx = current.indexOf(null);
       const validMoves = [];
-      const row = Math.floor(emptyIdx / gridSize);
-      const col = emptyIdx % gridSize;
+      const row = Math.floor(emptyIdx / customSize);
+      const col = emptyIdx % customSize;
 
-      if (row > 0) validMoves.push(emptyIdx - gridSize);
-      if (row < gridSize - 1) validMoves.push(emptyIdx + gridSize);
+      if (row > 0) validMoves.push(emptyIdx - customSize);
+      if (row < customSize - 1) validMoves.push(emptyIdx + customSize);
       if (col > 0) validMoves.push(emptyIdx - 1);
-      if (col < gridSize - 1) validMoves.push(emptyIdx + 1);
+      if (col < customSize - 1) validMoves.push(emptyIdx + 1);
 
       const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
       current[emptyIdx] = current[randomMove];
       current[randomMove] = null;
     }
 
-    if (JSON.stringify(current) === JSON.stringify(winningState)) {
+    if (JSON.stringify(current) === JSON.stringify(targetWinState)) {
       const temp = current[0];
       current[0] = current[1];
       current[1] = temp;
@@ -77,8 +79,8 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   };
 
   useEffect(() => {
-    initBoard();
-  }, [gameData]);
+    initBoard(gridSize);
+  }, [gameData, gridSize]);
 
   useEffect(() => {
     let interval: any;
@@ -128,7 +130,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
         <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl mx-auto font-medium">{description}</p>
       </div>
 
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-3 bg-[#F0F7FF] px-6 py-4 rounded-2xl mb-8 text-sm sm:text-base font-bold text-slate-800 border border-sky-200 shadow-xs max-w-2xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F0F7FF] px-6 py-4 rounded-2xl mb-6 text-sm font-bold text-slate-800 border border-sky-200 shadow-xs max-w-2xl mx-auto">
         <div className="flex items-center gap-4">
           <div>Mouvements : <span className="text-sky-600 font-extrabold text-lg">{moves}</span></div>
           <div className="hidden sm:block text-sky-200">|</div>
@@ -159,6 +161,30 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
             <RefreshCw className="w-4 h-4 text-sky-500" /> Recommencer
           </button>
         </div>
+      </div>
+
+      {/* Choice of number of pieces */}
+      <div className="flex items-center justify-center gap-2 mb-6 max-w-2xl mx-auto">
+        <span className="text-xs font-bold text-slate-600 mr-1">Pièces :</span>
+        {[
+          { size: 3, label: '3x3 (8 pièces)' },
+          { size: 4, label: '4x4 (15 pièces)' },
+          { size: 5, label: '5x5 (24 pièces)' }
+        ].map(opt => (
+          <button
+            key={opt.size}
+            onClick={() => {
+              setGridSize(opt.size);
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
+              gridSize === opt.size
+                ? 'bg-sky-500 text-white border-sky-600 shadow-xs scale-105'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
 
       {/* Fluid responsive puzzle grid with seamless tiles and sky blue frame */}
