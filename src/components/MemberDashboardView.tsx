@@ -40,7 +40,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'history'>('all');
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
-  const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
   
   // Game code unlock input state
   const [codeInputValue, setCodeInputValue] = useState('');
@@ -185,9 +184,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       }
     }
 
-    if (selectedCategory !== 'Toutes' && getGameCategory(game) !== selectedCategory) {
-      return false;
-    }
     return true;
   });
 
@@ -520,22 +516,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
         )}
 
-        {/* CATEGORY FILTER PILLS */}
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {['Toutes', 'Mots', 'Mémoire', 'Logique', 'Quiz'].map(cat => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                selectedCategory === cat
-                  ? 'bg-slate-800 text-white'
-                  : 'bg-white text-slate-600 hover:bg-stone-100 border border-stone-200'
-              }`}
-            >
-              {cat === 'Toutes' ? 'Toutes les catégories' : cat}
-            </button>
-          ))}
-        </div>
+
 
         {/* GAMES GRID */}
         {gamesListToDisplay.length === 0 ? (

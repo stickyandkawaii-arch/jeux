@@ -157,9 +157,6 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Coup de cœur du moment</span>
               </div>
-              <span className="text-[11px] font-bold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
-                {getGameCategory(spotlightGame)}
-              </span>
             </div>
 
             <div className="flex flex-col items-center justify-center text-center space-y-3">
