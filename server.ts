@@ -71,6 +71,60 @@ async function startServer() {
     res.json({ success: true, games });
   });
 
+  // Verify access before launching a reserved game
+  app.post("/api/verify-game-access", (req, res) => {
+    try {
+      const { gameId, shortCode, userEmail, code, unlockedGameIds, isSubscriber } = req.body;
+      const cleanEmail = (userEmail || '').trim().toLowerCase();
+      const isAdmin = cleanEmail === 'stickyandkawaii@gmail.com' || cleanEmail === 'karinecrea@gmail.com';
+
+      const games = loadSharedGames();
+      const game = games.find(g => 
+        (gameId && g.id === gameId) || 
+        (shortCode && g.shortCode === shortCode) || 
+        (gameId && g.id === `game-${gameId}`)
+      );
+
+      // If game is not found or is explicitly public, access is granted
+      if (!game || game.accessType === 'public') {
+        return res.json({ allowed: true, accessType: 'public' });
+      }
+
+      // If user is admin, access is granted
+      if (isAdmin) {
+        return res.json({ allowed: true, accessType: 'members', reason: 'admin' });
+      }
+
+      // If a valid code is provided that matches the game
+      if (code) {
+        const cleanCode = String(code).trim().toLowerCase();
+        if (
+          cleanCode === String(game.shortCode || '').toLowerCase() ||
+          cleanCode === String(game.id || '').replace('game-', '').toLowerCase() ||
+          (cleanCode === '178868' && (game.id === 'game-178868' || game.shortCode === '178868'))
+        ) {
+          return res.json({ allowed: true, accessType: 'members', reason: 'valid_code' });
+        }
+      }
+
+      // Check subscriber status or unlocked games list
+      if (isSubscriber === true) {
+        return res.json({ allowed: true, accessType: 'members', reason: 'subscriber' });
+      }
+      if (Array.isArray(unlockedGameIds) && (unlockedGameIds.includes(game.id) || (game.shortCode && unlockedGameIds.includes(game.shortCode)))) {
+        return res.json({ allowed: true, accessType: 'members', reason: 'unlocked_by_code' });
+      }
+
+      return res.status(403).json({
+        allowed: false,
+        accessType: 'members',
+        error: "Ce jeu est réservé aux abonnés du Club des Mousquetaires."
+      });
+    } catch (err: any) {
+      return res.status(500).json({ allowed: false, error: err.message });
+    }
+  });
+
   // GET single game by ID or shortCode
   app.get("/api/games/:codeOrId", (req, res) => {
     const { codeOrId } = req.params;

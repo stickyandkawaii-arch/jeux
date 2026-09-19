@@ -147,3 +147,20 @@ export interface UploadedImage {
   createdAt: number;
   description?: string;
 }
+
+export type UserRole = 'admin' | 'subscriber' | 'free_user';
+
+export interface UserAccount {
+  email: string;
+  firstName?: string;
+  role?: UserRole;
+  isSubscriber?: boolean;
+  unlockedGameIds?: string[];
+  favorites?: string[];
+  savedProgress?: Record<string, any>;
+  lastActive?: number;
+  createdAt?: number;
+  deleteRequested?: boolean;
+  deleteRequestedAt?: number;
+}
+

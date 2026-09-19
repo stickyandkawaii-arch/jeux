@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { GameItem } from '../types';
-import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart } from 'lucide-react';
+import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart, Lock } from 'lucide-react';
 import { getGameCategory, getGameShortUrl, getGameShortCode } from '../utils/categoriesAndUrls';
 
 interface GameCardProps {
   game: GameItem;
   onPlay: (game: GameItem) => void;
-  onViewStats: (game: GameItem) => void;
-  onDelete: (gameId: string) => void;
+  onViewStats?: (game: GameItem) => void;
+  onDelete?: (gameId: string) => void;
   onEdit?: (game: GameItem) => void;
   canEdit?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: (gameId: string) => void;
+  isLocked?: boolean;
+  patreonUrl?: string;
 }
 
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
@@ -132,23 +134,33 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       }));
     }
 
-    const pair1 = pairs[0] || { a: "Question 1", b: "Réponse 1" };
-    const pair2 = pairs[1] || { a: "Question 2", b: "Réponse 2" };
+    const pair1 = pairs[0] || { a: "🐌", b: "🐌" };
+    const pair2 = pairs[1] || { a: "🍓", b: "🍓" };
+
+    const renderCardValue = (val: string) => {
+      if (!val) return '❓';
+      // Match emoji presentation or pictographic
+      const emojiMatch = val.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u);
+      if (emojiMatch) {
+        return <span className="text-xl sm:text-2xl select-none leading-none">{emojiMatch[0]}</span>;
+      }
+      return <span className="text-[11px] font-black text-slate-800 line-clamp-1 leading-tight">{val}</span>;
+    };
 
     return (
-      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2.5 my-3">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          <div className="bg-white border-2 border-[#FCD34D] rounded-xl p-1.5 text-center shadow-2xs flex flex-col items-center justify-center min-h-[44px]">
-            <span className="text-[11px] font-black text-slate-800 line-clamp-2 leading-tight">{pair1.a}</span>
+      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2.5 my-2.5">
+        <div className="grid grid-cols-4 gap-2 justify-items-center">
+          <div className="w-11 h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+            {renderCardValue(pair1.a)}
           </div>
-          <div className="bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl p-1.5 text-center shadow-2xs flex flex-col items-center justify-center min-h-[44px]">
-            <span className="text-[11px] font-black text-[#92400E] line-clamp-2 leading-tight">{pair1.b}</span>
+          <div className="w-11 h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+            {renderCardValue(pair1.b)}
           </div>
-          <div className="bg-white border-2 border-[#FCD34D] rounded-xl p-1.5 text-center shadow-2xs flex flex-col items-center justify-center min-h-[44px]">
-            <span className="text-[11px] font-black text-slate-800 line-clamp-2 leading-tight">{pair2.a}</span>
+          <div className="w-11 h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+            {renderCardValue(pair2.a)}
           </div>
-          <div className="bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl p-1.5 text-center shadow-2xs flex flex-col items-center justify-center min-h-[44px]">
-            <span className="text-[11px] font-black text-[#92400E] line-clamp-2 leading-tight">{pair2.b}</span>
+          <div className="w-11 h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+            {renderCardValue(pair2.b)}
           </div>
         </div>
       </div>
@@ -503,7 +515,9 @@ export const GameCard: React.FC<GameCardProps> = ({
   onEdit,
   canEdit = false,
   isFavorite = false,
-  onToggleFavorite
+  onToggleFavorite,
+  isLocked = false,
+  patreonUrl = "https://www.patreon.com/cw/Stickyandkawaii62"
 }) => {
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -564,6 +578,18 @@ export const GameCard: React.FC<GameCardProps> = ({
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const handleCardClick = () => {
+    if (isLocked) {
+      window.open(patreonUrl, '_blank');
+      return;
+    }
+    if (canEdit && onEdit) {
+      onEdit(game);
+    } else {
+      onPlay(game);
+    }
+  };
+
   return (
     <div className="bg-white rounded-3xl border border-stone-200/80 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
       <div className="p-6">
@@ -579,6 +605,11 @@ export const GameCard: React.FC<GameCardProps> = ({
             {game.accessType === 'public' ? (
               <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                 🌸 Gratuit
+              </span>
+            ) : isLocked ? (
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] flex items-center gap-1">
+                <Lock className="w-3 h-3 text-[#E11D48]" />
+                Réservé aux abonnés du club
               </span>
             ) : (
               <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3]">
@@ -609,15 +640,9 @@ export const GameCard: React.FC<GameCardProps> = ({
         </div>
 
         <div 
-          onClick={() => {
-            if (canEdit && onEdit) {
-              onEdit(game);
-            } else {
-              onPlay(game);
-            }
-          }}
+          onClick={handleCardClick}
           className="cursor-pointer"
-          title={canEdit ? "Cliquer pour modifier ce jeu" : "Cliquer pour lancer le jeu"}
+          title={isLocked ? "Réservé aux abonnés - Cliquer pour découvrir le Club" : canEdit ? "Cliquer pour modifier ce jeu" : "Cliquer pour lancer le jeu"}
         >
           <h3 className="font-extrabold text-slate-800 text-lg mb-1 line-clamp-1 group-hover:text-[#FF758F] transition-colors flex items-center justify-between gap-2">
             <span className="truncate">{game.title}</span>
@@ -629,7 +654,23 @@ export const GameCard: React.FC<GameCardProps> = ({
           </h3>
           
           {/* GAME THUMBNAIL / VIGNETTE */}
-          <GameThumbnailVignette game={game} />
+          {isLocked ? (
+            <div className="relative overflow-hidden rounded-2xl my-3">
+              <div className="filter blur-[1.5px] opacity-75 select-none pointer-events-none transition-all">
+                <GameThumbnailVignette game={game} />
+              </div>
+              <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-[0.5px] rounded-2xl flex flex-col items-center justify-center text-center p-3">
+                <div className="w-10 h-10 rounded-full bg-white/95 text-[#E11D48] shadow-md flex items-center justify-center mb-1">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <span className="text-[11px] font-black text-white drop-shadow-md">
+                  Réservé aux abonnés du club
+                </span>
+              </div>
+            </div>
+          ) : (
+            <GameThumbnailVignette game={game} />
+          )}
         </div>
 
         <p className="text-slate-500 text-xs mb-4 line-clamp-2 leading-relaxed font-medium">{game.description}</p>
@@ -644,12 +685,25 @@ export const GameCard: React.FC<GameCardProps> = ({
 
       <div className="bg-[#FAF8F5] px-6 py-3.5 border-t border-stone-200/60 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => onPlay(game)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current text-white" /> Jouer
-          </button>
+          {isLocked ? (
+            <a
+              href={patreonUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+            >
+              <Heart className="w-3.5 h-3.5 fill-current text-white group-hover/btn:scale-110 transition-transform" />
+              <span>Découvrir le Club</span>
+              <ExternalLink className="w-3 h-3 text-white/90" />
+            </a>
+          ) : (
+            <button
+              onClick={() => onPlay(game)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current text-white" /> Jouer
+            </button>
+          )}
           
           {canEdit && onEdit && (
             <button
@@ -661,13 +715,15 @@ export const GameCard: React.FC<GameCardProps> = ({
             </button>
           )}
 
-          <button
-            onClick={() => onViewStats(game)}
-            className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer"
-            title="Statistiques abonnés"
-          >
-            <BarChart2 className="w-3.5 h-3.5 text-slate-500" /> Stats
-          </button>
+          {onViewStats && (
+            <button
+              onClick={() => onViewStats(game)}
+              className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer"
+              title="Statistiques abonnés"
+            >
+              <BarChart2 className="w-3.5 h-3.5 text-slate-500" /> Stats
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -684,17 +740,19 @@ export const GameCard: React.FC<GameCardProps> = ({
             <span>{copied ? "Copié !" : "Lien"}</span>
           </button>
 
-          <button
-            onClick={() => setShowDeleteModal(true)}
-            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-2xl transition-colors cursor-pointer"
-            title="Supprimer le jeu"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {onDelete && (
+            <button
+              onClick={() => setShowDeleteModal(true)}
+              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-2xl transition-colors cursor-pointer"
+              title="Supprimer le jeu"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {showDeleteModal && (
+      {showDeleteModal && onDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
           <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-xl border border-slate-100">
             <div className="flex items-center gap-3 text-rose-500 mb-4">
@@ -729,3 +787,4 @@ export const GameCard: React.FC<GameCardProps> = ({
     </div>
   );
 };
+

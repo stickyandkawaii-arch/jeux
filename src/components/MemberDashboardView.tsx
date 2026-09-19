@@ -1,32 +1,52 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { GameThumbnailVignette } from './GameCard';
+import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid } from 'lucide-react';
+import { GameThumbnailVignette, GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { getGameCategory } from '../utils/categoriesAndUrls';
 
 interface MemberDashboardViewProps {
   currentUserEmail: string;
-  subscriber?: { email: string; firstName?: string; deleteRequested?: boolean };
+  subscriber?: { email: string; firstName?: string; deleteRequested?: boolean; role?: string };
+  allGames?: GameItem[];
   unlockedGames: GameItem[];
   scores: PlayerScore[];
+  favorites?: string[];
+  onToggleFavorite?: (gameId: string) => void;
   onPlayGame: (game: GameItem) => void;
+  onUnlockGameWithCode?: (code: string) => Promise<{ success: boolean; game?: GameItem; error?: string }>;
   onLogout: () => void;
   onUpdateAccount: (newFirstName: string, newEmail: string) => Promise<{ success: boolean; error?: string }>;
   onRequestDeletion: () => Promise<{ success: boolean; error?: string }>;
+  isSubscriber?: boolean;
 }
 
 export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   currentUserEmail,
   subscriber,
+  allGames = [],
   unlockedGames,
   scores,
+  favorites = [],
+  onToggleFavorite,
   onPlayGame,
+  onUnlockGameWithCode,
   onLogout,
   onUpdateAccount,
-  onRequestDeletion
+  onRequestDeletion,
+  isSubscriber = false
 }) => {
+  const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'history'>('all');
+  const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
+  
+  // Game code unlock input state
+  const [codeInputValue, setCodeInputValue] = useState('');
+  const [unlockStatus, setUnlockStatus] = useState<{ type: 'success' | 'error'; message: string; game?: GameItem } | null>(null);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+
   const memberScores = scores.filter(
     s => s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]
   );
@@ -41,15 +61,15 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   });
 
   // Account Modal state
-  const [showAccountModal, setShowAccountModal] = React.useState(false);
-  const [editFirstName, setEditFirstName] = React.useState(subscriber?.firstName || '');
-  const [editEmail, setEditEmail] = React.useState(currentUserEmail);
-  const [isUpdating, setIsUpdating] = React.useState(false);
-  const [updateError, setUpdateError] = React.useState('');
-  const [updateSuccess, setUpdateSuccess] = React.useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [editFirstName, setEditFirstName] = useState(subscriber?.firstName || '');
+  const [editEmail, setEditEmail] = useState(currentUserEmail);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState('');
+  const [updateSuccess, setUpdateSuccess] = useState(false);
 
-  const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
-  const [deleteSuccess, setDeleteSuccess] = React.useState(subscriber?.deleteRequested || false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteSuccess, setDeleteSuccess] = useState(subscriber?.deleteRequested || false);
 
   // Sync state if subscriber prop changes
   React.useEffect(() => {
@@ -102,6 +122,75 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     }
   };
 
+  const isPublicGame = (g: GameItem) =>
+    g.accessType === 'public' ||
+    String(g.accessType || '').toLowerCase() === 'public' ||
+    Boolean((g as any).isPublic);
+
+  const handleUnlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = codeInputValue.trim().replace(/^#?g=/, '');
+    if (!cleanCode) return;
+    
+    setIsUnlocking(true);
+    setUnlockStatus(null);
+    
+    if (onUnlockGameWithCode) {
+      try {
+        const res = await onUnlockGameWithCode(cleanCode);
+        if (res.success && res.game) {
+          setUnlockStatus({
+            type: 'success',
+            message: `🎉 Jeu "${res.game.title}" débloqué avec succès ! Il apparaîtra désormais toujours non flouté et accessible sur votre compte.`,
+            game: res.game
+          });
+          setCodeInputValue('');
+        } else {
+          setUnlockStatus({
+            type: 'error',
+            message: res.error || "Code non reconnu. Vérifiez les chiffres indiqués sur votre courrier."
+          });
+        }
+      } catch (err: any) {
+        setUnlockStatus({
+          type: 'error',
+          message: err.message || "Erreur lors du déblocage."
+        });
+      } finally {
+        setIsUnlocking(false);
+      }
+    } else {
+      setIsUnlocking(false);
+    }
+  };
+
+  // Filter games based on active tab, access type (for free members), and category
+  const gamesListToDisplay = (allGames.length > 0 ? allGames : unlockedGames).filter(game => {
+    if (activeTab === 'favorites') {
+      if (!favorites.includes(game.id)) return false;
+    } else if (activeTab === 'history') {
+      if (!bestScoresMap.has(game.id)) return false;
+    }
+    
+    // Access Filter for free members
+    if (!isSubscriber) {
+      const isPublic = isPublicGame(game);
+      const isUnlocked = unlockedGames.some(ug => ug.id === game.id);
+      const hasFullAccess = isPublic || isUnlocked;
+      if (accessFilter === 'free' && !hasFullAccess) {
+        return false;
+      }
+      if (accessFilter === 'club' && hasFullAccess) {
+        return false;
+      }
+    }
+
+    if (selectedCategory !== 'Toutes' && getGameCategory(game) !== selectedCategory) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col select-none">
       {/* HEADER BOUTIQUE OFFICIELLE */}
@@ -109,16 +198,25 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* BANDEAU STATUT MEMBRE */}
       <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3 shadow-2xs z-10">
-        <div className="max-w-2xl mx-auto w-full flex items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-lg font-bold shadow-2xs">
-              🐌
+            <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-lg font-bold shadow-2xs">
+              {isSubscriber ? '⚔️' : '🌸'}
             </div>
             <div>
-              <span className="text-sm font-black text-slate-800 block leading-tight">
-                {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace Membre Gazette"}
-              </span>
-              <span className="text-[10px] font-bold text-[#E11D48] uppercase tracking-wider">{currentUserEmail}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black text-slate-800 block leading-tight">
+                  {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace Personnel"}
+                </span>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                  isSubscriber 
+                    ? 'bg-amber-100 text-amber-900 border border-amber-200' 
+                    : 'bg-pink-50 text-[#E11D48] border border-pink-200'
+                }`}>
+                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Compte Gratuit'}
+                </span>
+              </div>
+              <span className="text-[10px] font-bold text-slate-500">{currentUserEmail}</span>
             </div>
           </div>
 
@@ -230,7 +328,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       <span>Zone de danger</span>
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                      Si vous ne souhaitez plus utiliser l'Espace Membre, vous pouvez demander la suppression de votre compte et de toutes vos données associées.
+                      Si vous ne souhaitez plus utiliser votre compte, vous pouvez demander la suppression de votre compte et de toutes vos données associées.
                     </p>
                     
                     {deleteSuccess ? (
@@ -257,7 +355,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   <div className="text-center space-y-1">
                     <h4 className="font-extrabold text-slate-800 text-sm">Confirmer la demande de suppression ?</h4>
                     <p className="text-[11px] text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">
-                      En confirmant, l'administrateur recevra un e-mail d'alerte automatique et pourra supprimer définitivement votre compte depuis l'onglet Statistiques.
+                      En confirmant, l'administrateur pourra supprimer définitivement votre compte et vos données associées.
                     </p>
                   </div>
 
@@ -286,92 +384,196 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       )}
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-8 space-y-6">
-        <div className="text-center space-y-2 mb-6">
+      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8 space-y-6">
+        <div className="text-center space-y-2 mb-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE4E6] text-[#E11D48] rounded-full text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Historique & Sauvegardes</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-800">Mes Jeux Débloqués</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-800">
+            Mon Espace de Jeux
+          </h1>
           <p className="text-slate-500 text-xs sm:text-sm font-medium max-w-lg mx-auto">
-            Retrouvez tous les jeux auxquels vous avez accédé via les liens de The Snail's Gazette. Vos records sont conservés automatiquement !
+            Retrouvez tous vos jeux favoris, reprenez vos parties en cours et découvrez les nouveaux jeux !
           </p>
         </div>
 
-        {unlockedGames.length === 0 ? (
+        {/* CODE D'ACCÈS / DÉBLOCAGE PAR CODE COURRIER */}
+        <div className="bg-white/90 border border-[#FFE3E8] rounded-3xl p-4 sm:p-5 shadow-2xs max-w-xl mx-auto">
+          <form onSubmit={handleUnlockSubmit} className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-black text-slate-800">
+              <span className="text-base">📬</span>
+              <span>Vous avez reçu un code de jeu par courrier ?</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+              Entrez le code de votre jeu ci-dessous. Dès que vous le validez, le jeu sera <strong>définitivement débloqué et non flouté</strong> sur votre compte.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={codeInputValue}
+                onChange={e => setCodeInputValue(e.target.value)}
+                placeholder="Ex: 178868 ou #g=178868"
+                className="flex-1 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase"
+              />
+              <button
+                type="submit"
+                disabled={isUnlocking || !codeInputValue.trim()}
+                className="px-4 py-2 bg-[#FF758F] hover:bg-[#FF4D6D] disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+              >
+                {isUnlocking ? "Déblocage..." : "Débloquer"}
+              </button>
+            </div>
+
+            {unlockStatus && (
+              <div className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 animate-fade-in ${
+                unlockStatus.type === 'success'
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border border-rose-200 text-rose-800'
+              }`}>
+                <div className="flex items-center gap-2">
+                  {unlockStatus.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                  )}
+                  <span className="leading-snug">{unlockStatus.message}</span>
+                </div>
+                {unlockStatus.game && (
+                  <button
+                    type="button"
+                    onClick={() => onPlayGame(unlockStatus.game!)}
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black shrink-0 cursor-pointer shadow-2xs"
+                  >
+                    Lancer le jeu
+                  </button>
+                )}
+              </div>
+            )}
+          </form>
+        </div>
+
+        {/* NAVIGATION TABS (Tous les jeux / Favoris / Historique) */}
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-[#FFE3E8] pb-4">
+          <button
+            onClick={() => setActiveTab('all')}
+            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'all'
+                ? 'bg-[#FF758F] text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Tous les jeux ({allGames.length || unlockedGames.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('favorites')}
+            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'favorites'
+                ? 'bg-[#FF758F] text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
+            <span>Mes Favoris ({favorites.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'history'
+                ? 'bg-[#FF758F] text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5 text-purple-600" />
+            <span>Parties Jouées ({bestScoresMap.size})</span>
+          </button>
+        </div>
+
+        {/* ACCESS FILTER PILLS (Only displayed for Free Members, placed strictly above category filter) */}
+        {!isSubscriber && (
+          <div className="flex flex-col items-center justify-center gap-1.5 pt-1">
+            <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
+              Filtrer par type d'accès :
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {[
+                { id: 'all', label: 'Tous les jeux' },
+                { id: 'free', label: '🌸 Jeux gratuits uniquement' },
+                { id: 'club', label: '🔒 Jeux réservés au Club' }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setAccessFilter(f.id as any)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
+                    accessFilter === f.id
+                      ? 'bg-[#FF758F] text-white shadow-xs'
+                      : 'bg-white text-slate-700 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* CATEGORY FILTER PILLS */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {['Toutes', 'Mots', 'Mémoire', 'Logique', 'Quiz'].map(cat => (
+            <button
+              key={cat}
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                selectedCategory === cat
+                  ? 'bg-slate-800 text-white'
+                  : 'bg-white text-slate-600 hover:bg-stone-100 border border-stone-200'
+              }`}
+            >
+              {cat === 'Toutes' ? 'Toutes les catégories' : cat}
+            </button>
+          ))}
+        </div>
+
+        {/* GAMES GRID */}
+        {gamesListToDisplay.length === 0 ? (
           <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 sm:p-12 text-center max-w-md mx-auto shadow-2xs space-y-4">
-            <History className="w-16 h-16 text-[#FF758F]/40 mx-auto" />
-            <h3 className="text-lg font-black text-slate-800">Aucun jeu dans votre historique</h3>
+            <Gamepad2 className="w-16 h-16 text-[#FF758F]/40 mx-auto" />
+            <h3 className="text-lg font-black text-slate-800">
+              {activeTab === 'favorites' ? "Aucun jeu favori" : activeTab === 'history' ? "Aucune partie enregistrée" : "Aucun jeu trouvé"}
+            </h3>
             <p className="text-xs text-slate-500 font-medium leading-relaxed">
-              Pour débloquer un jeu dans votre espace membre, ouvrez simplement le lien direct partagé dans votre Gazette ou vos emails.
+              {activeTab === 'favorites' 
+                ? "Cliquez sur le cœur d'un jeu pour l'ajouter à vos favoris et le retrouver facilement !"
+                : "Lancez une partie pour enregistrer votre score et votre progression."
+              }
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {unlockedGames.map(game => {
+            {gamesListToDisplay.map(game => {
+              const isPublic = isPublicGame(game);
+              const isLocked = !isSubscriber && !isPublic && !unlockedGames.some(ug => ug.id === game.id);
               const best = bestScoresMap.get(game.id);
 
               return (
-                <div
+                <GameCard
                   key={game.id}
-                  className="bg-white rounded-3xl border border-[#FFE3E8] p-5 flex flex-col justify-between shadow-2xs hover:shadow-md transition-all group"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3]">
-                        {game.gameType.toUpperCase()}
-                      </span>
-                      {best ? (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          Terminé ✨
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                          Débloqué 🎁
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="font-black text-slate-800 text-base mb-1 group-hover:text-[#FF758F] transition-colors line-clamp-1">
-                      {game.title}
-                    </h3>
-
-                    {/* Thumbnail preview */}
-                    <div className="my-2">
-                      <GameThumbnailVignette game={game} />
-                    </div>
-
-                    <p className="text-slate-500 text-xs font-medium line-clamp-2 mb-4 leading-relaxed">
-                      {game.description}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3 pt-2 border-t border-stone-100">
-                    {best ? (
-                      <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-2.5 flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1.5 text-amber-900 font-black">
-                          <Trophy className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Meilleur Score :</span>
-                        </div>
-                        <div className="font-black text-amber-700">
-                          {best.score} / {best.maxScore} <span className="text-[10px] text-slate-400">({best.timeSpentSeconds}s)</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400 font-medium text-center py-1">
-                        Prêt à jouer
-                      </div>
-                    )}
-
-                    <button
-                      onClick={() => onPlayGame(game)}
-                      className="w-full py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-xl text-xs shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current text-white" />
-                      <span>{best ? "Rejouer" : "Lancer le Jeu"}</span>
-                    </button>
-                  </div>
-                </div>
+                  game={game}
+                  isLocked={isLocked}
+                  isFavorite={favorites.includes(game.id)}
+                  onToggleFavorite={onToggleFavorite}
+                  onPlay={(g) => {
+                    if (!isLocked) {
+                      onPlayGame(g);
+                    } else {
+                      window.open("https://www.patreon.com/cw/Stickyandkawaii62", "_blank");
+                    }
+                  }}
+                  patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
+                />
               );
             })}
           </div>
@@ -385,3 +587,4 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     </div>
   );
 };
+

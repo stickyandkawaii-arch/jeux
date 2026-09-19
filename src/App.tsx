@@ -238,6 +238,38 @@ export default function App() {
     }
   });
 
+  const [unlockedGameIds, setUnlockedGameIds] = useState<string[]>(() => {
+    try {
+      const email = localStorage.getItem('gazette_user_email');
+      if (email) {
+        const saved = localStorage.getItem(`gazette_unlocked_${email.trim().toLowerCase()}`);
+        return saved ? JSON.parse(saved) : [];
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const isUserSubscriber = (email: string): boolean => {
+    if (!email) return false;
+    if (isAdminEmail(email)) return true;
+    const clean = email.trim().toLowerCase();
+    const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === clean);
+    if (sub && ((sub as any).role === 'subscriber' || (sub as any).role === 'admin' || (sub as any).isSubscriber)) return true;
+    try {
+      const raw = localStorage.getItem('gazette_registered_users');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const found = parsed.find((u: any) => u.email?.trim().toLowerCase() === clean);
+          if (found && (found.role === 'subscriber' || found.role === 'admin')) return true;
+        } else if (typeof parsed === 'object' && parsed[clean]) {
+          if (parsed[clean] === 'subscriber' || parsed[clean] === 'admin') return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  };
+
   // INITIALIZE playingGame SYNCHRONOUSLY SO URLS LIKE #g=178868 RENDER THE GAME IMMEDIATELY!
   const [playingGame, setPlayingGame] = useState<GameItem | null>(() => {
     const urlCode = extractGameCodeFromUrl();
@@ -276,6 +308,7 @@ export default function App() {
       if (!current.includes(gameId)) {
         const updated = [...current, gameId];
         localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(updated));
+        setUnlockedGameIds(updated);
 
         // Save to Firestore Cloud
         try {
@@ -285,14 +318,64 @@ export default function App() {
             lastActive: Date.now()
           }, { merge: true });
         } catch (e) {}
+      } else {
+        setUnlockedGameIds(current);
       }
     } catch (e) {}
   };
 
+  const handleUnlockWithCode = async (code: string): Promise<{ success: boolean; game?: GameItem; error?: string }> => {
+    const clean = code.trim().replace(/^#?g=/, '');
+    if (!clean) {
+      return { success: false, error: "Veuillez saisir un code de jeu." };
+    }
+
+    // 1. Check local games synchronously
+    const found = resolveGameSynchronously(clean, '', games);
+    if (found) {
+      if (currentUserEmail) {
+        await unlockGameForUser(currentUserEmail, found.id);
+      }
+      return { success: true, game: found };
+    }
+
+    // 2. Fetch from Firestore if not in local array
+    try {
+      let latestGame: GameItem | null = null;
+      const directId = clean.startsWith('game-') ? clean : `game-${clean}`;
+      const docSnap = await getDoc(doc(db, 'games', directId));
+      if (docSnap.exists()) {
+        latestGame = { id: docSnap.id, ...docSnap.data() } as GameItem;
+      } else {
+        const q = query(collection(db, 'games'), where('shortCode', '==', clean));
+        const querySnap = await getDocs(q);
+        if (!querySnap.empty) {
+          latestGame = { id: querySnap.docs[0].id, ...querySnap.docs[0].data() } as GameItem;
+        }
+      }
+      if (latestGame) {
+        setGames(prev => prev.some(g => g.id === latestGame!.id) ? prev : [...prev, latestGame!]);
+        if (currentUserEmail) {
+          await unlockGameForUser(currentUserEmail, latestGame.id);
+        }
+        return { success: true, game: latestGame };
+      }
+    } catch (e) {
+      console.error("Error finding game by code:", e);
+    }
+
+    return { success: false, error: "Code non reconnu. Vérifiez le code présent sur votre courrier." };
+  };
+
   // Sync user unlocks from Firestore when logging in
   useEffect(() => {
-    if (!currentUserEmail) return;
+    if (!currentUserEmail) {
+      setUnlockedGameIds([]);
+      return;
+    }
     const cleanEmail = currentUserEmail.trim().toLowerCase();
+    const initialLocal = getUserUnlockedGameIds(cleanEmail);
+    setUnlockedGameIds(initialLocal);
     
     // Save/Ensure subscriber document exists in cloud
     setDoc(doc(db, 'subscribers', cleanEmail), {
@@ -317,6 +400,7 @@ export default function App() {
           if (data?.unlockedGameIds && Array.isArray(data.unlockedGameIds)) {
             const localUnlocked = getUserUnlockedGameIds(cleanEmail);
             const combined = Array.from(new Set([...localUnlocked, ...data.unlockedGameIds]));
+            setUnlockedGameIds(combined);
             try {
               localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(combined));
             } catch (e) {}
@@ -343,6 +427,80 @@ export default function App() {
   // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
   useEffect(() => {
     let isMounted = true;
+
+    const mergeCloudGamesWithLocal = (cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
+      const map = new Map<string, GameItem>();
+
+      // 1. Initialize with DEFAULT_GAMES
+      for (const g of DEFAULT_GAMES) {
+        if (!isSampleGame(g)) {
+          map.set(g.id, g);
+        }
+      }
+
+      // 2. Merge local currentList (preserve recent user edits from localStorage / state)
+      for (const localGame of currentList) {
+        if (!isSampleGame(localGame)) {
+          const existing = map.get(localGame.id);
+          if (!existing) {
+            map.set(localGame.id, localGame);
+          } else {
+            const localTime = localGame.updatedAt || localGame.createdAt || 0;
+            const defaultTime = existing.updatedAt || existing.createdAt || 0;
+            if (localTime >= defaultTime) {
+              map.set(localGame.id, {
+                ...existing,
+                ...localGame,
+                accessType: localGame.accessType || existing.accessType || 'members',
+                featuredInHome: localGame.featuredInHome !== undefined ? localGame.featuredInHome : (existing.featuredInHome || false)
+              });
+            }
+          }
+        }
+      }
+
+      // 3. Merge cloud games intelligently
+      for (const cloudGame of cloudList) {
+        if (!isSampleGame(cloudGame)) {
+          const existing = map.get(cloudGame.id);
+          if (!existing) {
+            map.set(cloudGame.id, cloudGame);
+          } else {
+            const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
+            const localTime = existing.updatedAt || existing.createdAt || 0;
+
+            // If cloud version is strictly newer, use cloud, but preserve accessType / featuredInHome if cloud missed them
+            if (cloudTime > localTime) {
+              map.set(cloudGame.id, {
+                ...existing,
+                ...cloudGame,
+                accessType: cloudGame.accessType || existing.accessType || 'members',
+                featuredInHome: cloudGame.featuredInHome !== undefined ? cloudGame.featuredInHome : (existing.featuredInHome || false)
+              });
+            } else {
+              // Local is newer or equal: keep local version and update cloud doc if local has newer fields
+              const merged: GameItem = {
+                ...cloudGame,
+                ...existing,
+                accessType: existing.accessType || cloudGame.accessType || 'members',
+                featuredInHome: existing.featuredInHome !== undefined ? existing.featuredInHome : (cloudGame.featuredInHome || false)
+              };
+              map.set(cloudGame.id, merged);
+              
+              // If local has updates (e.g. featuredInHome or public), sync back to Firestore so Firestore is up to date!
+              if (localTime > cloudTime || existing.featuredInHome !== cloudGame.featuredInHome || existing.accessType !== cloudGame.accessType) {
+                try {
+                  setDoc(doc(db, 'games', merged.id), merged, { merge: true });
+                } catch (e) {}
+              }
+            }
+          }
+        }
+      }
+
+      return Array.from(map.values());
+    };
+
     const loadCloudData = async () => {
       try {
         // 1. Fetch games
@@ -353,10 +511,13 @@ export default function App() {
             .filter(g => g && g.id && !isSampleGame(g));
           
           if (cloudGames.length > 0) {
-            setGames(cloudGames);
-            try {
-              localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
-            } catch (e) {}
+            setGames(prevGames => {
+              const merged = mergeCloudGamesWithLocal(cloudGames, prevGames);
+              try {
+                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+              } catch (e) {}
+              return merged;
+            });
           }
         }
 
@@ -813,10 +974,13 @@ export default function App() {
   // VIEW 1: DIRECT SINGLE GAME PORTAL (FOR GUEST OR MEMBER WITH DIRECT LINK)
   // ==========================================
   if (playingGame) {
+    const isUnlocked = unlockedGameIds.includes(playingGame.id);
     return (
       <SingleGamePortal
         game={playingGame}
         currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        isUnlocked={isUnlocked}
         onLoginOrRegister={(email) => {
           setCurrentUserEmail(email);
           unlockGameForUser(email, playingGame.id);
@@ -827,9 +991,14 @@ export default function App() {
         onGameCompleted={(score, maxScore, timeSpent, moves) => {
           handleGameComplete(score, maxScore, timeSpent, moves);
         }}
+        onUnlockGameWithCode={handleUnlockWithCode}
         onOpenMemberDashboard={() => {
           setPlayingGame(null);
           window.location.hash = '#dashboard';
+        }}
+        onBackToPortal={() => {
+          setPlayingGame(null);
+          window.location.hash = '';
         }}
         scores={scores}
       />
@@ -989,23 +1158,31 @@ export default function App() {
   // VIEW 3: MEMBER DASHBOARD (NON-ADMIN MEMBER)
   // ==========================================
   if (currentUserEmail && !isAdminEmail(currentUserEmail)) {
-    const userUnlockedIds = getUserUnlockedGameIds(currentUserEmail);
     const unlockedGames = games.filter(g => 
-      userUnlockedIds.includes(g.id) || 
+      g.accessType === 'public' ||
+      (g as any).isPublic ||
+      unlockedGameIds.includes(g.id) || 
       scores.some(s => s.gameId === g.id && (s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]))
     );
     const currentSubscriber = allSubscribers.find(s => s.email.trim().toLowerCase() === currentUserEmail.trim().toLowerCase());
+
+    const isSub = isUserSubscriber(currentUserEmail);
 
     return (
       <MemberDashboardView
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
+        allGames={games}
         unlockedGames={unlockedGames}
         scores={scores}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
+        isSubscriber={isSub}
         onPlayGame={(game) => {
           setPlayingGame(game);
           window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
         }}
+        onUnlockGameWithCode={handleUnlockWithCode}
         onLogout={() => {
           setCurrentUserEmail('');
           window.location.hash = '';
@@ -1023,8 +1200,32 @@ export default function App() {
     return (
       <VisitorPortalView
         games={games}
-        onLogin={(email) => {
+        onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
+          const cleanEmail = email.trim().toLowerCase();
+          
+          // Sauvegarde immédiate dans Firestore sous la collection 'subscribers' pour que l'admin le voie
+          const dataToSave: any = {
+            email: cleanEmail,
+            lastActive: Date.now()
+          };
+          if (firstName) {
+            dataToSave.firstName = firstName;
+          }
+          
+          setDoc(doc(db, 'subscribers', cleanEmail), dataToSave, { merge: true })
+            .then(() => {
+              // Update allSubscribers list locally
+              setAllSubscribers(prev => {
+                if (prev.some(s => s.email === cleanEmail)) {
+                  return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
+                }
+                return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
+              });
+            })
+            .catch((err) => {
+              console.error("Error saving subscriber to Firestore:", err);
+            });
         }}
         onPlayGame={(game) => {
           setPlayingGame(game);

@@ -42,24 +42,42 @@ import { ScrollToTopButton } from './ScrollToTopButton';
 interface SingleGamePortalProps {
   game: GameItem;
   currentUserEmail: string;
+  isSubscriber?: boolean;
+  isUnlocked?: boolean;
   onLoginOrRegister: (email: string, isNewAccount: boolean) => void;
   onLogout: () => void;
   onGameCompleted: (score: number, maxScore: number, timeSpent: number, moves?: number) => void;
+  onUnlockGameWithCode?: (code: string) => Promise<{ success: boolean; game?: GameItem; error?: string }>;
   onOpenMemberDashboard?: () => void;
+  onBackToPortal?: () => void;
   scores?: PlayerScore[];
 }
 
 export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   game,
   currentUserEmail,
+  isSubscriber = false,
+  isUnlocked = false,
   onLoginOrRegister,
   onLogout,
   onGameCompleted,
+  onUnlockGameWithCode,
   onOpenMemberDashboard,
+  onBackToPortal,
   scores = []
 }) => {
+  const isPublicGame = (g: GameItem) =>
+    g.accessType === 'public' ||
+    String(g.accessType || '').toLowerCase() === 'public' ||
+    Boolean((g as any).isPublic);
+
   const [isPlaying, setIsPlaying] = useState(Boolean(currentUserEmail));
   const [playerGuestName, setPlayerGuestName] = useState('');
+  
+  // Direct code unlock inside gate
+  const [gateCodeInput, setGateCodeInput] = useState('');
+  const [gateUnlockError, setGateUnlockError] = useState<string | null>(null);
+  const [isGateUnlocking, setIsGateUnlocking] = useState(false);
 
   React.useEffect(() => {
     if (currentUserEmail) {
@@ -100,6 +118,34 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const [isGamePaused, setIsGamePaused] = useState(false);
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [totalPausedMs, setTotalPausedMs] = useState(0);
+
+  const handleGateUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = gateCodeInput.trim().replace(/^#?g=/, '');
+    if (!clean) return;
+    setIsGateUnlocking(true);
+    setGateUnlockError(null);
+    
+    if (onUnlockGameWithCode) {
+      try {
+        const res = await onUnlockGameWithCode(clean);
+        if (res.success) {
+          setIsPlaying(true);
+        } else {
+          setGateUnlockError(res.error || "Code non valide. Vérifiez votre courrier.");
+        }
+      } catch (err: any) {
+        setGateUnlockError(err.message || "Erreur lors du déblocage.");
+      }
+    } else {
+      if (clean === game.shortCode || clean === game.id || clean === game.id.replace('game-', '')) {
+        setIsPlaying(true);
+      } else {
+        setGateUnlockError("Code non valide pour ce jeu.");
+      }
+    }
+    setIsGateUnlocking(false);
+  };
 
   const handleTogglePause = () => {
     if (isGamePaused) {
@@ -421,8 +467,108 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 flex flex-col items-center justify-center my-auto">
-        {/* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) */}
-        {!isPlaying && !currentUserEmail && (
+        {/* ACCESS GATE: IF GAME IS NOT PUBLIC AND USER IS NOT SUBSCRIBER/ADMIN/UNLOCKED */}
+        {!isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
+          <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
+            <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner border border-amber-200">
+              🔒
+            </div>
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase tracking-wider">
+                <span>⚔️ Club des Mousquetaires</span>
+              </div>
+              <h2 className="text-xl font-black text-slate-800">{game.title}</h2>
+              <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                Ce jeu est une aventure exclusive réservée aux abonnés du Club des Mousquetaires.
+              </p>
+            </div>
+
+            {/* Lightly blurred thumbnail preview */}
+            <div className="relative overflow-hidden rounded-2xl border border-stone-200 my-3">
+              <div className="blur-xs opacity-75 pointer-events-none scale-105">
+                <GameThumbnailVignette game={game} />
+              </div>
+              <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-2xs flex items-center justify-center">
+                <span className="bg-white/95 text-slate-800 text-[11px] font-black px-3 py-1 rounded-full shadow-md flex items-center gap-1.5">
+                  <Lock className="w-3 h-3 text-amber-600" />
+                  <span>Contenu Réservé</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 text-left">
+                <div className="text-[11px] font-black text-slate-700 mb-1 flex items-center gap-1.5">
+                  <span>📬</span>
+                  <span>Vous avez le code de ce jeu ?</span>
+                </div>
+                <p className="text-[10px] text-slate-500 font-medium mb-2.5">
+                  Entrez votre code pour le débloquer définitivement sur votre compte et jouer immédiatement :
+                </p>
+                <form onSubmit={handleGateUnlock} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={gateCodeInput}
+                    onChange={e => setGateCodeInput(e.target.value)}
+                    placeholder="Ex: 178868"
+                    className="flex-1 px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isGateUnlocking || !gateCodeInput.trim()}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
+                  >
+                    {isGateUnlocking ? "..." : "Valider"}
+                  </button>
+                </form>
+                {gateUnlockError && (
+                  <div className="mt-2 text-[10px] font-bold text-rose-600">
+                    ⚠️ {gateUnlockError}
+                  </div>
+                )}
+              </div>
+
+              <a
+                href="https://www.patreon.com/cw/Stickyandkawaii62"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 bg-[#FF758F] hover:bg-[#FF4D6D] text-white font-black rounded-xl text-xs sm:text-sm shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Découvrir le Club des Mousquetaires</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+
+              {currentUserEmail ? (
+                <button
+                  onClick={onLogout}
+                  className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold text-xs rounded-xl cursor-pointer transition-colors"
+                >
+                  Changer de compte
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (onOpenMemberDashboard) onOpenMemberDashboard();
+                    else window.location.hash = '#login';
+                  }}
+                  className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-colors"
+                >
+                  Déjà abonné ? Me connecter
+                </button>
+              )}
+
+              {onBackToPortal && (
+                <button
+                  onClick={onBackToPortal}
+                  className="text-xs text-slate-400 hover:text-slate-600 font-bold underline pt-2 block mx-auto cursor-pointer"
+                >
+                  Retour aux jeux publics gratuits
+                </button>
+              )}
+            </div>
+          </div>
+        ) : !isPlaying && !currentUserEmail ? (
+          /* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) */
           <div className="max-w-xl w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-6">
             {/* Header / Game Summary */}
             <div className="space-y-2 text-left">
@@ -541,7 +687,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               </div>
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* 2. LOGGED IN MEMBER BUT NOT YET PLAYING */}
         {!isPlaying && currentUserEmail && (
