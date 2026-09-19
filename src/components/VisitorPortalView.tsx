@@ -146,58 +146,6 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-4xl w-full px-4 my-6 sm:my-10 space-y-8">
-        
-        {/* SECTION 1 : HAUT DE PAGE / BANNIÈRE D'ACCUEIL */}
-        <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-10 shadow-sm text-center space-y-6 relative overflow-hidden">
-          {/* Décors doux d'arrière-plan */}
-          <div className="absolute -top-12 -right-12 w-40 h-40 bg-[#FFE4E6]/50 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-12 -left-12 w-40 h-40 bg-[#FFF0F3]/80 rounded-full blur-2xl pointer-events-none" />
-
-          {/* Bandeau officiel */}
-          <div className="space-y-3 relative z-10">
-            <div className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#FFF0F3] text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
-              <Sword className="w-3.5 h-3.5 text-[#E11D48]" />
-              <span>La Salle de jeux des Mousquetaires</span>
-            </div>
-            
-            <h1 className="text-2xl sm:text-4xl font-black text-slate-800 tracking-tight leading-tight">
-              Bienvenue dans la Salle de jeux !
-            </h1>
-            
-            <p className="text-slate-600 text-xs sm:text-base font-medium leading-relaxed max-w-xl mx-auto">
-              Des puzzles, quiz et petits jeux illustrés dans l’univers de <strong>The Snail’s Gazette</strong>. Créez votre compte gratuitement pour sauvegarder vos parties et vos jeux favoris !
-            </p>
-          </div>
-
-          {/* Boutons d'action Hero : Créer mon compte gratuit + Me connecter */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 relative z-10 max-w-lg mx-auto">
-            <button
-              type="button"
-              onClick={() => handleOpenAuth('signup')}
-              className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95"
-            >
-              <UserPlus className="w-4 h-4 text-white" />
-              <span>Créer mon compte gratuit</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenAuth('login')}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-[#FFF0F3] hover:bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3] font-black rounded-2xl text-xs sm:text-sm transition-all cursor-pointer active:scale-95"
-            >
-              <LogIn className="w-4 h-4 text-[#E11D48]" />
-              <span>Me connecter</span>
-            </button>
-          </div>
-        </div>
-
-        {/* BLOC NOTIFICATION EN DESSOUS DU BLOC BIENVENUE */}
-        <div className="text-center bg-white border border-[#FFE4E6] rounded-2xl p-4 max-w-xl mx-auto shadow-2xs">
-          <p className="text-xs sm:text-sm text-slate-700 font-bold flex items-center justify-center gap-2">
-            <span className="text-base">🎁</span>
-            <span>De nouveaux jeux gratuits seront régulièrement ajoutés. Revenez tenter votre chance !</span>
-          </p>
-        </div>
 
         {/* APERÇU DU JEU COUP DE CŒUR DU MOMENT */}
         {spotlightGame && (
