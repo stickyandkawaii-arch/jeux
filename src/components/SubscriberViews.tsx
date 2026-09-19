@@ -71,11 +71,11 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
         <div className="text-center space-y-2 mb-8">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE4E6] text-[#E11D48] rounded-full text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Votre Espace Personnel</span>
+            <span>Ton Espace Personnel</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-800">Mes Jeux Débloqués</h1>
           <p className="text-slate-500 font-medium text-xs sm:text-sm max-w-xl mx-auto">
-            Retrouvez tous les jeux auxquels vous avez accédé via les liens partagés par KarineCréa. Vos scores sont sauvegardés automatiquement !
+            Retrouve tous les jeux auxquels tu as accédé via les liens partagés par KarineCréa. Tes scores sont sauvegardés automatiquement !
           </p>
         </div>
 
@@ -84,14 +84,14 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
             <History className="w-16 h-16 text-[#FF758F]/40 mx-auto mb-4" />
             <h3 className="text-lg font-black text-slate-800">Aucun jeu débloqué pour le moment</h3>
             <p className="text-xs text-slate-500 mt-2 mb-6 leading-relaxed font-medium">
-              Dès que vous cliquez sur un lien de jeu (par ex. <span className="font-mono text-[#E11D48] font-bold">#g=x9k2p</span>) partagé par la créatrice, il s'ajoute automatiquement à votre tableau de bord !
+              Dès que tu cliques sur un lien de jeu (par ex. <span className="font-mono text-[#E11D48] font-bold">#g=x9k2p</span>) partagé par la créatrice, il s'ajoute automatiquement à ton tableau de bord !
             </p>
             <div className="bg-[#FFF0F3] p-4 rounded-2xl border border-[#FECDD3] text-left text-xs space-y-2 mb-6">
               <div className="font-extrabold text-[#E11D48]">💡 Comment ça marche ?</div>
               <ul className="list-disc list-inside text-slate-600 space-y-1 font-medium">
-                <li>Ouvrez le lien de jeu envoyé par email ou publication.</li>
-                <li>Le jeu est débloqué à vie dans votre espace personnel.</li>
-                <li>Jouez autant de fois que vous le souhaitez et battez votre record !</li>
+                <li>Ouvre le lien de jeu envoyé par email ou publication.</li>
+                <li>Le jeu est débloqué à vie dans ton espace personnel.</li>
+                <li>Joue autant de fois que tu le souhaites et bats ton record !</li>
               </ul>
             </div>
           </div>
@@ -119,7 +119,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                   {bestScore ? (
                     <div className="mt-auto bg-[#FFF9C4]/60 rounded-2xl p-4 border border-[#FEF08A] mb-4">
                       <div className="text-[10px] font-extrabold text-[#A16207] uppercase tracking-wider mb-2 flex items-center gap-1">
-                        <Trophy className="w-3.5 h-3.5 text-[#A16207]" /> Votre Meilleur Score
+                        <Trophy className="w-3.5 h-3.5 text-[#A16207]" /> Ton Meilleur Score
                       </div>
                       <div className="flex justify-between items-end">
                         <div className="text-2xl font-black text-[#A16207] leading-none">
@@ -140,7 +140,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                   ) : (
                     <div className="mt-auto bg-stone-50 rounded-2xl p-4 border border-stone-200/80 mb-4 text-center">
                       <div className="text-xs font-bold text-slate-500">
-                        Pas encore joué. Lancez une partie pour enregistrer votre premier score !
+                        Pas encore joué. Lance une partie pour enregistrer ton premier score !
                       </div>
                     </div>
                   )}
@@ -209,7 +209,7 @@ export const LoginScreen: React.FC<{
       if (mode === 'signup') {
         // First check if email is already in local accounts
         if (accounts[trimmedEmail]) {
-          setAuthError("Un compte existe déjà avec cette adresse. Veuillez vous connecter.");
+          setAuthError("Un compte existe déjà avec cette adresse. Connecte-toi ci-dessous.");
           setMode('login');
           setIsLoggingIn(false);
           return;
@@ -222,7 +222,7 @@ export const LoginScreen: React.FC<{
             // Import existing cloud account into local accounts to heal state
             accounts[trimmedEmail] = trimmedPwd;
             localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-            setAuthError("Un compte existe déjà sur notre serveur pour cet e-mail. Nous l'avons synchronisé sur cet appareil ! Veuillez vous connecter avec vos identifiants.");
+            setAuthError("Un compte existe déjà sur notre serveur pour cet e-mail. Nous l'avons synchronisé sur cet appareil ! Connecte-toi avec tes identifiants.");
             setMode('login');
             setIsLoggingIn(false);
             return;
@@ -258,7 +258,7 @@ export const LoginScreen: React.FC<{
 
         if (!accountPassword) {
           // If not found in login mode anywhere, prompt to register
-          setAuthError("Aucun compte n'est enregistré avec cette adresse e-mail. Cliquez sur l'onglet 'Créer mon compte gratuit' ci-dessus pour vous inscrire en 1 clic !");
+          setAuthError("Aucun compte n'est enregistré avec cette adresse e-mail. Clique sur l'onglet 'Créer mon compte gratuit' ci-dessus pour t'inscrire en 1 clic !");
           setIsLoggingIn(false);
           return;
         }
@@ -368,12 +368,12 @@ export const LoginScreen: React.FC<{
         </div>
 
         <h1 className="text-xl sm:text-2xl font-black text-slate-800 mb-1.5">
-          {mode === 'signup' ? "Création de compte gratuit" : "Connexion à votre espace"}
+          {mode === 'signup' ? "Création de compte gratuit" : "Connexion à ton espace"}
         </h1>
         <p className="text-slate-500 text-xs font-medium mb-5 leading-relaxed">
           {mode === 'signup' 
-            ? "Créez votre compte gratuitement pour sauvegarder vos jeux préférés, conserver votre progression et vos scores."
-            : "Saisissez vos identifiants pour retrouver votre progression, vos jeux favoris et votre historique."
+            ? "Crée ton compte gratuitement pour sauvegarder tes jeux préférés, conserver ta progression et tes scores."
+            : "Saisis tes identifiants pour retrouver ta progression, tes jeux favoris et ton historique."
           }
         </p>
 
@@ -412,7 +412,7 @@ export const LoginScreen: React.FC<{
           {mode === 'signup' && (
             <div>
               <label className="block text-[11px] font-black text-slate-700 uppercase tracking-wider mb-1">
-                Votre Prénom <span className="text-slate-400 font-normal lowercase">(optionnel)</span>
+                Ton Prénom <span className="text-slate-400 font-normal lowercase">(optionnel)</span>
               </label>
               <input
                 type="text"
@@ -437,7 +437,7 @@ export const LoginScreen: React.FC<{
                   setEmail(e.target.value);
                   if (authError) setAuthError(null);
                 }}
-                placeholder="votre.email@domaine.com"
+                placeholder="ton.email@domaine.com"
                 className="w-full bg-[#FFFBFB] border border-[#FFE3E8] rounded-2xl px-3.5 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#FF758F] text-xs font-bold transition-all"
                 required
               />
@@ -513,7 +513,7 @@ export const LoginScreen: React.FC<{
                 {mode === 'signup' ? "Inscription avec Google" : "Connexion avec Google"}
               </h3>
               <p className="text-xs text-slate-500 font-medium mt-1">
-                Entrez votre adresse Google (Gmail) pour accéder instantanément à vos jeux :
+                Entre ton adresse Google (Gmail) pour accéder instantanément à tes jeux :
               </p>
             </div>
 
@@ -529,7 +529,7 @@ export const LoginScreen: React.FC<{
               {mode === 'signup' && (
                 <div>
                   <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
-                    Votre prénom <span className="text-slate-400 font-normal lowercase">(optionnel)</span>
+                    Ton prénom <span className="text-slate-400 font-normal lowercase">(optionnel)</span>
                   </label>
                   <input
                     type="text"
@@ -543,7 +543,7 @@ export const LoginScreen: React.FC<{
 
               <div>
                 <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
-                  Votre compte Google
+                  Ton compte Google
                 </label>
                 <input
                   type="email"
@@ -551,7 +551,7 @@ export const LoginScreen: React.FC<{
                   autoFocus
                   value={googleEmailInput}
                   onChange={e => setGoogleEmailInput(e.target.value)}
-                  placeholder="votre.adresse@gmail.com"
+                  placeholder="ton.adresse@gmail.com"
                   className="w-full bg-[#FFFBFB] border border-stone-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#4285F4] shadow-2xs"
                 />
               </div>

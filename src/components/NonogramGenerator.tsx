@@ -751,7 +751,7 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
               Édition Manuelle de la Grille
             </h4>
             <p className="text-xs text-slate-500">
-              Cliquez ou glissez pour dessiner. Les indices se mettent à jour en temps réel.
+              Clique ou glisse pour dessiner. Les indices se mettent à jour en temps réel.
             </p>
           </div>
 

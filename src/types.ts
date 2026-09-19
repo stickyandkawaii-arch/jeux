@@ -113,6 +113,8 @@ export interface GameItem {
   createdAt: number;
   updatedAt?: number;
   accessType?: 'public' | 'members'; // 'public' = accessible à tous gratuitement, 'members' = réservé au Club des Mousquetaires
+  releaseDate?: string; // Date de publication planifiée (ex: '2026-09-20' ou format ISO)
+  isDraft?: boolean; // Si vrai, le jeu est en mode brouillon
   featuredInHome?: boolean; // Mise en avant à la une sur l'accueil
   data: any; // specific content depending on gameType
   settings?: {

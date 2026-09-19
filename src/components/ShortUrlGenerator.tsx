@@ -478,17 +478,17 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
             <div className="bg-white p-4 rounded-xl border border-purple-100 text-xs text-slate-700 space-y-2">
               <div className="font-extrabold text-purple-900 flex items-center gap-1.5">
                 <Info className="w-4 h-4 text-purple-600 shrink-0" />
-                <span>Comment relier votre domaine stickyandkawaii.eu à ce studio ? (3 solutions simples)</span>
+                <span>Comment relier ton domaine stickyandkawaii.eu à ce studio ? (3 solutions simples)</span>
               </div>
               <ul className="space-y-1.5 text-[11px] list-disc list-inside text-slate-600 font-medium pl-1">
                 <li>
-                  <strong className="text-slate-800">Solution 1 (Recommandée - Sous-domaine) :</strong> Chez votre hébergeur (OVH, Hostinger, Gandi), créez une redirection web ou CNAME de <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l'adresse publique du studio.
+                  <strong className="text-slate-800">Solution 1 (Recommandée - Sous-domaine) :</strong> Chez ton hébergeur (OVH, Hostinger, Gandi), crée une redirection web ou CNAME de <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l'adresse publique du studio.
                 </li>
                 <li>
-                  <strong className="text-slate-800">Solution 2 (Page sur votre site existant) :</strong> Sur votre site <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu/gazette</code>, collez le code Iframe fourni pour intégrer les jeux directement dans votre mise en page.
+                  <strong className="text-slate-800">Solution 2 (Page sur ton site existant) :</strong> Sur ton site <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu/gazette</code>, colle le code Iframe fourni pour intégrer les jeux directement dans ta mise en page.
                 </li>
                 <li>
-                  <strong className="text-slate-800">Solution 3 (Redirection transparente 301/302) :</strong> Configurez une redirection de domaine avec conservation des paramètres d'URL (Hash) vers ce salon.
+                  <strong className="text-slate-800">Solution 3 (Redirection transparente 301/302) :</strong> Configure une redirection de domaine avec conservation des paramètres d'URL (Hash) vers ce salon.
                 </li>
               </ul>
             </div>

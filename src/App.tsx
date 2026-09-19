@@ -27,7 +27,7 @@ const GAZETTE_178868_GAME: GameItem = {
   id: 'game-178868',
   shortCode: '178868',
   title: 'Gazette Septembre 2025',
-  description: 'Édition spéciale de la Gazette de Septembre 2025 ! Reconstituez le puzzle coulissant interactif en déplaçant les pièces.',
+  description: 'Édition spéciale de la Gazette de Septembre 2025 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
   gameType: 'slidingpuzzle' as GameType,
   category: 'Logique' as GameCategory,
   creatorName: 'Sticky & Kawaii',
@@ -227,7 +227,7 @@ export default function App() {
   const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
-  const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[] }[]>([]);
+  const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[]; role?: string; isSubscriber?: boolean; firstName?: string; deleteRequested?: boolean; deleteRequestedAt?: number }[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
@@ -248,6 +248,18 @@ export default function App() {
     } catch (e) {}
     return [];
   });
+
+  const isGameReleased = (g: GameItem): boolean => {
+    if (g.isDraft) return false;
+    if (!g.releaseDate) return true;
+    try {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return todayStr >= g.releaseDate;
+    } catch (e) {
+      return true;
+    }
+  };
 
   const isUserSubscriber = (email: string): boolean => {
     if (!email) return false;
@@ -928,6 +940,31 @@ export default function App() {
     }
   };
 
+  const handleBulkDraft = async () => {
+    if (!confirm("Voulez-vous vraiment passer tous les jeux actuels en BROUILLON (sauf 'Gazette Septembre 2026') ? Cette action est irréversible en masse.")) return;
+    
+    try {
+      const updatedGames = games.map(game => {
+        const titleMatch = game.title.toLowerCase().trim() === "gazette septembre 2026";
+        if (titleMatch) return game;
+        return { ...game, isDraft: true };
+      });
+
+      // Update in Firestore
+      const promises = updatedGames.map(async (game) => {
+        if (game.isDraft) {
+          await setDoc(doc(db, 'games', game.id), { isDraft: true }, { merge: true });
+        }
+      });
+
+      await Promise.all(promises);
+      setGames(updatedGames);
+      alert("Opération terminée ! Tous les jeux sont désormais en brouillon, sauf 'Gazette Septembre 2026'.");
+    } catch (err: any) {
+      alert("Erreur lors de l'opération : " + err.message);
+    }
+  };
+
   const handleGameComplete = (score: number, maxScore: number, timeSpent: number, moves?: number) => {
     if (!playingGame) return;
 
@@ -974,6 +1011,31 @@ export default function App() {
   // VIEW 1: DIRECT SINGLE GAME PORTAL (FOR GUEST OR MEMBER WITH DIRECT LINK)
   // ==========================================
   if (playingGame) {
+    const isReleased = isGameReleased(playingGame);
+    const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+    if (!isReleased && !isAdmin) {
+      return (
+        <div className="min-h-screen bg-stone-50 flex flex-col items-center justify-center p-6 text-center">
+          <div className="bg-white p-8 rounded-3xl border border-stone-200 shadow-xs max-w-sm w-full">
+            <span className="text-4xl mb-3 inline-block">📅</span>
+            <h2 className="text-lg font-black text-slate-800 mb-2">Jeu bientôt disponible !</h2>
+            <p className="text-xs text-slate-600 font-medium mb-5 leading-relaxed">
+              Ce jeu est planifié pour être publié automatiquement le <span className="font-bold text-purple-700">{playingGame.releaseDate}</span>. Reviens à cette date pour y jouer !
+            </p>
+            <button
+              onClick={() => {
+                setPlayingGame(null);
+                window.location.hash = '';
+              }}
+              className="text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-xl transition-colors cursor-pointer"
+            >
+              Retour à l'accueil
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     const isUnlocked = unlockedGameIds.includes(playingGame.id);
     return (
       <SingleGamePortal
@@ -1154,11 +1216,40 @@ export default function App() {
     }
   };
 
+  const handleToggleSubscriberAccess = async (memberEmail: string) => {
+    try {
+      const cleanEmail = memberEmail.trim().toLowerCase();
+      const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === cleanEmail);
+      const currentlySub = sub && ((sub as any).role === 'subscriber' || (sub as any).isSubscriber);
+      const newRole = currentlySub ? 'member' : 'subscriber';
+      const newIsSub = !currentlySub;
+
+      // Update in Firestore
+      await setDoc(doc(db, 'subscribers', cleanEmail), {
+        role: newRole,
+        isSubscriber: newIsSub
+      }, { merge: true });
+
+      // Update local state
+      setAllSubscribers(prev => prev.map(s => 
+        s.email.trim().toLowerCase() === cleanEmail 
+          ? { ...s, role: newRole, isSubscriber: newIsSub } 
+          : s
+      ));
+
+      alert(`L'accès abonné a été ${newIsSub ? 'activé' : 'désactivé'} avec succès pour ${memberEmail}.`);
+    } catch (err: any) {
+      alert(`Erreur lors de la modification de l'accès : ${err.message}`);
+    }
+  };
+
   // ==========================================
   // VIEW 3: MEMBER DASHBOARD (NON-ADMIN MEMBER)
   // ==========================================
   if (currentUserEmail && !isAdminEmail(currentUserEmail)) {
-    const unlockedGames = games.filter(g => 
+    const isSub = isUserSubscriber(currentUserEmail);
+    const releasedGames = games.filter(isGameReleased);
+    const unlockedGames = isSub ? releasedGames : releasedGames.filter(g => 
       g.accessType === 'public' ||
       (g as any).isPublic ||
       unlockedGameIds.includes(g.id) || 
@@ -1166,13 +1257,11 @@ export default function App() {
     );
     const currentSubscriber = allSubscribers.find(s => s.email.trim().toLowerCase() === currentUserEmail.trim().toLowerCase());
 
-    const isSub = isUserSubscriber(currentUserEmail);
-
     return (
       <MemberDashboardView
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
-        allGames={games}
+        allGames={releasedGames}
         unlockedGames={unlockedGames}
         scores={scores}
         favorites={favorites}
@@ -1197,9 +1286,10 @@ export default function App() {
   // VIEW 4: UNAUTHENTICATED VISITOR PORTAL (ROOT URL)
   // ==========================================
   if (!currentUserEmail) {
+    const releasedGames = games.filter(isGameReleased);
     return (
       <VisitorPortalView
-        games={games}
+        games={releasedGames}
         onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
           const cleanEmail = email.trim().toLowerCase();
@@ -1299,13 +1389,22 @@ export default function App() {
                 <h2 className="text-2xl font-extrabold text-slate-800">Statistiques Globales • Studio Admin</h2>
                 <p className="text-slate-500 text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
               </div>
-              <button
-                onClick={handleResetAllStats}
-                className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
-                title="Remettre tous les compteurs de jeux, scores et parties jouées à 0"
-              >
-                <span>🗑️ Réinitialiser les statistiques à zéro</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleBulkDraft}
+                  className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 border border-stone-300 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                  title="Passer tous les jeux en brouillon sauf Gazette Septembre 2026"
+                >
+                  <span>📝 Tout passer en brouillon (Sauf Gazette)</span>
+                </button>
+                <button
+                  onClick={handleResetAllStats}
+                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                  title="Remettre tous les compteurs de jeux, scores et parties jouées à 0"
+                >
+                  <span>🗑️ Réinitialiser les statistiques à zéro</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
@@ -1399,6 +1498,8 @@ export default function App() {
                             <div className="text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
                               {isDeleteRequested ? (
                                 <span className="text-rose-600 font-extrabold">🚨 Suppression Demandée</span>
+                              ) : (subData && ((subData as any).role === 'subscriber' || (subData as any).isSubscriber)) ? (
+                                <span className="text-amber-600 font-extrabold flex items-center gap-0.5">👑 Abonné Actif</span>
                               ) : (
                                 <span className="text-[#E11D48]">⚔️ Mousquetaire</span>
                               )}
@@ -1451,6 +1552,11 @@ export default function App() {
                                 Prénom : {sub.firstName}
                               </span>
                             )}
+                            {((sub as any).role === 'subscriber' || (sub as any).isSubscriber) && (
+                              <span className="text-xs font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200 inline-flex items-center gap-1 shadow-2xs">
+                                👑 Accès Abonné Actif (Tous les jeux débloqués)
+                              </span>
+                            )}
                             {sub.deleteRequested && (
                               <span className="text-xs font-black text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-200 animate-pulse">
                                 🚨 Suppression Demandée
@@ -1463,14 +1569,31 @@ export default function App() {
                     })()}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {allSubscribers.some(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase()) && (
-                      <button
-                        onClick={() => handleDeleteSubscriber(selectedMemberStats)}
-                        className="text-xs font-black text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-transparent px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
-                      >
-                        🗑️ Supprimer le compte
-                      </button>
-                    )}
+                    {(() => {
+                      const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
+                      if (!sub) return null;
+                      const isSub = (sub as any).role === 'subscriber' || (sub as any).isSubscriber;
+                      return (
+                        <>
+                          <button
+                            onClick={() => handleToggleSubscriberAccess(selectedMemberStats)}
+                            className={`text-xs font-black px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs border ${
+                              isSub 
+                                ? 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200 hover:border-transparent' 
+                                : 'bg-[#FF758F]/10 hover:bg-[#FF758F] text-[#FF758F] hover:text-white border-[#FF758F]/20 hover:border-transparent'
+                            }`}
+                          >
+                            {isSub ? "🔓 Retirer l'accès Abonné" : "👑 Activer l'accès Abonné"}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteSubscriber(selectedMemberStats)}
+                            className="text-xs font-black text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-transparent px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                          >
+                            🗑️ Supprimer le compte
+                          </button>
+                        </>
+                      );
+                    })()}
                     <button 
                       onClick={() => setSelectedMemberStats(null)} 
                       className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"

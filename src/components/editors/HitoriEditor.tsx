@@ -127,8 +127,8 @@ export const HitoriEditor: React.FC<HitoriEditorProps> = ({ data, setData }) => 
       </div>
       <p className="text-center text-[11px] text-slate-400">
         {mode === 'numbers'
-          ? 'Mode saisie : modifiez les chiffres de 1 à 5.'
-          : 'Mode solution : cliquez sur une case pour la marquer comme case à noircir.'}
+          ? 'Mode saisie : modifie les chiffres de 1 à 5.'
+          : 'Mode solution : clique sur une case pour la marquer comme case à noircir.'}
       </p>
     </div>
   );

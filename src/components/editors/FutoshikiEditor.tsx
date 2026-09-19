@@ -81,7 +81,7 @@ export const FutoshikiEditor: React.FC<FutoshikiEditorProps> = ({ data, setData 
           Éditeur Futoshiki (4x4)
         </h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Saisissez les chiffres de départ (0 = case vide) et cliquez entre les cases pour alterner les signes &gt; et &lt;.
+          Saisis les chiffres de départ (0 = case vide) et clique entre les cases pour alterner les signes &gt; et &lt;.
         </p>
       </div>
 

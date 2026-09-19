@@ -132,7 +132,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         if (res.success) {
           setIsPlaying(true);
         } else {
-          setGateUnlockError(res.error || "Code non valide. Vérifiez votre courrier.");
+          setGateUnlockError(res.error || "Code non valide. Vérifie ton courrier.");
         }
       } catch (err: any) {
         setGateUnlockError(err.message || "Erreur lors du déblocage.");
@@ -193,7 +193,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     const cleanPwd = passwordInput.trim();
 
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setAuthError("Veuillez saisir une adresse e-mail valide.");
+      setAuthError("Saisis une adresse e-mail valide.");
       return;
     }
 
@@ -208,7 +208,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       if (isRegistering) {
         if (accounts[cleanEmail]) {
-          setAuthError("Ce compte existe déjà. Veuillez vous connecter.");
+          setAuthError("Ce compte existe déjà. Connecte-toi ci-dessous.");
           return;
         }
         accounts[cleanEmail] = cleanPwd;
@@ -254,7 +254,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       if (saveModalIsRegister) {
         if (accounts[cleanEmail]) {
-          setSaveModalError("Ce compte existe déjà. Cliquez sur 'Se connecter' ci-dessous.");
+          setSaveModalError("Ce compte existe déjà. Clique sur 'Se connecter' ci-dessous.");
           return;
         }
         accounts[cleanEmail] = cleanPwd;
@@ -500,10 +500,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 text-left">
                 <div className="text-[11px] font-black text-slate-700 mb-1 flex items-center gap-1.5">
                   <span>📬</span>
-                  <span>Vous avez le code de ce jeu ?</span>
+                  <span>Tu as le code de ce jeu ?</span>
                 </div>
                 <p className="text-[10px] text-slate-500 font-medium mb-2.5">
-                  Entrez votre code pour le débloquer définitivement sur votre compte et jouer immédiatement :
+                  Entre ton code pour le débloquer définitivement sur ton compte et jouer immédiatement :
                 </p>
                 <form onSubmit={handleGateUnlock} className="flex gap-1.5">
                   <input
@@ -577,7 +577,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               </div>
               <h1 className="text-2xl font-black text-slate-800 leading-tight">{game.title}</h1>
               <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed bg-[#FFFBFB] p-3.5 rounded-2xl border border-[#FFE3E8]/80">
-                {game.description || "Jeu interactif exclusif de The Snail's Gazette. Choisissez votre mode de jeu ci-dessous pour démarrer !"}
+                {game.description || "Jeu interactif exclusif de The Snail's Gazette. Choisis ton mode de jeu ci-dessous pour démarrer !"}
               </p>
 
               {/* Game Thumbnail Vignette */}
@@ -619,7 +619,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <span>2. Connexion / Inscription</span>
                   </div>
                   <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
-                    Sauvegardez ce jeu et vos records dans votre espace membre.
+                    Sauvegarde ce jeu et tes records dans ton espace membre.
                   </p>
                 </div>
 
@@ -699,7 +699,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               <h2 className="text-xl font-black text-slate-800">{game.title}</h2>
               <p className="text-xs text-slate-500 mt-1 font-medium leading-relaxed">
                 Connecté en tant que <strong className="text-[#E11D48]">{currentUserEmail}</strong>.
-                Ce jeu est automatiquement enregistré dans vos jeux débloqués !
+                Ce jeu est automatiquement enregistré dans tes jeux débloqués !
               </p>
             </div>
 
@@ -776,7 +776,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <span>Partie en cours (Invité)</span>
                     </div>
                     <p className="text-[11px] text-slate-600 font-medium">
-                      Connectez-vous ou créez votre compte pour sauvegarder vos résultats.
+                      Connecte-toi ou crée ton compte pour sauvegarder tes résultats.
                     </p>
                   </div>
                 </div>
@@ -799,7 +799,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 <div>
                   <h2 className="text-2xl font-black text-slate-800">Partie Terminée !</h2>
                   <p className="text-xs text-slate-500 font-medium mt-1">
-                    Bravo <strong className="text-[#E11D48]">{resolvedPlayerDisplay}</strong>, {isMoveBasedGame ? 'vous avez réussi le défi !' : 'votre score a été enregistré !'}
+                    Bravo <strong className="text-[#E11D48]">{resolvedPlayerDisplay}</strong>, {isMoveBasedGame ? 'tu as réussi le défi !' : 'ton score a été enregistré !'}
                   </p>
                 </div>
 
@@ -876,42 +876,42 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     {isMoveBasedGame ? (
                       isNewRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🎉 Félicitations ! Vous venez de battre votre record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
+                          🎉 Félicitations ! Tu viens de battre ton record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
                         </p>
                       ) : isTiedRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🔥 Excellent ! Vous avez égalé votre record de {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}.
+                          🔥 Excellent ! Tu as égalé ton record de {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}.
                         </p>
                       ) : isWorseThanBest ? (
                         <p className="text-slate-700">
-                          Votre record est de <strong className="text-purple-700 font-extrabold">{previousBestMoves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}</strong>. Réessayez pour faire encore mieux !
+                          Ton record est de <strong className="text-purple-700 font-extrabold">{previousBestMoves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}</strong>. Réessaie pour faire encore mieux !
                         </p>
                       ) : (
                         <p className="text-slate-700">
-                          Partie terminée en {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}. Rejouez pour tenter de réduire ce nombre !
+                          Partie terminée en {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}. Rejoue pour tenter de réduire ce nombre !
                         </p>
                       )
                     ) : (
                       isNewRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🎉 Félicitations ! Vous venez d'établir votre nouveau record absolu de tous les temps sur ce jeu !
+                          🎉 Félicitations ! Tu viens d'établir ton nouveau record absolu de tous les temps sur ce jeu !
                         </p>
                       ) : isTiedRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🔥 Incroyable ! Vous avez égalé votre meilleur score historique de tous les temps. Tentez de battre votre chrono !
+                          🔥 Incroyable ! Tu as égalé ton meilleur score historique de tous les temps. Tente de battre ton chrono !
                         </p>
                       ) : isWorseThanBest ? (
                         <div className="space-y-1.5">
                           <p className="text-slate-700">
-                            Votre record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
+                            Ton record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
                           </p>
                           <p className="text-[#E11D48] font-extrabold text-xs flex items-center gap-1 animate-pulse">
-                            <span>👉 Votre score actuel est de {currentScoreVal} pts. Voulez-vous rejouer pour tenter de l'améliorer ?</span>
+                            <span>👉 Ton score actuel est de {currentScoreVal} pts. Veux-tu rejouer pour tenter de l'améliorer ?</span>
                           </p>
                         </div>
                       ) : (
                         <p className="text-slate-700">
-                          C'est votre toute première partie sur ce jeu ! Rejouez dès maintenant pour tenter de faire un sans-faute ou d'améliorer votre temps.
+                          C'est ta toute première partie sur ce jeu ! Rejoue dès maintenant pour tenter de faire un sans-faute ou d'améliorer ton temps.
                         </p>
                       )
                     )}
@@ -943,7 +943,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <span>Conserver ce score et débloquer ce jeu</span>
                     </div>
                     <p className="text-xs text-slate-600 max-w-md mx-auto font-medium">
-                      Connectez-vous ou créez votre compte gratuit pour enregistrer votre score de <strong>{gameResult.score}/{gameResult.maxScore}</strong> et retrouver ce jeu à tout moment dans votre espace personnel.
+                      Connecte-toi ou crée ton compte gratuit pour enregistrer ton score de <strong>{gameResult.score}/{gameResult.maxScore}</strong> et retrouver ce jeu à tout moment dans ton espace personnel.
                     </p>
                     <button
                       onClick={() => setShowSaveProgressModal(true)}
@@ -1371,8 +1371,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 </h3>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
                   {saveModalIsRegister 
-                    ? "Créez votre compte pour enregistrer vos parties et vos scores." 
-                    : "Connectez-vous ou créez votre compte pour enregistrer vos scores."}
+                    ? "Crée ton compte pour enregistrer tes parties et tes scores." 
+                    : "Connecte-toi ou crée ton compte pour enregistrer tes scores."}
                 </p>
               </div>
             </div>
@@ -1400,7 +1400,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSaveProgressSubmit} className="space-y-3">
+             <form onSubmit={handleSaveProgressSubmit} className="space-y-3">
               {saveModalError && (
                 <div className="bg-red-50 border border-red-200 text-red-600 text-xs font-bold p-2.5 rounded-xl flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1410,7 +1410,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
               <div className="space-y-1 text-left">
                 <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider">
-                  Votre Adresse E-mail
+                  Ton Adresse E-mail
                 </label>
                 <input
                   type="email"
@@ -1424,7 +1424,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
               <div className="space-y-1 text-left">
                 <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider">
-                  Votre Mot de Passe
+                  Ton Mot de Passe
                 </label>
                 <input
                   type="password"
@@ -1489,7 +1489,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             <div>
               <h3 className="font-black text-slate-800 text-base sm:text-lg">Connexion avec Google</h3>
               <p className="text-xs text-slate-500 font-medium mt-1">
-                Entrez votre adresse Google (Gmail) pour associer votre progression et débloquer ce jeu.
+                Entre ton adresse Google (Gmail) pour associer ta progression et débloquer ce jeu.
               </p>
             </div>
 
@@ -1504,7 +1504,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             >
               <div>
                 <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
-                  Votre compte Google
+                  Ton compte Google
                 </label>
                 <input
                   type="email"
@@ -1512,7 +1512,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   autoFocus
                   value={customGoogleEmail}
                   onChange={e => setCustomGoogleEmail(e.target.value)}
-                  placeholder="votre.adresse@gmail.com"
+                  placeholder="ton.adresse@gmail.com"
                   className="w-full bg-[#FFFBFB] border border-stone-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#4285F4] shadow-2xs"
                 />
               </div>

@@ -177,7 +177,7 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
           <Search className="w-3.5 h-3.5" /> Cherche & Trouve
         </div>
         <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Explorez la scène et cliquez sur les objets cachés !"}</p>
+        <p className="text-xs text-slate-500">{description || "Explore la scène et clique sur les objets cachés !"}</p>
       </div>
 
       {/* STATS */}

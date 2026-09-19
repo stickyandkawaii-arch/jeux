@@ -17,11 +17,11 @@ interface FortuneWheelGeneratorProps {
 
 const DEFAULT_SEGMENTS: WheelSegment[] = [
   { id: '1', label: '-10% Réduction', color: '#9D4EDD', textColor: '#FFFFFF', probability: 25, isWin: true, prizeCode: 'KAWAII10', prizeDetails: 'Valable sur toute la boutique sans minimum', deliveryMode: 'screen_and_email' },
-  { id: '2', label: 'Sticker Offert', color: '#00B4D8', textColor: '#FFFFFF', probability: 20, isWin: true, prizeCode: 'STICKERFREE', prizeDetails: 'Ajouté à votre prochaine commande', deliveryMode: 'screen_and_email' },
-  { id: '3', label: 'Perdu !', color: '#F77F00', textColor: '#FFFFFF', probability: 15, isWin: false, prizeDetails: 'Retentez votre chance très bientôt !', deliveryMode: 'screen_only' },
+  { id: '2', label: 'Sticker Offert', color: '#00B4D8', textColor: '#FFFFFF', probability: 20, isWin: true, prizeCode: 'STICKERFREE', prizeDetails: 'Ajouté à ta prochaine commande', deliveryMode: 'screen_and_email' },
+  { id: '3', label: 'Perdu !', color: '#F77F00', textColor: '#FFFFFF', probability: 15, isWin: false, prizeDetails: 'Retente ta chance très bientôt !', deliveryMode: 'screen_only' },
   { id: '4', label: 'Livraison Offerte', color: '#38B000', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'FREESHIP', prizeDetails: 'Frais de port offerts dès 15€ d\'achat', deliveryMode: 'screen_and_email' },
   { id: '5', label: '-20% Réduction', color: '#C9184A', textColor: '#FFFFFF', probability: 10, isWin: true, prizeCode: 'KAWAII20', prizeDetails: 'Valable dès 25€ d\'achats', deliveryMode: 'screen_and_email' },
-  { id: '6', label: 'Cadeau Surprise Secret', color: '#7B2CBF', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'MYSTERYGIFT', prizeDetails: 'Un mini-goodie kawaii glissé dans votre colis', deliveryMode: 'email_only' }
+  { id: '6', label: 'Cadeau Surprise Secret', color: '#7B2CBF', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'MYSTERYGIFT', prizeDetails: 'Un mini-goodie kawaii glissé dans ton colis', deliveryMode: 'email_only' }
 ];
 
 export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
@@ -33,7 +33,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
   const [currentShortCode, setCurrentShortCode] = useState<string>(initialGame?.shortCode || 'roue');
   const [title, setTitle] = useState(initialGame?.title || 'Roue de la Fortune • Sticky & Kawaii');
   const [description, setDescription] = useState(
-    initialGame?.description || 'Tournez la roue magique et tentez de remporter des réductions exclusives et des cadeaux kawaii !'
+    initialGame?.description || 'Tourne la roue magique et tente de remporter des réductions exclusives et des cadeaux kawaii !'
   );
   const [preLaunchMessage, setPreLaunchMessage] = useState<string>(
     initialGame?.data?.preLaunchMessage || ''
@@ -1622,13 +1622,13 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
             <div className="p-5 bg-emerald-50/70 border border-emerald-200 rounded-2xl space-y-2">
               <h4 className="text-xs font-black uppercase text-emerald-900 tracking-wider flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Comment ajouter cette roue sur votre boutique SumUp :</span>
+                <span>Comment ajouter cette roue sur ta boutique SumUp :</span>
               </h4>
               <ol className="text-xs text-emerald-900 space-y-1.5 list-decimal list-inside font-medium leading-relaxed">
-                <li>Connectez-vous à votre tableau de bord <strong>SumUp</strong> puis allez dans <strong>Boutique en ligne &gt; Éditeur de site</strong>.</li>
-                <li>Cliquez sur <strong>« Ajouter une section »</strong> puis choisissez <strong>« Code personnalisé » (ou « Intégration HTML »)</strong>.</li>
-                <li>Collez le code Iframe ou le script flottant copié ci-dessus.</li>
-                <li>Cliquez sur <strong>Publier</strong> : votre roue de la fortune est immédiatement active sur votre boutique !</li>
+                <li>Connecte-toi à ton tableau de bord <strong>SumUp</strong> puis va dans <strong>Boutique en ligne &gt; Éditeur de site</strong>.</li>
+                <li>Clique sur <strong>« Ajouter une section »</strong> puis choisis <strong>« Code personnalisé » (ou « Intégration HTML »)</strong>.</li>
+                <li>Colle le code Iframe ou le script flottant copié ci-dessus.</li>
+                <li>Clique sur <strong>Publier</strong> : ta roue de la fortune est immédiatement active sur ta boutique !</li>
               </ol>
             </div>
 

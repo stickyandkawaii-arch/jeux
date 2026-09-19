@@ -140,14 +140,14 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
         if (res.success && res.game) {
           setUnlockStatus({
             type: 'success',
-            message: `🎉 Jeu "${res.game.title}" débloqué avec succès ! Il apparaîtra désormais toujours non flouté et accessible sur votre compte.`,
+            message: `🎉 Jeu "${res.game.title}" débloqué avec succès ! Il apparaîtra désormais toujours non flouté et accessible sur ton compte.`,
             game: res.game
           });
           setCodeInputValue('');
         } else {
           setUnlockStatus({
             type: 'error',
-            message: res.error || "Code non reconnu. Vérifiez les chiffres indiqués sur votre courrier."
+            message: res.error || "Code non reconnu. Vérifie les chiffres indiqués sur ton courrier."
           });
         }
       } catch (err: any) {
@@ -194,7 +194,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* BANDEAU STATUT MEMBRE */}
       <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3 shadow-2xs z-10">
-        <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-lg font-bold shadow-2xs">
               {isSubscriber ? '⚔️' : '🌸'}
@@ -263,7 +263,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
               {updateSuccess && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold rounded-2xl flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Vos informations ont été enregistrées avec succès !</span>
+                  <span>Tes informations ont été enregistrées avec succès !</span>
                 </div>
               )}
 
@@ -279,12 +279,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                 <form onSubmit={handleSaveAccount} className="space-y-4">
                   <div>
                     <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-                      Votre Prénom
+                      Ton Prénom
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Entrez votre prénom"
+                      placeholder="Entre ton prénom"
                       value={editFirstName}
                       onChange={e => setEditFirstName(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] focus:border-transparent transition-all"
@@ -298,7 +298,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     <input
                       type="email"
                       required
-                      placeholder="Entrez votre email"
+                      placeholder="Entre ton adresse e-mail"
                       value={editEmail}
                       onChange={e => setEditEmail(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] focus:border-transparent transition-all"
@@ -324,7 +324,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       <span>Zone de danger</span>
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                      Si vous ne souhaitez plus utiliser votre compte, vous pouvez demander la suppression de votre compte et de toutes vos données associées.
+                      Si tu ne souhaites plus utiliser ton compte, tu peux demander la suppression de ton compte et de toutes tes données associées.
                     </p>
                     
                     {deleteSuccess ? (
@@ -351,7 +351,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   <div className="text-center space-y-1">
                     <h4 className="font-extrabold text-slate-800 text-sm">Confirmer la demande de suppression ?</h4>
                     <p className="text-[11px] text-slate-500 font-medium leading-relaxed max-w-xs mx-auto">
-                      En confirmant, l'administrateur pourra supprimer définitivement votre compte et vos données associées.
+                      En confirmant, l'administrateur pourra supprimer définitivement ton compte et tes données associées.
                     </p>
                   </div>
 
@@ -380,7 +380,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       )}
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-8 space-y-6">
         <div className="text-center space-y-2 mb-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE4E6] text-[#E11D48] rounded-full text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" />
@@ -390,7 +390,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             Mon Espace de Jeux
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm font-medium max-w-lg mx-auto">
-            Retrouvez tous vos jeux favoris, reprenez vos parties en cours et découvrez les nouveaux jeux !
+            Retrouve tous tes jeux favoris, reprends tes parties en cours et découvre les nouveaux jeux !
           </p>
         </div>
 
@@ -399,18 +399,19 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           <form onSubmit={handleUnlockSubmit} className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-black text-slate-800">
               <span className="text-base">📬</span>
-              <span>Vous avez reçu un code de jeu par courrier ?</span>
+              <span>Tu as reçu un code de jeu par courrier ?</span>
             </div>
             <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-              Entrez le code de votre jeu ci-dessous. Dès que vous le validez, le jeu sera <strong>définitivement débloqué et non flouté</strong> sur votre compte.
+              Entre le code de ton jeu ci-dessous. Dès que tu le valides, le jeu sera <strong>définitivement débloqué et non flouté</strong> sur ton compte.
             </p>
             <div className="flex gap-2">
               <input
+                id="member-code-input"
                 type="text"
                 value={codeInputValue}
                 onChange={e => setCodeInputValue(e.target.value)}
                 placeholder="Ex: 178868 ou #g=178868"
-                className="flex-1 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase"
+                className="flex-1 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase transition-all duration-300"
               />
               <button
                 type="submit"
@@ -527,13 +528,13 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             </h3>
             <p className="text-xs text-slate-500 font-medium leading-relaxed">
               {activeTab === 'favorites' 
-                ? "Cliquez sur le cœur d'un jeu pour l'ajouter à vos favoris et le retrouver facilement !"
-                : "Lancez une partie pour enregistrer votre score et votre progression."
+                ? "Clique sur le cœur d'un jeu pour l'ajouter à tes favoris et le retrouver facilement !"
+                : "Lance une partie pour enregistrer ton score et ta progression."
               }
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
             {gamesListToDisplay.map(game => {
               const isPublic = isPublicGame(game);
               const isLocked = !isSubscriber && !isPublic && !unlockedGames.some(ug => ug.id === game.id);
@@ -550,10 +551,26 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     if (!isLocked) {
                       onPlayGame(g);
                     } else {
-                      window.open("https://www.patreon.com/cw/Stickyandkawaii62", "_blank");
+                      const input = document.getElementById('member-code-input');
+                      if (input) {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        input.focus();
+                        input.classList.add('ring-4', 'ring-[#FF758F]/50');
+                        setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
+                      }
                     }
                   }}
                   patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
+                  isMemberSpace={true}
+                  onLockedClick={() => {
+                    const input = document.getElementById('member-code-input');
+                    if (input) {
+                      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      input.focus();
+                      input.classList.add('ring-4', 'ring-[#FF758F]/50');
+                      setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
+                    }
+                  }}
                 />
               );
             })}

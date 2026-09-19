@@ -53,6 +53,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     return Math.floor(100000 + Math.random() * 900000).toString();
   });
   const [accessType, setAccessType] = useState<'public' | 'members'>(initialGame?.accessType || 'members');
+  const [releaseDate, setReleaseDate] = useState<string>(initialGame?.releaseDate || '');
+  const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
 
   // Email notification to registered subscribers on edit only
@@ -525,6 +527,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       themeColor: initialGame?.themeColor || "sky",
       createdAt: initialGame?.createdAt || Date.now(),
       accessType,
+      releaseDate: releaseDate || undefined,
+      isDraft,
       featuredInHome,
       data: gameData,
       settings: initialGame?.settings || {
@@ -791,13 +795,13 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
               <div className="space-y-3">
                 <label className="border-2 border-dashed border-sky-300 bg-white hover:bg-sky-50 p-6 rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-colors shadow-xs">
                   <Upload className="w-8 h-8 text-sky-500 mb-2 animate-bounce" />
-                  <span className="text-xs font-bold text-slate-800">Cliquez pour importer votre image</span>
+                  <span className="text-xs font-bold text-slate-800">Clique pour importer ton image</span>
                   <span className="text-[10px] text-slate-400 mt-1">PNG, JPG, WEBP (Max 5MB)</span>
                   <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
                 </label>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Ou entrez une URL d'image :</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Ou entre ton URL d'image :</label>
                   <input
                     type="text"
                     value={slidingImageUrl}
@@ -1437,6 +1441,40 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                       <div className="text-[11px] text-slate-500 font-medium mt-0.5">
                         Accessible avec le code secret mensuel ou par connexion au compte abonné.
                       </div>
+                    </div>
+                  </label>
+                </div>
+
+                 {/* DATE DE PUBLICATION PLANIFIEE */}
+                <div className="pt-2">
+                  <label className="block text-xs font-black text-slate-700 mb-1.5 uppercase tracking-wider">
+                    📅 Date de publication planifiée (Optionnel)
+                  </label>
+                  <input
+                    type="date"
+                    value={releaseDate}
+                    onChange={(e) => setReleaseDate(e.target.value)}
+                    className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono"
+                  />
+                  <p className="text-[10px] text-slate-500 font-medium mt-1">
+                    Laisse vide pour publier immédiatement. Si une date future est définie, le jeu restera masqué pour le public et les membres connectés jusqu'à ce jour. Seuls les admins pourront le voir et le tester.
+                  </p>
+                </div>
+
+                {/* MODE BROUILLON */}
+                <div className="pt-2">
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={isDraft}
+                      onChange={(e) => setIsDraft(e.target.checked)}
+                      className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
+                    />
+                    <div className="flex flex-col">
+                      <span className="font-black text-slate-800">📝 Enregistrer en tant que brouillon</span>
+                      <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
+                        Si coché, le jeu sera en mode brouillon. Il n'apparaîtra nulle part pour les membres, les abonnés ou les visiteurs. Seuls les administrateurs pourront le voir, le tester et le modifier depuis la console.
+                      </span>
                     </div>
                   </label>
                 </div>

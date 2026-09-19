@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem } from '../types';
-import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart, Lock } from 'lucide-react';
+import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart, Lock, KeyRound, FileText } from 'lucide-react';
 import { getGameCategory, getGameShortUrl, getGameShortCode } from '../utils/categoriesAndUrls';
 
 interface GameCardProps {
@@ -14,6 +14,8 @@ interface GameCardProps {
   onToggleFavorite?: (gameId: string) => void;
   isLocked?: boolean;
   patreonUrl?: string;
+  isMemberSpace?: boolean;
+  onLockedClick?: () => void;
 }
 
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
@@ -484,7 +486,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         </div>
         <div>
           <div className="text-xs font-extrabold text-slate-900">Jeu des Ombres</div>
-          <div className="text-[10px] font-medium text-slate-500">Retrouvez la silhouette exacte du modèle</div>
+          <div className="text-[10px] font-medium text-slate-500">Retrouve la silhouette exacte du modèle</div>
         </div>
       </div>
     );
@@ -517,7 +519,9 @@ export const GameCard: React.FC<GameCardProps> = ({
   isFavorite = false,
   onToggleFavorite,
   isLocked = false,
-  patreonUrl = "https://www.patreon.com/cw/Stickyandkawaii62"
+  patreonUrl = "https://www.patreon.com/cw/Stickyandkawaii62",
+  isMemberSpace = false,
+  onLockedClick
 }) => {
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -580,7 +584,11 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   const handleCardClick = () => {
     if (isLocked) {
-      window.open(patreonUrl, '_blank');
+      if (isMemberSpace && onLockedClick) {
+        onLockedClick();
+      } else {
+        window.open(patreonUrl, '_blank');
+      }
       return;
     }
     if (canEdit && onEdit) {
@@ -595,6 +603,12 @@ export const GameCard: React.FC<GameCardProps> = ({
       <div className="p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5 flex-wrap">
+            {game.isDraft && (
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 flex items-center gap-1">
+                <FileText className="w-3 h-3" />
+                Brouillon
+              </span>
+            )}
             <span className={`text-xs font-bold px-3 py-0.5 rounded-full border ${typeInfo.color}`}>
               {typeInfo.label}
             </span>
@@ -640,7 +654,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         <div 
           onClick={handleCardClick}
           className="cursor-pointer"
-          title={isLocked ? "Réservé aux abonnés - Cliquer pour découvrir le Club" : canEdit ? "Cliquer pour modifier ce jeu" : "Cliquer pour lancer le jeu"}
+          title={isLocked ? (isMemberSpace ? "Jeu secret - Saisis ton code de jeu ci-dessus pour le débloquer !" : "Réservé aux abonnés - Cliquer pour découvrir le Club") : canEdit ? "Cliquer pour modifier ce jeu" : "Cliquer pour lancer le jeu"}
         >
           <h3 className="font-extrabold text-slate-800 text-lg mb-1 line-clamp-1 group-hover:text-[#FF758F] transition-colors flex items-center justify-between gap-2">
             <span className="truncate">{game.title}</span>
@@ -662,7 +676,7 @@ export const GameCard: React.FC<GameCardProps> = ({
                   <Lock className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-black text-white drop-shadow-md">
-                  Réservé aux abonnés du club
+                  {isMemberSpace ? "Jeu secret • Code requis" : "Réservé aux abonnés du club"}
                 </span>
               </div>
             </div>
@@ -686,16 +700,26 @@ export const GameCard: React.FC<GameCardProps> = ({
       <div className="bg-[#FAF8F5] px-6 py-3.5 border-t border-stone-200/60 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           {isLocked ? (
-            <a
-              href={patreonUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
-            >
-              <Heart className="w-3.5 h-3.5 fill-current text-white group-hover/btn:scale-110 transition-transform" />
-              <span>Découvrir le Club</span>
-              <ExternalLink className="w-3 h-3 text-white/90" />
-            </a>
+            isMemberSpace ? (
+              <button
+                onClick={onLockedClick}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-white group-hover/btn:scale-110 transition-transform" />
+                <span>Débloquer le jeu</span>
+              </button>
+            ) : (
+              <a
+                href={patreonUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+              >
+                <Heart className="w-3.5 h-3.5 fill-current text-white group-hover/btn:scale-110 transition-transform" />
+                <span>Découvrir le Club</span>
+                <ExternalLink className="w-3 h-3 text-white/90" />
+              </a>
+            )
           ) : (
             <button
               onClick={() => onPlay(game)}
@@ -764,7 +788,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               <h3 className="text-lg font-bold text-slate-800">Supprimer le jeu ?</h3>
             </div>
             <p className="text-slate-600 text-sm font-medium mb-6">
-              Êtes-vous sûr de vouloir supprimer "{game.title}" ? Cette action est irréversible.
+              Es-tu sûre de vouloir supprimer "{game.title}" ? Cette action est irréversible.
             </p>
             <div className="flex justify-end gap-3">
               <button

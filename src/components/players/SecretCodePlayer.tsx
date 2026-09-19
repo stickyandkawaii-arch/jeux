@@ -308,7 +308,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
           </div>
           <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            {description || `Retrouvez le code secret de ${codeLength} éléments en moins de ${maxAttempts} tentatives !`}
+            {description || `Retrouve le code secret de ${codeLength} éléments en moins de ${maxAttempts} tentatives !`}
           </p>
         </div>
 
@@ -411,7 +411,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
                           ? 'scale-105 shadow-xs'
                           : 'border-2 border-dashed border-rose-200 bg-white/80 text-slate-300 hover:border-rose-400'
                       }`}
-                      title={sym ? `${sym.label} (cliquez pour retirer)` : `Emplacement ${idx + 1}`}
+                      title={sym ? `${sym.label} (clique pour retirer)` : `Emplacement ${idx + 1}`}
                     >
                       {sym ? renderPeg(sym, 'md') : <span className="text-xs font-bold text-rose-300">•</span>}
                     </div>

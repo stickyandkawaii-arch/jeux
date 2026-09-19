@@ -15,17 +15,17 @@ interface FortuneWheelPlayerProps {
 
 const DEFAULT_SEGMENTS: WheelSegment[] = [
   { id: '1', label: '-10% Réduction', color: '#9D4EDD', textColor: '#FFFFFF', probability: 25, isWin: true, prizeCode: 'KAWAII10', prizeDetails: 'Valable sur toute la boutique sans minimum', deliveryMode: 'screen_and_email' },
-  { id: '2', label: 'Sticker Offert', color: '#00B4D8', textColor: '#FFFFFF', probability: 20, isWin: true, prizeCode: 'STICKERFREE', prizeDetails: 'Ajouté à votre prochaine commande', deliveryMode: 'screen_and_email' },
-  { id: '3', label: 'Perdu !', color: '#F77F00', textColor: '#FFFFFF', probability: 15, isWin: false, prizeDetails: 'Retentez votre chance très bientôt !', deliveryMode: 'screen_only' },
+  { id: '2', label: 'Sticker Offert', color: '#00B4D8', textColor: '#FFFFFF', probability: 20, isWin: true, prizeCode: 'STICKERFREE', prizeDetails: 'Ajouté à ta prochaine commande', deliveryMode: 'screen_and_email' },
+  { id: '3', label: 'Perdu !', color: '#F77F00', textColor: '#FFFFFF', probability: 15, isWin: false, prizeDetails: 'Retente ta chance très bientôt !', deliveryMode: 'screen_only' },
   { id: '4', label: 'Livraison Offerte', color: '#38B000', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'FREESHIP', prizeDetails: 'Frais de port offerts dès 15€ d\'achat', deliveryMode: 'screen_and_email' },
   { id: '5', label: '-20% Réduction', color: '#C9184A', textColor: '#FFFFFF', probability: 10, isWin: true, prizeCode: 'KAWAII20', prizeDetails: 'Valable dès 25€ d\'achats', deliveryMode: 'screen_and_email' },
-  { id: '6', label: 'Cadeau Surprise Secret', color: '#7B2CBF', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'MYSTERYGIFT', prizeDetails: 'Un mini-goodie kawaii glissé dans votre colis', deliveryMode: 'email_only' }
+  { id: '6', label: 'Cadeau Surprise Secret', color: '#7B2CBF', textColor: '#FFFFFF', probability: 15, isWin: true, prizeCode: 'MYSTERYGIFT', prizeDetails: 'Un mini-goodie kawaii glissé dans ton colis', deliveryMode: 'email_only' }
 ];
 
 export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   gameData,
   title = 'Roue de la Fortune • Sticky & Kawaii',
-  description = 'Tournez la roue et tentez de remporter des réductions exclusives ou des cadeaux kawaii !',
+  description = 'Tourne la roue et tente de remporter des réductions exclusives ou des cadeaux kawaii !',
   gameId = 'fortune-wheel',
   onComplete,
   previewMode = false
@@ -925,8 +925,8 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                 </div>
                 <p className="text-xs text-slate-600 font-medium">
                   {isEmailOnlyLot 
-                    ? 'Renseignez votre e-mail ci-dessous pour débloquer immédiatement votre cadeau secret dans votre boîte de réception :'
-                    : 'Pour ne pas égarer votre code promo, entrez votre adresse e-mail ci-dessous :'}
+                    ? 'Renseigne ton e-mail ci-dessous pour débloquer immédiatement ton cadeau secret dans ta boîte de réception :'
+                    : 'Pour ne pas égarer ton code promo, entre ton adresse e-mail ci-dessous :'}
                 </p>
 
                 <form onSubmit={handlePostSpinEmailSubmit} className="space-y-2.5">
@@ -935,7 +935,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                       type="text"
                       value={postSpinFirstName}
                       onChange={e => setPostSpinFirstName(e.target.value)}
-                      placeholder="Votre prénom"
+                      placeholder="Ton prénom"
                       className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-bold text-slate-800"
                     />
                     <input
@@ -943,7 +943,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                       required
                       value={postSpinEmail}
                       onChange={e => setPostSpinEmail(e.target.value)}
-                      placeholder="votre-email@example.com"
+                      placeholder="ton-email@example.com"
                       className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-bold text-slate-800"
                     />
                   </div>

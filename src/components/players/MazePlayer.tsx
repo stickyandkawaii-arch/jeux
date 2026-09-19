@@ -73,31 +73,28 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   const tryMove = useCallback((dr: number, dc: number) => {
     if (isCompleted || isPaused) return;
 
-    setCurrentPos(prev => {
-      const nr = prev.r + dr;
-      const nc = prev.c + dc;
+    const nr = currentPos.r + dr;
+    const nc = currentPos.c + dc;
 
-      // Check bounds
-      if (nr < 0 || nr >= numRows || nc < 0 || nc >= numCols) return prev;
-      // Check wall
-      if (maze[nr][nc] === 1) return prev;
+    // Check bounds
+    if (nr < 0 || nr >= numRows || nc < 0 || nc >= numCols) return;
+    // Check wall
+    if (maze[nr][nc] === 1) return;
 
-      // Valid move!
-      setMoves(m => m + 1);
-      setVisitedCells(v => {
-        const next = new Set(v);
-        next.add(`${nr}-${nc}`);
-        return next;
-      });
-
-      // Check goal
-      if (nr === goalPos.r && nc === goalPos.c) {
-        setIsCompleted(true);
-      }
-
-      return { r: nr, c: nc };
+    // Valid move!
+    setCurrentPos({ r: nr, c: nc });
+    setMoves(m => m + 1);
+    setVisitedCells(v => {
+      const next = new Set(v);
+      next.add(`${nr}-${nc}`);
+      return next;
     });
-  }, [isCompleted, isPaused, numRows, numCols, maze, goalPos, elapsedSeconds, moves]);
+
+    // Check goal
+    if (nr === goalPos.r && nc === goalPos.c) {
+      setIsCompleted(true);
+    }
+  }, [isCompleted, isPaused, currentPos, numRows, numCols, maze, goalPos]);
 
   // Keyboard controls
   useEffect(() => {

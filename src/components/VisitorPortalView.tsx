@@ -92,22 +92,22 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
     const shuffledPublic = shuffle(finalPublicSource);
     const shuffledMembers = shuffle(membersList);
 
-    // Aim for 1 public & 2 member
-    let pickPublicCount = 1;
+    // Aim for 2 public & 2 member (total of 4 games)
+    let pickPublicCount = 2;
     let pickMemberCount = 2;
 
     if (shuffledPublic.length < pickPublicCount) {
       pickPublicCount = shuffledPublic.length;
-      pickMemberCount = Math.min(shuffledMembers.length, 3 - pickPublicCount);
+      pickMemberCount = Math.min(shuffledMembers.length, 4 - pickPublicCount);
     } else if (shuffledMembers.length < pickMemberCount) {
       pickMemberCount = shuffledMembers.length;
-      pickPublicCount = Math.min(shuffledPublic.length, 3 - pickMemberCount);
+      pickPublicCount = Math.min(shuffledPublic.length, 4 - pickMemberCount);
     }
 
     const selectedPublic = shuffledPublic.slice(0, pickPublicCount);
     const selectedMembers = shuffledMembers.slice(0, pickMemberCount);
 
-    return shuffle([...selectedPublic, ...selectedMembers]);
+    return [...selectedPublic, ...selectedMembers];
   }, [games, spotlightGame]);
 
   const handleOpenAuth = (mode: 'login' | 'signup') => {
@@ -147,7 +147,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       <OfficialShopHeader />
 
       {/* 2. CONTENU PRINCIPAL */}
-      <main className="max-w-4xl w-full px-4 my-6 sm:my-10 space-y-8">
+      <main className="max-w-6xl w-full px-4 my-6 sm:my-10 space-y-8">
 
         {/* APERÇU DU JEU COUP DE CŒUR DU MOMENT */}
         {spotlightGame && (
@@ -188,22 +188,18 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
         )}
 
-        {/* SECTION 2 : 3 JEUX ALÉATOIRES (1 GRATUIT / 2 MEMBRES) */}
+        {/* SECTION 2 : 4 JEUX ALÉATOIRES */}
         <div id="apercu-jeux" className="space-y-6">
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
-              <span>🎮</span>
-              <span>Aperçu des jeux</span>
-            </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
               Découvre ma sélection
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-lg mx-auto">
-              Jouez directement aux jeux publics ou découvrez les aventures réservées aux membres du Club des Mousquetaires.
+              Joue directement aux jeux publics ou découvre les aventures réservées aux membres du Club des Mousquetaires.
             </p>
           </div>
 
-          {/* GRILLE DES 3 CARTES DE JEUX */}
+          {/* GRILLE DES 4 CARTES DE JEUX */}
           {homeRandomGames.length === 0 ? (
             <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 text-center">
               <p className="text-sm font-bold text-slate-600">
@@ -211,7 +207,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {homeRandomGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
@@ -228,155 +224,149 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           )}
         </div>
 
-        {/* SECTION 3 : PRÉSENTATION DE L'ABONNEMENT ET COMPTE GRATUIT DANS UN SEUL ET UNIQUE BLOC UNIFIÉ */}
-        <div className="bg-gradient-to-b from-[#FFF0F3] via-white to-[#FFE4E6]/40 border border-[#FECDD3] rounded-3xl p-6 sm:p-9 text-center space-y-8 shadow-sm">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-              <span>Abonnement & Découverte • Le Club des Mousquetaires</span>
-            </div>
-            
+        {/* SECTION 3 : INSCRIPTIONS & CONNEXIONS ALIGNÉES */}
+        <div className="bg-gradient-to-b from-[#FFF0F3] via-white to-[#FFE4E6]/40 border border-[#FECDD3] rounded-3xl p-6 sm:p-9 text-center lg:text-left space-y-8 shadow-sm">
+          
+          <div className="text-center space-y-2 max-w-2xl mx-auto">
             <h2 className="text-xl sm:text-2xl font-black text-slate-800">
               Envie d'ouvrir toute la Salle de jeux ?
             </h2>
-            
-            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed max-w-xl mx-auto">
-              Chaque mois, les membres reçoivent par la poste un univers illustré à découvrir, accompagné de nouveaux jeux et rendez-vous créatifs. Ils accèdent également aux jeux exclusifs.
+            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+              Chaque mois, les membres reçoivent par la poste un univers illustré à découvrir, accompagné de nouveaux jeux et rendez-vous créatifs. Tu accèdes également aux jeux exclusifs.
             </p>
           </div>
 
-          {/* Les 2 options d'accès de manière unifiée */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-4xl mx-auto">
-            {/* Option A : Compte gratuit */}
-            <div className="bg-white border border-[#FFE3E8] rounded-2xl p-5 text-center flex flex-col justify-between space-y-4 shadow-2xs">
-              <div className="space-y-1.5 text-center">
-                <span className="inline-block px-2.5 py-0.5 bg-[#FFF0F3] text-[#E11D48] rounded-full text-[10px] font-black uppercase tracking-wider">
-                  🌸 Option 100% Gratuite
-                </span>
-                <h3 className="text-sm font-black text-slate-800">Compte Gratuit</h3>
-                <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                  Enregistrez vos scores, conservez vos favoris et accédez à tout notre catalogue public gratuit.
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start pt-4 border-t border-[#FFE4E6]">
+            
+            {/* COLONNE GAUCHE : INSCRIPTIONS & DÉCOUVERTES */}
+            <div className="space-y-5">
+              <div className="space-y-1.5 text-center lg:text-left pb-1">
+                <h3 className="text-base sm:text-lg font-black text-slate-800 flex items-center justify-center lg:justify-start gap-1.5">
+                  <span className="text-pink-500">✨</span>
+                  <span>Inscriptions & Découvertes</span>
+                </h3>
+                <p className="text-xs text-slate-500 font-semibold leading-relaxed">
+                  Crée ton compte gratuit ou rejoins le Club des Mousquetaires pour recevoir ta gazette.
                 </p>
               </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => handleOpenAuth('signup')}
-                  className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 inline-flex items-center justify-center gap-1.5"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Créer mon compte gratuit</span>
-                </button>
+
+              <div className="space-y-4">
+                {/* Option A : Compte gratuit */}
+                <div className="bg-white border border-[#FFE3E8] rounded-2xl p-5 text-center flex flex-col space-y-4 shadow-2xs">
+                  <div className="space-y-1.5 text-center">
+                    <span className="inline-block px-2.5 py-0.5 bg-[#FFF0F3] text-[#E11D48] rounded-full text-[10px] font-black uppercase tracking-wider">
+                      🌸 Option 100% Gratuite
+                    </span>
+                    <h4 className="text-sm sm:text-base font-black text-slate-800">Compte Gratuit</h4>
+                    <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                      Enregistre tes scores, conserve tes favoris et accède à tout notre catalogue public gratuit.
+                    </p>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAuth('signup')}
+                      className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 inline-flex items-center justify-center gap-1.5"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Créer mon compte gratuit</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Option B : Club Abonné */}
+                <div className="bg-[#FFF9FA] border border-[#FECDD3] rounded-2xl p-5 text-center flex flex-col space-y-4 shadow-2xs">
+                  <div className="space-y-1.5 text-center">
+                    <h4 className="text-sm sm:text-base font-black text-slate-800">Le Club des Mousquetaires</h4>
+                    <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                      Reçois chaque mois la gazette illustrée chez toi et débloque l'intégralité des jeux secrets.
+                    </p>
+                  </div>
+                  <div>
+                    <a
+                      href="https://www.patreon.com/cw/Stickyandkawaii62"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-800 hover:bg-slate-900 text-white font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-95 group"
+                    >
+                      <Heart className="w-3.5 h-3.5 fill-[#FF758F] text-[#FF758F] group-hover:scale-110 transition-transform" />
+                      <span>Découvrir l'Abonnement</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Option B : Club Abonné */}
-            <div className="bg-[#FFF9FA] border border-[#FECDD3] rounded-2xl p-5 text-center flex flex-col justify-between space-y-4 shadow-2xs">
-              <div className="space-y-1.5 text-center">
-                <span className="inline-block px-2.5 py-0.5 bg-[#FFE4E6] text-[#E11D48] rounded-full text-[10px] font-black uppercase tracking-wider">
-                  📬 Gazette Papier + Exclusivités
-                </span>
-                <h3 className="text-sm font-black text-slate-800">Le Club des Mousquetaires</h3>
-                <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                  Recevez chaque mois la gazette papier illustrée chez vous et débloquez l'intégralité des jeux secrets.
+            {/* COLONNE DROITE : CONNEXIONS & ACCÈS DIRECTS */}
+            <div ref={codeSectionRef} id="espace-codes-comptes" className="space-y-5 lg:border-l lg:border-[#FFE4E6] lg:pl-8">
+              <div className="space-y-1.5 text-center lg:text-left pb-1">
+                <h3 className="text-base sm:text-lg font-black text-slate-800 flex items-center justify-center lg:justify-start gap-1.5">
+                  <span className="text-rose-500">🔑</span>
+                  <span>Connexions & Accès Directs</span>
+                </h3>
+                <p className="text-xs text-slate-500 font-semibold leading-relaxed">
+                  Connecte-toi à ton espace personnel ou débloque un jeu secret avec ton code abonné.
                 </p>
               </div>
-              <div>
-                <a
-                  href="https://www.patreon.com/cw/Stickyandkawaii62"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-800 hover:bg-slate-900 text-white font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-95 group"
-                >
-                  <Heart className="w-3.5 h-3.5 fill-[#FF758F] text-[#FF758F] group-hover:scale-110 transition-transform" />
-                  <span>Découvrir l'Abonnement</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+
+              <div className="space-y-4">
+                {/* Option C : Connexion Compte personnel */}
+                <div className="bg-white border border-[#FECDD3] rounded-2xl p-5 text-left flex flex-col space-y-4 shadow-2xs">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs sm:text-sm font-black text-slate-800 flex items-center gap-1.5">
+                      <UserCheck className="w-4 h-4 text-[#E11D48]" />
+                      <span>Ton compte personnel</span>
+                    </label>
+                    <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                      Connecte-toi pour retrouver tes favoris, tes parties sauvegardées et tes scores enregistrés.
+                    </p>
+                  </div>
+                  <div className="pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAuth('login')}
+                      className="w-full py-2.5 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      <LogIn className="w-4 h-4 text-[#E11D48] shrink-0" />
+                      <span>Me connecter à mon espace</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Option D : Formulaire de code secret */}
+                <form onSubmit={handleLaunchCode} className="bg-white border border-[#FFE4E6] rounded-2xl p-5 text-left flex flex-col space-y-4 shadow-2xs">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs sm:text-sm font-black text-slate-800 flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4 text-[#FF758F]" />
+                      <span>Tu as reçu un code via ton abonnement ?</span>
+                    </label>
+                    <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                      Saisis le code d'accès secret obtenu grâce à ton abonnement (courrier, Patreon, etc.).
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={gameCodeInput}
+                      onChange={(e) => setGameCodeInput(e.target.value)}
+                      placeholder="Entre ton code (ex: 178868)"
+                      className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!gameCodeInput.trim()}
+                      className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                    >
+                      <Play className="w-3 h-3 fill-current shrink-0" />
+                      <span>Débloquer le jeu</span>
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
-          </div>
 
-          {/* BLOC DE CONNEXION ET DE CODE D'ACCÈS (REMPLACE LES TROIS BLOCS D'AVANTAGES EN BAS) */}
-          <div ref={codeSectionRef} id="espace-codes-comptes" className="pt-8 border-t border-[#FFE4E6] space-y-6">
-            <div className="text-center space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3]">
-                <KeyRound className="w-3.5 h-3.5 text-[#E11D48]" />
-                <span>Accès Abonnés & Codes d'accès</span>
-              </div>
-              
-              <h2 className="text-xl font-black text-slate-800">
-                Déjà inscrit ou membre du club ?
-              </h2>
-              
-              <p className="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed max-w-md mx-auto">
-                Débloquez un jeu grâce au code secret reçu avec votre abonnement ou connectez-vous à votre espace personnel.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch pt-2">
-              {/* Formulaire de code de jeu reçu grâce à l'abonnement */}
-              <form onSubmit={handleLaunchCode} className="bg-white/95 border border-[#FFE4E6] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5 shadow-2xs">
-                <div>
-                  <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
-                    <KeyRound className="w-4 h-4 text-[#FF758F]" />
-                    <span>Vous avez reçu un code via votre abonnement ?</span>
-                  </label>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    Saisissez le code d'accès secret obtenu grâce à votre abonnement (courrier, Patreon, etc.).
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={gameCodeInput}
-                    onChange={(e) => setGameCodeInput(e.target.value)}
-                    placeholder="Entrez votre code (ex: 178868)"
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!gameCodeInput.trim()}
-                    className="w-full py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                  >
-                    <Play className="w-3 h-3 fill-current shrink-0" />
-                    <span>Débloquer le jeu</span>
-                  </button>
-                </div>
-              </form>
-
-              {/* Boutons de connexion et création de compte */}
-              <div className="bg-white/95 border border-[#FECDD3] rounded-2xl p-5 text-left flex flex-col justify-between space-y-3.5 shadow-2xs">
-                <div>
-                  <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1">
-                    <UserCheck className="w-4 h-4 text-[#E11D48]" />
-                    <span>Votre compte personnel</span>
-                  </label>
-                  <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                    Créez gratuitement votre compte ou connectez-vous pour retrouver vos favoris et vos parties sauvegardées.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAuth('signup')}
-                    className="flex-1 py-2.5 px-4 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-xl text-xs font-black shadow-2xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    <UserPlus className="w-4 h-4 text-white shrink-0" />
-                    <span>Créer mon compte gratuit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAuth('login')}
-                    className="flex-1 py-2.5 px-4 bg-white hover:bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    <LogIn className="w-4 h-4 text-[#E11D48] shrink-0" />
-                    <span>Me connecter</span>
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
