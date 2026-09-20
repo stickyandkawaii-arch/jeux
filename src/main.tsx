@@ -21,8 +21,17 @@ if (typeof window !== 'undefined') {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// Never render the full application inside an OAuth handler path
+if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/auth')) {
+  document.body.innerHTML = `
+    <div style="font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; color: #4b5563; background: #fff;">
+      <p style="font-size: 14px; font-weight: 600;">Authentification en cours...</p>
+    </div>
+  `;
+} else {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

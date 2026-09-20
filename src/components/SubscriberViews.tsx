@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { GameItem, PlayerScore } from '../types';
 import { Play, Trophy, LogOut, Gamepad2, Sparkles, User, History, Lock, Unlock, ShieldAlert } from 'lucide-react';
 import { OfficialShopHeader } from './OfficialShopHeader';
-import { db, doc, getDoc, auth, googleProvider, signInWithPopup } from '../firebase';
+import { db, doc, getDoc, auth } from '../firebase';
+import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
 
@@ -311,7 +312,7 @@ export const LoginScreen: React.FC<{
     setAuthError(null);
     setIsLoggingIn(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
+      const result = await signInWithGoogleSecure();
       const user = result.user;
       if (!user || !user.email) {
         throw new Error("Aucune adresse e-mail retournée par Google.");

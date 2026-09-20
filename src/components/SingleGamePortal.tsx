@@ -38,7 +38,8 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
-import { auth, googleProvider, signInWithPopup } from '../firebase';
+import { auth } from '../firebase';
+import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
 
 
@@ -341,7 +342,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   const handleGoogleSignIn = async () => {
     try {
-      const result = await signInWithPopup(auth, googleProvider);
+      const result = await signInWithGoogleSecure();
       const user = result.user;
       if (!user || !user.email) return;
 
