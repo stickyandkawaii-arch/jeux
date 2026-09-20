@@ -341,10 +341,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   const handleGoogleSignIn = async () => {
     try {
-      googleProvider.setCustomParameters({
-        prompt: 'select_account',
-        max_age: '0'
-      });
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
       if (!user || !user.email) return;

@@ -98,10 +98,6 @@ export async function loginAdminWithPassword(email: string, password: string): P
  */
 export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?: string; error?: string }> {
   try {
-    googleProvider.setCustomParameters({
-      prompt: 'select_account',
-      max_age: '0'
-    });
     const result = await signInWithPopup(auth, googleProvider);
     const user = result.user;
     if (!user || !user.email) {

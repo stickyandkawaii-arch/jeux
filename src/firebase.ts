@@ -38,11 +38,6 @@ export const db: Firestore = (firebaseConfig as any).firestoreDatabaseId
 // Initialize Firebase Authentication
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
-// Force Google account chooser AND password re-authentication (max_age: 0)
-googleProvider.setCustomParameters({
-  prompt: 'select_account',
-  max_age: '0'
-});
 
 export enum OperationType {
   CREATE = 'create',

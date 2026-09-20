@@ -311,11 +311,6 @@ export const LoginScreen: React.FC<{
     setAuthError(null);
     setIsLoggingIn(true);
     try {
-      // Force Google account prompt and password re-authentication (max_age: 0)
-      googleProvider.setCustomParameters({
-        prompt: 'select_account',
-        max_age: '0'
-      });
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
       if (!user || !user.email) {
