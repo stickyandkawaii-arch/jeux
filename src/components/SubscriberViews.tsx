@@ -11,6 +11,7 @@ interface SubscriberDashboardProps {
   scores: PlayerScore[];
   games: GameItem[];
   accessedGameIds?: string[];
+  isSubscriber?: boolean;
   onLogout: () => void;
   isEmbedded?: boolean;
 }
@@ -20,6 +21,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
   scores, 
   games, 
   accessedGameIds = [], 
+  isSubscriber,
   onLogout, 
   isEmbedded 
 }) => {
@@ -43,18 +45,27 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
 
   return (
     <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-[#F5EEFE] flex flex-col'} font-sans text-slate-800`}>
-      {!isEmbedded && <OfficialShopHeader />}
+      {!isEmbedded && <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />}
       {!isEmbedded && (
-        <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-6 py-3 flex items-center justify-between shadow-2xs z-10">
-          <div className="flex items-center gap-3">
+        <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs z-10">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <img
               src="/assets/logo.png"
               alt="The Snail's Gazette"
-              className="w-9 h-9 object-contain rounded-2xl shadow-2xs"
+              className="hidden sm:block w-9 h-9 object-contain rounded-2xl shadow-2xs"
             />
-            <div>
-              <span className="font-extrabold text-slate-800 block text-sm leading-tight">Espace Abonné Sticky & Kawaii</span>
-              <span className="text-[10px] font-bold text-[#E11D48] uppercase tracking-widest">{currentUserEmail}</span>
+            <div className="min-w-0 flex flex-col justify-center">
+              <span className="font-extrabold text-slate-800 block text-base sm:text-sm leading-tight truncate">Salon des Jeux</span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className={`inline-flex items-center w-fit text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
+                  isSubscriber 
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300' 
+                    : 'bg-pink-50 text-[#E11D48] border border-pink-200'
+                }`}>
+                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Non abonné'}
+                </span>
+                <span className="hidden sm:inline text-[10px] font-bold text-[#E11D48] truncate">{currentUserEmail}</span>
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-4">
@@ -347,7 +358,7 @@ export const LoginScreen: React.FC<{
       if (err.code === 'auth/popup-blocked') {
         setAuthError("La fenêtre Google a été bloquée par le navigateur. Veuillez autoriser les fenêtres pop-up.");
       } else if (err.code === 'auth/unauthorized-domain') {
-        setAuthError("Domaine non autorisé dans Firebase Auth. Connectez-vous avec votre mot de passe ci-dessous.");
+        setAuthError("Ce domaine (jeux.stickyandkawaii.eu) n'est pas encore autorisé dans la console Firebase. Veuillez contacter l'administrateur ou essayer de vous connecter avec votre e-mail et mot de passe ci-dessous.");
       } else {
         setAuthError(err.message || "Erreur de connexion avec Google.");
       }

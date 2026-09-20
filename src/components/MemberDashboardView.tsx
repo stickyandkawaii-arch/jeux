@@ -205,24 +205,24 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       {/* BANDEAU STATUT MEMBRE */}
       <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-3 sm:px-8 py-2.5 sm:py-3 shadow-2xs z-10 sticky top-0 sm:static">
         <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <div className="w-8 h-8 sm:w-10 sm:h-10 bg-[#FFE4E6] rounded-xl sm:rounded-2xl flex items-center justify-center text-[#E11D48] text-sm sm:text-lg font-bold shadow-2xs shrink-0">
               {isSubscriber ? '⚔️' : '🌸'}
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-0 sm:gap-2">
-                <span className="text-[13px] sm:text-sm font-black text-slate-800 truncate leading-tight">
-                  {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace"}
-                </span>
-                <span className={`inline-flex items-center w-fit text-[8px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap ${
+            <div className="min-w-0 flex flex-col justify-center">
+              <span className="text-sm sm:text-base font-black text-slate-800 truncate leading-tight">
+                {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace"}
+              </span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className={`inline-flex items-center w-fit text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
                   isSubscriber 
-                    ? 'bg-amber-100 text-amber-900 border border-amber-200' 
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300' 
                     : 'bg-pink-50 text-[#E11D48] border border-pink-200'
                 }`}>
-                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Gratuit'}
+                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Non abonné'}
                 </span>
               </div>
-              <span className="hidden sm:block text-[10px] font-bold text-slate-500 truncate">{currentUserEmail}</span>
+              <span className="hidden sm:block text-[10px] font-bold text-slate-500 truncate mt-0.5">{currentUserEmail}</span>
             </div>
           </div>
 
@@ -413,20 +413,20 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             <div className="flex-[1.5]">
               <div className="bg-white border border-[#FFE3E8] h-full rounded-3xl overflow-hidden shadow-sm flex flex-col">
                 {/* Header du Journal */}
-                <div className="bg-[#FFF0F3] px-6 py-3 border-b border-[#FFE3E8] flex items-center justify-between shrink-0">
-                  <div className="flex items-center gap-2">
-                    <div className="bg-[#FF758F] p-1.5 rounded-lg shadow-sm">
+                <div className="bg-[#FFF0F3] px-3.5 sm:px-6 py-2.5 sm:py-3 border-b border-[#FFE3E8] flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="bg-[#FF758F] p-1.5 rounded-lg shadow-sm shrink-0">
                       <Trophy className="w-3.5 h-3.5 text-white" />
                     </div>
-                    <h2 className="text-xs font-black text-slate-800 uppercase tracking-tight hidden sm:block">Journal de tes exploits</h2>
-                    <h2 className="text-xs font-black text-slate-800 uppercase tracking-tight sm:hidden">Dernier exploit</h2>
+                    <h2 className="text-xs font-black text-slate-800 uppercase tracking-tight hidden sm:block whitespace-nowrap">Journal de tes exploits</h2>
+                    <h2 className="text-[12px] font-black text-slate-800 uppercase tracking-tight sm:hidden whitespace-nowrap">Dernier exploit</h2>
                   </div>
                   <button 
                     onClick={() => setShowHistoryModal(true)}
-                    className="group flex items-center gap-1.5 text-[10px] sm:text-xs font-black text-white uppercase tracking-widest bg-[#FF758F] hover:bg-[#FF4D6D] px-3 sm:px-4 py-2 sm:py-2 rounded-xl transition-all shadow-md active:scale-95"
+                    className="group flex items-center gap-1 text-[9px] sm:text-xs font-black text-white uppercase tracking-tight sm:tracking-widest bg-[#FF758F] hover:bg-[#FF4D6D] px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition-all shadow-xs sm:shadow-md active:scale-95 shrink-0 whitespace-nowrap"
                   >
-                    <span>Voir tout l'historique</span>
-                    <History className="w-3.5 h-3.5 group-hover:rotate-[-45deg] transition-transform" />
+                    <span>Voir l'historique</span>
+                    <History className="w-3 h-3 sm:w-3.5 sm:h-3.5 group-hover:rotate-[-45deg] transition-transform" />
                   </button>
                 </div>
 
@@ -455,8 +455,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                           className={`group flex items-center gap-2 sm:gap-4 px-3 sm:px-6 py-3 sm:py-4 hover:bg-[#FFFBFB] transition-all ${idx === 0 ? 'flex' : 'hidden sm:flex'}`}
                         >
                           {/* Date / Timeline Point */}
-                          <div className="flex flex-col items-center min-w-[40px] sm:min-w-[55px] shrink-0">
-                            <span className="text-[8px] sm:text-[10px] font-black text-[#FF758F] uppercase tracking-tighter">{date}</span>
+                          <div className="flex flex-col items-center min-w-[50px] sm:min-w-[65px] shrink-0">
+                            <span className="text-xs sm:text-sm font-black text-[#FF758F] uppercase tracking-tight text-center leading-tight">{date}</span>
                             <div className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-[#FFE3E8] group-hover:bg-[#FF758F] group-hover:scale-125 transition-all mt-1 shadow-xs" />
                           </div>
 
@@ -482,14 +482,13 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                                   <span className="text-[9px] sm:text-[10px] font-black text-[#FF758F]">{percentage}%</span>
                                 </div>
                               ) : (
-                                <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-1.5">
-                                  <div className="px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
-                                    {isMoveBased ? "Performance" : "Terminé"}
+                                !isMoveBased ? (
+                                  <div className="mt-1 flex items-center">
+                                    <div className="px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
+                                      Terminé
+                                    </div>
                                   </div>
-                                  {isMoveBased && (
-                                    <span className="text-[8px] sm:text-[10px] font-bold text-slate-400">Min. de coups</span>
-                                  )}
-                                </div>
+                                ) : null
                               )}
                             </div>
                           </div>
@@ -826,9 +825,9 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       className="group w-full flex flex-col sm:flex-row sm:items-center gap-4 px-4 py-5 hover:bg-[#FFFBFB] transition-all rounded-3xl text-left border border-transparent hover:border-[#FFE3E8] mb-2"
                     >
                       <div className="flex items-center gap-4 flex-1">
-                        <div className="flex flex-col items-center min-w-[65px] shrink-0">
-                          <span className="text-[10px] font-black text-[#FF758F] uppercase text-center leading-tight">{date}</span>
-                          <div className="w-1.5 h-1.5 rounded-full bg-[#FFE3E8] mt-1.5" />
+                        <div className="flex flex-col items-center min-w-[70px] sm:min-w-[85px] shrink-0">
+                          <span className="text-xs sm:text-sm font-black text-[#FF758F] uppercase text-center leading-tight">{date}</span>
+                          <div className="w-2 h-2 rounded-full bg-[#FFE3E8] mt-1.5" />
                         </div>
 
                         {/* Aperçu du jeu */}

@@ -2,56 +2,77 @@
   "entities": {
     "games": {
       "fields": {
-        "id": { "type": "string", "description": "Unique game ID" },
-        "shortCode": { "type": "string", "description": "Optional short numeric code" },
-        "title": { "type": "string", "description": "Title of the game" },
-        "description": { "type": "string", "description": "Description of the game" },
-        "gameType": { "type": "string", "description": "Type of game (quiz, wordsearch, hangman, memory, slidingpuzzle)" },
-        "category": { "type": "string", "description": "Category name" },
-        "creatorName": { "type": "string", "description": "Creator nickname" },
-        "themeColor": { "type": "string", "description": "Color theme" },
-        "createdAt": { "type": "number", "description": "Creation timestamp in ms" },
-        "updatedAt": { "type": "number", "description": "Last update timestamp in ms" },
-        "isDraft": { "type": "boolean", "description": "Draft mode status (hidden from non-admins)" },
-        "data": { "type": "any", "description": "Game configuration payload" },
-        "settings": { "type": "any", "description": "Settings options" },
-        "stats": { "type": "any", "description": "Play and completion counts" }
+        "id": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true },
+        "description": { "type": "string" },
+        "gameType": { "type": "string", "required": true },
+        "category": { "type": "string" },
+        "shortCode": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "themeColor": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number" },
+        "isDraft": { "type": "boolean" },
+        "accessType": { "type": "string" },
+        "releaseDate": { "type": "string" },
+        "featuredInHome": { "type": "boolean" },
+        "data": { "type": "object" },
+        "settings": { "type": "object" },
+        "stats": { "type": "object" }
       },
-      "indexes": []
-    },
-    "plays": {
-      "fields": {
-        "gameId": { "type": "string", "description": "Game ID" },
-        "email": { "type": "string", "description": "Player email" },
-        "score": { "type": "number", "description": "Score obtained" },
-        "maxScore": { "type": "number", "description": "Max possible score" },
-        "timeSpent": { "type": "number", "description": "Duration in seconds" },
-        "timestamp": { "type": "number", "description": "Play completion timestamp" },
-        "extraStats": { "type": "any", "description": "Optional extra metrics" }
-      },
-      "indexes": []
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
     },
     "subscribers": {
       "fields": {
-        "email": { "type": "string", "description": "Subscriber email" },
-        "addedAt": { "type": "number", "description": "Subscription timestamp" },
-        "status": { "type": "string", "description": "Subscription status" }
+        "email": { "type": "string", "required": true },
+        "firstName": { "type": "string" },
+        "role": { "type": "string" },
+        "isSubscriber": { "type": "boolean" },
+        "unlockedGameIds": { "type": "array" },
+        "favorites": { "type": "array" },
+        "lastActive": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "deleteRequested": { "type": "boolean" },
+        "deleteRequestedAt": { "type": "number" }
       },
-      "indexes": []
+      "accessControl": {
+        "read": "isOwner() || isAdmin()",
+        "write": "isOwner() || isAdmin()"
+      }
     },
-    "wheel_spins": {
+    "plays": {
       "fields": {
-        "id": { "type": "string", "description": "Spin unique ID" },
-        "gameId": { "type": "string", "description": "Fortune Wheel Game ID" },
-        "email": { "type": "string", "description": "Player Email" },
-        "firstName": { "type": "string", "description": "Player First Name" },
-        "prizeLabel": { "type": "string", "description": "Prize or Outcome Label" },
-        "isWin": { "type": "boolean", "description": "Whether the spin was a win" },
-        "prizeCode": { "type": "string", "description": "Promo / Gift Code" },
-        "timestamp": { "type": "number", "description": "Spin timestamp in ms" },
-        "emailSent": { "type": "boolean", "description": "Email dispatch status" }
+        "id": { "type": "string", "required": true },
+        "gameId": { "type": "string", "required": true },
+        "playerName": { "type": "string", "required": true },
+        "score": { "type": "number", "required": true },
+        "maxScore": { "type": "number", "required": true },
+        "timeSpentSeconds": { "type": "number", "required": true },
+        "completedAt": { "type": "number", "required": true },
+        "moves": { "type": "number" }
       },
-      "indexes": []
+      "accessControl": {
+        "read": "allow",
+        "write": "allow"
+      }
+    },
+    "images": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "shortId": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "url": { "type": "string", "required": true },
+        "sizeFormatted": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "description": { "type": "string" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
     }
   }
 }

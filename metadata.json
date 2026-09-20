@@ -1,6 +1,6 @@
 {
-  "name": "The snail's gazette",
-  "description": "Plateforme de création de jeux interactifs en ligne (The snail's gazette) pour abonnés.",
+  "name": "Jeux Sticky and Kawaii",
+  "description": "Plateforme de création de jeux interactifs en ligne - Jeux Sticky and Kawaii.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

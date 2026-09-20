@@ -1,96 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // -------------------------------------------------------------------------
-    // 1. GLOBAL HELPERS
-    // -------------------------------------------------------------------------
-    function isSignedIn() {
-      return request.auth != null;
+    // Helper function to check if the user is an admin
+    function isAdmin() {
+      return request.auth != null && 
+        (request.auth.token.email == 'stickyandkawaii@gmail.com' || 
+         request.auth.token.email == 'karinecrea@gmail.com');
     }
 
-    function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    // Helper function to check if the user is the owner of the document
+    function isOwner(email) {
+      return request.auth != null && request.auth.token.email.lower() == email.lower();
     }
 
-    function isAuthorizedAdmin() {
-      return isSignedIn() && (
-        request.auth.token.email.lower() == 'stickyandkawaii@gmail.com' ||
-        request.auth.token.email.lower() == 'karinecrea@gmail.com'
-      );
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. ENTITY VALIDATIONS
-    // -------------------------------------------------------------------------
-    
-    function isValidGame(data) {
-      return data.title is string && data.title.size() <= 200
-        && (data.shortCode == null || (data.shortCode is string && data.shortCode.size() <= 20));
-    }
-
-    function isValidPlay(data) {
-      return data.gameId is string && data.gameId.size() <= 128
-        && data.score is number
-        && data.maxScore is number;
-    }
-
-    function isValidSubscriber(data) {
-      return data.email is string && data.email.size() <= 128;
-    }
-
-    function isValidWheelSpin(data) {
-      return data.gameId is string && data.gameId.size() <= 128
-        && data.email is string && data.email.size() <= 128;
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. COLLECTION MATCHES
-    // -------------------------------------------------------------------------
-
-    // Default Deny
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
+    // Games collection
     match /games/{gameId} {
       allow read: if true;
-      allow write: if isAuthorizedAdmin();
+      allow write: if isAdmin();
     }
-    
+
+    // Subscribers collection
+    match /subscribers/{email} {
+      allow read: if isAdmin() || isOwner(email);
+      allow write: if isAdmin() || isOwner(email);
+    }
+
+    // Plays collection (leaderboard/scores)
     match /plays/{playId} {
       allow read: if true;
-      allow create: if isValidPlay(incoming());
-      allow update: if isValidPlay(incoming()) && (isAuthorizedAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['score', 'timeSpentSeconds', 'completedAt', 'moves']));
-      allow delete: if isAuthorizedAdmin();
+      allow write: if true; // Allow saving scores even if not logged in (anonymous play)
     }
 
-    match /subscribers/{subscriberId} {
-      // allow get for everyone (needed for email login check)
-      // allow list for admin only
-      allow get: if true;
-      allow list: if isAuthorizedAdmin();
-      
-      // allow write if admin OR if it's the user's own document (subscriberId is email)
-      allow write: if isAuthorizedAdmin() || (isSignedIn() && request.auth.token.email.lower() == subscriberId.lower() && isValidSubscriber(incoming()));
-    }
-
-    match /wheel_spins/{spinId} {
-      allow read: if isAuthorizedAdmin();
-      allow create: if isValidWheelSpin(incoming());
-      allow update: if isAuthorizedAdmin();
-      allow delete: if isAuthorizedAdmin();
+    // Images collection
+    match /images/{imageId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
   }
 }

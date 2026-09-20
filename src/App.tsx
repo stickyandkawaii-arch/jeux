@@ -27,8 +27,8 @@ import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Searc
 const GAZETTE_178868_GAME: GameItem = {
   id: 'game-178868',
   shortCode: '178868',
-  title: 'Gazette Septembre 2026',
-  description: 'Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
+  title: 'Le Puzzle Sticky & Kawaii',
+  description: 'Reconstitue le puzzle coulissant interactif Sticky & Kawaii !',
   gameType: 'slidingpuzzle' as GameType,
   category: 'Logique' as GameCategory,
   creatorName: 'Sticky & Kawaii',
@@ -805,6 +805,7 @@ export default function App() {
   const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
   const [isRestoringCloud, setIsRestoringCloud] = useState<boolean>(false);
   const [syncToast, setSyncToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [loginSuccessToast, setLoginSuccessToast] = useState<string | null>(null);
 
   // Manual Cloud Sync triggered by Admin
   const handleManualCloudSync = async () => {
@@ -1004,8 +1005,12 @@ export default function App() {
               setPlayingGame(null);
             }
           }
-        } catch (err) {
-          console.error("Error fetching latest game from cloud:", err);
+        } catch (err: any) {
+          if (err?.message?.includes('offline') || err?.code === 'unavailable') {
+            console.warn("Cloud sync unavailable (offline). Using local data.");
+          } else {
+            console.error("Error fetching latest game from cloud:", err);
+          }
         }
       } else {
         setPlayingGame(null);
@@ -1282,6 +1287,8 @@ export default function App() {
         isUnlocked={isUnlocked}
         onLoginOrRegister={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
+          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux.`);
+          setTimeout(() => setLoginSuccessToast(null), 5000);
           if (firstName) {
             setUserFirstName(firstName);
             localStorage.setItem('gazette_user_first_name', firstName);
@@ -1572,6 +1579,8 @@ export default function App() {
         games={releasedGames}
         onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
+          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux Sticky & Kawaii.`);
+          setTimeout(() => setLoginSuccessToast(null), 5000);
           const cleanEmail = email.trim().toLowerCase();
           if (firstName) {
             setUserFirstName(firstName);
@@ -2129,6 +2138,20 @@ export default function App() {
 
       {/* FOOTER */}
       <Footer />
+
+      {/* LOGIN SUCCESS TOAST */}
+      {loginSuccessToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] animate-fade-in pointer-events-none">
+          <div className="bg-white border-2 border-[#FF758F] px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3">
+            <div className="w-8 h-8 bg-[#FFE4E6] rounded-full flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-[#E11D48]" />
+            </div>
+            <p className="text-sm font-black text-slate-800 whitespace-nowrap">
+              {loginSuccessToast}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* BANDEAU DE SAUVEGARDE & RESTAURATION CLOUD FIRESTORE (ADMIN UNIQUEMENT - EN DESSOUS DU FOOTER) */}
       {isAdminEmail(currentUserEmail) && (

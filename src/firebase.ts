@@ -27,6 +27,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 // Initialize Firebase App safely
+console.log("Initializing Firebase for project:", firebaseConfig.projectId);
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Initialize Firestore with custom database ID if defined in firebase-applet-config

@@ -494,7 +494,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
       <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-4 shadow-2xs sticky top-0 z-20">
         <div className="max-w-4xl mx-auto w-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="hidden sm:flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-xl shrink-0 font-bold shadow-xs">
               🐌
             </div>
@@ -504,10 +504,17 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {currentUserEmail ? (
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] sm:text-sm font-black text-[#E11D48] bg-[#FFF0F3] px-4 py-1.5 rounded-full border border-[#FECDD3] flex items-center gap-1.5 shadow-xs">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className={`inline-flex items-center text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
+                  isSubscriber 
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300' 
+                    : 'bg-pink-50 text-[#E11D48] border border-pink-200'
+                }`}>
+                  {isSubscriber ? '⚔️ Abonné' : '🌸 Gratuit'}
+                </span>
+                <span className="text-[11px] sm:text-sm font-black text-[#E11D48] bg-[#FFF0F3] px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-full border border-[#FECDD3] flex items-center gap-1.5 shadow-xs">
                   <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
                   <span className="hidden sm:inline">Connecté :</span> {userFirstName || currentUserEmail.split('@')[0]}
                 </span>

@@ -1,12 +1,11 @@
 {
-  "projectId": "phat-course-ztgzl",
-  "appId": "1:1090558997659:web:dc2841f9cb909f8376823e",
-  "apiKey": "AIzaSyBS2baKPfZooziF1ILqOqqzjOrxvkwwjKw",
-  "authDomain": "phat-course-ztgzl.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-thesnailsgazette-08b4f2eb-ce93-41da-ad22-0d273cd4d627",
-  "storageBucket": "phat-course-ztgzl.firebasestorage.app",
-  "messagingSenderId": "1090558997659",
+  "projectId": "jeux-4ec9e",
+  "appId": "1:603651596710:web:3ae7da6b2fedd1e3d8ef67",
+  "apiKey": "AIzaSyD8GaiSHLl-hNvQdVJg7bOtaSySDShsghU",
+  "authDomain": "jeux-4ec9e.firebaseapp.com",
+  "storageBucket": "jeux-4ec9e.firebasestorage.app",
+  "messagingSenderId": "603651596710",
   "measurementId": "",
-  "oAuthClientId": "1090558997659-06v2m1aak1e2ue43n1nvo03ffuljcts3.apps.googleusercontent.com",
+  "oAuthClientId": "603651596710-ndnpcsa8m5tabft5usjr4som6350ol2q.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }
