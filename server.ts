@@ -1,6 +1,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import https from "https";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
@@ -46,6 +47,32 @@ function saveSharedGames(games: any[]) {
 async function startServer() {
   const app = express();
   const PORT = 3000;
+
+  // Reverse proxy for Firebase Auth handlers so Google OAuth uses and displays the custom domain (jeux.stickyandkawaii.eu)
+  app.use("/__/auth", (req, res) => {
+    const targetUrl = new URL(`https://jeux-4ec9e.firebaseapp.com/__/auth${req.url}`);
+    const proxyReq = https.request(
+      targetUrl,
+      {
+        method: req.method,
+        headers: {
+          ...req.headers,
+          host: "jeux-4ec9e.firebaseapp.com",
+        },
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
+        proxyRes.pipe(res, { end: true });
+      }
+    );
+
+    proxyReq.on("error", (err) => {
+      console.error("Firebase auth proxy error:", err);
+      res.status(500).send("Auth proxy error");
+    });
+
+    req.pipe(proxyReq, { end: true });
+  });
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
