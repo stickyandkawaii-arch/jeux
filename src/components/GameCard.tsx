@@ -9,6 +9,7 @@ interface GameCardProps {
   onViewStats?: (game: GameItem) => void;
   onDelete?: (gameId: string) => void;
   onEdit?: (game: GameItem) => void;
+  onToggleDraft?: (game: GameItem) => void;
   canEdit?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: (gameId: string) => void;
@@ -515,6 +516,7 @@ export const GameCard: React.FC<GameCardProps> = ({
   onViewStats,
   onDelete,
   onEdit,
+  onToggleDraft,
   canEdit = false,
   isFavorite = false,
   onToggleFavorite,
@@ -736,6 +738,21 @@ export const GameCard: React.FC<GameCardProps> = ({
               title="Modifier ce jeu"
             >
               <Edit3 className="w-3.5 h-3.5 text-purple-600" /> Modifier
+            </button>
+          )}
+
+          {canEdit && onToggleDraft && (
+            <button
+              onClick={() => onToggleDraft(game)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-black border transition-all active:scale-95 cursor-pointer shadow-2xs ${
+                game.isDraft
+                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+              }`}
+              title={game.isDraft ? "Jeu actuellement en brouillon (caché au public). Cliquez pour publier." : "Jeu actuellement publié. Cliquez pour le passer en brouillon (le masquer au public)."}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>{game.isDraft ? "📝 Brouillon (Publier)" : "✅ Publié"}</span>
             </button>
           )}
 

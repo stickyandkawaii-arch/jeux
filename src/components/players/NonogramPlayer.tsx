@@ -14,6 +14,7 @@ interface NonogramPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  isFullScreen?: boolean;
 }
 
 // Default Kawaii Snail 5x5
@@ -69,7 +70,8 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  isFullScreen = false
 }) => {
   const solution = useMemo<(number | boolean)[][]>(() => {
     if (gameData?.solution && Array.isArray(gameData.solution) && gameData.solution.length > 0) {
@@ -149,7 +151,13 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
 
     if (checkVictory(newGrid)) {
       setIsCompleted(true);
-      onComplete(0, 0, elapsedSeconds, { moves: moves + 1 });
+      // Clean away crosses so the final pure pixel art artwork is revealed
+      const cleanGrid = newGrid.map(row => row.map(cell => (cell === 1 ? 1 : 0) as CellState));
+      setGrid(cleanGrid);
+      const finalMoves = moves + 1;
+      setTimeout(() => {
+        onComplete(0, 0, elapsedSeconds, { moves: finalMoves });
+      }, 1500);
     }
   };
 
@@ -186,7 +194,11 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
           setHintsRemaining(prev => prev - 1);
           if (checkVictory(newGrid)) {
             setIsCompleted(true);
-            onComplete(0, 0, elapsedSeconds, { moves });
+            const cleanGrid = newGrid.map(row => row.map(cell => (cell === 1 ? 1 : 0) as CellState));
+            setGrid(cleanGrid);
+            setTimeout(() => {
+              onComplete(0, 0, elapsedSeconds, { moves });
+            }, 1500);
           }
           return;
         }
@@ -220,15 +232,17 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5">
+    <div className={`w-full max-w-xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5'}`}>
       {/* HEADER */}
-      <div className="text-center space-y-1">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-xs font-black">
-          <Sparkles className="w-3.5 h-3.5" /> Nonogramme Kawaii
+      {!isFullScreen && (
+        <div className="text-center space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-xs font-black">
+            <Sparkles className="w-3.5 h-3.5" /> Nonogramme Kawaii
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
+          <p className="text-xs text-slate-500">{description || "Noircissez les bonnes cases selon les indices numériques !"}</p>
         </div>
-        <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Noircissez les bonnes cases selon les indices numériques !"}</p>
-      </div>
+      )}
 
       {/* STATS & TOOLS BAR */}
       <div className="flex items-center justify-between gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200">

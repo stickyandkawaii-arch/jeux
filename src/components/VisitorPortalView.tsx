@@ -49,8 +49,11 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const isFeaturedGame = (g: GameItem) => 
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
+  // Only published games are visible to visitors
+  const publishedGames = games.filter(g => !g.isDraft);
+
   // Filter public games safely
-  const publicGames = games.filter(isPublicGame);
+  const publicGames = publishedGames.filter(isPublicGame);
   
   // Sort public games: featured first, then newest first
   const sortedPublicGames = [...publicGames].sort((a, b) => {
@@ -69,8 +72,9 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const homeRandomGames = React.useMemo(() => {
     if (!games || games.length === 0) return [];
     
-    const publicList = games.filter(isPublicGame);
-    const membersList = games.filter(g => !isPublicGame(g));
+    const published = games.filter(g => !g.isDraft);
+    const publicList = published.filter(isPublicGame);
+    const membersList = published.filter(g => !isPublicGame(g));
 
     // Fisher-Yates shuffle
     const shuffle = <T,>(arr: T[]): T[] => {

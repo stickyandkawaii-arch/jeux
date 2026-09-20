@@ -1,23 +1,35 @@
 import React, { useState } from 'react';
 import { Search, ShoppingCart, ChevronDown, Menu, X, ExternalLink } from 'lucide-react';
 
-export const OfficialShopHeader: React.FC = () => {
+export interface OfficialShopHeaderProps {
+  currentUserEmail?: string | null;
+  isSubscriber?: boolean;
+}
+
+export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentUserEmail, isSubscriber }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isMemberConnected = Boolean(currentUserEmail) || Boolean(isSubscriber);
 
   return (
     <header className="w-full bg-white border-b border-stone-200/80 font-sans shrink-0 z-40 select-none">
       {/* 1. TOP ANNOUNCEMENT BANNER */}
-      <a
-        href="https://www.patreon.com/c/Stickyandkawaii62"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block w-full bg-[#F7ECE3] text-[#4A3B32] py-2 px-4 text-center text-xs sm:text-sm font-normal tracking-wide transition-colors cursor-pointer"
-      >
-        Abonne-toi pour la gazette de Septembre jusqu'au 30-09
-      </a>
+      {isMemberConnected ? (
+        <div className="block w-full bg-[#F7ECE3] text-[#4A3B32] py-2 px-4 text-center text-sm sm:text-base font-semibold tracking-wide">
+          ✨ Bienvenue dans ton espace Club des Mousquetaires 🐌
+        </div>
+      ) : (
+        <a
+          href="https://www.patreon.com/c/Stickyandkawaii62"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full bg-[#F7ECE3] text-[#4A3B32] py-2 px-4 text-center text-xs sm:text-sm font-normal tracking-wide transition-colors cursor-pointer"
+        >
+          Abonne-toi pour la gazette de Septembre jusqu'au 30-09
+        </a>
+      )}
 
       {/* 2. MAIN HEADER BAR (CENTERED LOGO & RIGHT ACTION ICONS) */}
-      <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-6 pb-2 flex items-center justify-between relative">
+      <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-8 pb-4 flex items-center justify-between relative">
         
         {/* MOBILE MENU TOGGLE / LEFT SPACER */}
         <div className="flex items-center w-20 sm:w-32">
@@ -39,7 +51,7 @@ export const OfficialShopHeader: React.FC = () => {
           <img
             src="/assets/logo.png"
             alt="Sticky & Kawaii Logo"
-            className="h-20 sm:h-24 lg:h-28 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+            className="h-24 sm:h-28 lg:h-32 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
           />
         </a>
 
@@ -63,7 +75,7 @@ export const OfficialShopHeader: React.FC = () => {
       </div>
 
       {/* DESKTOP NAVIGATION BAR */}
-      <nav className="hidden md:flex items-center justify-center gap-8 lg:gap-12 pb-4 pt-2 text-xs sm:text-sm font-semibold tracking-wider text-[#3D2E39]">
+      <nav className="hidden md:flex items-center justify-center gap-8 lg:gap-12 pb-6 pt-3 text-sm sm:text-base font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
           className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid } from 'lucide-react';
+import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X } from 'lucide-react';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -45,6 +45,10 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   const [codeInputValue, setCodeInputValue] = useState('');
   const [unlockStatus, setUnlockStatus] = useState<{ type: 'success' | 'error'; message: string; game?: GameItem } | null>(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
+
+  const [showCodePopup, setShowCodePopup] = useState(false);
+
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const memberScores = scores.filter(
     s => s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]
@@ -165,6 +169,9 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
   // Filter games based on active tab, access type (for free members), and category
   const gamesListToDisplay = (allGames.length > 0 ? allGames : unlockedGames).filter(game => {
+    // Draft games are strictly hidden from members and subscribers
+    if (game.isDraft) return false;
+
     if (activeTab === 'favorites') {
       if (!favorites.includes(game.id)) return false;
     } else if (activeTab === 'history') {
@@ -182,6 +189,9 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       if (accessFilter === 'club' && hasFullAccess) {
         return false;
       }
+    } else {
+      // For subscribers, we force accessFilter to 'all' logic (show everything)
+      // They don't see the UI filters anyway, but this ensures no accidental filtering
     }
 
     return true;
@@ -190,45 +200,47 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col select-none">
       {/* HEADER BOUTIQUE OFFICIELLE */}
-      <OfficialShopHeader />
+      <OfficialShopHeader currentUserEmail={subscriber?.email} isSubscriber={isSubscriber} />
 
       {/* BANDEAU STATUT MEMBRE */}
-      <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-8 py-3 shadow-2xs z-10">
-        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#FFE4E6] rounded-2xl flex items-center justify-center text-[#E11D48] text-lg font-bold shadow-2xs">
+      <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-3 sm:px-8 py-2.5 sm:py-3 shadow-2xs z-10 sticky top-0 sm:static">
+        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-[#FFE4E6] rounded-xl sm:rounded-2xl flex items-center justify-center text-[#E11D48] text-sm sm:text-lg font-bold shadow-2xs shrink-0">
               {isSubscriber ? '⚔️' : '🌸'}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-black text-slate-800 block leading-tight">
-                  {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace Personnel"}
+            <div className="min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-0 sm:gap-2">
+                <span className="text-[13px] sm:text-sm font-black text-slate-800 truncate leading-tight">
+                  {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace"}
                 </span>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                <span className={`inline-flex items-center w-fit text-[8px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap ${
                   isSubscriber 
                     ? 'bg-amber-100 text-amber-900 border border-amber-200' 
                     : 'bg-pink-50 text-[#E11D48] border border-pink-200'
                 }`}>
-                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Compte Gratuit'}
+                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Gratuit'}
                 </span>
               </div>
-              <span className="text-[10px] font-bold text-slate-500">{currentUserEmail}</span>
+              <span className="hidden sm:block text-[10px] font-bold text-slate-500 truncate">{currentUserEmail}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => setShowAccountModal(true)}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#E11D48] bg-stone-100 hover:bg-[#FFF4F6] px-3 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200"
+              className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-700 hover:text-[#E11D48] bg-white sm:bg-stone-100 hover:bg-[#FFF4F6] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"
+              title="Mon Compte"
             >
-              <User className="w-3.5 h-3.5 text-[#FF758F]" />
-              <span>Mon Compte</span>
+              <User className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#FF758F]" />
+              <span className="hidden sm:inline">Mon Compte</span>
             </button>
             <button
               onClick={onLogout}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 bg-stone-100 hover:bg-rose-50 px-2 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200"
+              className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white sm:bg-stone-100 hover:bg-rose-50 p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"
+              title="Déconnexion"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">Déconnexion</span>
             </button>
           </div>
@@ -394,194 +406,506 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </p>
         </div>
 
-        {/* CODE D'ACCÈS / DÉBLOCAGE PAR CODE COURRIER */}
-        <div className="bg-white/90 border border-[#FFE3E8] rounded-3xl p-4 sm:p-5 shadow-2xs max-w-xl mx-auto">
-          <form onSubmit={handleUnlockSubmit} className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-black text-slate-800">
-              <span className="text-base">📬</span>
-              <span>Tu as reçu un code de jeu par courrier ?</span>
+        {/* SECTION : JOURNAL & CODE (Sur la même ligne sur ordinateur) */}
+        <div className="flex flex-col lg:flex-row items-stretch gap-6 max-w-7xl mx-auto w-full">
+          {/* JOURNAL DES DERNIERS SCORES */}
+          {memberScores.length > 0 && (
+            <div className="flex-[1.5]">
+              <div className="bg-white border border-[#FFE3E8] h-full rounded-3xl overflow-hidden shadow-sm flex flex-col">
+                {/* Header du Journal */}
+                <div className="bg-[#FFF0F3] px-6 py-3 border-b border-[#FFE3E8] flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-2">
+                    <div className="bg-[#FF758F] p-1.5 rounded-lg shadow-sm">
+                      <Trophy className="w-3.5 h-3.5 text-white" />
+                    </div>
+                    <h2 className="text-xs font-black text-slate-800 uppercase tracking-tight hidden sm:block">Journal de tes exploits</h2>
+                    <h2 className="text-xs font-black text-slate-800 uppercase tracking-tight sm:hidden">Dernier exploit</h2>
+                  </div>
+                  <button 
+                    onClick={() => setShowHistoryModal(true)}
+                    className="group flex items-center gap-1.5 text-[10px] sm:text-xs font-black text-white uppercase tracking-widest bg-[#FF758F] hover:bg-[#FF4D6D] px-3 sm:px-4 py-2 sm:py-2 rounded-xl transition-all shadow-md active:scale-95"
+                  >
+                    <span>Voir tout l'historique</span>
+                    <History className="w-3.5 h-3.5 group-hover:rotate-[-45deg] transition-transform" />
+                  </button>
+                </div>
+
+                {/* Liste unifiée */}
+                <div className="divide-y divide-[#FFF0F3] flex-1 overflow-y-auto">
+                  {[...memberScores]
+                    .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+                    .slice(0, 3) 
+                    .map((score, idx) => {
+                      const game = allGames.find(g => g.id === score.gameId);
+                      const date = new Date(score.completedAt).toLocaleDateString('fr-FR', {
+                        day: 'numeric',
+                        month: 'short'
+                      });
+                      
+                      const isMoveBased = game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
+                      const percentage = !isMoveBased && score.maxScore > 0 ? Math.round((score.score / score.maxScore) * 100) : null;
+                      
+                      // Handle the "puzzle" and "puzzle coulissant" user request specifically
+                      const scoreValue = isMoveBased ? (score.moves || score.score) : score.score;
+                      const scoreLabel = isMoveBased ? 'Coups' : 'Points';
+
+                      return (
+                        <div 
+                          key={score.id || idx}
+                          className={`group flex items-center gap-2 sm:gap-4 px-3 sm:px-6 py-3 sm:py-4 hover:bg-[#FFFBFB] transition-all ${idx === 0 ? 'flex' : 'hidden sm:flex'}`}
+                        >
+                          {/* Date / Timeline Point */}
+                          <div className="flex flex-col items-center min-w-[40px] sm:min-w-[55px] shrink-0">
+                            <span className="text-[8px] sm:text-[10px] font-black text-[#FF758F] uppercase tracking-tighter">{date}</span>
+                            <div className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-[#FFE3E8] group-hover:bg-[#FF758F] group-hover:scale-125 transition-all mt-1 shadow-xs" />
+                          </div>
+
+                          {/* Game Title & Progress */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-col">
+                              <button 
+                                onClick={() => game && onPlayGame(game)}
+                                className="inline-flex w-fit items-center gap-1 text-[12px] sm:text-sm font-black text-slate-700 truncate group-hover:text-[#E11D48] transition-colors text-left hover:underline decoration-2 underline-offset-4 cursor-pointer"
+                              >
+                                {game?.title || "Mission Secrète"}
+                                <Play className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </button>
+                              
+                              {percentage !== null ? (
+                                <div className="flex items-center gap-2 mt-1.5 sm:mt-2">
+                                  <div className="w-16 sm:w-32 h-1.5 sm:h-2 bg-slate-100 rounded-full overflow-hidden shadow-inner border border-slate-50">
+                                    <div 
+                                      className="h-full bg-gradient-to-r from-[#FF758F] to-[#E11D48] rounded-full transition-all duration-1000"
+                                      style={{ width: `${Math.min(100, percentage)}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-[9px] sm:text-[10px] font-black text-[#FF758F]">{percentage}%</span>
+                                </div>
+                              ) : (
+                                <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-1.5">
+                                  <div className="px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
+                                    {isMoveBased ? "Performance" : "Terminé"}
+                                  </div>
+                                  {isMoveBased && (
+                                    <span className="text-[8px] sm:text-[10px] font-bold text-slate-400">Min. de coups</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Score Badge */}
+                          <div className="flex flex-col items-center justify-center min-w-[60px] sm:min-w-[85px] shrink-0 bg-white group-hover:bg-[#FFF0F3] px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl border border-slate-100 sm:border-2 sm:border-slate-50 group-hover:border-[#FFE3E8] shadow-xs group-hover:shadow-sm transition-all">
+                            {isMoveBased ? (
+                              <>
+                                <span className="text-sm sm:text-xl font-black text-[#E11D48] leading-none">{scoreValue}</span>
+                                <span className="text-[7px] sm:text-[9px] font-black text-slate-400 uppercase tracking-widest mt-0.5 sm:mt-1">{scoreLabel}</span>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex items-baseline gap-0.5">
+                                  <span className="text-sm sm:text-xl font-black text-[#E11D48] leading-none">{score.score}</span>
+                                  <span className="text-[8px] sm:text-[xs] font-bold text-slate-400">/{score.maxScore}</span>
+                                </div>
+                                <span className="text-[7px] sm:text-[9px] font-black text-slate-400 uppercase tracking-widest mt-0.5 sm:mt-1">Points</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-              Entre le code de ton jeu ci-dessous. Dès que tu le valides, le jeu sera <strong>définitivement débloqué et non flouté</strong> sur ton compte.
-            </p>
-            <div className="flex gap-2">
-              <input
-                id="member-code-input"
-                type="text"
-                value={codeInputValue}
-                onChange={e => setCodeInputValue(e.target.value)}
-                placeholder="Ex: 178868 ou #g=178868"
-                className="flex-1 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase transition-all duration-300"
-              />
+          )}
+
+          {/* CODE D'ACCÈS / DÉBLOCAGE PAR CODE COURRIER */}
+          <div className="flex-1">
+            {/* Version Bureau : Toujours visible */}
+            <div className="hidden lg:block bg-white/90 border border-[#FFE3E8] h-full rounded-3xl p-6 shadow-sm">
+              <form onSubmit={handleUnlockSubmit} className="space-y-4 h-full flex flex-col">
+                <div className="flex items-center gap-2 text-sm font-black text-slate-800">
+                  <span className="text-xl">📬</span>
+                  <span>Code par courrier</span>
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium leading-relaxed flex-1">
+                  Clique ci-dessous et saisis le code de ton courrier pour débloquer ton jeu.
+                </p>
+                <div className="space-y-3 pt-2">
+                  <input
+                    id="member-code-input"
+                    type="text"
+                    value={codeInputValue}
+                    onChange={e => setCodeInputValue(e.target.value)}
+                    placeholder="Ex: 178868"
+                    className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#FF758F] font-mono uppercase transition-all"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isUnlocking || !codeInputValue.trim()}
+                    className="w-full py-3 bg-[#FF758F] hover:bg-[#FF4D6D] disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    {isUnlocking ? "Déblocage..." : "Débloquer mon jeu"}
+                  </button>
+                </div>
+
+                {unlockStatus && (
+                  <div className={`mt-3 p-3 rounded-xl text-[10px] font-bold flex items-start gap-2 animate-fade-in ${
+                    unlockStatus.type === 'success'
+                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border border-rose-200 text-rose-800'
+                  }`}>
+                    {unlockStatus.type === 'success' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    )}
+                    <span className="leading-snug">{unlockStatus.message}</span>
+                  </div>
+                )}
+              </form>
+            </div>
+
+            {/* Version Mobile : Bouton qui ouvre la Popup */}
+            <div className="lg:hidden">
               <button
-                type="submit"
-                disabled={isUnlocking || !codeInputValue.trim()}
-                className="px-4 py-2 bg-[#FF758F] hover:bg-[#FF4D6D] disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                onClick={() => setShowCodePopup(true)}
+                className="w-full py-4 bg-white border-2 border-[#FFE3E8] rounded-2xl flex items-center justify-center gap-3 text-slate-700 font-black text-sm shadow-sm active:scale-95 transition-all"
               >
-                {isUnlocking ? "Déblocage..." : "Débloquer"}
+                <span className="text-xl">📬</span>
+                <div className="flex flex-col items-start">
+                  <span>Tu as reçu un code de jeu ?</span>
+                  <span className="text-[10px] text-[#FF758F] font-bold">Clique ici pour le renseigner</span>
+                </div>
               </button>
             </div>
+          </div>
+        </div>
 
-            {unlockStatus && (
-              <div className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 animate-fade-in ${
-                unlockStatus.type === 'success'
-                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                  : 'bg-rose-50 border border-rose-200 text-rose-800'
-              }`}>
-                <div className="flex items-center gap-2">
-                  {unlockStatus.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-                  )}
-                  <span className="leading-snug">{unlockStatus.message}</span>
+        {/* POPUP CODE MOBILE */}
+        {showCodePopup && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in lg:hidden">
+            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl border-4 border-[#FFE3E8] animate-scale-in">
+              <div className="text-center space-y-4">
+                <div className="w-16 h-16 bg-[#FFF0F3] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
+                  📬
                 </div>
-                {unlockStatus.game && (
+                <div className="space-y-1">
+                  <h3 className="text-lg font-black text-slate-800 tracking-tight">Code par courrier</h3>
+                  <p className="text-[11px] text-slate-500 font-medium leading-relaxed px-2">
+                    Clique ci-dessous et saisis le code de ton courrier.
+                  </p>
+                </div>
+
+                <form onSubmit={(e) => { handleUnlockSubmit(e); if (unlockStatus?.type === 'success') setShowCodePopup(false); }} className="space-y-3 pt-2">
+                  <input
+                    autoFocus
+                    type="text"
+                    value={codeInputValue}
+                    onChange={e => setCodeInputValue(e.target.value)}
+                    placeholder="Ex: 178868"
+                    className="w-full px-4 py-3 bg-stone-50 border border-stone-100 rounded-xl text-center text-lg font-black text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-[#FF758F] font-mono uppercase"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isUnlocking || !codeInputValue.trim()}
+                    className="w-full py-3.5 bg-[#FF758F] text-white font-black rounded-xl text-sm shadow-lg shadow-rose-100 transition-all active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    {isUnlocking ? "Déblocage..." : "Valider le code"}
+                  </button>
                   <button
                     type="button"
-                    onClick={() => onPlayGame(unlockStatus.game!)}
-                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black shrink-0 cursor-pointer shadow-2xs"
+                    onClick={() => setShowCodePopup(false)}
+                    className="w-full py-2 text-slate-400 font-bold text-xs uppercase tracking-widest pt-2"
                   >
-                    Lancer le jeu
+                    Fermer
                   </button>
+                </form>
+
+                {unlockStatus && (
+                  <div className={`p-3 rounded-xl text-[10px] font-bold text-left animate-fade-in ${
+                    unlockStatus.type === 'success'
+                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border border-rose-200 text-rose-800'
+                  }`}>
+                    <span className="leading-snug">{unlockStatus.message}</span>
+                  </div>
                 )}
               </div>
-            )}
-          </form>
-        </div>
-
-        {/* NAVIGATION TABS (Tous les jeux / Favoris / Historique) */}
-        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-[#FFE3E8] pb-4">
-          <button
-            onClick={() => setActiveTab('all')}
-            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-[#FF758F] text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Tous les jeux ({allGames.length || unlockedGames.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('favorites')}
-            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'favorites'
-                ? 'bg-[#FF758F] text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
-            }`}
-          >
-            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-            <span>Mes Favoris ({favorites.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'history'
-                ? 'bg-[#FF758F] text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
-            }`}
-          >
-            <History className="w-3.5 h-3.5 text-purple-600" />
-            <span>Parties Jouées ({bestScoresMap.size})</span>
-          </button>
-        </div>
-
-        {/* ACCESS FILTER PILLS (Only displayed for Free Members, placed strictly above category filter) */}
-        {!isSubscriber && (
-          <div className="flex flex-col items-center justify-center gap-1.5 pt-1">
-            <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-              Filtrer par type d'accès :
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {[
-                { id: 'all', label: 'Tous les jeux' },
-                { id: 'free', label: '🌸 Jeux gratuits uniquement' },
-                { id: 'club', label: '🔒 Jeux réservés au Club' }
-              ].map(f => (
+          </div>
+        )}
+
+        {/* BLOC MAÎTRE : GALERIE DE JEUX UNIFIÉE */}
+        <div className="bg-white/95 border border-[#FFE3E8] rounded-[2.5rem] shadow-sm overflow-hidden flex flex-col">
+          {/* TOOLBAR UNIFIÉE (Header du bloc) */}
+          <div className="bg-[#FFFBFB] border-b border-[#FFE3E8] p-4 lg:p-5">
+            <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
+              {/* 1. Onglets Principaux */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
-                  key={f.id}
-                  onClick={() => setAccessFilter(f.id as any)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
-                    accessFilter === f.id
-                      ? 'bg-[#FF758F] text-white shadow-xs'
-                      : 'bg-white text-slate-700 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+                  onClick={() => setActiveTab('all')}
+                  className={`px-3 lg:px-4 py-1.5 lg:py-2 rounded-full text-[10px] lg:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeTab === 'all'
+                      ? 'bg-[#FF758F] text-white shadow-md'
+                      : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
                   }`}
                 >
-                  {f.label}
+                  <LayoutGrid className="w-3 h-3 lg:w-3.5 h-3.5" />
+                  <span>Tous les jeux ({allGames.length || unlockedGames.length})</span>
                 </button>
-              ))}
+
+                <button
+                  onClick={() => setActiveTab('favorites')}
+                  className={`px-3 lg:px-4 py-1.5 lg:py-2 rounded-full text-[10px] lg:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeTab === 'favorites'
+                      ? 'bg-[#FF758F] text-white shadow-md'
+                      : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+                  }`}
+                >
+                  <Heart className={`w-3 h-3 lg:w-3.5 h-3.5 ${activeTab === 'favorites' ? 'fill-white' : 'text-rose-500 fill-rose-500'}`} />
+                  <span>Favoris ({favorites.length})</span>
+                </button>
+
+                <button
+                  onClick={() => setActiveTab('history')}
+                  className={`px-3 lg:px-4 py-1.5 lg:py-2 rounded-full text-[10px] lg:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeTab === 'history'
+                      ? 'bg-[#FF758F] text-white shadow-md'
+                      : 'bg-white text-slate-600 hover:bg-[#FFF0F3] border border-[#FFE3E8]'
+                  }`}
+                >
+                  <History className={`w-3 h-3 lg:w-3.5 h-3.5 ${activeTab === 'history' ? 'text-white' : 'text-purple-600'}`} />
+                  <span>Joués ({bestScoresMap.size})</span>
+                </button>
+              </div>
+
+              {/* 2. Sous-filtres d'accès (Seulement pour les non-abonnés) */}
+              {!isSubscriber && (
+                <div className="flex flex-wrap items-center justify-center gap-2 lg:border-l lg:border-[#FFE3E8] lg:pl-4">
+                  <span className="hidden lg:inline text-[9px] font-black text-slate-400 uppercase tracking-widest mr-1">Accès :</span>
+                  {[
+                    { id: 'all', label: 'Tous', icon: '🎮' },
+                    { id: 'free', label: 'Gratuits', icon: '🌸' },
+                    { id: 'club', label: 'Club', icon: '🔒' }
+                  ].map(f => (
+                    <button
+                      key={f.id}
+                      onClick={() => setAccessFilter(f.id as any)}
+                      className={`px-3 lg:px-3.5 py-1.5 rounded-lg text-[10px] lg:text-[11px] font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                        accessFilter === f.id
+                          ? 'bg-[#E11D48] text-white shadow-sm'
+                          : 'bg-white text-slate-700 hover:border-[#FF758F] border border-[#FFE3E8]'
+                      }`}
+                    >
+                      <span className="text-xs">{f.icon}</span>
+                      <span>{f.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-        )}
 
-
-
-        {/* GAMES GRID */}
-        {gamesListToDisplay.length === 0 ? (
-          <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 sm:p-12 text-center max-w-md mx-auto shadow-2xs space-y-4">
-            <Gamepad2 className="w-16 h-16 text-[#FF758F]/40 mx-auto" />
-            <h3 className="text-lg font-black text-slate-800">
-              {activeTab === 'favorites' ? "Aucun jeu favori" : activeTab === 'history' ? "Aucune partie enregistrée" : "Aucun jeu trouvé"}
-            </h3>
-            <p className="text-xs text-slate-500 font-medium leading-relaxed">
-              {activeTab === 'favorites' 
-                ? "Clique sur le cœur d'un jeu pour l'ajouter à tes favoris et le retrouver facilement !"
-                : "Lance une partie pour enregistrer ton score et ta progression."
-              }
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-            {gamesListToDisplay.map(game => {
-              const isPublic = isPublicGame(game);
-              const isLocked = !isSubscriber && !isPublic && !unlockedGames.some(ug => ug.id === game.id);
-              const best = bestScoresMap.get(game.id);
-
-              return (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  isLocked={isLocked}
-                  isFavorite={favorites.includes(game.id)}
-                  onToggleFavorite={onToggleFavorite}
-                  onPlay={(g) => {
-                    if (!isLocked) {
-                      onPlayGame(g);
-                    } else {
-                      const input = document.getElementById('member-code-input');
-                      if (input) {
-                        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        input.focus();
-                        input.classList.add('ring-4', 'ring-[#FF758F]/50');
-                        setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
-                      }
+          {/* CORPS DE LA GALERIE (Grille de jeux) */}
+          <div className="p-6 sm:p-8 bg-white/50">
+            {gamesListToDisplay.length === 0 ? (
+              <div className="py-12 sm:py-20 text-center max-w-md mx-auto space-y-5">
+                <div className="bg-slate-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto border border-[#FFE3E8]">
+                  <Gamepad2 className="w-10 h-10 text-slate-300" />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-lg font-black text-slate-800">
+                    {activeTab === 'favorites' ? "Aucun jeu favori" : activeTab === 'history' ? "Aucune partie enregistrée" : "Aucun jeu trouvé"}
+                  </h3>
+                  <p className="text-xs text-slate-400 font-bold leading-relaxed px-4">
+                    {activeTab === 'favorites' 
+                      ? "Clique sur le cœur d'un jeu pour l'ajouter à tes favoris et le retrouver facilement !"
+                      : "Lance une partie pour enregistrer ton score et ta progression."
                     }
-                  }}
-                  patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
-                  isMemberSpace={true}
-                  onLockedClick={() => {
-                    const input = document.getElementById('member-code-input');
-                    if (input) {
-                      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      input.focus();
-                      input.classList.add('ring-4', 'ring-[#FF758F]/50');
-                      setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
-                    }
-                  }}
-                />
-              );
-            })}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                {gamesListToDisplay.map(game => {
+                  const isPublic = isPublicGame(game);
+                  const isLocked = !isSubscriber && !isPublic && !unlockedGames.some(ug => ug.id === game.id);
+                  const best = bestScoresMap.get(game.id);
+
+                  return (
+                    <GameCard
+                      key={game.id}
+                      game={game}
+                      isLocked={isLocked}
+                      isFavorite={favorites.includes(game.id)}
+                      onToggleFavorite={onToggleFavorite}
+                      onPlay={(g) => {
+                        if (!isLocked) {
+                          onPlayGame(g);
+                        } else {
+                          const input = document.getElementById('member-code-input');
+                          if (input) {
+                            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            input.focus();
+                            input.classList.add('ring-4', 'ring-[#FF758F]/50');
+                            setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
+                          }
+                        }
+                      }}
+                      patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
+                      isMemberSpace={true}
+                      onLockedClick={() => {
+                        const input = document.getElementById('member-code-input');
+                        if (input) {
+                          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          input.focus();
+                          input.classList.add('ring-4', 'ring-[#FF758F]/50');
+                          setTimeout(() => input.classList.remove('ring-4', 'ring-[#FF758F]/50'), 2000);
+                        }
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </main>
 
       <Footer />
 
       {/* BOUTON REVENIR EN HAUT */}
       <ScrollToTopButton />
+
+      {/* MODAL HISTORIQUE DES EXPLOITS */}
+      {showHistoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div 
+            className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header Modal */}
+            <div className="bg-[#FFF0F3] px-6 py-4 border-b border-[#FFE3E8] flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="bg-[#FF758F] p-2 rounded-xl shadow-sm text-white">
+                  <History className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-800">Historique complet</h3>
+                  <p className="text-[10px] text-[#FF758F] font-bold uppercase tracking-wider">Tes records passés</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowHistoryModal(false)}
+                className="p-2 hover:bg-white/50 rounded-xl transition-colors text-slate-400 hover:text-[#FF758F]"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Liste complète des scores */}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#FFF0F3] p-2">
+              {[...memberScores]
+                .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+                .map((score, idx) => {
+                  const game = allGames.find(g => g.id === score.gameId);
+                  const date = new Date(score.completedAt).toLocaleDateString('fr-FR', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                  });
+                  
+                  const isMoveBased = game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
+                  const scoreValue = isMoveBased ? (score.moves || score.score) : score.score;
+                  const scoreLabel = isMoveBased ? (game?.gameType === 'secret_code' ? 'Tentatives' : 'Coups') : 'Points';
+
+                  return (
+                    <div 
+                      key={score.id || idx}
+                      className="group w-full flex flex-col sm:flex-row sm:items-center gap-4 px-4 py-5 hover:bg-[#FFFBFB] transition-all rounded-3xl text-left border border-transparent hover:border-[#FFE3E8] mb-2"
+                    >
+                      <div className="flex items-center gap-4 flex-1">
+                        <div className="flex flex-col items-center min-w-[65px] shrink-0">
+                          <span className="text-[10px] font-black text-[#FF758F] uppercase text-center leading-tight">{date}</span>
+                          <div className="w-1.5 h-1.5 rounded-full bg-[#FFE3E8] mt-1.5" />
+                        </div>
+
+                        {/* Aperçu du jeu */}
+                        {game?.data?.imageUrl && (
+                          <div 
+                            className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 border-white shadow-sm shrink-0 bg-white cursor-pointer hover:scale-105 transition-transform"
+                            onClick={() => game && onPlayGame(game)}
+                          >
+                            <img 
+                              src={game.data.imageUrl} 
+                              alt="" 
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex-1 min-w-0">
+                          <h4 
+                            className="text-sm sm:text-base font-black text-slate-700 truncate group-hover:text-[#E11D48] transition-colors cursor-pointer hover:underline underline-offset-4"
+                            onClick={() => game && onPlayGame(game)}
+                          >
+                            {game?.title || "Jeu Archivé"}
+                          </h4>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded-lg text-[10px] font-bold">
+                              {game?.category || "Divers"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Score & Bouton d'action */}
+                      <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 pl-[81px] sm:pl-0">
+                        <div className="flex flex-col items-center justify-center min-w-[75px] bg-white px-3 py-2 rounded-2xl border-2 border-[#FFE3E8] shadow-xs">
+                          <span className="text-lg font-black text-[#E11D48] leading-none">{scoreValue}</span>
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">{scoreLabel}</span>
+                        </div>
+
+                        {game && (
+                          <button
+                            onClick={() => {
+                              setShowHistoryModal(false);
+                              onPlayGame(game);
+                            }}
+                            className="px-4 py-2.5 bg-[#FF758F] hover:bg-[#FF4D6D] text-white rounded-xl text-[11px] font-black shadow-sm active:scale-95 transition-all flex items-center gap-1.5"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span className="hidden sm:inline">Tenter de faire mieux</span>
+                            <span className="sm:hidden">Rejouer</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {memberScores.length === 0 && (
+                <div className="py-12 text-center space-y-3">
+                  <Trophy className="w-12 h-12 text-slate-200 mx-auto" />
+                  <p className="text-slate-400 font-bold text-sm">Aucun exploit pour le moment !</p>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Modal */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-center">
+              <button 
+                onClick={() => setShowHistoryModal(false)}
+                className="px-8 py-2.5 bg-white border-2 border-slate-200 hover:border-[#FF758F] text-slate-600 hover:text-[#FF758F] font-black text-xs rounded-xl transition-all active:scale-95 shadow-sm"
+              >
+                Fermer l'historique
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

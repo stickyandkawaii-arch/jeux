@@ -6,13 +6,15 @@ interface SlidingPuzzlePlayerProps {
   title: string;
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => void;
+  isFullScreen?: boolean;
 }
 
 export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   gameData,
   title,
   description,
-  onComplete
+  onComplete,
+  isFullScreen = false
 }) => {
   const initialImageUrl = gameData?.imageUrl || '/assets/logo.png';
   const showGuide = gameData?.showGuide !== undefined ? gameData.showGuide : true;
@@ -115,20 +117,24 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
         setTimerActive(false);
         setBoard(winningState);
         const score = Math.max(50, 100 - Math.floor(newMoves / 2) - Math.floor(seconds / 5));
-        onComplete(score, 100, seconds, { moves: newMoves });
+        setTimeout(() => {
+          onComplete(score, 100, seconds, { moves: newMoves });
+        }, 1500);
       }
     }
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto bg-white rounded-3xl border-2 border-sky-200 shadow-xl p-6 sm:p-10 md:p-12">
-      <div className="text-center mb-6 sm:mb-8">
-        <span className="text-xs font-extrabold uppercase tracking-wider bg-sky-100 text-sky-900 px-4 py-1.5 rounded-full inline-block mb-3 shadow-2xs">
-          Puzzle Coulissant 🧩✨
-        </span>
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-800 leading-tight">{title}</h2>
-        <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl mx-auto font-medium">{description}</p>
-      </div>
+    <div className={`w-full max-w-4xl mx-auto bg-white rounded-3xl ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'border-2 border-sky-200 shadow-xl p-6 sm:p-10 md:p-12'}`}>
+      {!isFullScreen && (
+        <div className="text-center mb-6 sm:mb-8">
+          <span className="text-xs font-extrabold uppercase tracking-wider bg-sky-100 text-sky-900 px-4 py-1.5 rounded-full inline-block mb-3 shadow-2xs">
+            Puzzle Coulissant 🧩✨
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-800 leading-tight">{title}</h2>
+          <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl mx-auto font-medium">{description}</p>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F0F7FF] px-6 py-4 rounded-2xl mb-6 text-sm font-bold text-slate-800 border border-sky-200 shadow-xs max-w-2xl mx-auto">
         <div className="flex items-center gap-4">
@@ -164,28 +170,30 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
       </div>
 
       {/* Choice of number of pieces */}
-      <div className="flex items-center justify-center gap-2 mb-6 max-w-2xl mx-auto">
-        <span className="text-xs font-bold text-slate-600 mr-1">Pièces :</span>
-        {[
-          { size: 3, label: '3x3 (8 pièces)' },
-          { size: 4, label: '4x4 (15 pièces)' },
-          { size: 5, label: '5x5 (24 pièces)' }
-        ].map(opt => (
-          <button
-            key={opt.size}
-            onClick={() => {
-              setGridSize(opt.size);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
-              gridSize === opt.size
-                ? 'bg-sky-500 text-white border-sky-600 shadow-xs scale-105'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
+      {!isFullScreen && (
+        <div className="flex items-center justify-center gap-2 mb-6 max-w-2xl mx-auto">
+          <span className="text-xs font-bold text-slate-600 mr-1">Pièces :</span>
+          {[
+            { size: 3, label: '3x3 (8 pièces)' },
+            { size: 4, label: '4x4 (15 pièces)' },
+            { size: 5, label: '5x5 (24 pièces)' }
+          ].map(opt => (
+            <button
+              key={opt.size}
+              onClick={() => {
+                setGridSize(opt.size);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
+                gridSize === opt.size
+                  ? 'bg-sky-500 text-white border-sky-600 shadow-xs scale-105'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Fluid responsive puzzle grid with seamless tiles and sky blue frame */}
       <div className={`relative w-full max-w-md sm:max-w-lg md:max-w-xl mx-auto transition-all duration-300 ${isPaused ? 'blur-md pointer-events-none select-none' : ''}`}>
@@ -199,7 +207,19 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
             backgroundSize: '100% 100%'
           }}
         >
-        {board.map((tileIndex, idx) => {
+        {isCompleted && activeImageUrl ? (
+          <div className="relative w-full h-full col-span-full row-span-full animate-fade-in flex items-center justify-center bg-slate-950">
+            <img
+              src={activeImageUrl}
+              alt={title}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute top-3 right-3 bg-emerald-600/90 backdrop-blur-xs text-white text-xs font-black px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5 animate-bounce">
+              <span>✨ Reconstitué !</span>
+            </div>
+          </div>
+        ) : (
+          board.map((tileIndex, idx) => {
           if (tileIndex === null && !isCompleted) {
             return <div key={idx} className="w-full h-full bg-slate-950/90"></div>;
           }
@@ -236,7 +256,8 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
               )}
             </button>
           );
-        })}
+        })
+        )}
         </div>
       </div>
 

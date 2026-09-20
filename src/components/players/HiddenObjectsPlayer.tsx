@@ -20,6 +20,7 @@ interface HiddenObjectsPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  isFullScreen?: boolean;
 }
 
 // Default Kawaii Garden Scene items
@@ -57,7 +58,8 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  isFullScreen = false
 }) => {
   const initialItems = useMemo<HiddenItem[]>(() => {
     if (gameData?.items && Array.isArray(gameData.items) && gameData.items.length > 0) {
@@ -170,15 +172,17 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5">
+    <div className={`w-full max-w-xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5'}`}>
       {/* HEADER */}
-      <div className="text-center space-y-1">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 rounded-full text-xs font-black">
-          <Search className="w-3.5 h-3.5" /> Cherche & Trouve
+      {!isFullScreen && (
+        <div className="text-center space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 rounded-full text-xs font-black">
+            <Search className="w-3.5 h-3.5" /> Cherche & Trouve
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
+          <p className="text-xs text-slate-500">{description || "Explore la scène et clique sur les objets cachés !"}</p>
         </div>
-        <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Explore la scène et clique sur les objets cachés !"}</p>
-      </div>
+      )}
 
       {/* STATS */}
       <div className="flex items-center justify-between gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">

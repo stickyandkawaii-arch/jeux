@@ -13,6 +13,7 @@ interface MazePlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  isFullScreen?: boolean;
 }
 
 // Default 11x11 Kawaii Maze (Odd dimensions work best for mazes)
@@ -36,7 +37,8 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  isFullScreen = false
 }) => {
   const maze = useMemo<number[][]>(() => {
     if (gameData?.mazeGrid && Array.isArray(gameData.mazeGrid) && gameData.mazeGrid.length > 0) {
@@ -133,15 +135,17 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5">
+    <div className={`w-full max-w-xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#FFE3E8] space-y-5'}`}>
       {/* HEADER */}
-      <div className="text-center space-y-1">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-black">
-          <Sparkles className="w-3.5 h-3.5" /> Labyrinthe Aventure
+      {!isFullScreen && (
+        <div className="text-center space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-black">
+            <Sparkles className="w-3.5 h-3.5" /> Labyrinthe Aventure
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">{title}</h2>
+          <p className="text-xs text-slate-500">{description || `Guidez le petit escargot ${playerEmoji} à travers les méandres jusqu'à la salade dorée ${goalEmoji} !`}</p>
         </div>
-        <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
-        <p className="text-xs text-slate-500">{description || `Guidez le petit escargot ${playerEmoji} à travers les méandres jusqu'à la salade dorée ${goalEmoji} !`}</p>
-      </div>
+      )}
 
       {/* STATS */}
       <div className="flex items-center justify-between gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">

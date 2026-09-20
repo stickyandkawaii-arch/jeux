@@ -33,24 +33,28 @@ import { FutoshikiPlayer } from './players/FutoshikiPlayer';
 import { HashiPlayer } from './players/HashiPlayer';
 import { SlitherlinkPlayer } from './players/SlitherlinkPlayer';
 import { ShadowMatchPlayer } from './players/ShadowMatchPlayer';
-import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink } from 'lucide-react';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { auth, googleProvider, signInWithPopup } from '../firebase';
+import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
+
 
 interface SingleGamePortalProps {
   game: GameItem;
   currentUserEmail: string;
   isSubscriber?: boolean;
   isUnlocked?: boolean;
-  onLoginOrRegister: (email: string, isNewAccount: boolean) => void;
+  onLoginOrRegister: (email: string, isNewAccount: boolean, firstName?: string) => void;
   onLogout: () => void;
   onGameCompleted: (score: number, maxScore: number, timeSpent: number, moves?: number) => void;
   onUnlockGameWithCode?: (code: string) => Promise<{ success: boolean; game?: GameItem; error?: string }>;
   onOpenMemberDashboard?: () => void;
   onBackToPortal?: () => void;
   scores?: PlayerScore[];
+  userFirstName?: string;
 }
 
 export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
@@ -64,7 +68,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   onUnlockGameWithCode,
   onOpenMemberDashboard,
   onBackToPortal,
-  scores = []
+  scores = [],
+  userFirstName = ''
 }) => {
   const isPublicGame = (g: GameItem) =>
     g.accessType === 'public' ||
@@ -99,10 +104,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const [saveModalError, setSaveModalError] = useState<string | null>(null);
   const [saveSuccessToast, setSaveSuccessToast] = useState<string | null>(null);
 
-  // Google Modal states
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [customGoogleEmail, setCustomGoogleEmail] = useState('');
-
   // Admin login modal state
   const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
 
@@ -113,6 +114,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     timeSpent: number;
     moves?: number;
   } | null>(null);
+  const [viewBoardAfterCompletion, setViewBoardAfterCompletion] = useState(false);
+  const [showFullImageModal, setShowFullImageModal] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
 
   // Game Pause states
   const [isGamePaused, setIsGamePaused] = useState(false);
@@ -163,6 +167,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   const handleResetGame = () => {
     setGameResult(null);
+    setViewBoardAfterCompletion(false);
+    setShowFullImageModal(false);
     setIsPlaying(true);
     setIsGamePaused(false);
     setPauseStart(null);
@@ -186,7 +192,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     setGameResult(null);
   };
 
-  const handleMemberSubmit = (e: React.FormEvent) => {
+  const handleMemberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     const cleanEmail = emailInput.trim().toLowerCase();
@@ -199,6 +205,22 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
     if (cleanPwd.length < 3) {
       setAuthError("Le mot de passe doit contenir au moins 3 caractères.");
+      return;
+    }
+
+    // Check if admin email
+    if (isAdminEmail(cleanEmail)) {
+      if (isRegistering) {
+        setAuthError("Cette adresse est réservée à l'administration. Veuillez vous connecter avec le mot de passe admin.");
+        return;
+      }
+      const adminRes = await loginAdminWithPassword(cleanEmail, cleanPwd);
+      if (adminRes.success) {
+        onLoginOrRegister(cleanEmail, false);
+        setIsPlaying(true);
+      } else {
+        setAuthError(adminRes.error || "Mot de passe administrateur incorrect.");
+      }
       return;
     }
 
@@ -220,7 +242,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           // If not existing yet, create it seamlessly
           accounts[cleanEmail] = cleanPwd;
           localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-        } else if (accounts[cleanEmail] !== cleanPwd && accounts[cleanEmail] !== 'google-oauth') {
+        } else if (accounts[cleanEmail] === 'google-oauth') {
+          setAuthError("Ce compte est associé à Google. Veuillez cliquer sur 'Continuer avec Google' pour vous connecter avec votre mot de passe Google.");
+          return;
+        } else if (accounts[cleanEmail] !== cleanPwd) {
           setAuthError("Mot de passe incorrect.");
           return;
         }
@@ -233,7 +258,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     }
   };
 
-  const handleSaveProgressSubmit = (e: React.FormEvent) => {
+  const handleSaveProgressSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveModalError(null);
     const cleanEmail = saveModalEmail.trim().toLowerCase();
@@ -246,6 +271,27 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
     if (cleanPwd.length < 3) {
       setSaveModalError("Le mot de passe doit contenir au moins 3 caractères.");
+      return;
+    }
+
+    // Check if admin email
+    if (isAdminEmail(cleanEmail)) {
+      if (saveModalIsRegister) {
+        setSaveModalError("Cette adresse est réservée à l'administration.");
+        return;
+      }
+      const adminRes = await loginAdminWithPassword(cleanEmail, cleanPwd);
+      if (adminRes.success) {
+        onLoginOrRegister(cleanEmail, false);
+        setShowSaveProgressModal(false);
+        if (gameResult) {
+          onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
+        }
+        setSaveSuccessToast("👑 Session Administrateur vérifiée avec succès !");
+        setTimeout(() => setSaveSuccessToast(null), 4000);
+      } else {
+        setSaveModalError(adminRes.error || "Mot de passe administrateur incorrect.");
+      }
       return;
     }
 
@@ -266,7 +312,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           accounts[cleanEmail] = cleanPwd;
           localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
           onLoginOrRegister(cleanEmail, true);
-        } else if (accounts[cleanEmail] !== cleanPwd && accounts[cleanEmail] !== 'google-oauth') {
+        } else if (accounts[cleanEmail] === 'google-oauth') {
+          setSaveModalError("Ce compte est associé à Google. Veuillez cliquer sur 'Continuer avec Google' pour vous identifier avec votre mot de passe Google.");
+          return;
+        } else if (accounts[cleanEmail] !== cleanPwd) {
           setSaveModalError("Mot de passe incorrect pour cette adresse.");
           return;
         } else {
@@ -290,28 +339,63 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     }
   };
 
-  const handleGoogleSelect = (selectedEmail: string) => {
-    setShowGoogleModal(false);
-    setShowSaveProgressModal(false);
-    const accounts = getRegisteredAccounts();
-    const cleanEmail = selectedEmail.trim().toLowerCase();
-    const isNew = !accounts[cleanEmail];
-    if (isNew) {
-      accounts[cleanEmail] = 'google-oauth';
-      try {
-        localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
-      } catch (e) {}
-    }
-    onLoginOrRegister(cleanEmail, isNew);
+  const handleGoogleSignIn = async () => {
+    try {
+      googleProvider.setCustomParameters({
+        prompt: 'select_account',
+        max_age: '0'
+      });
+      const result = await signInWithPopup(auth, googleProvider);
+      const user = result.user;
+      if (!user || !user.email) return;
 
-    if (gameResult) {
-      onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
-    }
+      const cleanEmail = user.email.trim().toLowerCase();
+      const firstName = user.displayName ? user.displayName.split(' ')[0] : '';
 
-    setSaveSuccessToast("✨ Connecté avec Google ! Progression sauvegardée.");
-    setTimeout(() => {
-      setSaveSuccessToast(null);
-    }, 4000);
+      if (isAdminEmail(cleanEmail)) {
+        try {
+          const res = await fetch('/api/admin/google-session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: cleanEmail })
+          });
+          const data = await res.json();
+          if (data.token) setAdminToken(data.token);
+        } catch (e) {
+          setAdminToken(`adm_goog_${Date.now()}`);
+        }
+      } else {
+        const accounts = getRegisteredAccounts();
+        const isNew = !accounts[cleanEmail];
+        if (isNew) {
+          accounts[cleanEmail] = 'google-oauth';
+          try {
+            localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+          } catch (e) {}
+        }
+      }
+
+      onLoginOrRegister(cleanEmail, false, firstName);
+      setIsPlaying(true);
+      setShowSaveProgressModal(false);
+
+      if (gameResult) {
+        onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
+      }
+
+      setSaveSuccessToast("✨ Connecté avec votre compte Google vérifié ! Progression sauvegardée.");
+      setTimeout(() => {
+        setSaveSuccessToast(null);
+      }, 4000);
+    } catch (err: any) {
+      if (err.code === 'auth/popup-closed-by-user') {
+        // User closed the popup, silent cancellation
+        return;
+      }
+
+      console.error("Google Auth error:", err);
+      setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
+    }
   };
 
   const handleComplete = (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => {
@@ -330,9 +414,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     onGameCompleted(score, maxScore, adjustedTimeSpent, extraStats?.moves);
   };
 
-  const resolvedPlayerDisplay = currentUserEmail
+  const resolvedPlayerDisplay = userFirstName || (currentUserEmail
     ? currentUserEmail.split('@')[0]
-    : (playerGuestName || 'Invité');
+    : (playerGuestName || 'Invité'));
 
   // Filter scores for the current game and current player (either by logged-in email or guest name)
   const playerGameScores = scores.filter(s => 
@@ -397,7 +481,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 flex flex-col font-sans select-none justify-between">
       {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
-      <OfficialShopHeader />
+      <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
 
       {/* TOAST NOTIFICATION */}
       {saveSuccessToast && (
@@ -408,39 +492,39 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       )}
 
       {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-3 shadow-2xs sticky top-0 z-20">
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-4 shadow-2xs sticky top-0 z-20">
         <div className="max-w-4xl mx-auto w-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-base shrink-0 font-bold">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-xl shrink-0 font-bold shadow-xs">
               🐌
             </div>
             <div className="truncate">
-              <span className="text-[10px] font-black text-[#FF758F] uppercase tracking-wider block leading-none">The Snail's Gazette</span>
-              <span className="text-xs sm:text-sm font-black text-slate-800 truncate block mt-0.5">{game.title}</span>
+              <span className="text-[11px] font-black text-[#FF758F] uppercase tracking-wider block leading-none mb-1">The Snail's Gazette</span>
+              <span className="text-sm sm:text-base font-black text-slate-800 truncate block">{game.title}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             {currentUserEmail ? (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-[#E11D48]" />
-                  <span className="hidden sm:inline">Connecté :</span> {currentUserEmail.split('@')[0]}
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] sm:text-sm font-black text-[#E11D48] bg-[#FFF0F3] px-4 py-1.5 rounded-full border border-[#FECDD3] flex items-center gap-1.5 shadow-xs">
+                  <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+                  <span className="hidden sm:inline">Connecté :</span> {userFirstName || currentUserEmail.split('@')[0]}
                 </span>
                 {onOpenMemberDashboard && (
                   <button
                     onClick={onOpenMemberDashboard}
-                    className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-stone-100 hover:bg-stone-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                    className="text-[11px] sm:text-xs font-bold text-slate-600 hover:text-slate-900 bg-stone-100 hover:bg-stone-200 px-3 py-1.5 rounded-full transition-colors cursor-pointer shadow-xs"
                   >
                     Mes Jeux 📋
                   </button>
                 )}
                 <button
                   onClick={onLogout}
-                  className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                  className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg transition-colors cursor-pointer"
                   title="Se déconnecter"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                 </button>
               </div>
             ) : (
@@ -626,7 +710,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 {/* Google Button */}
                 <button
                   type="button"
-                  onClick={() => setShowGoogleModal(true)}
+                  onClick={handleGoogleSignIn}
                   className="w-full bg-white hover:bg-stone-50 border border-stone-300 text-slate-700 font-extrabold py-2 px-3 rounded-xl text-[11px] flex items-center justify-center gap-2 shadow-2xs transition-all active:scale-95 cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -729,44 +813,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
         {isPlaying && (
           <div className="w-full max-w-2xl space-y-4">
-            {/* LIVE GAME CONTROL & STATS BAR (BEST SCORE OR BEST MOVES) */}
-            {!gameResult && (
-              <div className="bg-white border border-[#FFE3E8] rounded-2xl p-3 flex items-center justify-center gap-3 shadow-2xs animate-fade-in max-w-2xl mx-auto">
-                <div>
-                  {isMoveBasedGame ? (
-                    previousBestMoves !== undefined ? (
-                      <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
-                        <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur record :</span>
-                        <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
-                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
-                        <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">🎯 Objectif : Réussir en un minimum de {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !</span>
-                      </div>
-                    )
-                  ) : (
-                    historicalScores.length > 0 ? (
-                      <div className="flex items-center gap-1.5 bg-purple-50/80 border border-purple-100 px-3 py-1.5 rounded-xl">
-                        <span className="text-purple-700 font-extrabold text-[11px] sm:text-xs">👑 Meilleur score :</span>
-                        <span className="bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded-md shadow-2xs">
-                          {previousBestScore} pts
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-150 px-3 py-1.5 rounded-xl">
-                        <span className="text-slate-500 font-extrabold text-[11px] sm:text-xs">⭐ Premier essai !</span>
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* GUEST BANNER WITH DIRECT BUTTON TO SAVE PROGRESS */}
             {!currentUserEmail && !gameResult && (
-              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in">
+              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-2xl mx-auto">
                 <div className="flex items-center gap-2.5 text-left w-full sm:w-auto">
                   <div className="w-8 h-8 rounded-xl bg-white text-[#E11D48] border border-[#FECDD3] flex items-center justify-center text-sm font-black shrink-0 shadow-2xs">
                     💾
@@ -791,7 +840,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             )}
 
             {/* GAME RESULTS SUMMARY IF COMPLETED */}
-            {gameResult ? (
+            {gameResult && !viewBoardAfterCompletion ? (
               <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
                 <div className="w-16 h-16 bg-[#FFE4E6] text-[#E11D48] rounded-3xl flex items-center justify-center text-3xl mx-auto shadow-inner">
                   🎉
@@ -803,27 +852,143 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   </p>
                 </div>
 
-                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-3 max-w-md mx-auto pt-2`}>
+                {/* 1. NONOGRAM (MONOGRAMME) FINAL RESULT SHOWCASE */}
+                {game.gameType === 'nonogram' && (() => {
+                  const solution: (number | boolean)[][] = 
+                    (game.data?.solution && Array.isArray(game.data.solution) && game.data.solution.length > 0)
+                      ? game.data.solution
+                      : (game.data?.grid && Array.isArray(game.data.grid) && game.data.grid.length > 0)
+                      ? game.data.grid
+                      : [
+                          [0, 1, 1, 0, 0],
+                          [1, 1, 1, 1, 0],
+                          [1, 0, 1, 1, 1],
+                          [1, 1, 1, 1, 1],
+                          [0, 1, 1, 1, 1]
+                        ];
+                  const numRows = solution.length;
+                  const numCols = solution[0]?.length || 5;
+                  const pixelColor = game.data?.appearance?.color || game.data?.color || game.themeColor || '#8B5CF6';
+                  const revealTitle = game.data?.revealTitle || game.title || 'Dessin Mystère';
+                  const revealEmoji = game.data?.revealEmoji || '🎨';
+
+                  return (
+                    <div className="bg-gradient-to-br from-purple-50 via-pink-50/50 to-purple-50 border-2 border-purple-200 rounded-3xl p-5 sm:p-7 max-w-md mx-auto text-center space-y-4 shadow-sm animate-fade-in">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-600 text-white rounded-full text-xs font-black shadow-2xs">
+                          <Sparkles className="w-3.5 h-3.5" /> Résultat Dévoilé
+                        </span>
+                        <span className="text-[11px] font-extrabold text-purple-700 bg-purple-100/80 px-2.5 py-1 rounded-lg">
+                          Pixel Art Révélé ✨
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-4xl animate-bounce">{revealEmoji}</div>
+                        <h3 className="text-xl font-black text-purple-950">{revealTitle}</h3>
+                        <p className="text-xs text-slate-600 font-medium">
+                          Voici le résultat final obtenu en noircissant les bonnes cases !
+                        </p>
+                      </div>
+
+                      {/* Clean Pixel Art Artwork Grid */}
+                      <div className="flex justify-center py-2">
+                        <div className="inline-block p-3 sm:p-4 bg-white rounded-2xl border-2 border-purple-200 shadow-md">
+                          <div 
+                            className="grid gap-1 select-none"
+                            style={{
+                              gridTemplateColumns: `repeat(${numCols}, minmax(0, 1fr))`
+                            }}
+                          >
+                            {solution.map((row, r) => 
+                              row.map((val, c) => {
+                                const isFilled = Boolean(val);
+                                return (
+                                  <div 
+                                    key={`nonogram-result-grid-${r}-${c}`}
+                                    className={`w-6 h-6 sm:w-8 sm:h-8 rounded-md transition-all ${
+                                      isFilled 
+                                        ? 'shadow-xs scale-95 ring-1 ring-black/10' 
+                                        : 'bg-slate-100/60 border border-slate-200/50'
+                                    }`}
+                                    style={{
+                                      backgroundColor: isFilled ? pixelColor : undefined
+                                    }}
+                                  />
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-center gap-2 text-[11px] font-bold text-purple-700 bg-purple-100/60 py-1 px-3 rounded-full mx-auto w-fit">
+                        <span>Grille {numRows} × {numCols} pixels</span>
+                        <span>•</span>
+                        <span>100% Découvert</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 2. PUZZLE COULISSANT FINAL RESULT SHOWCASE */}
+                {game.gameType === 'slidingpuzzle' && (
+                  <div className="bg-gradient-to-br from-sky-50 via-indigo-50/40 to-blue-50 border-2 border-sky-200 rounded-3xl p-5 sm:p-7 max-w-md mx-auto text-center space-y-4 shadow-sm animate-fade-in">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-600 text-white rounded-full text-xs font-black shadow-2xs">
+                        <Sparkles className="w-3.5 h-3.5" /> Image Reconstituée
+                      </span>
+                      <span className="text-[11px] font-extrabold text-sky-800 bg-sky-100 px-2.5 py-1 rounded-lg">
+                        Puzzle Résolu 🧩
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <h3 className="text-xl font-black text-slate-800">{game.title}</h3>
+                      <p className="text-xs text-slate-600 font-medium">
+                        Toutes les pièces sont réassemblées, voici l'image complète dans son ensemble !
+                      </p>
+                    </div>
+
+                    <div className="relative rounded-2xl overflow-hidden border-4 border-white shadow-xl bg-slate-900 max-w-xs sm:max-w-sm mx-auto group">
+                      <img
+                        src={game.data?.imageUrl || '/assets/logo.png'}
+                        alt={game.title}
+                        className="w-full h-auto object-contain max-h-72 mx-auto rounded-xl transition-transform duration-300 group-hover:scale-102"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowFullImageModal(true)}
+                        className="absolute bottom-2.5 right-2.5 bg-black/75 hover:bg-black/90 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition-colors"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>Agrandir</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-4 max-w-md mx-auto pt-2`}>
                   {!isMoveBasedGame && (
-                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
-                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Score</div>
-                      <div className="text-xl font-black text-[#E11D48] mt-0.5">
+                    <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                      <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">Score</div>
+                      <div className="text-2xl font-black text-[#E11D48] mt-1">
                         {gameResult.score} / {gameResult.maxScore}
                       </div>
                     </div>
                   )}
-                  <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
-                    <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Temps</div>
-                    <div className="text-xl font-black text-slate-800 mt-0.5">
+                  <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                    <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">Temps</div>
+                    <div className="text-2xl font-black text-slate-800 mt-1">
                       {gameResult.timeSpent}s
                     </div>
                   </div>
                   {gameResult.moves !== undefined && (
-                    <div className="bg-stone-50 border border-stone-200/80 p-3 rounded-2xl">
-                      <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+                    <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                      <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
                         {game.gameType === 'secret_code' ? 'Tentatives' : 'Nombre de Coups'}
                       </div>
-                      <div className="text-xl font-black text-[#E11D48] mt-0.5">
+                      <div className="text-2xl font-black text-[#E11D48] mt-1">
                         {gameResult.moves}
                       </div>
                     </div>
@@ -876,34 +1041,34 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     {isMoveBasedGame ? (
                       isNewRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🎉 Félicitations ! Tu viens de battre ton record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
+                          🎉 Félicitations{userFirstName ? `, ${userFirstName}` : ''} ! Tu viens de battre ton record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
                         </p>
                       ) : isTiedRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🔥 Excellent ! Tu as égalé ton record de {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}.
+                          🔥 Excellent{userFirstName ? `, ${userFirstName}` : ''} ! Tu as égalé ton record de {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}.
                         </p>
                       ) : isWorseThanBest ? (
                         <p className="text-slate-700">
-                          Ton record est de <strong className="text-purple-700 font-extrabold">{previousBestMoves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}</strong>. Réessaie pour faire encore mieux !
+                          {userFirstName ? `${userFirstName}, ton` : 'Ton'} record est de <strong className="text-purple-700 font-extrabold">{previousBestMoves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}</strong>. Réessaie pour faire encore mieux !
                         </p>
                       ) : (
                         <p className="text-slate-700">
-                          Partie terminée en {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}. Rejoue pour tenter de réduire ce nombre !
+                          Partie terminée en {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'}. {userFirstName ? `Rejoue, ${userFirstName},` : 'Rejoue'} pour tenter de réduire ce nombre !
                         </p>
                       )
                     ) : (
                       isNewRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🎉 Félicitations ! Tu viens d'établir ton nouveau record absolu de tous les temps sur ce jeu !
+                          🎉 Félicitations{userFirstName ? `, ${userFirstName}` : ''} ! Tu viens d'établir ton nouveau record absolu de tous les temps sur ce jeu !
                         </p>
                       ) : isTiedRecord ? (
                         <p className="text-slate-700 font-semibold">
-                          🔥 Incroyable ! Tu as égalé ton meilleur score historique de tous les temps. Tente de battre ton chrono !
+                          🔥 Incroyable{userFirstName ? `, ${userFirstName}` : ''} ! Tu as égalé ton meilleur score historique de tous les temps. Tente de battre ton chrono !
                         </p>
                       ) : isWorseThanBest ? (
                         <div className="space-y-1.5">
                           <p className="text-slate-700">
-                            Ton record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
+                            {userFirstName ? `${userFirstName}, ton` : 'Ton'} record de tous les temps est de <strong className="text-purple-700 font-extrabold">{previousBestScore} points</strong>.
                           </p>
                           <p className="text-[#E11D48] font-extrabold text-xs flex items-center gap-1 animate-pulse">
                             <span>👉 Ton score actuel est de {currentScoreVal} pts. Veux-tu rejouer pour tenter de l'améliorer ?</span>
@@ -911,7 +1076,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         </div>
                       ) : (
                         <p className="text-slate-700">
-                          C'est ta toute première partie sur ce jeu ! Rejoue dès maintenant pour tenter de faire un sans-faute ou d'améliorer ton temps.
+                          C'est ta toute première partie sur ce jeu{userFirstName ? `, ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter de faire un sans-faute ou d'améliorer ton temps.
                         </p>
                       )
                     )}
@@ -964,6 +1129,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <span>Rejouer une partie</span>
                   </button>
 
+                  <button
+                    onClick={() => setViewBoardAfterCompletion(true)}
+                    className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-stone-50 text-slate-700 font-black rounded-2xl text-xs border border-slate-200 shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                  >
+                    <Eye className="w-4 h-4 text-purple-600" />
+                    <span>Revoir le plateau de jeu</span>
+                  </button>
+
                   {currentUserEmail && onOpenMemberDashboard && (
                     <button
                       onClick={onOpenMemberDashboard}
@@ -977,7 +1150,68 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             ) : (
               /* DEDICATED GAME PLAYERS */
               <div className="w-full relative">
-                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''}`}>
+                {/* STICKY TOP BANNER WHEN REVIEWING COMPLETED BOARD */}
+                {gameResult && viewBoardAfterCompletion && (
+                  <div className="sticky top-2 z-40 mb-5 bg-white/95 backdrop-blur-md border-2 border-purple-300 p-3 sm:p-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 max-w-xl mx-auto animate-fade-in">
+                    <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-800">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Plateau de jeu terminé avec succès !</span>
+                    </div>
+                    <button
+                      onClick={() => setViewBoardAfterCompletion(false)}
+                      className="px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl cursor-pointer shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Voir les résultats</span>
+                    </button>
+                  </div>
+                )}
+                {/* MAIN GAME AREA */}
+                <div className={`w-full mx-auto space-y-4 ${isFullScreen ? 'fixed inset-0 z-[100] bg-black/80 backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none' : 'max-w-2xl'}`}>
+              {isFullScreen && (
+                <button 
+                  onClick={() => setIsFullScreen(false)}
+                  className="fixed top-6 right-6 p-4 bg-white/20 hover:bg-white/30 backdrop-blur-xl rounded-full transition-all shadow-2xl z-[110] active:scale-95 group border border-white/30"
+                >
+                  <X className="w-8 h-8 text-white group-hover:rotate-90 transition-transform" strokeWidth={3} />
+                </button>
+              )}
+
+              {/* BEST RECORD BADGE INTEGRATED INTO GAME BLOCK */}
+              {!gameResult && !isFullScreen && (
+                <div className={`flex justify-center mb-2 animate-fade-in ${isFullScreen ? 'mt-8' : ''}`}>
+                  {isMoveBasedGame ? (
+                    previousBestMoves !== undefined ? (
+                      <div className="flex items-center gap-2 bg-purple-50 border-2 border-purple-100 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-purple-700 font-black text-xs sm:text-base">👑 Meilleur record :</span>
+                        <span className="bg-purple-600 text-white font-black text-xs sm:text-base px-4 py-1 rounded-xl shadow-md">
+                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 bg-stone-50 border-2 border-stone-150 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-slate-600 font-black text-xs sm:text-base">🎯 Objectif : Réussir en un minimum de {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !</span>
+                      </div>
+                    )
+                  ) : (
+                    historicalScores.length > 0 ? (
+                      <div className="flex items-center gap-2 bg-purple-50 border-2 border-purple-100 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-purple-700 font-black text-xs sm:text-base">👑 Meilleur score :</span>
+                        <span className="bg-purple-600 text-white font-black text-xs sm:text-base px-4 py-1 rounded-xl shadow-md">
+                          {previousBestScore} pts
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 bg-stone-50 border-2 border-stone-150 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-slate-600 font-black text-xs sm:text-base">⭐ Premier essai !</span>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
+              <div className="relative group w-full flex flex-col items-center">
+                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-5xl bg-white rounded-[40px] shadow-2xl p-4 sm:p-8' : 'max-w-2xl'}`}>
                   {game.gameType === 'wordsearch' && (
                     <WordSearchPlayer
                       gameData={game.data}
@@ -985,6 +1219,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'quiz' && (
@@ -993,6 +1228,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       title={game.title}
                       description={game.description}
                       onComplete={handleComplete}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'hangman' && (
@@ -1010,6 +1246,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      playerName={userFirstName}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'scramble' && (
@@ -1018,6 +1256,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       title={game.title}
                       description={game.description}
                       onComplete={handleComplete}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'flashcards' && (
@@ -1042,6 +1281,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       title={game.title}
                       description={game.description}
                       onComplete={handleComplete}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'fortune_wheel' && (
@@ -1060,6 +1300,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'logigramme' && (
@@ -1105,6 +1346,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'odd_one_out' && (
@@ -1123,6 +1365,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'sudoku' && (
@@ -1141,6 +1384,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
                     />
                   )}
                   {game.gameType === 'cryptogram' && (
@@ -1270,48 +1514,62 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   )}
                 </div>
 
-                {/* PAUSE OVERLAY */}
-                {isGamePaused && (
-                  <div className="absolute inset-0 bg-white/75 backdrop-blur-xs rounded-3xl z-40 flex flex-col items-center justify-center p-6 text-center space-y-6 animate-fade-in shadow-inner border border-[#FFE3E8]">
-                    <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center text-3xl shadow-xs text-amber-500 animate-pulse">
-                      ⏸️
-                    </div>
-                    <div className="space-y-1 max-w-xs">
-                      <h3 className="text-lg font-black text-slate-800">Partie en pause</h3>
-                      <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                        Le chronomètre est suspendu. Reprenez le jeu à tout moment pour continuer !
-                      </p>
-                    </div>
-
-                    {historicalScores.length > 0 && (
-                      <div className="bg-purple-50/80 border border-purple-100 px-4 py-2.5 rounded-xl text-left max-w-xs w-full flex items-center gap-3">
-                        <div className="w-8 h-8 bg-purple-100 text-purple-700 rounded-lg flex items-center justify-center text-sm shadow-2xs">
-                          👑
-                        </div>
-                        <div>
-                          <div className="text-[9px] uppercase font-black tracking-wider text-purple-500 leading-none">Votre record actuel</div>
-                          <div className="text-xs font-black text-slate-800 mt-0.5">{previousBestScore} points</div>
-                        </div>
-                      </div>
-                    )}
-
+                {!isFullScreen && !gameResult && (game.gameType === 'slidingpuzzle' || game.gameType === 'memory' || game.gameType === 'hidden_objects' || game.gameType === 'spot_difference') && (
+                  <div className="mt-6 flex justify-center w-full sm:hidden">
                     <button
-                      type="button"
-                      onClick={handleTogglePause}
-                      className="px-6 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => setIsFullScreen(true)}
+                      className="flex items-center gap-2 px-6 py-3 bg-white border-2 border-[#FFE3E8] rounded-full text-xs font-black text-slate-700 shadow-sm hover:bg-stone-50 transition-all active:scale-95"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current text-white" />
-                      <span>Reprendre la partie</span>
+                      <Maximize2 className="w-4 h-4 text-[#FF758F]" />
+                      <span>Voir en plein écran</span>
                     </button>
                   </div>
                 )}
               </div>
-            )}
+            </div>
           </div>
         )}
 
-        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES POUR LES JEUX PUBLICS */}
-        {game.accessType === 'public' && (
+        {/* PAUSE OVERLAY */}
+        {isGamePaused && (
+          <div className="absolute inset-0 bg-white/75 backdrop-blur-xs rounded-3xl z-40 flex flex-col items-center justify-center p-6 text-center space-y-6 animate-fade-in shadow-inner border border-[#FFE3E8]">
+            <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center text-3xl shadow-xs text-amber-500 animate-pulse">
+              ⏸️
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <h3 className="text-lg font-black text-slate-800">Partie en pause</h3>
+              <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                Le chronomètre est suspendu. Reprenez le jeu à tout moment pour continuer !
+              </p>
+            </div>
+
+            {historicalScores.length > 0 && (
+              <div className="bg-purple-50/80 border border-purple-100 px-4 py-2.5 rounded-xl text-left max-w-xs w-full flex items-center gap-3">
+                <div className="w-8 h-8 bg-purple-100 text-purple-700 rounded-lg flex items-center justify-center text-sm shadow-2xs">
+                  👑
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase font-black tracking-wider text-purple-500 leading-none">Votre record actuel</div>
+                  <div className="text-xs font-black text-slate-800 mt-0.5">{previousBestScore} points</div>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleTogglePause}
+              className="px-6 py-2.5 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current text-white" />
+              <span>Reprendre la partie</span>
+            </button>
+          </div>
+        )}
+      </div>
+    )}
+
+        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES POUR LES JEUX PUBLICS (UNIQUEMENT VISITEURS NON CONNECTÉS) */}
+        {!currentUserEmail && !isSubscriber && !isUnlocked && game.accessType === 'public' && (
           <div className="bg-gradient-to-b from-[#FFF0F3] via-white to-[#FFE4E6]/50 border border-[#FECDD3] rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
               <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
@@ -1381,7 +1639,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             <div className="pt-1">
               <button
                 type="button"
-                onClick={() => setShowGoogleModal(true)}
+                onClick={handleGoogleSignIn}
                 className="w-full bg-white hover:bg-stone-50 border border-stone-300 text-slate-700 font-extrabold py-3 px-4 rounded-2xl text-xs sm:text-sm flex items-center justify-center gap-3 shadow-2xs transition-all active:scale-95 cursor-pointer"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -1463,82 +1721,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         </div>
       )}
 
-      {/* GOOGLE POPUP MODAL */}
-      {showGoogleModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-sm w-full shadow-2xl border border-stone-200 text-center space-y-4 relative">
-            <button
-              onClick={() => {
-                setShowGoogleModal(false);
-                setCustomGoogleEmail('');
-              }}
-              className="absolute top-4 right-4 w-7 h-7 bg-stone-100 hover:bg-stone-200 text-slate-600 rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors text-xs"
-            >
-              ✕
-            </button>
-
-            <div className="w-14 h-14 bg-white rounded-2xl border border-stone-200 flex items-center justify-center mx-auto shadow-2xs">
-              <svg className="w-8 h-8" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-              </svg>
-            </div>
-
-            <div>
-              <h3 className="font-black text-slate-800 text-base sm:text-lg">Connexion avec Google</h3>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Entre ton adresse Google (Gmail) pour associer ta progression et débloquer ce jeu.
-              </p>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (customGoogleEmail.trim() && customGoogleEmail.includes('@')) {
-                  handleGoogleSelect(customGoogleEmail);
-                }
-              }}
-              className="space-y-3 pt-2 text-left"
-            >
-              <div>
-                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
-                  Ton compte Google
-                </label>
-                <input
-                  type="email"
-                  required
-                  autoFocus
-                  value={customGoogleEmail}
-                  onChange={e => setCustomGoogleEmail(e.target.value)}
-                  placeholder="ton.adresse@gmail.com"
-                  className="w-full bg-[#FFFBFB] border border-stone-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#4285F4] shadow-2xs"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 bg-[#4285F4] hover:bg-[#3367D6] text-white font-black rounded-xl text-xs sm:text-sm shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2"
-              >
-                <span>Continuer avec Google</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowGoogleModal(false);
-                  setCustomGoogleEmail('');
-                }}
-                className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Annuler
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* ADMIN LOGIN MODAL */}
       {showAdminLoginModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
@@ -1556,6 +1738,40 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               }}
               defaultRole="admin"
             />
+          </div>
+        </div>
+      )}
+
+      {/* FULLSCREEN IMAGE MODAL FOR PUZZLE RESULT */}
+      {showFullImageModal && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowFullImageModal(false)}
+        >
+          <div 
+            className="relative max-w-3xl max-h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🧩</span>
+                <h3 className="font-extrabold text-slate-800 text-sm sm:text-base">{game.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFullImageModal(false)}
+                className="p-1.5 rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="mt-4 overflow-auto max-h-[75vh] flex items-center justify-center">
+              <img
+                src={game.data?.imageUrl || '/assets/logo.png'}
+                alt={game.title}
+                className="max-h-[70vh] w-auto object-contain rounded-xl shadow-md"
+              />
+            </div>
           </div>
         </div>
       )}

@@ -15,6 +15,7 @@ interface SpotDifferencePlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  isFullScreen?: boolean;
 }
 
 const DEFAULT_DIFFERENCES: DifferenceItem[] = [
@@ -30,7 +31,8 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  isFullScreen = false
 }) => {
   const differences: DifferenceItem[] = gameData?.differences || DEFAULT_DIFFERENCES;
   const totalDiffs = differences.length;
@@ -180,14 +182,16 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-8 shadow-md border border-slate-100 flex flex-col items-center">
+    <div className={`w-full max-w-2xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'bg-white rounded-3xl p-6 sm:p-8 shadow-md border border-slate-100'} flex flex-col items-center`}>
       {/* Title */}
-      <div className="text-center mb-4">
-        <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center justify-center gap-2">
-          <span>🔍</span> {title}
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">{description}</p>
-      </div>
+      {!isFullScreen && (
+        <div className="text-center mb-4">
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center justify-center gap-2">
+            <span>🔍</span> {title}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">{description}</p>
+        </div>
+      )}
 
       {/* Stats bar */}
       <div className="w-full flex items-center justify-between bg-sky-50/80 border border-sky-100 px-4 py-2.5 rounded-2xl mb-4 text-xs sm:text-sm font-bold text-sky-900">

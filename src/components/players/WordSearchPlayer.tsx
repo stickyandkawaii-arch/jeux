@@ -40,6 +40,7 @@ interface WordSearchPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  isFullScreen?: boolean;
 }
 
 export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
@@ -47,7 +48,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  isFullScreen = false
 }) => {
   // Extract configuration
   const words = useMemo(() => {

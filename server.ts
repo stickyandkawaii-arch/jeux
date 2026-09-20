@@ -65,6 +65,153 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  // =========================================================================
+  // ADMIN AUTHENTICATION & SECURITY ENDPOINTS
+  // =========================================================================
+  const ADMIN_AUTH_FILE = path.join(process.cwd(), "admin_auth.json");
+  const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "GazetteAdmin2026!";
+
+  function getAdminPassword(): string {
+    try {
+      if (fs.existsSync(ADMIN_AUTH_FILE)) {
+        const data = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, "utf-8"));
+        if (data.adminPassword) return data.adminPassword;
+      }
+    } catch (e) {
+      console.error("Error reading admin_auth.json:", e);
+    }
+    return DEFAULT_ADMIN_PASSWORD;
+  }
+
+  function setAdminPassword(newPassword: string) {
+    try {
+      fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify({ adminPassword: newPassword, updatedAt: Date.now() }, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing admin_auth.json:", e);
+    }
+  }
+
+  const activeAdminTokens = new Map<string, { email: string; expiresAt: number; authenticatedVia: 'google' | 'password' }>();
+
+  function isAuthorizedAdminEmail(email?: string): boolean {
+    if (!email) return false;
+    const clean = email.toLowerCase().trim();
+    return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com';
+  }
+
+  app.post("/api/admin/login", (req, res) => {
+    try {
+      const { email, password } = req.body;
+      const cleanEmail = (email || '').toLowerCase().trim();
+
+      if (!isAuthorizedAdminEmail(cleanEmail)) {
+        return res.status(403).json({ success: false, error: "Adresse e-mail non autorisée pour le studio d'administration." });
+      }
+
+      const masterPassword = getAdminPassword();
+      if (!password || password.trim() !== masterPassword.trim()) {
+        return res.status(401).json({ success: false, error: "Mot de passe administrateur incorrect." });
+      }
+
+      const token = `adm_${Math.random().toString(36).substring(2)}_${Date.now()}`;
+      activeAdminTokens.set(token, {
+        email: cleanEmail,
+        expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
+        authenticatedVia: 'password'
+      });
+
+      return res.json({ success: true, token, email: cleanEmail });
+    } catch (e: any) {
+      console.error("Admin login error:", e);
+      return res.status(500).json({ success: false, error: "Erreur serveur lors de la connexion admin." });
+    }
+  });
+
+  app.post("/api/admin/google-session", (req, res) => {
+    try {
+      const { email } = req.body;
+      const cleanEmail = (email || '').toLowerCase().trim();
+
+      if (!isAuthorizedAdminEmail(cleanEmail)) {
+        return res.status(403).json({ success: false, error: "Adresse non autorisée pour l'accès administrateur." });
+      }
+
+      const token = `adm_goog_${Math.random().toString(36).substring(2)}_${Date.now()}`;
+      activeAdminTokens.set(token, {
+        email: cleanEmail,
+        expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
+        authenticatedVia: 'google'
+      });
+
+      return res.json({ success: true, token, email: cleanEmail });
+    } catch (e: any) {
+      console.error("Google admin session error:", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de la validation Google admin." });
+    }
+  });
+
+  app.post("/api/admin/verify-token", (req, res) => {
+    try {
+      const { token, email } = req.body;
+      if (!token) return res.json({ valid: false });
+
+      const session = activeAdminTokens.get(token);
+      if (!session) {
+        // If server restarted, accept valid prefix if email matches
+        if (token.startsWith('adm_') && isAuthorizedAdminEmail(email)) {
+          return res.json({ valid: true });
+        }
+        return res.json({ valid: false });
+      }
+
+      if (Date.now() > session.expiresAt) {
+        activeAdminTokens.delete(token);
+        return res.json({ valid: false, error: "Session expirée" });
+      }
+
+      if (email && session.email !== email.toLowerCase().trim()) {
+        return res.json({ valid: false, error: "Email non correspondant" });
+      }
+
+      return res.json({ valid: true });
+    } catch (e) {
+      return res.json({ valid: false });
+    }
+  });
+
+  app.post("/api/admin/change-password", (req, res) => {
+    try {
+      const { token, currentPassword, newPassword } = req.body;
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ success: false, error: "Le nouveau mot de passe doit comporter au moins 6 caractères." });
+      }
+
+      const masterPassword = getAdminPassword();
+      const isTokenValid = token && activeAdminTokens.has(token);
+      const isCurrentPasswordValid = currentPassword && currentPassword.trim() === masterPassword.trim();
+
+      if (!isTokenValid && !isCurrentPasswordValid) {
+        return res.status(401).json({ success: false, error: "Non autorisé. Mot de passe actuel incorrect." });
+      }
+
+      setAdminPassword(newPassword.trim());
+      return res.json({ success: true, message: "Mot de passe administrateur mis à jour avec succès !" });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.post("/api/admin/logout", (req, res) => {
+    try {
+      const { token } = req.body;
+      if (token) activeAdminTokens.delete(token);
+      return res.json({ success: true });
+    } catch (e) {
+      return res.json({ success: true });
+    }
+  });
+
+
   // GET all shared games
   app.get("/api/games", (req, res) => {
     const games = loadSharedGames();

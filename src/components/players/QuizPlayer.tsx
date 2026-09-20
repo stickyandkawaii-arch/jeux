@@ -13,13 +13,15 @@ interface QuizPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isFullScreen?: boolean;
 }
 
 export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isFullScreen = false
 }) => {
   const questions = gameData.questions || [];
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -91,16 +93,26 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800">{title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{description}</p>
+    <div className={`max-w-2xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100'}`}>
+      {!isFullScreen && (
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h2 className="text-xl font-bold text-slate-800">{title}</h2>
+            <p className="text-sm text-slate-500 mt-0.5">{description}</p>
+          </div>
+          <span className="text-xs font-semibold px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200">
+            Question {currentIndex + 1} / {questions.length}
+          </span>
         </div>
-        <span className="text-xs font-semibold px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200">
-          Question {currentIndex + 1} / {questions.length}
-        </span>
-      </div>
+      )}
+
+      {isFullScreen && (
+        <div className="flex justify-center mb-4">
+           <span className="text-xs font-bold px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">
+            Question {currentIndex + 1} / {questions.length}
+          </span>
+        </div>
+      )}
 
       <div className="mb-6">
         <h3 className="text-lg font-semibold text-slate-900 mb-4 leading-relaxed">

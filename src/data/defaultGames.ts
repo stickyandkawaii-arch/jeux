@@ -1,11 +1,11 @@
 import { GameItem } from '../types';
 
-export const DEFAULT_GAMES: GameItem[] = [
+const RAW_DEFAULT_GAMES: GameItem[] = [
   {
     id: 'game-178868',
     shortCode: '178868',
-    title: 'Gazette Septembre 2025',
-    description: 'Édition spéciale de la Gazette de Septembre 2025 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
+    title: 'Gazette Septembre 2026',
+    description: 'Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
     gameType: 'slidingpuzzle',
     category: 'Logique',
     creatorName: 'Sticky & Kawaii',
@@ -13,6 +13,7 @@ export const DEFAULT_GAMES: GameItem[] = [
     createdAt: 1726488000000,
     updatedAt: 1726488000000,
     accessType: 'members',
+    isDraft: false,
     data: {
       gridSize: 3,
       imageUrl: "/assets/logo.png",
@@ -499,3 +500,20 @@ export const DEFAULT_GAMES: GameItem[] = [
     stats: { playsCount: 0, completionsCount: 0 }
   }
 ];
+
+export const DEFAULT_GAMES: GameItem[] = RAW_DEFAULT_GAMES.map(g => {
+  const isGazetteSept = g.id === 'game-178868' || g.shortCode === '178868' || g.title.toLowerCase().includes('gazette septembre');
+  if (isGazetteSept) {
+    return {
+      ...g,
+      title: 'Gazette Septembre 2026',
+      description: 'Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
+      isDraft: false
+    };
+  }
+  return {
+    ...g,
+    isDraft: true
+  };
+});
+

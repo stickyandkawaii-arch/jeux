@@ -12,6 +12,7 @@
         "themeColor": { "type": "string", "description": "Color theme" },
         "createdAt": { "type": "number", "description": "Creation timestamp in ms" },
         "updatedAt": { "type": "number", "description": "Last update timestamp in ms" },
+        "isDraft": { "type": "boolean", "description": "Draft mode status (hidden from non-admins)" },
         "data": { "type": "any", "description": "Game configuration payload" },
         "settings": { "type": "any", "description": "Settings options" },
         "stats": { "type": "any", "description": "Play and completion counts" }

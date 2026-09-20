@@ -11,13 +11,15 @@ interface ScramblePlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isFullScreen?: boolean;
 }
 
 export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isFullScreen = false
 }) => {
   const items: ScrambleItem[] = Array.isArray(gameData) ? gameData : [
     { word: "REACT", hint: "Framework UI" },
@@ -100,14 +102,24 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
   }
 
   return (
-    <div className="max-w-xl mx-auto p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100">
-      <div className="text-center mb-6">
-        <h2 className="text-xl font-bold text-slate-800">{title}</h2>
-        <p className="text-sm text-slate-500 mt-1">{description}</p>
-        <span className="inline-block mt-3 text-xs font-semibold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
-          Mot {currentIndex + 1} / {items.length}
-        </span>
-      </div>
+    <div className={`max-w-xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100'}`}>
+      {!isFullScreen && (
+        <div className="text-center mb-6">
+          <h2 className="text-xl font-bold text-slate-800">{title}</h2>
+          <p className="text-sm text-slate-500 mt-1">{description}</p>
+          <span className="inline-block mt-3 text-xs font-semibold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
+            Mot {currentIndex + 1} / {items.length}
+          </span>
+        </div>
+      )}
+
+      {isFullScreen && (
+        <div className="flex justify-center mb-4">
+           <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-100">
+            Mot {currentIndex + 1} / {items.length}
+          </span>
+        </div>
+      )}
 
       <div className="mb-6 p-4 bg-emerald-50/60 border border-emerald-200 rounded-xl flex items-start gap-3">
         <Lightbulb className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />

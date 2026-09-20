@@ -506,14 +506,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     return gameData;
   };
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveWithDraftStatus = (overrideDraft?: boolean) => {
     if (!title.trim()) {
       setError("Veuillez donner un titre à votre jeu.");
       return;
     }
 
     const gameData = getCurrentGameData();
+    const finalDraft = overrideDraft !== undefined ? overrideDraft : isDraft;
 
     const cleanCode = shortCode.trim().toUpperCase() || Math.floor(100000 + Math.random() * 900000).toString();
     const savedGame: GameItem = {
@@ -528,7 +528,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       createdAt: initialGame?.createdAt || Date.now(),
       accessType,
       releaseDate: releaseDate || undefined,
-      isDraft,
+      isDraft: finalDraft,
       featuredInHome,
       data: gameData,
       settings: initialGame?.settings || {
@@ -543,9 +543,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
     onSaveGame(savedGame);
 
-    if (isEditing && notifySubscribers) {
+    if (isEditing && notifySubscribers && !finalDraft) {
       setShowNotifyModal(true);
     }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSaveWithDraftStatus();
   };
 
   const handleExportPNG = async () => {
@@ -1567,15 +1572,23 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     Tester l'aperçu
                   </button>
                   <button
-                    type="submit"
-                    className={`px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
-                      isEditing
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
-                    }`}
+                    type="button"
+                    onClick={() => handleSaveWithDraftStatus(true)}
+                    className="px-5 py-3 font-extrabold rounded-full text-sm border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-2xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    title="Sauvegarder ce jeu en mode brouillon (masqué aux joueurs)"
+                  >
+                    <FileText className="w-4 h-4 text-amber-700" />
+                    <span>Enregistrer comme Brouillon</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWithDraftStatus(false)}
+                    className="px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 bg-[#FF758F] hover:bg-[#FF5277] text-white"
+                    title="Publier ce jeu pour qu'il soit immédiatement accessible"
                   >
                     <CheckCircle2 className="w-4 h-4 text-white" />
-                    {isEditing ? "Enregistrer les modifications" : "Enregistrer et publier le jeu"}
+                    <span>{isEditing ? "Enregistrer et Publier" : "Créer et Publier"}</span>
                   </button>
                 </div>
               </div>

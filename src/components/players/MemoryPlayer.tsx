@@ -12,6 +12,8 @@ interface MemoryPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  playerName?: string;
+  isFullScreen?: boolean;
 }
 
 interface Card {
@@ -27,7 +29,9 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  playerName,
+  isFullScreen = false
 }) => {
   const items: MemoryItem[] = Array.isArray(gameData) ? gameData : [
     { term: "France", match: "Paris" },
@@ -109,7 +113,9 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
     return (
       <div className="max-w-xl mx-auto p-8 bg-white rounded-2xl shadow-xl border border-slate-100 text-center">
         <Trophy className="w-16 h-16 text-violet-600 mx-auto mb-4 animate-bounce" />
-        <h2 className="text-2xl font-bold text-slate-800">Memory réussi !</h2>
+        <h2 className="text-2xl font-bold text-slate-800">
+          {playerName ? `Félicitations, ${playerName} !` : "Memory réussi !"}
+        </h2>
         <p className="text-slate-600 mt-2">{title}</p>
         <div className="my-6 p-6 bg-slate-50 rounded-2xl border border-slate-200 flex justify-around">
           <div>
@@ -132,19 +138,32 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100">
-      <div className="text-center mb-6">
-        <h2 className="text-xl font-bold text-slate-800">{title}</h2>
-        <p className="text-sm text-slate-500 mt-1">{description}</p>
-        <div className="mt-3 flex justify-center items-center gap-6 text-sm font-medium text-slate-500">
-          <span className="flex items-center gap-1 bg-slate-50 px-3 py-1 rounded-full border border-slate-200">
-            <Clock className="w-4 h-4 text-violet-500" /> {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s
+    <div className={`max-w-2xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100'}`}>
+      {!isFullScreen && (
+        <div className="text-center mb-6">
+          <h2 className="text-xl font-bold text-slate-800">{title}</h2>
+          <p className="text-sm text-slate-500 mt-1">{description}</p>
+          <div className="mt-3 flex justify-center items-center gap-6 text-sm font-medium text-slate-500">
+            <span className="flex items-center gap-1 bg-slate-50 px-3 py-1 rounded-full border border-slate-200">
+              <Clock className="w-4 h-4 text-violet-500" /> {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s
+            </span>
+            <span className="bg-violet-50 text-violet-700 px-3 py-1 rounded-full border border-violet-200">
+              Coups : {moves}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {isFullScreen && (
+        <div className="flex justify-between items-center mb-4 px-2">
+           <span className="flex items-center gap-1 bg-violet-50 text-violet-700 px-3 py-1 rounded-full border border-violet-100 text-xs font-bold">
+            <Clock className="w-3.5 h-3.5" /> {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s
           </span>
-          <span className="bg-violet-50 text-violet-700 px-3 py-1 rounded-full border border-violet-200">
+          <span className="bg-violet-50 text-violet-700 px-3 py-1 rounded-full border border-violet-100 text-xs font-bold">
             Coups : {moves}
           </span>
         </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
         {cards.map(card => {

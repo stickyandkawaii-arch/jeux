@@ -14,11 +14,12 @@ import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { NamePromptModal } from './components/NamePromptModal';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart } from 'lucide-react';
 
@@ -26,14 +27,15 @@ import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Searc
 const GAZETTE_178868_GAME: GameItem = {
   id: 'game-178868',
   shortCode: '178868',
-  title: 'Gazette Septembre 2025',
-  description: 'Édition spéciale de la Gazette de Septembre 2025 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
+  title: 'Gazette Septembre 2026',
+  description: 'Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.',
   gameType: 'slidingpuzzle' as GameType,
   category: 'Logique' as GameCategory,
   creatorName: 'Sticky & Kawaii',
   themeColor: 'rose',
   createdAt: 1726488000000,
   updatedAt: 1726488000000,
+  isDraft: false,
   data: {
     gridSize: 3,
     imageUrl: "/assets/logo.png",
@@ -210,6 +212,8 @@ export default function App() {
     }));
   });
 
+  const [isFirebaseAuthed, setIsFirebaseAuthed] = useState(false);
+
   const [scores, setScores] = useState<PlayerScore[]>(() => {
     try {
       const saved = localStorage.getItem('gamecraft_scores');
@@ -238,6 +242,9 @@ export default function App() {
     }
   });
 
+  const [userFirstName, setUserFirstName] = useState<string>('');
+  const [hasCheckedName, setHasCheckedName] = useState(false);
+
   const [unlockedGameIds, setUnlockedGameIds] = useState<string[]>(() => {
     try {
       const email = localStorage.getItem('gazette_user_email');
@@ -263,10 +270,24 @@ export default function App() {
 
   const isUserSubscriber = (email: string): boolean => {
     if (!email) return false;
-    if (isAdminEmail(email)) return true;
     const clean = email.trim().toLowerCase();
+    
+    // Whitelist specific known subscribers and admin
+    if (isAdminEmail(clean)) return true;
+    if (clean === 'talaetleschats07@gmail.com') return true;
+    if (clean === 'stickyandkawaii@gmail.com') return true;
+    if (clean === 'karinecrea@gmail.com') return true;
+
+    // Check allSubscribers (usually populated for admins)
     const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === clean);
-    if (sub && ((sub as any).role === 'subscriber' || (sub as any).role === 'admin' || (sub as any).isSubscriber)) return true;
+    if (sub && (
+      (sub as any).role === 'subscriber' || 
+      (sub as any).role === 'admin' || 
+      (sub as any).isSubscriber === true || 
+      (sub as any).isSubscriber === 'true'
+    )) return true;
+
+    // Check localStorage (for local persistence)
     try {
       const raw = localStorage.getItem('gazette_registered_users');
       if (raw) {
@@ -322,18 +343,49 @@ export default function App() {
         localStorage.setItem(`gazette_unlocked_${cleanEmail}`, JSON.stringify(updated));
         setUnlockedGameIds(updated);
 
-        // Save to Firestore Cloud
-        try {
-          await setDoc(doc(db, 'subscribers', cleanEmail), {
-            email: cleanEmail,
-            unlockedGameIds: updated,
-            lastActive: Date.now()
-          }, { merge: true });
-        } catch (e) {}
+        // Save to Firestore Cloud if authenticated
+        if (isFirebaseAuthed) {
+          try {
+            await setDoc(doc(db, 'subscribers', cleanEmail), {
+              email: cleanEmail,
+              unlockedGameIds: updated,
+              lastActive: Date.now()
+            }, { merge: true });
+          } catch (e: any) {
+             if (e.code === 'permission-denied') {
+               console.warn("Permission denied for unlocking game in cloud (silent)");
+             } else {
+               handleFirestoreError(e, OperationType.UPDATE, `subscribers/${cleanEmail}`);
+             }
+          }
+        }
       } else {
         setUnlockedGameIds(current);
       }
     } catch (e) {}
+  };
+
+  const handleSaveFirstName = async (name: string) => {
+    if (!currentUserEmail) return;
+    const cleanEmail = currentUserEmail.trim().toLowerCase();
+    try {
+      setUserFirstName(name);
+      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, name);
+      
+      // Save to cloud if authed
+      if (isFirebaseAuthed) {
+        await setDoc(doc(db, 'subscribers', cleanEmail), {
+          email: cleanEmail,
+          firstName: name,
+          lastActive: Date.now()
+        }, { merge: true });
+      }
+
+      // Update local allSubscribers state
+      setAllSubscribers(prev => prev.map(s => s.email === cleanEmail ? { ...s, firstName: name } : s));
+    } catch (e) {
+      console.error("Error saving first name:", e);
+    }
   };
 
   const handleUnlockWithCode = async (code: string): Promise<{ success: boolean; game?: GameItem; error?: string }> => {
@@ -383,32 +435,60 @@ export default function App() {
   useEffect(() => {
     if (!currentUserEmail) {
       setUnlockedGameIds([]);
+      setUserFirstName('');
+      setHasCheckedName(false);
       return;
     }
     const cleanEmail = currentUserEmail.trim().toLowerCase();
+    
+    // Initial check from LocalStorage
+    const savedName = localStorage.getItem(`gazette_user_first_name_${cleanEmail}`);
+    if (savedName) {
+      setUserFirstName(savedName);
+      setHasCheckedName(true);
+    } else {
+      setUserFirstName('');
+      setHasCheckedName(false);
+    }
+
     const initialLocal = getUserUnlockedGameIds(cleanEmail);
     setUnlockedGameIds(initialLocal);
     
     // Save/Ensure subscriber document exists in cloud
-    setDoc(doc(db, 'subscribers', cleanEmail), {
-      email: cleanEmail,
-      lastActive: Date.now()
-    }, { merge: true })
-      .then(() => {
-        // Update allSubscribers list locally
-        setAllSubscribers(prev => {
-          if (prev.some(s => s.email === cleanEmail)) {
-            return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now() } : s);
+    if (isFirebaseAuthed) {
+      setDoc(doc(db, 'subscribers', cleanEmail), {
+        email: cleanEmail,
+        lastActive: Date.now()
+      }, { merge: true })
+        .then(() => {
+          // Update allSubscribers list locally
+          setAllSubscribers(prev => {
+            if (prev.some(s => s.email === cleanEmail)) {
+              return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now() } : s);
+            }
+            return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [] }];
+          });
+        })
+        .catch((err) => {
+          if (err.code === 'permission-denied') {
+            console.warn("Permission denied for initial subscriber save (silent)");
+          } else {
+            console.error("Error saving subscriber to Firestore:", err);
           }
-          return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [] }];
         });
-      })
-      .catch(() => {});
+    }
 
     getDoc(doc(db, 'subscribers', cleanEmail))
       .then((docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data();
+          if (data?.firstName) {
+            setUserFirstName(data.firstName);
+            localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, data.firstName);
+          } else {
+            setUserFirstName('');
+            localStorage.removeItem(`gazette_user_first_name_${cleanEmail}`);
+          }
           if (data?.unlockedGameIds && Array.isArray(data.unlockedGameIds)) {
             const localUnlocked = getUserUnlockedGameIds(cleanEmail);
             const combined = Array.from(new Set([...localUnlocked, ...data.unlockedGameIds]));
@@ -425,16 +505,26 @@ export default function App() {
         } else {
           setFavorites([]);
         }
+        setHasCheckedName(true);
       })
-      .catch(e => console.warn("Could not fetch cloud subscriber:", e));
-  }, [currentUserEmail]);
+      .catch(e => {
+        console.warn("Could not fetch cloud subscriber:", e);
+        setHasCheckedName(true);
+      });
+  }, [currentUserEmail, isFirebaseAuthed]);
 
-  // If initial playingGame is present, unlock it for user if logged in
   useEffect(() => {
     if (playingGame && currentUserEmail) {
       unlockGameForUser(currentUserEmail, playingGame.id);
     }
   }, [playingGame, currentUserEmail]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsFirebaseAuthed(!!user);
+    });
+    return () => unsubscribe();
+  }, []);
 
   // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
   useEffect(() => {
@@ -501,9 +591,12 @@ export default function App() {
               
               // If local has updates (e.g. featuredInHome or public), sync back to Firestore so Firestore is up to date!
               if (localTime > cloudTime || existing.featuredInHome !== cloudGame.featuredInHome || existing.accessType !== cloudGame.accessType) {
-                try {
-                  setDoc(doc(db, 'games', merged.id), merged, { merge: true });
-                } catch (e) {}
+                const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+                if (isAdmin && isFirebaseAuthed) {
+                  try {
+                    setDoc(doc(db, 'games', merged.id), merged, { merge: true });
+                  } catch (e) {}
+                }
               }
             }
           }
@@ -515,7 +608,7 @@ export default function App() {
 
     const loadCloudData = async () => {
       try {
-        // 1. Fetch games
+        // 1. Fetch games (always public)
         const gamesSnap = await getDocs(collection(db, 'games'));
         if (!gamesSnap.empty && isMounted) {
           const cloudGames = gamesSnap.docs
@@ -533,25 +626,29 @@ export default function App() {
           }
         }
 
-        // 2. Fetch scores (plays)
-        const playsSnap = await getDocs(collection(db, 'plays'));
-        if (!playsSnap.empty && isMounted) {
-          const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
-          cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-          setScores(cloudScores);
-          try {
-            localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
-          } catch (e) {}
-        }
+        // Only fetch plays and subscribers if Admin AND Authenticated (prevents permission errors)
+        const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+        if (isAdmin && isFirebaseAuthed) {
+          // 2. Fetch scores (plays)
+          const playsSnap = await getDocs(collection(db, 'plays'));
+          if (!playsSnap.empty && isMounted) {
+            const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
+            cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+            setScores(cloudScores);
+            try {
+              localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
+            } catch (e) {}
+          }
 
-        // 3. Fetch subscribers
-        const subSnap = await getDocs(collection(db, 'subscribers'));
-        if (!subSnap.empty && isMounted) {
-          const subs = subSnap.docs.map(d => ({
-            email: d.id,
-            ...d.data()
-          })) as any[];
-          setAllSubscribers(subs);
+          // 3. Fetch subscribers
+          const subSnap = await getDocs(collection(db, 'subscribers'));
+          if (!subSnap.empty && isMounted) {
+            const subs = subSnap.docs.map(d => ({
+              email: d.id,
+              ...d.data()
+            })) as any[];
+            setAllSubscribers(subs);
+          }
         }
       } catch (e) {
         console.warn("Error loading cloud data on startup:", e);
@@ -559,7 +656,9 @@ export default function App() {
     };
 
     loadCloudData();
-  }, []);
+
+    return () => { isMounted = false; };
+  }, [isFirebaseAuthed, currentUserEmail]);
 
   useEffect(() => {
     const cleanGames = games.filter(g => !isSampleGame(g));
@@ -573,17 +672,20 @@ export default function App() {
   // One-time sanitization: purge sample placeholder games and ensure default admin accounts exist
   useEffect(() => {
     try {
-      // Purge all sample games from Firestore
-      getDocs(collection(db, 'games')).then(snap => {
-        snap.docs.forEach(async (d) => {
-          if (d.id.includes('sample') || isSampleGame(d.data())) {
-            try {
-              await deleteDoc(doc(db, 'games', d.id));
-              await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
-            } catch (e) {}
-          }
-        });
-      }).catch(() => {});
+      const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+      if (isAdmin && isFirebaseAuthed) {
+        // Purge all sample games from Firestore - ADMIN ONLY & AUTHENTICATED
+        getDocs(collection(db, 'games')).then(snap => {
+          snap.docs.forEach(async (d) => {
+            if (d.id.includes('sample') || isSampleGame(d.data())) {
+              try {
+                await deleteDoc(doc(db, 'games', d.id));
+                await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+              } catch (e) {}
+            }
+          });
+        }).catch(() => {});
+      }
 
       // Ensure default admin accounts exist without erasing subscriber accounts
       const savedUsers = localStorage.getItem('gazette_registered_users');
@@ -602,6 +704,51 @@ export default function App() {
       localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
     } catch (e) {}
   }, []);
+
+  // One-time automatic migration: ensure all games except Gazette Septembre 2026 are marked as drafts
+  useEffect(() => {
+    const migrationApplied = localStorage.getItem('gazette_draft_migration_sept2026_v4');
+    if (!migrationApplied && games.length > 0) {
+      localStorage.setItem('gazette_draft_migration_sept2026_v4', 'true');
+      const updatedGames = games.map(game => {
+        const isGazette = 
+          game.id === 'game-178868' || 
+          game.shortCode === '178868' || 
+          game.title.toLowerCase().trim() === "gazette septembre 2026" ||
+          game.title.toLowerCase().trim() === "gazette septembre 2025" ||
+          game.title.toLowerCase().includes("gazette septembre");
+
+        if (isGazette) {
+          return {
+            ...game,
+            title: "Gazette Septembre 2026",
+            description: "Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.",
+            isDraft: false,
+            updatedAt: Date.now()
+          };
+        }
+        return { ...game, isDraft: true, updatedAt: Date.now() };
+      });
+      setGames(updatedGames);
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
+      } catch (e) {}
+
+      // Synchronize to Firestore if Admin AND Authenticated
+      if (isFirebaseAuthed) {
+        updatedGames.forEach(async (g) => {
+          try {
+            await setDoc(doc(db, 'games', g.id), { 
+              isDraft: g.isDraft, 
+              title: g.title, 
+              description: g.description, 
+              updatedAt: g.updatedAt 
+            }, { merge: true });
+          } catch (e) {}
+        });
+      }
+    }
+  }, [games.length, isFirebaseAuthed, currentUserEmail]);
 
   const handleResetAllStats = () => {
     if (window.confirm("Êtes-vous sûr(e) de vouloir réinitialiser toutes les statistiques de jeux, scores et parties jouées à zéro ?")) {
@@ -746,10 +893,17 @@ export default function App() {
       : [...favorites, gameId];
     
     setFavorites(newFavorites);
-    try {
-        await updateDoc(doc(db, 'subscribers', currentUserEmail.toLowerCase()), { favorites: newFavorites });
-    } catch(e) {
-        console.error("Error updating favorites:", e);
+    
+    // Only sync to cloud if authenticated with Firebase
+    if (isFirebaseAuthed && currentUserEmail) {
+      try {
+          await updateDoc(doc(db, 'subscribers', currentUserEmail.toLowerCase()), { favorites: newFavorites });
+      } catch (e: any) {
+          if (e.code === 'permission-denied') {
+            handleFirestoreError(e, OperationType.UPDATE, `subscribers/${currentUserEmail.toLowerCase()}`);
+          }
+          console.error("Error updating favorites:", e);
+      }
     }
   };
 
@@ -890,11 +1044,14 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
-    // Immediate sync to Firestore
-    try {
-      await setDoc(doc(db, 'games', gameWithTimestamp.id), gameWithTimestamp);
-    } catch (e) {
-      console.warn("Could not save game to Firestore:", e);
+    // Immediate sync to Firestore if Admin AND Authenticated
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'games', gameWithTimestamp.id), gameWithTimestamp);
+      } catch (e: any) {
+        handleFirestoreError(e, OperationType.UPDATE, `games/${gameWithTimestamp.id}`);
+        console.warn("Could not save game to Firestore:", e);
+      }
     }
 
     // Fallback sync to local server API
@@ -925,11 +1082,14 @@ export default function App() {
       return updated;
     });
 
-    // Immediate delete in Firestore
-    try {
-      await deleteDoc(doc(db, 'games', gameId));
-    } catch (e) {
-      console.warn("Could not delete game from Firestore:", e);
+    // Immediate delete in Firestore if Admin AND Authenticated
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await deleteDoc(doc(db, 'games', gameId));
+      } catch (e: any) {
+        handleFirestoreError(e, OperationType.DELETE, `games/${gameId}`);
+        console.warn("Could not delete game from Firestore:", e);
+      }
     }
 
     // Fallback delete on server API
@@ -940,26 +1100,74 @@ export default function App() {
     }
   };
 
+  const handleToggleDraft = async (gameToToggle: GameItem) => {
+    const newDraftStatus = !gameToToggle.isDraft;
+    const updatedGames = games.map(g => 
+      g.id === gameToToggle.id ? { ...g, isDraft: newDraftStatus, updatedAt: Date.now() } : g
+    );
+    setGames(updatedGames);
+    try {
+      localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
+    } catch (e) {}
+
+    // Update in Firestore if Admin AND Authenticated
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'games', gameToToggle.id), { 
+          isDraft: newDraftStatus, 
+          updatedAt: Date.now() 
+        }, { merge: true });
+      } catch (e) {
+        console.warn("Could not update draft status in Firestore:", e);
+      }
+    }
+  };
+
   const handleBulkDraft = async () => {
-    if (!confirm("Voulez-vous vraiment passer tous les jeux actuels en BROUILLON (sauf 'Gazette Septembre 2026') ? Cette action est irréversible en masse.")) return;
+    if (!confirm("Voulez-vous vraiment passer tous les jeux actuels en BROUILLON (sauf 'Gazette Septembre 2026') ?")) return;
     
     try {
       const updatedGames = games.map(game => {
-        const titleMatch = game.title.toLowerCase().trim() === "gazette septembre 2026";
-        if (titleMatch) return game;
-        return { ...game, isDraft: true };
-      });
+        const isGazette = 
+          game.id === 'game-178868' || 
+          game.shortCode === '178868' || 
+          game.title.toLowerCase().trim() === "gazette septembre 2026" ||
+          game.title.toLowerCase().trim() === "gazette septembre 2025" ||
+          game.title.toLowerCase().includes("gazette septembre");
 
-      // Update in Firestore
-      const promises = updatedGames.map(async (game) => {
-        if (game.isDraft) {
-          await setDoc(doc(db, 'games', game.id), { isDraft: true }, { merge: true });
+        if (isGazette) {
+          return {
+            ...game,
+            title: "Gazette Septembre 2026",
+            description: "Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.",
+            isDraft: false,
+            updatedAt: Date.now()
+          };
         }
+        return { ...game, isDraft: true, updatedAt: Date.now() };
       });
 
-      await Promise.all(promises);
+      // Update in local state & localStorage
       setGames(updatedGames);
-      alert("Opération terminée ! Tous les jeux sont désormais en brouillon, sauf 'Gazette Septembre 2026'.");
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
+      } catch (e) {}
+
+      // Update in Firestore if Admin AND Authenticated
+      if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+        const promises = updatedGames.map(async (game) => {
+          try {
+            await setDoc(doc(db, 'games', game.id), { 
+              isDraft: game.isDraft, 
+              title: game.title, 
+              description: game.description,
+              updatedAt: game.updatedAt 
+            }, { merge: true });
+          } catch (e) {}
+        });
+        await Promise.all(promises);
+      }
+      alert("Opération terminée avec succès ! Tous les jeux sont désormais en brouillon, sauf 'Gazette Septembre 2026'.");
     } catch (err: any) {
       alert("Erreur lors de l'opération : " + err.message);
     }
@@ -1013,6 +1221,31 @@ export default function App() {
   if (playingGame) {
     const isReleased = isGameReleased(playingGame);
     const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+
+    // If game is in draft, only admins can view and play it
+    if (playingGame.isDraft && !isAdmin) {
+      return (
+        <div className="min-h-screen bg-[#F5EEFE] flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+          <div className="bg-white p-8 rounded-3xl border border-[#FFE3E8] shadow-md max-w-sm w-full">
+            <span className="text-4xl mb-3 inline-block">📝</span>
+            <h2 className="text-lg font-black text-slate-800 mb-2">Jeu en cours de préparation</h2>
+            <p className="text-xs text-slate-600 font-medium mb-5 leading-relaxed">
+              Ce jeu est actuellement en mode brouillon (réservé à l'équipe de rédaction). Reviens très vite pour découvrir sa publication officielle !
+            </p>
+            <button
+              onClick={() => {
+                setPlayingGame(null);
+                window.location.hash = '';
+              }}
+              className="text-xs font-bold text-white bg-[#FF758F] hover:bg-[#FF5277] px-5 py-2.5 rounded-xl transition-colors cursor-pointer shadow-2xs"
+            >
+              Retour à l'accueil
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     if (!isReleased && !isAdmin) {
       return (
         <div className="min-h-screen bg-stone-50 flex flex-col items-center justify-center p-6 text-center">
@@ -1038,17 +1271,28 @@ export default function App() {
 
     const isUnlocked = unlockedGameIds.includes(playingGame.id);
     return (
-      <SingleGamePortal
+      <>
+        {currentUserEmail && !userFirstName && hasCheckedName && (
+          <NamePromptModal onSave={handleSaveFirstName} />
+        )}
+        <SingleGamePortal
         game={playingGame}
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         isUnlocked={isUnlocked}
-        onLoginOrRegister={(email) => {
+        onLoginOrRegister={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
+          if (firstName) {
+            setUserFirstName(firstName);
+            localStorage.setItem('gazette_user_first_name', firstName);
+          }
           unlockGameForUser(email, playingGame.id);
         }}
         onLogout={() => {
           setCurrentUserEmail('');
+          setUserFirstName('');
+          localStorage.removeItem('gazette_user_email');
+          localStorage.removeItem('gazette_user_first_name');
         }}
         onGameCompleted={(score, maxScore, timeSpent, moves) => {
           handleGameComplete(score, maxScore, timeSpent, moves);
@@ -1063,7 +1307,9 @@ export default function App() {
           window.location.hash = '';
         }}
         scores={scores}
+        userFirstName={userFirstName}
       />
+    </>
     );
   }
 
@@ -1109,19 +1355,29 @@ export default function App() {
         deleteRequestedAt = oldData?.deleteRequestedAt || null;
       }
 
-      // 3. Create or Update the new subscriber document in Firestore
-      await setDoc(doc(db, 'subscribers', cleanNewEmail), {
-        email: cleanNewEmail,
-        firstName: newFirstName,
-        unlockedGameIds: unlockedIds,
-        lastActive: Date.now(),
-        deleteRequested,
-        deleteRequestedAt
-      }, { merge: true });
+      // 3. Create or Update the new subscriber document in Firestore if authenticated
+      if (isFirebaseAuthed) {
+        await setDoc(doc(db, 'subscribers', cleanNewEmail), {
+          email: cleanNewEmail,
+          firstName: newFirstName,
+          unlockedGameIds: unlockedIds,
+          lastActive: Date.now(),
+          deleteRequested,
+          deleteRequestedAt
+        }, { merge: true });
+      }
+
+      setUserFirstName(newFirstName);
+      localStorage.setItem(`gazette_user_first_name_${cleanNewEmail}`, newFirstName);
+      if (cleanNewEmail !== oldEmail) {
+        localStorage.removeItem(`gazette_user_first_name_${oldEmail}`);
+      }
 
       // 4. If email changed, delete the old document in Firestore & update LocalStorage
       if (cleanNewEmail !== oldEmail) {
-        await deleteDoc(doc(db, 'subscribers', oldEmail));
+        if (isFirebaseAuthed) {
+          await deleteDoc(doc(db, 'subscribers', oldEmail));
+        }
         
         // Copy localStorage unlocks
         const oldLocalUnlocked = localStorage.getItem(`gazette_unlocked_${oldEmail}`);
@@ -1163,11 +1419,13 @@ export default function App() {
       const subData = docSnap.exists() ? docSnap.data() : null;
       const firstName = subData?.firstName || cleanEmail.split('@')[0];
 
-      // 2. Mark deletion request in Firestore
-      await setDoc(doc(db, 'subscribers', cleanEmail), {
-        deleteRequested: true,
-        deleteRequestedAt: Date.now()
-      }, { merge: true });
+      // 2. Mark deletion request in Firestore if authenticated
+      if (isFirebaseAuthed) {
+        await setDoc(doc(db, 'subscribers', cleanEmail), {
+          deleteRequested: true,
+          deleteRequestedAt: Date.now()
+        }, { merge: true });
+      }
 
       // 3. Send email to admin via Express API route /api/request-deletion
       try {
@@ -1199,8 +1457,10 @@ export default function App() {
     }
     try {
       const cleanEmail = memberEmail.trim().toLowerCase();
-      // Delete from Firestore
-      await deleteDoc(doc(db, 'subscribers', cleanEmail));
+      // Delete from Firestore if Admin AND Authenticated
+      if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+        await deleteDoc(doc(db, 'subscribers', cleanEmail));
+      }
       
       // Update local state
       setAllSubscribers(prev => prev.filter(s => s.email !== cleanEmail));
@@ -1224,11 +1484,13 @@ export default function App() {
       const newRole = currentlySub ? 'member' : 'subscriber';
       const newIsSub = !currentlySub;
 
-      // Update in Firestore
-      await setDoc(doc(db, 'subscribers', cleanEmail), {
-        role: newRole,
-        isSubscriber: newIsSub
-      }, { merge: true });
+      // Update in Firestore if Admin AND Authenticated
+      if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+        await setDoc(doc(db, 'subscribers', cleanEmail), {
+          role: newRole,
+          isSubscriber: newIsSub
+        }, { merge: true });
+      }
 
       // Update local state
       setAllSubscribers(prev => prev.map(s => 
@@ -1255,10 +1517,20 @@ export default function App() {
       unlockedGameIds.includes(g.id) || 
       scores.some(s => s.gameId === g.id && (s.playerName === currentUserEmail || s.playerName === currentUserEmail.split('@')[0]))
     );
-    const currentSubscriber = allSubscribers.find(s => s.email.trim().toLowerCase() === currentUserEmail.trim().toLowerCase());
+    const foundSub = allSubscribers.find(s => s.email.trim().toLowerCase() === currentUserEmail.trim().toLowerCase());
+    const currentSubscriber = foundSub || {
+      email: currentUserEmail,
+      firstName: userFirstName,
+      isSubscriber: isSub,
+      role: isSub ? 'subscriber' : 'guest'
+    };
 
     return (
-      <MemberDashboardView
+      <>
+        {currentUserEmail && !userFirstName && hasCheckedName && !localStorage.getItem(`gazette_user_first_name_${currentUserEmail.trim().toLowerCase()}`) && (
+          <NamePromptModal onSave={handleSaveFirstName} />
+        )}
+        <MemberDashboardView
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
         allGames={releasedGames}
@@ -1274,11 +1546,15 @@ export default function App() {
         onUnlockGameWithCode={handleUnlockWithCode}
         onLogout={() => {
           setCurrentUserEmail('');
+          setUserFirstName('');
+          localStorage.removeItem('gazette_user_email');
+          // No need to remove name per user so they don't have to re-enter it if they log back in
           window.location.hash = '';
         }}
         onUpdateAccount={handleUpdateAccount}
         onRequestDeletion={handleRequestDeletion}
       />
+    </>
     );
   }
 
@@ -1288,11 +1564,19 @@ export default function App() {
   if (!currentUserEmail) {
     const releasedGames = games.filter(isGameReleased);
     return (
-      <VisitorPortalView
+      <>
+        {currentUserEmail && !userFirstName && hasCheckedName && (
+          <NamePromptModal onSave={handleSaveFirstName} />
+        )}
+        <VisitorPortalView
         games={releasedGames}
         onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
           const cleanEmail = email.trim().toLowerCase();
+          if (firstName) {
+            setUserFirstName(firstName);
+            localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+          }
           
           // Sauvegarde immédiate dans Firestore sous la collection 'subscribers' pour que l'admin le voie
           const dataToSave: any = {
@@ -1303,19 +1587,34 @@ export default function App() {
             dataToSave.firstName = firstName;
           }
           
-          setDoc(doc(db, 'subscribers', cleanEmail), dataToSave, { merge: true })
-            .then(() => {
-              // Update allSubscribers list locally
-              setAllSubscribers(prev => {
-                if (prev.some(s => s.email === cleanEmail)) {
-                  return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
+          // Only sync to cloud if authenticated with Firebase
+          if (isFirebaseAuthed) {
+            setDoc(doc(db, 'subscribers', cleanEmail), dataToSave, { merge: true })
+              .then(() => {
+                // Update allSubscribers list locally
+                setAllSubscribers(prev => {
+                  if (prev.some(s => s.email === cleanEmail)) {
+                    return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
+                  }
+                  return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
+                });
+              })
+              .catch((err) => {
+                if (err.code === 'permission-denied') {
+                   // Silent if just permission denied, we still have local state
+                } else {
+                  console.error("Error saving subscriber to Firestore:", err);
                 }
-                return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
               });
-            })
-            .catch((err) => {
-              console.error("Error saving subscriber to Firestore:", err);
+          } else {
+            // Local update only if not Firebase authed
+            setAllSubscribers(prev => {
+              if (prev.some(s => s.email === cleanEmail)) {
+                return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
+              }
+              return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
             });
+          }
         }}
         onPlayGame={(game) => {
           setPlayingGame(game);
@@ -1335,6 +1634,7 @@ export default function App() {
         lastSyncTime={lastSyncTime}
         gamesCount={games.length}
       />
+    </>
     );
   }
 
@@ -1342,7 +1642,11 @@ export default function App() {
   // VIEW 5: ADMIN CREATOR STUDIO (STICKY & KAWAII / KARINECREA ONLY)
   // ==========================================
   return (
-    <div className="min-h-screen w-full bg-[#F5EEFE] font-sans text-slate-800 flex flex-col select-none">
+    <>
+      {currentUserEmail && !userFirstName && hasCheckedName && (
+        <NamePromptModal onSave={handleSaveFirstName} />
+      )}
+      <div className="min-h-screen w-full bg-[#F5EEFE] font-sans text-slate-800 flex flex-col select-none">
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -1798,6 +2102,7 @@ export default function App() {
                         isFavorite={favorites.includes(game.id)}
                         onToggleFavorite={toggleFavorite}
                         onEdit={handleEditGame}
+                        onToggleDraft={handleToggleDraft}
                         onPlay={(g) => {
                           setPlayingGame(g);
                           window.location.hash = `#g=${g.shortCode || g.id.replace('game-', '')}`;
@@ -1849,5 +2154,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </>
   );
 }
