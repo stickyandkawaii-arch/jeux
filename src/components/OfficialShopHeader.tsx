@@ -145,6 +145,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
 
         <a
+          href="https://blog.stickyandkawaii.eu"
+          className="hover:text-[#4C2882] transition-colors py-1"
+        >
+          BLOG
+        </a>
+
+        <a
           href="https://stickyandkawaii.eu/contact"
           className="hover:text-[#4C2882] transition-colors py-1"
         >
@@ -181,6 +188,12 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
           >
             <span>THE SNAIL'S GAZETTE</span>
             <ExternalLink className="w-4 h-4" />
+          </a>
+          <a
+            href="https://blog.stickyandkawaii.eu"
+            className="block py-2 px-3 rounded-lg hover:bg-white"
+          >
+            BLOG
           </a>
           <a
             href="https://stickyandkawaii.eu/contact"
