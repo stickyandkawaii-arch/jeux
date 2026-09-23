@@ -8,6 +8,8 @@ export interface OfficialShopHeaderProps {
 
 export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentUserEmail, isSubscriber }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
+  const [mobileGazetteOpen, setMobileGazetteOpen] = useState(false);
   const isMemberConnected = Boolean(currentUserEmail) || Boolean(isSubscriber);
 
   return (
@@ -35,7 +37,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         <div className="flex items-center w-20 sm:w-32">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-1.5 text-stone-700 hover:text-[#5B2E91] rounded-lg hover:bg-stone-100 transition-colors"
+            className="md:hidden p-1.5 text-stone-700 hover:text-[#5B2E91] rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
             aria-label="Menu"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -74,7 +76,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
       </div>
 
-      {/* DESKTOP NAVIGATION BAR */}
+      {/* 3. DESKTOP NAVIGATION BAR */}
       <nav className="hidden md:flex items-center justify-center gap-8 lg:gap-12 pb-6 pt-3 text-sm sm:text-base font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
@@ -84,12 +86,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </a>
 
         <a
-          href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
+          href="https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes"
           className="hover:text-[#4C2882] transition-colors py-1"
         >
           NOUVEAUTES
         </a>
 
+        {/* BOUTIQUE WITH SUBMENU */}
         <div className="relative group">
           <a
             href="https://stickyandkawaii.eu/produits"
@@ -98,23 +101,30 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             <span>BOUTIQUE</span>
             <ChevronDown className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
           </a>
-          {/* DROPDOWN MENU */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-3 w-48 z-50 animate-fade-in">
+          {/* BOUTIQUE DROPDOWN */}
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in">
             <a
               href="https://stickyandkawaii.eu/produits"
-              className="block py-2 px-3 hover:bg-stone-50 rounded-lg text-xs text-stone-700 font-semibold"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
             >
               Tous les produits
             </a>
             <a
-              href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
-              className="block py-2 px-3 hover:bg-stone-50 rounded-lg text-xs text-stone-700 font-semibold"
+              href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
             >
-              Nouveautés
+              Hors collections
+            </a>
+            <a
+              href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
+            >
+              Anciennes collections
             </a>
           </div>
         </div>
 
+        {/* THE SNAIL'S GAZETTE WITH SUBMENU */}
         <div className="relative group">
           <a
             href="https://www.patreon.com/c/Stickyandkawaii62"
@@ -125,19 +135,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             <span>THE SNAIL'S GAZETTE</span>
             <ChevronDown className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
           </a>
-          {/* DROPDOWN MENU */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-3 w-56 z-50 animate-fade-in">
+          {/* GAZETTE DROPDOWN */}
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in">
             <a
               href="https://www.patreon.com/c/Stickyandkawaii62"
               target="_blank"
               rel="noopener noreferrer"
-              className="block py-2 px-3 hover:bg-stone-50 rounded-lg text-xs text-stone-700 font-semibold"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
             >
               S'abonner sur Patreon 🐌
             </a>
             <a
               href="https://jeux.stickyandkawaii.eu"
-              className="block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold"
+              className="block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors"
             >
               Salon des Jeux en ligne 🎮
             </a>
@@ -146,6 +156,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
 
         <a
           href="https://blog.stickyandkawaii.eu"
+          target="_blank"
+          rel="noopener noreferrer"
           className="hover:text-[#4C2882] transition-colors py-1"
         >
           BLOG
@@ -161,7 +173,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
-        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-3 animate-fade-in text-sm font-bold text-stone-800">
+        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in text-sm font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882]"
@@ -169,35 +181,104 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             ACCUEIL
           </a>
           <a
-            href="https://stickyandkawaii.eu/produits?sortField=createdAt&sortDirection=desc&category=&page=1"
-            className="block py-2 px-3 rounded-lg hover:bg-white"
+            href="https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes"
+            className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
           >
             NOUVEAUTES
           </a>
-          <a
-            href="https://stickyandkawaii.eu/produits"
-            className="block py-2 px-3 rounded-lg hover:bg-white"
-          >
-            BOUTIQUE
-          </a>
-          <a
-            href="https://www.patreon.com/c/Stickyandkawaii62"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block py-2 px-3 rounded-lg hover:bg-white text-rose-600 flex items-center justify-between"
-          >
-            <span>THE SNAIL'S GAZETTE</span>
-            <ExternalLink className="w-4 h-4" />
-          </a>
+          
+          {/* MOBILE BOUTIQUE ACCORDION / LINKS */}
+          <div className="rounded-lg bg-stone-100/70 p-2 space-y-1">
+            <div className="flex items-center justify-between px-2 py-1">
+              <a
+                href="https://stickyandkawaii.eu/produits"
+                className="text-stone-900 font-extrabold"
+              >
+                BOUTIQUE
+              </a>
+              <button
+                type="button"
+                onClick={() => setMobileBoutiqueOpen(!mobileBoutiqueOpen)}
+                className="p-1 text-stone-500 hover:text-stone-900"
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${mobileBoutiqueOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+            {mobileBoutiqueOpen && (
+              <div className="pl-3 pt-1 space-y-1 border-l-2 border-stone-300 ml-2">
+                <a
+                  href="https://stickyandkawaii.eu/produits"
+                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                >
+                  • Tous les produits
+                </a>
+                <a
+                  href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
+                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                >
+                  • Hors collections
+                </a>
+                <a
+                  href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
+                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                >
+                  • Anciennes collections
+                </a>
+              </div>
+            )}
+          </div>
+
+          {/* MOBILE THE SNAIL'S GAZETTE ACCORDION / LINKS */}
+          <div className="rounded-lg bg-stone-100/70 p-2 space-y-1">
+            <div className="flex items-center justify-between px-2 py-1">
+              <a
+                href="https://www.patreon.com/c/Stickyandkawaii62"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-rose-600 font-extrabold flex items-center gap-1.5"
+              >
+                <span>THE SNAIL'S GAZETTE</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setMobileGazetteOpen(!mobileGazetteOpen)}
+                className="p-1 text-stone-500 hover:text-stone-900"
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${mobileGazetteOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+            {mobileGazetteOpen && (
+              <div className="pl-3 pt-1 space-y-1 border-l-2 border-rose-300 ml-2">
+                <a
+                  href="https://www.patreon.com/c/Stickyandkawaii62"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-rose-600"
+                >
+                  • S'abonner sur Patreon 🐌
+                </a>
+                <a
+                  href="https://jeux.stickyandkawaii.eu"
+                  className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
+                >
+                  • Salon des Jeux en ligne 🎮
+                </a>
+              </div>
+            )}
+          </div>
+
           <a
             href="https://blog.stickyandkawaii.eu"
-            className="block py-2 px-3 rounded-lg hover:bg-white"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
           >
             BLOG
           </a>
           <a
             href="https://stickyandkawaii.eu/contact"
-            className="block py-2 px-3 rounded-lg hover:bg-white"
+            className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
           >
             ME CONTACTER
           </a>

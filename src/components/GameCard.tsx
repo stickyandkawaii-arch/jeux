@@ -84,9 +84,17 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'slidingpuzzle') {
     const imgUrl = data?.imageUrl || "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=300&auto=format&fit=crop&q=60";
     return (
-      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2 my-3 flex items-center gap-3">
-        <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#FCD34D] shrink-0 grid grid-cols-3 gap-0.5 bg-amber-200">
-          <img src={imgUrl} alt="Vignette" className="absolute inset-0 w-full h-full object-cover" />
+      <div 
+        className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2 my-3 flex items-center gap-3 select-none"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#FCD34D] shrink-0 grid grid-cols-3 gap-0.5 bg-amber-200 select-none">
+          <img 
+            src={imgUrl} 
+            alt="Vignette" 
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" 
+          />
           <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-0.5 pointer-events-none">
             {Array.from({ length: 9 }).map((_, i) => (
               <div key={i} className="border border-white/40 bg-black/10" />

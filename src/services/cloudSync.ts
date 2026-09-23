@@ -42,110 +42,6 @@ export function formatLastSyncTime(timestamp: number | null): string {
   return `${date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${timeStr}`;
 }
 
-/**
- * Performs a complete Cloud Backup & Sync with Firestore:
- * - Pushes all current local games to Firestore
- * - Removes any games from Firestore that were deleted locally (prevents zombie games)
- * - Pushes & merges player scores
- * - Syncs to local storage
- */
-export async function performCloudSync(
-  currentGames: GameItem[],
-  currentScores: PlayerScore[]
-): Promise<{
-  games: GameItem[];
-  scores: PlayerScore[];
-  syncedGamesCount: number;
-  syncedScoresCount: number;
-  timestamp: number;
-}> {
-  const now = Date.now();
-  const localGameIds = new Set(currentGames.map(g => g.id));
-
-  // 1. PUSH all current non-sample local games to Firestore
-  for (const game of currentGames) {
-    if (!isSampleGame(game)) {
-      try {
-        await setDoc(doc(db, 'games', game.id), game);
-      } catch (e) {
-        console.warn(`Error uploading game ${game.id} to cloud:`, e);
-      }
-    }
-  }
-
-  // 2. PULL & MERGE all valid games from Firestore to ensure no games are lost
-  let mergedGames = [...currentGames.filter(g => !isSampleGame(g))];
-  try {
-    const gamesSnap = await getDocs(collection(db, 'games'));
-    if (!gamesSnap.empty) {
-      const existingIds = new Set(mergedGames.map(g => g.id));
-      for (const d of gamesSnap.docs) {
-        const gData = d.data() as GameItem;
-        if (d.id.includes('sample') || isSampleGame(gData)) {
-          // Clean up sample games
-          try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
-        } else if (!existingIds.has(gData.id)) {
-          mergedGames.push(gData);
-        }
-      }
-    }
-  } catch (e) {
-    console.warn("Error fetching games in Firestore during sync:", e);
-  }
-
-  // 3. Fallback sync to server /api/games
-  try {
-    for (const game of currentGames) {
-      await fetch('/api/games', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(game)
-      });
-    }
-  } catch (e) {}
-
-  // 4. PULL & MERGE player scores from Firestore
-  let mergedScores = [...currentScores];
-  try {
-    // Push local scores
-    for (const score of currentScores) {
-      try {
-        await setDoc(doc(db, 'plays', score.id), score, { merge: true });
-      } catch (e) {}
-    }
-
-    // Pull cloud scores
-    const playsSnap = await getDocs(collection(db, 'plays'));
-    if (!playsSnap.empty) {
-      const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
-      const existingIds = new Set(mergedScores.map(s => s.id));
-      const newFromCloud = cloudScores.filter(s => !existingIds.has(s.id));
-      if (newFromCloud.length > 0) {
-        mergedScores = [...newFromCloud, ...mergedScores].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-      }
-    }
-  } catch (e) {
-    console.warn("Error syncing scores from Firestore:", e);
-  }
-
-  // 5. Store current merged data in LocalStorage
-  try {
-    localStorage.setItem('gamecraft_games', JSON.stringify(mergedGames));
-    localStorage.setItem('gamecraft_scores', JSON.stringify(mergedScores));
-    localStorage.setItem(LAST_SYNC_KEY, now.toString());
-  } catch (e) {
-    console.warn("Could not save to localStorage after sync:", e);
-  }
-
-  return {
-    games: mergedGames,
-    scores: mergedScores,
-    syncedGamesCount: mergedGames.length,
-    syncedScoresCount: mergedScores.length,
-    timestamp: now
-  };
-}
-
 export const isSampleGame = (g: any): boolean => {
   if (!g) return false;
   const id = String(g.id || '').toLowerCase();
@@ -161,9 +57,101 @@ export const isSampleGame = (g: any): boolean => {
   return false;
 };
 
+// Helper for timeout
+function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallbackValue), ms))
+  ]);
+}
+
 /**
- * Restores all games and scores directly from Cloud Firestore.
- * Replaces the local state and localStorage with Cloud data.
+ * Performs a complete Cloud Backup & Sync:
+ * 1. Bulk saves to Server `/api/backup/save` (instant & reliable)
+ * 2. Parallel syncs to Firestore (with safe timeouts)
+ * 3. Persists to LocalStorage
+ */
+export async function performCloudSync(
+  currentGames: GameItem[],
+  currentScores: PlayerScore[]
+): Promise<{
+  games: GameItem[];
+  scores: PlayerScore[];
+  syncedGamesCount: number;
+  syncedScoresCount: number;
+  timestamp: number;
+}> {
+  const now = Date.now();
+  const cleanGames = currentGames.filter(g => !isSampleGame(g));
+  const cleanScores = currentScores || [];
+
+  // 1. Instant bulk save to server
+  try {
+    await fetch('/api/backup/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ games: cleanGames, scores: cleanScores })
+    });
+  } catch (e) {
+    console.warn("Server backup save error:", e);
+  }
+
+  // 2. Parallel Firestore Push & Pull (with 3-second timeout protection so it never freezes)
+  try {
+    const firestoreSyncPromise = (async () => {
+      // Push games
+      await Promise.allSettled(
+        cleanGames.map(game => setDoc(doc(db, 'games', game.id), game))
+      );
+
+      // Push scores
+      await Promise.allSettled(
+        cleanScores.map(score => setDoc(doc(db, 'plays', score.id), score, { merge: true }))
+      );
+
+      // Pull cloud games if available
+      const gamesSnap = await getDocs(collection(db, 'games'));
+      let mergedGames = [...cleanGames];
+      if (!gamesSnap.empty) {
+        const existingIds = new Set(mergedGames.map(g => g.id));
+        for (const d of gamesSnap.docs) {
+          const gData = d.data() as GameItem;
+          if (d.id.includes('sample') || isSampleGame(gData)) {
+            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+          } else if (!existingIds.has(gData.id)) {
+            mergedGames.push(gData);
+          }
+        }
+      }
+
+      return mergedGames;
+    })();
+
+    await withTimeout(firestoreSyncPromise, 3500, cleanGames);
+  } catch (e) {
+    console.warn("Firestore sync warning (fallback to server active):", e);
+  }
+
+  // 3. Store current data in LocalStorage
+  try {
+    localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
+    localStorage.setItem('gamecraft_scores', JSON.stringify(cleanScores));
+    localStorage.setItem(LAST_SYNC_KEY, now.toString());
+  } catch (e) {
+    console.warn("Could not save to localStorage after sync:", e);
+  }
+
+  return {
+    games: cleanGames,
+    scores: cleanScores,
+    syncedGamesCount: cleanGames.length,
+    syncedScoresCount: cleanScores.length,
+    timestamp: now
+  };
+}
+
+/**
+ * Restores all games and scores directly from Server Backup & Firestore.
  */
 export async function restoreFromCloud(): Promise<{
   games: GameItem[];
@@ -171,50 +159,44 @@ export async function restoreFromCloud(): Promise<{
   timestamp: number;
 }> {
   const now = Date.now();
-
-  // 1. Fetch all games from Firestore
   let cloudGames: GameItem[] = [];
-  try {
-    const gamesSnap = await getDocs(collection(db, 'games'));
-    if (!gamesSnap.empty) {
-      for (const d of gamesSnap.docs) {
-        const gData = d.data() as GameItem;
-        if (d.id.includes('sample') || isSampleGame(gData)) {
-          // Permanently purge sample games from cloud
-          try {
-            await deleteDoc(doc(db, 'games', d.id));
-          } catch (e) {}
-        } else {
-          cloudGames.push(gData);
-        }
-      }
-    }
-  } catch (e) {
-    console.warn("Error fetching from Firestore during restore:", e);
-  }
+  let cloudScores: PlayerScore[] = [];
 
-  // Fallback to server API if needed
+  // 1. Fetch from Server API
   try {
     const res = await fetch('/api/games');
     if (res.ok) {
       const data = await res.json();
       if (data && data.games && Array.isArray(data.games)) {
-        const existingIds = new Set(cloudGames.map(g => g.id));
-        data.games.forEach((sg: GameItem) => {
-          if (!existingIds.has(sg.id) && !isSampleGame(sg)) {
-            cloudGames.push(sg);
-          }
-        });
+        cloudGames = data.games.filter((g: GameItem) => !isSampleGame(g));
       }
     }
   } catch (e) {}
 
-  // 2. Fetch all scores from Firestore
-  const playsSnap = await getDocs(collection(db, 'plays'));
-  const cloudScores: PlayerScore[] = playsSnap.docs.map(d => d.data() as PlayerScore);
+  // 2. Fetch from Firestore (with timeout)
+  try {
+    const firestoreFetchPromise = (async () => {
+      const gamesSnap = await getDocs(collection(db, 'games'));
+      if (!gamesSnap.empty) {
+        const existingIds = new Set(cloudGames.map(g => g.id));
+        for (const d of gamesSnap.docs) {
+          const gData = d.data() as GameItem;
+          if (!d.id.includes('sample') && !isSampleGame(gData) && !existingIds.has(gData.id)) {
+            cloudGames.push(gData);
+          }
+        }
+      }
 
-  // Sort scores by date descending
-  cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+      const playsSnap = await getDocs(collection(db, 'plays'));
+      if (!playsSnap.empty) {
+        cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
+      }
+    })();
+
+    await withTimeout(firestoreFetchPromise, 3500, null);
+  } catch (e) {
+    console.warn("Firestore restore fetch warning:", e);
+  }
 
   // 3. Save to LocalStorage
   if (cloudGames.length > 0) {
@@ -222,8 +204,12 @@ export async function restoreFromCloud(): Promise<{
       localStorage.setItem('gamecraft_games', JSON.stringify(cloudGames));
     } catch (e) {}
   }
+  if (cloudScores.length > 0) {
+    try {
+      localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
+    } catch (e) {}
+  }
   try {
-    localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
     localStorage.setItem(LAST_SYNC_KEY, now.toString());
   } catch (e) {}
 
@@ -232,6 +218,120 @@ export async function restoreFromCloud(): Promise<{
     scores: cloudScores,
     timestamp: now
   };
+}
+
+/**
+ * Exports all games, scores and settings as a downloadable .json file for Admin backup
+ */
+export function exportToJsonBackup(games: GameItem[], scores: PlayerScore[]) {
+  const cleanGames = games.filter(g => !isSampleGame(g));
+  const cleanScores = scores || [];
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const backupData = {
+    version: 2,
+    appName: "Sticky & Kawaii - Gazette & Jeux",
+    exportedAt: now.getTime(),
+    exportedDate: now.toISOString(),
+    totalGames: cleanGames.length,
+    totalScores: cleanScores.length,
+    games: cleanGames,
+    scores: cleanScores
+  };
+
+  const jsonString = JSON.stringify(backupData, null, 2);
+  const blob = new Blob([jsonString], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `sauvegarde_sticky_kawaii_${dateStr}_${timeStr}.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Imports a JSON file, validates its structure, uploads to server, and merges with local state
+ */
+export async function importFromJsonFile(file: File): Promise<{
+  success: boolean;
+  games: GameItem[];
+  scores: PlayerScore[];
+  gamesCount: number;
+  scoresCount: number;
+}> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = async (event) => {
+      try {
+        const text = event.target?.result as string;
+        if (!text) {
+          throw new Error("Le fichier est vide.");
+        }
+
+        const parsed = JSON.parse(text);
+        let importedGames: GameItem[] = [];
+        let importedScores: PlayerScore[] = [];
+
+        if (Array.isArray(parsed)) {
+          importedGames = parsed;
+        } else if (typeof parsed === 'object' && parsed !== null) {
+          importedGames = Array.isArray(parsed.games) ? parsed.games : [];
+          importedScores = Array.isArray(parsed.scores) ? parsed.scores : [];
+        }
+
+        const cleanGames = importedGames.filter(g => g && g.title && !isSampleGame(g));
+        if (cleanGames.length === 0 && importedScores.length === 0) {
+          throw new Error("Aucun jeu ou score valide trouvé dans ce fichier JSON.");
+        }
+
+        // Send to server
+        const res = await fetch('/api/backup/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: { games: cleanGames, scores: importedScores } })
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Erreur serveur lors de l'importation.");
+        }
+
+        const now = Date.now();
+        localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
+        if (importedScores.length > 0) {
+          localStorage.setItem('gamecraft_scores', JSON.stringify(importedScores));
+        }
+        localStorage.setItem(LAST_SYNC_KEY, now.toString());
+
+        // Also push to Firestore in background
+        Promise.allSettled([
+          ...cleanGames.map(g => setDoc(doc(db, 'games', g.id), g)),
+          ...importedScores.map(s => setDoc(doc(db, 'plays', s.id), s, { merge: true }))
+        ]).catch(() => {});
+
+        resolve({
+          success: true,
+          games: cleanGames,
+          scores: importedScores,
+          gamesCount: cleanGames.length,
+          scoresCount: importedScores.length
+        });
+      } catch (err: any) {
+        reject(err);
+      }
+    };
+
+    reader.onerror = () => {
+      reject(new Error("Erreur de lecture du fichier."));
+    };
+
+    reader.readAsText(file);
+  });
 }
 
 /**
@@ -270,7 +370,6 @@ export async function forceHardCacheReset(): Promise<void> {
           await caches.delete(k);
         }
       }
-      // Clean sample games from localStorage
       const saved = localStorage.getItem('gamecraft_games');
       if (saved) {
         try {
@@ -281,11 +380,9 @@ export async function forceHardCacheReset(): Promise<void> {
           }
         } catch (e) {}
       }
-      // Reload bypassing cache
       window.location.reload();
     }
   } catch (e) {
     window.location.reload();
   }
 }
-

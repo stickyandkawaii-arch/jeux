@@ -15,11 +15,10 @@ import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged } from './firebase';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
-import { NamePromptModal } from './components/NamePromptModal';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart } from 'lucide-react';
 
@@ -852,6 +851,42 @@ export default function App() {
     }
   };
 
+  // JSON Export for Admin
+  const handleExportJson = () => {
+    try {
+      exportToJsonBackup(games, scores);
+      setSyncToast({ message: '📥 Sauvegarde JSON téléchargée avec succès !', type: 'success' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (e: any) {
+      setSyncToast({ message: `⚠️ Erreur d'exportation : ${e.message}`, type: 'error' });
+      setTimeout(() => setSyncToast(null), 4000);
+    }
+  };
+
+  // JSON Import for Admin
+  const handleImportJson = async (file: File) => {
+    try {
+      const result = await importFromJsonFile(file);
+      if (result.games && result.games.length > 0) {
+        setGames(result.games);
+      }
+      if (result.scores && result.scores.length > 0) {
+        setScores(result.scores);
+      }
+      setLastSyncTime(Date.now());
+      setSyncToast({
+        message: `🎉 Importation réussie : ${result.gamesCount} jeux et ${result.scoresCount} scores restaurés !`,
+        type: 'success'
+      });
+      setTimeout(() => setSyncToast(null), 4500);
+    } catch (e: any) {
+      console.error("JSON import error:", e);
+      setSyncToast({ message: `⚠️ Échec de l'importation JSON : ${e.message}`, type: 'error' });
+      setTimeout(() => setSyncToast(null), 4500);
+      throw e;
+    }
+  };
+
   // Scheduled Cloud Sync (Strictly 2 times per day: at 12:00 / 12h and 00:00 / 00h - Admin only)
   useEffect(() => {
     const checkAndRunScheduledSync = async () => {
@@ -1277,9 +1312,6 @@ export default function App() {
     const isUnlocked = unlockedGameIds.includes(playingGame.id);
     return (
       <>
-        {currentUserEmail && !userFirstName && hasCheckedName && (
-          <NamePromptModal onSave={handleSaveFirstName} />
-        )}
         <SingleGamePortal
         game={playingGame}
         currentUserEmail={currentUserEmail}
@@ -1534,9 +1566,6 @@ export default function App() {
 
     return (
       <>
-        {currentUserEmail && !userFirstName && hasCheckedName && !localStorage.getItem(`gazette_user_first_name_${currentUserEmail.trim().toLowerCase()}`) && (
-          <NamePromptModal onSave={handleSaveFirstName} />
-        )}
         <MemberDashboardView
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
@@ -1572,9 +1601,6 @@ export default function App() {
     const releasedGames = games.filter(isGameReleased);
     return (
       <>
-        {currentUserEmail && !userFirstName && hasCheckedName && (
-          <NamePromptModal onSave={handleSaveFirstName} />
-        )}
         <VisitorPortalView
         games={releasedGames}
         onLogin={(email, isNewAccount, firstName) => {
@@ -1652,9 +1678,6 @@ export default function App() {
   // ==========================================
   return (
     <>
-      {currentUserEmail && !userFirstName && hasCheckedName && (
-        <NamePromptModal onSave={handleSaveFirstName} />
-      )}
       <div className="min-h-screen w-full bg-[#F5EEFE] font-sans text-slate-800 flex flex-col select-none">
       <Header
         activeTab={activeTab}
@@ -2161,6 +2184,8 @@ export default function App() {
           isRestoring={isRestoringCloud}
           onBackup={handleManualCloudSync}
           onRestore={handleManualCloudRestore}
+          onExportJson={handleExportJson}
+          onImportJson={handleImportJson}
         />
       )}
 

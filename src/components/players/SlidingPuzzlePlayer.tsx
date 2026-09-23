@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, RefreshCw, Pause, Play } from 'lucide-react';
+import { ProtectedWatermarkOverlay } from '../ProtectedWatermarkOverlay';
 
 interface SlidingPuzzlePlayerProps {
   gameData: any;
@@ -125,7 +126,10 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   };
 
   return (
-    <div className={`w-full max-w-4xl mx-auto bg-white rounded-3xl ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'border-2 border-sky-200 shadow-xl p-6 sm:p-10 md:p-12'}`}>
+    <div 
+      className={`w-full max-w-4xl mx-auto bg-white rounded-3xl select-none ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'border-2 border-sky-200 shadow-xl p-6 sm:p-10 md:p-12'}`}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {!isFullScreen && (
         <div className="text-center mb-6 sm:mb-8">
           <span className="text-xs font-extrabold uppercase tracking-wider bg-sky-100 text-sky-900 px-4 py-1.5 rounded-full inline-block mb-3 shadow-2xs">
@@ -196,9 +200,13 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
       )}
 
       {/* Fluid responsive puzzle grid with seamless tiles and sky blue frame */}
-      <div className={`relative w-full max-w-md sm:max-w-lg md:max-w-xl mx-auto transition-all duration-300 ${isPaused ? 'blur-md pointer-events-none select-none' : ''}`}>
+      <div 
+        className={`relative w-full max-w-md sm:max-w-lg md:max-w-xl mx-auto transition-all duration-300 select-none ${isPaused ? 'blur-md pointer-events-none' : ''}`}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <div 
-          className="grid gap-0 w-full bg-slate-900 p-0 rounded-2xl overflow-hidden shadow-2xl border-4 border-sky-200"
+          className="grid gap-0 w-full bg-slate-900 p-0 rounded-2xl overflow-hidden shadow-2xl border-4 border-sky-200 relative select-none"
+          onContextMenu={(e) => e.preventDefault()}
           style={{ 
             aspectRatio: imageAspectRatio || 1,
             gridTemplateColumns: `repeat(${gridSize}, 1fr)`,
@@ -208,13 +216,19 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
           }}
         >
         {isCompleted && activeImageUrl ? (
-          <div className="relative w-full h-full col-span-full row-span-full animate-fade-in flex items-center justify-center bg-slate-950">
+          <div 
+            className="relative w-full h-full col-span-full row-span-full animate-fade-in flex items-center justify-center bg-slate-950 select-none"
+            onContextMenu={(e) => e.preventDefault()}
+          >
             <img
               src={activeImageUrl}
               alt={title}
-              className="w-full h-full object-cover"
+              draggable={false}
+              className="w-full h-full object-cover select-none pointer-events-none"
             />
-            <div className="absolute top-3 right-3 bg-emerald-600/90 backdrop-blur-xs text-white text-xs font-black px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5 animate-bounce">
+            {/* Filigrane de protection Sticky & Kawaii */}
+            <ProtectedWatermarkOverlay label="Sticky and Kawaii" showTag={false} />
+            <div className="absolute top-3 right-3 z-20 bg-emerald-600/90 backdrop-blur-xs text-white text-xs font-black px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5 animate-bounce">
               <span>✨ Reconstitué !</span>
             </div>
           </div>

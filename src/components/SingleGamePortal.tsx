@@ -38,6 +38,7 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { ProtectedWatermarkOverlay } from './ProtectedWatermarkOverlay';
 import { auth } from '../firebase';
 import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
@@ -954,16 +955,22 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       </p>
                     </div>
 
-                    <div className="relative rounded-2xl overflow-hidden border-4 border-white shadow-xl bg-slate-900 max-w-xs sm:max-w-sm mx-auto group">
+                    <div 
+                      className="relative rounded-2xl overflow-hidden border-4 border-white shadow-xl bg-slate-900 max-w-xs sm:max-w-sm mx-auto group select-none"
+                      onContextMenu={(e) => e.preventDefault()}
+                    >
                       <img
                         src={game.data?.imageUrl || '/assets/logo.png'}
                         alt={game.title}
-                        className="w-full h-auto object-contain max-h-72 mx-auto rounded-xl transition-transform duration-300 group-hover:scale-102"
+                        draggable={false}
+                        className="w-full h-auto object-contain max-h-72 mx-auto rounded-xl transition-transform duration-300 group-hover:scale-102 select-none pointer-events-none"
                       />
+                      {/* Filigrane de protection Sticky & Kawaii */}
+                      <ProtectedWatermarkOverlay label="Sticky and Kawaii" showTag={false} />
                       <button
                         type="button"
                         onClick={() => setShowFullImageModal(true)}
-                        className="absolute bottom-2.5 right-2.5 bg-black/75 hover:bg-black/90 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition-colors"
+                        className="absolute bottom-2.5 right-2.5 z-20 bg-black/75 hover:bg-black/90 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition-colors"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
                         <span>Agrandir</span>
@@ -1749,12 +1756,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       {/* FULLSCREEN IMAGE MODAL FOR PUZZLE RESULT */}
       {showFullImageModal && (
         <div 
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in select-none"
           onClick={() => setShowFullImageModal(false)}
+          onContextMenu={(e) => e.preventDefault()}
         >
           <div 
-            className="relative max-w-3xl max-h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center"
+            className="relative max-w-3xl max-h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center select-none"
             onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
           >
             <div className="w-full flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -1769,12 +1778,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="mt-4 overflow-auto max-h-[75vh] flex items-center justify-center">
+            <div 
+              className="mt-4 overflow-auto max-h-[75vh] flex items-center justify-center relative rounded-2xl overflow-hidden shadow-md group"
+              onContextMenu={(e) => e.preventDefault()}
+            >
               <img
                 src={game.data?.imageUrl || '/assets/logo.png'}
                 alt={game.title}
-                className="max-h-[70vh] w-auto object-contain rounded-xl shadow-md"
+                draggable={false}
+                className="max-h-[70vh] w-auto object-contain rounded-xl select-none pointer-events-none"
               />
+              {/* Filigrane de protection Sticky & Kawaii */}
+              <ProtectedWatermarkOverlay label="Sticky and Kawaii" showTag={true} />
             </div>
           </div>
         </div>

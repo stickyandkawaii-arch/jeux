@@ -9,6 +9,12 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
+const SCORES_FILE = path.join(process.cwd(), "shared_scores.json");
+const BACKUPS_DIR = path.join(process.cwd(), "backups");
+
+if (!fs.existsSync(BACKUPS_DIR)) {
+  try { fs.mkdirSync(BACKUPS_DIR, { recursive: true }); } catch (e) {}
+}
 
 function isSampleGameServer(g: any): boolean {
   if (!g) return false;
@@ -41,6 +47,64 @@ function saveSharedGames(games: any[]) {
     fs.writeFileSync(GAMES_FILE, JSON.stringify(games, null, 2), "utf-8");
   } catch (e) {
     console.error("Error writing shared_games.json:", e);
+  }
+}
+
+function loadSharedScores(): any[] {
+  try {
+    if (fs.existsSync(SCORES_FILE)) {
+      const content = fs.readFileSync(SCORES_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveSharedScores(scores: any[]) {
+  try {
+    fs.writeFileSync(SCORES_FILE, JSON.stringify(scores, null, 2), "utf-8");
+  } catch (e) {}
+}
+
+function createServerBackupSnapshot(games: any[], scores: any[], origin: string = 'manual') {
+  try {
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    }
+    const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : [];
+    const cleanScores = Array.isArray(scores) ? scores : [];
+    const now = new Date();
+    const isoString = now.toISOString().replace(/[:.]/g, '-');
+    const backupData = {
+      version: 2,
+      createdAt: Date.now(),
+      createdDate: now.toISOString(),
+      origin,
+      gamesCount: cleanGames.length,
+      scoresCount: cleanScores.length,
+      games: cleanGames,
+      scores: cleanScores
+    };
+
+    // Save latest
+    fs.writeFileSync(path.join(BACKUPS_DIR, "backup_latest.json"), JSON.stringify(backupData, null, 2), "utf-8");
+
+    // Save timestamped history
+    fs.writeFileSync(path.join(BACKUPS_DIR, `backup_${origin}_${isoString}.json`), JSON.stringify(backupData, null, 2), "utf-8");
+
+    // Clean old backups keeping last 20
+    const files = fs.readdirSync(BACKUPS_DIR).filter(f => f.startsWith('backup_') && f.endsWith('.json') && f !== 'backup_latest.json');
+    if (files.length > 20) {
+      files.sort().slice(0, files.length - 20).forEach(oldFile => {
+        try { fs.unlinkSync(path.join(BACKUPS_DIR, oldFile)); } catch (e) {}
+      });
+    }
+
+    return backupData;
+  } catch (e) {
+    console.error("Error creating server backup snapshot:", e);
+    return null;
   }
 }
 
@@ -356,6 +420,136 @@ async function startServer() {
       res.status(500).json({ success: false, error: err.message || "Erreur suppression jeu" });
     }
   });
+
+  // =========================================================================
+  // BACKUP & CLOUD RESTORE ENDPOINTS (ADMIN ONLY)
+  // =========================================================================
+
+  // Save complete backup on server
+  app.post("/api/backup/save", (req, res) => {
+    try {
+      const { games, scores } = req.body;
+      const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : loadSharedGames();
+      const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
+
+      saveSharedGames(cleanGames);
+      saveSharedScores(cleanScores);
+      const snapshot = createServerBackupSnapshot(cleanGames, cleanScores, 'admin_sync');
+
+      res.json({
+        success: true,
+        timestamp: Date.now(),
+        gamesCount: cleanGames.length,
+        scoresCount: cleanScores.length,
+        snapshot
+      });
+    } catch (err: any) {
+      console.error("Error in /api/backup/save:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde serveur" });
+    }
+  });
+
+  // Download complete JSON backup file
+  app.get("/api/backup/download", (req, res) => {
+    try {
+      const games = loadSharedGames();
+      const scores = loadSharedScores();
+      const backupData = {
+        version: 2,
+        exportedAt: Date.now(),
+        exportedDate: new Date().toISOString(),
+        site: "Sticky & Kawaii - Gazette",
+        gamesCount: games.length,
+        scoresCount: scores.length,
+        games,
+        scores
+      };
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', `attachment; filename="sticky_gazette_backup_${new Date().toISOString().slice(0, 10)}.json"`);
+      res.send(JSON.stringify(backupData, null, 2));
+    } catch (err: any) {
+      console.error("Error in /api/backup/download:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Import JSON backup file
+  app.post("/api/backup/import", (req, res) => {
+    try {
+      const { data } = req.body;
+      if (!data) {
+        return res.status(400).json({ success: false, error: "Contenu JSON vide ou invalide." });
+      }
+
+      let rawData = data;
+      if (typeof rawData === 'string') {
+        try {
+          rawData = JSON.parse(rawData);
+        } catch (e) {
+          return res.status(400).json({ success: false, error: "Le fichier n'est pas un JSON valide." });
+        }
+      }
+
+      let importedGames: any[] = [];
+      let importedScores: any[] = [];
+
+      if (Array.isArray(rawData)) {
+        importedGames = rawData;
+      } else if (typeof rawData === 'object' && rawData !== null) {
+        importedGames = Array.isArray(rawData.games) ? rawData.games : [];
+        importedScores = Array.isArray(rawData.scores) ? rawData.scores : [];
+      }
+
+      const validGames = importedGames.filter(g => g && g.title && !isSampleGameServer(g));
+      if (validGames.length === 0 && importedScores.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Aucun jeu ou score valide trouvé dans ce fichier JSON."
+        });
+      }
+
+      saveSharedGames(validGames);
+      if (importedScores.length > 0) {
+        saveSharedScores(importedScores);
+      }
+      createServerBackupSnapshot(validGames, importedScores, 'json_import');
+
+      res.json({
+        success: true,
+        gamesCount: validGames.length,
+        scoresCount: importedScores.length,
+        games: validGames,
+        scores: importedScores,
+        timestamp: Date.now()
+      });
+    } catch (err: any) {
+      console.error("Error in /api/backup/import:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur lors de l'importation JSON" });
+    }
+  });
+
+  // Automated 12h00 and 00h00 scheduled cloud backup runner on the server
+  let lastServerBackupSlot = "";
+  setInterval(() => {
+    try {
+      const now = new Date();
+      const h = now.getHours();
+      const m = now.getMinutes();
+      const slot = `${now.toISOString().slice(0, 10)}_${h >= 12 ? '12h' : '00h'}`;
+
+      if ((h === 12 && m === 0) || (h === 0 && m === 0) || (lastServerBackupSlot !== slot && (h === 12 || h === 0))) {
+        if (lastServerBackupSlot !== slot) {
+          lastServerBackupSlot = slot;
+          const games = loadSharedGames();
+          const scores = loadSharedScores();
+          createServerBackupSnapshot(games, scores, `scheduled_${h}h`);
+          console.log(`[Server] Sauvegarde automatique Cloud exécutée avec succès (${slot}) : ${games.length} jeux, ${scores.length} scores.`);
+        }
+      }
+    } catch (e) {
+      console.error("[Server] Erreur lors de la sauvegarde planifiée :", e);
+    }
+  }, 30000);
 
   // AI Game Generator endpoint using Gemini for all Wordwall-style game types
   app.post("/api/generate-game", async (req, res) => {
