@@ -181,6 +181,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     }
   };
 
+  const [resetKey, setResetKey] = useState(0);
+
   const handleResetGame = () => {
     setGameResult(null);
     setShowFullImageModal(false);
@@ -188,6 +190,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     setIsGamePaused(false);
     setPauseStart(null);
     setTotalPausedMs(0);
+    setResetKey(prev => prev + 1);
   };
 
   const category = getGameCategory(game);
@@ -1372,7 +1375,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 </div>
               )}
 
-              <div className="relative group w-full flex flex-col items-center">
+              <div key={`${game.id}-${resetKey}`} className="relative group w-full flex flex-col items-center">
                 <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-6xl bg-white rounded-[40px] shadow-2xl p-4 sm:p-8' : 'max-w-7xl'}`}>
                   {game.gameType === 'wordsearch' && (
                     <WordSearchPlayer

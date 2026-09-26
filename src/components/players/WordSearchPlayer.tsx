@@ -147,7 +147,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const hiddenWordBannerRef = useRef<HTMLDivElement>(null);
   
   // Timer & completion
-  const [startTime] = useState(Date.now());
+  const [startTime, setStartTime] = useState(Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
   const [versionCounter, setVersionCounter] = useState(1);
@@ -189,6 +189,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     setHiddenWordGuess('');
     setHiddenWordError(null);
     setIsFinished(false);
+    setElapsedSeconds(0);
+    setStartTime(Date.now());
     setActiveWordClue(null);
     setHighlightedClueCell(null);
     setHintedWordInfo(null);
