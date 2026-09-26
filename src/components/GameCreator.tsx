@@ -56,6 +56,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [releaseDate, setReleaseDate] = useState<string>(initialGame?.releaseDate || '');
   const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
+  const [allowPngDownload, setAllowPngDownload] = useState<boolean>(initialGame?.settings?.allowPngDownload ?? true);
 
   // Email notification to registered subscribers on edit only
   const [notifySubscribers, setNotifySubscribers] = useState(false);
@@ -531,9 +532,11 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       isDraft: finalDraft,
       featuredInHome,
       data: gameData,
-      settings: initialGame?.settings || {
-        allowRetry: true,
-        showLeaderboard: true
+      settings: {
+        ...(initialGame?.settings || {}),
+        allowRetry: initialGame?.settings?.allowRetry ?? true,
+        showLeaderboard: initialGame?.settings?.showLeaderboard ?? true,
+        allowPngDownload: allowPngDownload
       },
       stats: initialGame?.stats || {
         playsCount: 0,
@@ -1497,6 +1500,24 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     </label>
                   </div>
                 )}
+
+                {/* AUTORISER LE TÉLÉCHARGEMENT PNG */}
+                <div className="pt-2 border-t border-stone-200/60 mt-2">
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={allowPngDownload}
+                      onChange={(e) => setAllowPngDownload(e.target.checked)}
+                      className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
+                    />
+                    <div className="flex flex-col">
+                      <span className="font-black text-slate-800">🖼️ Autoriser les membres à télécharger le jeu en image PNG</span>
+                      <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
+                        Si coché, les membres pourront télécharger la fiche du jeu (la planche + les mots à chercher) en image PNG haute définition.
+                      </span>
+                    </div>
+                  </label>
+                </div>
               </div>
             </div>
 

@@ -41,6 +41,7 @@ interface WordSearchPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  allowPngDownload?: boolean;
   isPaused?: boolean;
   isFullScreen?: boolean;
 }
@@ -50,6 +51,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   onComplete,
   title,
   description,
+  allowPngDownload = true,
   isPaused = false,
   isFullScreen = false
 }) => {
@@ -154,6 +156,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const [isExporting, setIsExporting] = useState(false);
 
   const gridContainerRef = useRef<HTMLDivElement>(null);
+  const exportContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize grid: regenerate on each visit if requested, or load savedGrid
   const initGrid = () => {
@@ -664,17 +667,19 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     }, 8000);
   };
 
-  // Export grid to PNG
+  // Export grid to PNG (La planche + Les mots à chercher + Watermark "Tous droits réservés à Sticky and kawaii")
   const handleExportPNG = async () => {
-    if (!gridContainerRef.current) return;
+    const targetEl = exportContainerRef.current || gridContainerRef.current;
+    if (!targetEl) return;
     setIsExporting(true);
     try {
-      const dataUrl = await toPng(gridContainerRef.current, {
+      await new Promise(r => setTimeout(r, 200));
+      const dataUrl = await toPng(targetEl, {
         backgroundColor: '#ffffff',
         pixelRatio: 2
       });
       const link = document.createElement('a');
-      link.download = `${title || 'mots_meles'}_partie.png`;
+      link.download = `${title || 'mots_meles'}_fiche.png`;
       link.href = dataUrl;
       link.click();
     } catch (err) {
@@ -736,7 +741,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
       {clueMode === 'definitions' ? (
         // MODE DÉFINITION: Display rich clue cards (Text, Image, Audio)
-        <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
+        <div className="space-y-2.5 pr-1">
           <p className="text-[11px] text-slate-500 italic pb-1">
             Trouvez les mots associés à chaque indice dans la grille :
           </p>
@@ -843,7 +848,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       ) : (
         // MODE CLASSIQUE: WORD TAGS
         <>
-          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2 max-h-96 overflow-y-auto pr-1">
+          <ul className={`grid gap-2 pr-1 ${definitionsPosition === 'bottom' ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-1'}`}>
             {placedWords.map((p, idx) => {
               const found = foundWords.includes(p.word) || foundWords.includes(p.originalWord);
               const m = wordMedia[p.originalWord];
@@ -955,15 +960,17 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           </button>
 
           {/* EXPORT BUTTON */}
-          <button
-            type="button"
-            onClick={handleExportPNG}
-            disabled={isExporting}
-            title="Télécharger l'image de la grille"
-            className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
+          {allowPngDownload !== false && (
+            <button
+              type="button"
+              onClick={handleExportPNG}
+              disabled={isExporting}
+              title="Télécharger la fiche image (Planche + Mots à chercher)"
+              className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {/* PRINT BUTTON */}
           <button
@@ -1197,7 +1204,31 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
         </div>
       )}
 
-      {/* MAIN PLAYSPACE: GRID + WORD LIST POSITIONING */}
+      {/* EXPORTABLE MAIN BOARD CONTAINER (Planche + Mots à chercher + Watermark) */}
+      <div 
+        ref={exportContainerRef}
+        className="p-4 sm:p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-4"
+      >
+        {/* EXPORT HEADER */}
+        <div className="w-full pb-3 border-b border-slate-200/80 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              {title || 'Mots Mêlés'}
+            </h2>
+            {description && (
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                {description}
+              </p>
+            )}
+          </div>
+          <div className="text-right shrink-0">
+            <span className="px-3 py-1 bg-amber-100 text-amber-950 text-[10px] font-black uppercase rounded-xl border border-amber-200/80">
+              The Snail's Gazette
+            </span>
+          </div>
+        </div>
+
+        {/* MAIN PLAYSPACE: GRID + WORD LIST POSITIONING */}
       <div className={`grid gap-6 items-start ${
         definitionsPosition === 'bottom'
           ? 'grid-cols-1'
@@ -1371,6 +1402,15 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           </div>
         )}
 
+      </div>
+
+        {/* WATERMARK FOOTER AT BOTTOM RIGHT */}
+        <div className="w-full pt-3 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+          <span className="text-slate-400 font-bold">Salle de Jeux • Club des Mousquetaires</span>
+          <span className="font-extrabold text-slate-800">
+            Tous droits réservés à Sticky and kawaii
+          </span>
+        </div>
       </div>
 
       {/* WINNING CELEBRATION BOX */}

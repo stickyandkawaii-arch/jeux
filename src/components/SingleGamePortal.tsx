@@ -1382,6 +1382,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       gameData={game.data}
                       title={game.title}
                       description={game.description}
+                      allowPngDownload={game.settings?.allowPngDownload ?? true}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
                       isFullScreen={isFullScreen}

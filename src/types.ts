@@ -121,6 +121,7 @@ export interface GameItem {
     timeLimit?: number; // seconds
     allowRetry?: boolean;
     showLeaderboard?: boolean;
+    allowPngDownload?: boolean; // Permettre aux membres de télécharger le jeu en PNG
   };
   stats?: {
     playsCount: number;

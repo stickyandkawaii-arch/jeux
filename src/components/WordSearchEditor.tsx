@@ -2035,9 +2035,26 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
               </div>
             </div>
 
+            {/* PLACED WORDS LIST FOR PNG EXPORT */}
+            <div className="mt-4 pt-3 border-t border-slate-100 w-full">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 text-center">
+                Mots à trouver ({gridResult.placedWords.length}) :
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg mx-auto">
+                {gridResult.placedWords.map((p, idx) => (
+                  <span
+                    key={idx}
+                    className="px-2.5 py-1 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs font-extrabold text-slate-800 shadow-2xs"
+                  >
+                    {p.originalWord}
+                  </span>
+                ))}
+              </div>
+            </div>
+
             {/* HIDDEN WORD STATUS IN PREVIEW */}
             {gridResult.hiddenWord && (
-              <div className="mt-4 pt-3 border-t border-slate-100 w-full text-center">
+              <div className="mt-3 pt-2.5 border-t border-slate-100 w-full text-center">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-purple-700">
                   Solution cachée :
                 </div>
@@ -2046,6 +2063,14 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
                 </div>
               </div>
             )}
+
+            {/* WATERMARK FOOTER AT BOTTOM RIGHT */}
+            <div className="mt-4 pt-2.5 border-t border-slate-100 w-full flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+              <span>The Snail's Gazette</span>
+              <span className="font-extrabold text-slate-700">
+                Tous droits réservés à Sticky and kawaii
+              </span>
+            </div>
           </div>
 
           {/* TOGGLE WORD LIST ACCORDION (IMAGE 1 "AFFICHER LA LISTE DE MOTS") */}
@@ -2060,7 +2085,7 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
             </button>
 
               {showWordsListInPreview && (
-                <div className="mt-2 p-3 bg-white/70 rounded-xl border border-amber-200/60 max-h-56 overflow-y-auto space-y-3">
+                <div className="mt-2 p-3 bg-white/70 rounded-xl border border-amber-200/60 space-y-3">
                   <div>
                     <div className="text-[10px] font-mono font-extrabold uppercase text-slate-500 mb-1.5 flex items-center justify-between">
                       <span>{clueMode === 'definitions' ? 'Définitions & Énigmes générées' : 'Mots placés'} ({gridResult.placedWords.length}) :</span>
