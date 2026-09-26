@@ -13,6 +13,7 @@ import {
   generateWordSearchGrid, 
   GeneratedGridResult,
   HIGHLIGHT_COLORS,
+  DIRECTION_MAP,
   normalizeWord,
   EmptyCellsMode,
   EmptyCellColor,
@@ -482,72 +483,151 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
     const placed = gridResult.placedWords;
     const hidden = gridResult.hiddenWord;
 
-    // Highlight map for solutions
-    const highlightCellMap = new Map<string, string>();
+    const cellSize = 30;
+    const gap = 3;
+    const step = cellSize + gap;
+    const gridPx = size * step - gap;
+
+    // SVG Line capsules overlay for answers
+    let svgOverlay = '';
     if (withAnswers) {
-      placed.forEach((p, idx) => {
-        const color = HIGHLIGHT_COLORS[idx % HIGHLIGHT_COLORS.length].bg;
-        p.cells.forEach(cell => {
-          highlightCellMap.set(`${cell.r},${cell.c}`, color);
-        });
+      const svgLines = placed.map((p, idx) => {
+        const color = HIGHLIGHT_COLORS[idx % HIGHLIGHT_COLORS.length];
+        const x1 = p.start.c * step + cellSize / 2;
+        const y1 = p.start.r * step + cellSize / 2;
+        const x2 = p.end.c * step + cellSize / 2;
+        const y2 = p.end.r * step + cellSize / 2;
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color.border}" stroke-width="${cellSize * 0.82}" stroke-linecap="round" opacity="0.32" />
+                <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color.text}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4,3" opacity="0.75" />`;
+      }).join('\n');
+
+      svgOverlay = `
+        <svg style="position: absolute; top: 0; left: 0; width: ${gridPx}px; height: ${gridPx}px; pointer-events: none; z-index: 10;">
+          ${svgLines}
+        </svg>
+      `;
+    }
+
+    // Map hidden word cells if answers enabled
+    const hiddenWordSet = new Map<string, number>();
+    if (withAnswers && gridResult.hiddenWordCells) {
+      gridResult.hiddenWordCells.forEach(item => {
+        hiddenWordSet.set(`${item.r},${item.c}`, item.index + 1);
       });
     }
 
-    let gridHtml = `<div class="grid" style="display: grid; grid-template-columns: repeat(${size}, 32px); gap: 2px; justify-content: center; margin: 20px 0;">`;
+    let cellsHtml = '';
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         const char = grid[r][c];
         if (char === null) {
-          gridHtml += `<div style="width: 32px; height: 32px;"></div>`;
+          cellsHtml += `<div style="width: ${cellSize}px; height: ${cellSize}px;"></div>`;
         } else {
-          const bg = highlightCellMap.get(`${r},${c}`) || '#ffffff';
-          gridHtml += `
-            <div style="
-              width: 32px; 
-              height: 32px; 
-              display: flex; 
-              align-items: center; 
-              justify-content: center; 
-              font-family: monospace, sans-serif; 
-              font-size: 15px; 
-              font-weight: bold; 
-              border: 1px solid #d1d5db; 
-              background-color: ${bg};
-              border-radius: 4px;
-            ">
+          const hiddenIndex = hiddenWordSet.get(`${r},${c}`);
+          const isHidden = hiddenIndex !== undefined;
+
+          let cellStyle = `
+            width: ${cellSize}px; 
+            height: ${cellSize}px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; 
+            font-size: 14px; 
+            font-weight: 800; 
+            border: 1px solid ${isHidden ? '#a855f7' : '#e5e7eb'}; 
+            background-color: ${isHidden ? '#f3e8ff' : '#ffffff'};
+            border-radius: 6px;
+            color: ${isHidden ? '#6b21a8' : '#111827'};
+            position: relative;
+            z-index: 20;
+            box-shadow: ${isHidden ? '0 0 0 1.5px #c084fc' : 'none'};
+          `;
+
+          cellsHtml += `
+            <div style="${cellStyle}">
               ${char}
+              ${isHidden ? `<span style="position: absolute; top: -3px; right: -3px; background: #9333ea; color: white; border-radius: 50%; width: 13px; height: 13px; font-size: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900;">${hiddenIndex}</span>` : ''}
             </div>`;
         }
       }
     }
-    gridHtml += `</div>`;
+
+    const gridContainerHtml = `
+      <div style="display: flex; justify-content: center; margin: 20px 0;">
+        <div style="position: relative; display: inline-block;">
+          ${svgOverlay}
+          <div style="display: grid; grid-template-columns: repeat(${size}, ${cellSize}px); gap: ${gap}px; justify-content: center;">
+            ${cellsHtml}
+          </div>
+        </div>
+      </div>
+    `;
 
     const wordListHtml = `
-      <div style="margin-top: 25px;">
-        <h3 style="font-size: 16px; font-weight: bold; text-transform: uppercase; margin-bottom: 10px; border-bottom: 2px solid #333; padding-bottom: 4px;">
-          Mots à trouver (${placed.length}) :
+      <div style="margin-top: 24px; background: #f9fafb; padding: 16px 18px; border-radius: 12px; border: 1px solid #e5e7eb;">
+        <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #374151; margin: 0 0 12px 0; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px;">
+          <span>Mots à trouver (${placed.length})</span>
+          ${withAnswers ? '<span style="font-size: 11px; color: #6b7280; font-weight: 600;">(Solutions & Emplacements)</span>' : ''}
         </h3>
-        <div style="display: flex; flex-wrap: wrap; gap: 12px;">
-          ${placed.map(p => `
-            <div style="font-size: 14px; font-weight: 600; padding: 4px 8px; border: 1px solid #e5e7eb; border-radius: 6px;">
-              ${p.originalWord}
-            </div>
-          `).join('')}
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          ${placed.map((p, idx) => {
+            const color = HIGHLIGHT_COLORS[idx % HIGHLIGHT_COLORS.length];
+            const dirArrow = DIRECTION_MAP[p.direction]?.arrow || '';
+
+            if (withAnswers) {
+              return `
+                <div style="
+                  font-size: 12px; 
+                  font-weight: 700; 
+                  padding: 5px 10px; 
+                  background-color: ${color.bg}; 
+                  border: 1.5px solid ${color.border}; 
+                  color: ${color.text}; 
+                  border-radius: 8px;
+                  display: flex;
+                  align-items: center;
+                  gap: 6px;
+                ">
+                  <span>${p.originalWord}</span>
+                  <span style="font-size: 10px; opacity: 0.9; background: rgba(255,255,255,0.85); padding: 1px 4px; border-radius: 4px; font-family: monospace;">
+                    ${dirArrow} L${p.start.r + 1},C${p.start.c + 1}
+                  </span>
+                </div>
+              `;
+            } else {
+              return `
+                <div style="
+                  font-size: 12px; 
+                  font-weight: 600; 
+                  padding: 5px 10px; 
+                  background-color: #ffffff; 
+                  border: 1px solid #d1d5db; 
+                  color: #1f2937; 
+                  border-radius: 8px;
+                ">
+                  ${p.originalWord}
+                </div>
+              `;
+            }
+          }).join('')}
         </div>
       </div>
     `;
 
     const hiddenWordHtml = hidden ? `
-      <div style="margin-top: 25px; padding: 12px; border: 2px dashed #9333ea; border-radius: 8px; background: #faf5ff;">
-        <h4 style="margin: 0 0 6px 0; font-size: 14px; color: #581c87; text-transform: uppercase; font-weight: bold;">
+      <div style="margin-top: 18px; padding: 14px; border: 2px dashed #a855f7; border-radius: 12px; background: #faf5ff;">
+        <h4 style="margin: 0 0 4px 0; font-size: 12px; color: #7e22ce; text-transform: uppercase; font-weight: 800; letter-spacing: 0.05em;">
           ⭐ Mot Mystère / Solution cachée
         </h4>
-        <p style="margin: 0 0 8px 0; font-size: 12px; color: #4a044e;">
-          Les lettres restantes forment un mot ou une phrase secrète !
-          ${hiddenWordClue ? `<strong>Indice :</strong> ${hiddenWordClue}` : ''}
+        <p style="margin: 0 0 8px 0; font-size: 11px; color: #581c87;">
+          Les lettres inutilisées dans la grille forment la solution secrète !
+          ${hiddenWordClue ? `<br/><strong>Indice :</strong> ${hiddenWordClue}` : ''}
         </p>
-        <div style="display: flex; gap: 6px; font-weight: bold; font-size: 16px;">
-          ${withAnswers ? `<span style="color: #9333ea; letter-spacing: 2px;">${hidden}</span>` : hidden.split('').map(() => `<span style="border-bottom: 2px solid #9333ea; display: inline-block; width: 20px; text-align: center;">&nbsp;</span>`).join('')}
+        <div style="display: flex; gap: 6px; font-weight: 900; font-size: 16px; align-items: center;">
+          ${withAnswers 
+            ? `<span style="color: #6b21a8; background: #f3e8ff; padding: 5px 12px; border-radius: 8px; border: 1px solid #c084fc; letter-spacing: 3px;">${hidden}</span>` 
+            : hidden.split('').map(() => `<span style="border-bottom: 2.5px solid #a855f7; display: inline-block; width: 22px; height: 24px; text-align: center;">&nbsp;</span>`).join('')}
         </div>
       </div>
     ` : '';
@@ -558,19 +638,19 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
         <head>
           <title>${gameTitle} - ${withAnswers ? 'Corrigé' : 'Grille Vierge'}</title>
           <style>
-            body { font-family: system-ui, -apple-system, sans-serif; padding: 40px; color: #1f2937; max-width: 800px; margin: 0 auto; }
-            h1 { font-size: 24px; text-align: center; margin-bottom: 4px; }
-            .subtitle { font-size: 13px; text-align: center; color: #6b7280; margin-bottom: 20px; }
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 30px; color: #1f2937; max-width: 800px; margin: 0 auto; }
+            h1 { font-size: 22px; text-align: center; margin-bottom: 2px; color: #111827; }
+            .subtitle { font-size: 12px; text-align: center; color: #6b7280; font-weight: 600; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
             @media print {
               body { padding: 0; }
-              @page { margin: 1.5cm; }
+              @page { margin: 1cm; }
             }
           </style>
         </head>
         <body>
           <h1>${gameTitle}</h1>
-          <div class="subtitle">${withAnswers ? 'FICHE CORRIGÉ (SOLUTIONS SURLIGNÉES)' : 'GRILLE DE MOTS MÊLÉS À IMPRIMER'}</div>
-          ${gridHtml}
+          <div class="subtitle">${withAnswers ? 'FICHE CORRIGÉ (SOLUTIONS PAR CAPSULES)' : 'GRILLE DE MOTS MÊLÉS À IMPRIMER'}</div>
+          ${gridContainerHtml}
           ${hiddenWordHtml}
           ${wordListHtml}
           <script>

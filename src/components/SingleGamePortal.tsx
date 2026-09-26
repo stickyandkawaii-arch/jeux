@@ -38,6 +38,7 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { triggerMysteryWordConfetti } from '../utils/confetti';
 import { ProtectedWatermarkOverlay } from './ProtectedWatermarkOverlay';
 import { auth } from '../firebase';
 import { signInWithGoogleSecure } from '../lib/googleAuth';
@@ -91,7 +92,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       setIsPlaying(true);
     }
   }, [currentUserEmail]);
-  
+
   // Auth Form State for initial selection
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -102,7 +103,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const [showSaveProgressModal, setShowSaveProgressModal] = useState(false);
   const [saveModalEmail, setSaveModalEmail] = useState('');
   const [saveModalPassword, setSaveModalPassword] = useState('');
-  const [saveModalIsRegister, setSaveModalIsRegister] = useState(false); // default to false/smart so existing users connect smoothly
+  const [saveModalIsRegister, setSaveModalIsRegister] = useState(false);
   const [saveModalError, setSaveModalError] = useState<string | null>(null);
   const [saveSuccessToast, setSaveSuccessToast] = useState<string | null>(null);
 
@@ -116,6 +117,20 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     timeSpent: number;
     moves?: number;
   } | null>(null);
+
+  // Trigger success confetti on word search victory screen when mystery word was solved/present
+  React.useEffect(() => {
+    if (gameResult && game.gameType === 'wordsearch') {
+      const hasMysteryWord = !!game.data?.hiddenWord;
+      const solvedMysteryWord = hasMysteryWord && gameResult.score === gameResult.maxScore;
+      if (solvedMysteryWord || hasMysteryWord) {
+        const timer = setTimeout(() => {
+          triggerMysteryWordConfetti();
+        }, 350);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [gameResult, game.gameType, game.data?.hiddenWord]);
   const [showFullImageModal, setShowFullImageModal] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
 
@@ -1040,11 +1055,22 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                       {/* Mystery hidden word if present */}
                       {game.data?.hiddenWord && (
-                        <div className="mt-3 p-3.5 bg-white border-2 border-purple-200 rounded-2xl text-center space-y-1 shadow-2xs">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 block">
-                            ✨ Solution du Mot Caché Mystère Découvert ✨
-                          </span>
-                          <div className="text-2xl font-black text-purple-900 tracking-widest uppercase">
+                        <div className="mt-3 p-4 bg-gradient-to-r from-purple-50 via-pink-50/60 to-purple-50 border-2 border-purple-300 rounded-2xl text-center space-y-2 shadow-xs relative overflow-hidden">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-purple-700 flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5 text-purple-600 animate-pulse" />
+                              Mot Caché Mystère Découvert
+                            </span>
+                            <button
+                              type="button"
+                              onClick={triggerMysteryWordConfetti}
+                              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-black rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer flex items-center gap-1 shrink-0"
+                              title="Relancer les confettis !"
+                            >
+                              🎉 Confettis
+                            </button>
+                          </div>
+                          <div className="text-2xl sm:text-3xl font-black text-purple-900 tracking-widest uppercase">
                             {game.data.hiddenWord}
                           </div>
                           {game.data.hiddenWordClue && (

@@ -16,6 +16,7 @@ import {
   EMPTY_CELL_STYLES,
   normalizeWord
 } from '../../utils/wordSearchGenerator';
+import { triggerMysteryWordConfetti } from '../../utils/confetti';
 
 interface WordSearchPlayerProps {
   gameData: {
@@ -124,6 +125,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const [invalidCells, setInvalidCells] = useState<{ r: number; c: number }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{ r: number; c: number } | null>(null);
+  const hasMovedRef = useRef<boolean>(false);
   const invalidTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   
   // Clue & Hint single-word state
@@ -179,6 +181,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     setInvalidCells([]);
     setIsDragging(false);
     dragStartRef.current = null;
+    hasMovedRef.current = false;
     if (invalidTimeoutRef.current) clearTimeout(invalidTimeoutRef.current);
     if (finishTimeoutRef.current) clearTimeout(finishTimeoutRef.current);
     setIsWordFoundState(false);
@@ -263,7 +266,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       setRevealHiddenWord(true);
       setIsFinished(true);
       if (finishTimeoutRef.current) clearTimeout(finishTimeoutRef.current);
-      // NO setTimeout! The user can stay on the board and click "Voir mes résultats" when ready!
+      // Trigger festive confetti animation!
+      triggerMysteryWordConfetti();
     } else {
       setHiddenWordError("Ce n'est pas le bon mot mystère. Observez bien les lettres restantes non colorées dans la grille !");
     }
@@ -335,6 +339,9 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     const clickedLetters = cells.map(cell => gridData.grid[cell.r]?.[cell.c] || '').join('');
     const clickedLettersRev = [...cells].reverse().map(cell => gridData.grid[cell.r]?.[cell.c] || '').join('');
 
+    const clickedNorm = normalizeWord(clickedLetters, true).toUpperCase();
+    const clickedNormRev = normalizeWord(clickedLettersRev, true).toUpperCase();
+
     const cellCoordKeys = cells.map(c => `${c.r},${c.c}`);
     const cellCoordKeysRev = [...cellCoordKeys].reverse();
 
@@ -344,12 +351,13 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
       const pWord = p.word.toUpperCase();
       const pOrig = (p.originalWord || '').toUpperCase();
-      const pNorm = normalizeWord(p.originalWord || p.word, true);
+      const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
 
-      // Letter match
+      // Letter match (exact or accent-insensitive)
       if (pWord === clickedLetters || pWord === clickedLettersRev) return true;
       if (pOrig === clickedLetters || pOrig === clickedLettersRev) return true;
       if (pNorm === clickedLetters || pNorm === clickedLettersRev) return true;
+      if (pNorm === clickedNorm || pNorm === clickedNormRev) return true;
 
       // Coordinate match
       const pKeys = p.cells.map(c => `${c.r},${c.c}`);
@@ -368,6 +376,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       matching = gridData.placedWords.find(p => {
         if (foundWords.includes(p.word) || foundWords.includes(p.originalWord)) return false;
         const pWord = p.word.toUpperCase();
+        const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
         const pKeys = p.cells.map(c => `${c.r},${c.c}`);
         const pLen = pKeys.length;
 
@@ -384,7 +393,9 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           }
           // Or string prefix / suffix match
           if (clickedLetters.startsWith(pWord) || clickedLetters.endsWith(pWord) ||
-              clickedLettersRev.startsWith(pWord) || clickedLettersRev.endsWith(pWord)) {
+              clickedLettersRev.startsWith(pWord) || clickedLettersRev.endsWith(pWord) ||
+              clickedNorm.startsWith(pNorm) || clickedNorm.endsWith(pNorm) ||
+              clickedNormRev.startsWith(pNorm) || clickedNormRev.endsWith(pNorm)) {
             return true;
           }
         }
@@ -406,61 +417,149 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       setInvalidCells([]);
       setHighlightedClueCell(null);
       setHintedWordInfo(prev => (prev?.word === matching.originalWord || prev?.word === matching.word ? null : prev));
+      dragStartRef.current = null;
+      setIsDragging(false);
       return true;
     }
 
     return false;
   };
 
-  // Pointer Down on a cell: Supports both Drag start and First/Second click!
+  // Pointer Down on a cell: Supports letter-by-letter clicking, 2-click (start+end), and drag!
   const handleCellPointerDown = (r: number, c: number) => {
     if (isFinished || !gridData) return;
     const letter = gridData.grid[r]?.[c];
     if (letter === null || letter === '') return;
 
-    // If we have exactly 1 cell selected from a previous single click:
-    if (selectedCells.length === 1 && !isDragging) {
+    const clicked = { r, c };
+    hasMovedRef.current = false;
+
+    // Case 1: No cells currently selected -> start new word with this first letter
+    if (selectedCells.length === 0) {
+      setSelectedCells([clicked]);
+      dragStartRef.current = clicked;
+      setIsDragging(true);
+      setInvalidCells([]);
+      return;
+    }
+
+    // Case 2: Clicked on a cell that is ALREADY part of selectedCells
+    const existingIndex = selectedCells.findIndex(cell => cell.r === r && cell.c === c);
+    if (existingIndex !== -1) {
+      if (existingIndex === selectedCells.length - 1) {
+        // Clicked the very last cell: undo this last letter!
+        const updated = selectedCells.slice(0, -1);
+        setSelectedCells(updated);
+        dragStartRef.current = updated.length > 0 ? updated[0] : null;
+      } else {
+        // Clicked an earlier cell: truncate selection up to that cell
+        const updated = selectedCells.slice(0, existingIndex + 1);
+        setSelectedCells(updated);
+        dragStartRef.current = updated[0];
+      }
+      return;
+    }
+
+    // Case 3: Exactly 1 cell was selected from a previous single click
+    if (selectedCells.length === 1) {
       const first = selectedCells[0];
-      if (first.r === r && first.c === c) {
-        // Same cell clicked again: Deselect
-        setSelectedCells([]);
-        dragStartRef.current = null;
+      const dr = r - first.r;
+      const dc = c - first.c;
+      const isNeighbor = Math.abs(dr) <= 1 && Math.abs(dc) <= 1 && (dr !== 0 || dc !== 0);
+
+      if (isNeighbor) {
+        // Immediate adjacent neighbor: letter-by-letter click!
+        const nextSelection = [first, clicked];
+        setSelectedCells(nextSelection);
+        dragStartRef.current = first;
+        setIsDragging(true);
+
+        // Check if this 2-letter word is already a match
+        const matched = checkSelectionMatch(nextSelection);
+        if (matched) {
+          dragStartRef.current = null;
+          setIsDragging(false);
+        }
         return;
       }
 
-      // Try 2-click straight line:
-      const line = getLineCells(first, { r, c });
+      // Not immediate neighbor: try 2-click straight line (click start, click end of word)
+      const line = getLineCells(first, clicked);
       if (line) {
         const matched = checkSelectionMatch(line);
         if (matched) {
           dragStartRef.current = null;
+          setIsDragging(false);
           return;
         } else {
-          // Invalid 2-click line: flash and auto-clear!
+          // Straight line but doesn't form a word: flash invalid feedback
           triggerInvalidFeedback(line);
           dragStartRef.current = null;
+          setIsDragging(false);
           return;
         }
       } else {
-        // Not a straight line: start fresh selection from this new cell!
-        setSelectedCells([{ r, c }]);
-        dragStartRef.current = { r, c };
+        // Not adjacent and not in a straight line: start fresh selection at this new cell
+        setSelectedCells([clicked]);
+        dragStartRef.current = clicked;
         setIsDragging(true);
         setInvalidCells([]);
         return;
       }
     }
 
-    // Default: Start new selection (or drag) from this cell
-    dragStartRef.current = { r, c };
+    // Case 4: 2 or more cells were already selected (letter-by-letter continuation)
+    const first = selectedCells[0];
+    const last = selectedCells[selectedCells.length - 1];
+    const prev = selectedCells[selectedCells.length - 2];
+    const stepR = last.r - prev.r;
+    const stepC = last.c - prev.c;
+
+    // Check if clicked cell is the EXACT next step in this direction:
+    if (clicked.r === last.r + stepR && clicked.c === last.c + stepC) {
+      const nextSelection = [...selectedCells, clicked];
+      setSelectedCells(nextSelection);
+      dragStartRef.current = first;
+      setIsDragging(true);
+
+      // Check if adding this letter completes the word!
+      const matched = checkSelectionMatch(nextSelection);
+      if (matched) {
+        dragStartRef.current = null;
+        setIsDragging(false);
+      }
+      return;
+    }
+
+    // What if the user clicked further ahead in that same straight line?
+    const line = getLineCells(first, clicked);
+    const lineStepR = Math.sign(clicked.r - first.r);
+    const lineStepC = Math.sign(clicked.c - first.c);
+    if (line && lineStepR === stepR && lineStepC === stepC && line.length > selectedCells.length) {
+      setSelectedCells(line);
+      dragStartRef.current = first;
+      setIsDragging(true);
+      const matched = checkSelectionMatch(line);
+      if (matched) {
+        dragStartRef.current = null;
+        setIsDragging(false);
+      }
+      return;
+    }
+
+    // Otherwise, the user clicked outside the current line: start fresh word selection
+    setSelectedCells([clicked]);
+    dragStartRef.current = clicked;
     setIsDragging(true);
-    setSelectedCells([{ r, c }]);
     setInvalidCells([]);
   };
 
   // Pointer Enter (for Mouse Dragging):
   const handleCellPointerEnter = (r: number, c: number) => {
     if (!isDragging || !dragStartRef.current || !gridData) return;
+    if (dragStartRef.current.r === r && dragStartRef.current.c === c) return;
+
+    hasMovedRef.current = true;
     const letter = gridData.grid[r]?.[c];
     if (letter === null || letter === '') return;
 
@@ -474,15 +573,19 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const handlePointerUp = () => {
     if (!isDragging) return;
     setIsDragging(false);
-    dragStartRef.current = null;
 
-    if (selectedCells.length > 1) {
-      const matched = checkSelectionMatch(selectedCells);
-      if (!matched) {
-        triggerInvalidFeedback(selectedCells);
+    // Only validate or flash invalid IF THE USER WAS ACTUALLY DRAGGING (moved across cells)
+    if (hasMovedRef.current) {
+      dragStartRef.current = null;
+      if (selectedCells.length > 1) {
+        const matched = checkSelectionMatch(selectedCells);
+        if (!matched) {
+          triggerInvalidFeedback(selectedCells);
+        }
       }
     }
-    // If selectedCells.length === 1, keep it selected for the 2-click method!
+    // If it was a CLICK (no movement across cells):
+    // DO NOT clear selectedCells! The user is clicking letter by letter!
   };
 
   // Global window pointerup so drag release outside a cell is never lost
@@ -510,6 +613,9 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     const c = parseInt(cStr, 10);
     if (isNaN(r) || isNaN(c)) return;
 
+    if (dragStartRef.current.r === r && dragStartRef.current.c === c) return;
+
+    hasMovedRef.current = true;
     const line = getLineCells(dragStartRef.current, { r, c });
     if (line) {
       setSelectedCells(line);
@@ -1019,11 +1125,23 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           {/* ACTION BUTTON TO PROCEED TO FINAL SUMMARY IF SOLVED OR REVEALED */}
           {(isWordFoundState || revealHiddenWord) && (
             <div className="mt-4 pt-3.5 border-t border-purple-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-purple-900">
-                {isWordFoundState 
-                  ? "🎉 Bravo ! Vous avez découvert le mot secret ! Prenez le temps d'observer la grille terminée." 
-                  : "Partie terminée. La solution a été révélée."}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold text-purple-900">
+                  {isWordFoundState 
+                    ? "🎉 Bravo ! Vous avez découvert le mot secret ! Prenez le temps d'observer la grille terminée." 
+                    : "Partie terminée. La solution a été révélée."}
+                </p>
+                {isWordFoundState && (
+                  <button
+                    type="button"
+                    onClick={triggerMysteryWordConfetti}
+                    className="px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 text-[11px] font-black rounded-lg cursor-pointer transition-all active:scale-95 flex items-center gap-1 border border-purple-200"
+                    title="Relancer les confettis !"
+                  >
+                    🎊 Confettis
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => handleFinishWithMysteryWord(isWordFoundState)}
@@ -1113,21 +1231,39 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                   {selectedCells.map(c => gridData.grid[c.r]?.[c.c] || '').join('')}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium shrink-0">
-                  ({selectedCells.length} lettres)
+                  ({selectedCells.length} lettre{selectedCells.length > 1 ? 's' : ''})
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCells([]);
-                  dragStartRef.current = null;
-                }}
-                className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1 shadow-2xs shrink-0"
-                title="Annuler la sélection en cours"
-              >
-                <span>✕</span>
-                <span className="hidden sm:inline">Effacer</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {selectedCells.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matched = checkSelectionMatch(selectedCells);
+                      if (!matched) {
+                        triggerInvalidFeedback(selectedCells);
+                      }
+                    }}
+                    className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95 shadow-2xs flex items-center gap-1 cursor-pointer"
+                    title="Valider la sélection"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Valider</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCells([]);
+                    dragStartRef.current = null;
+                  }}
+                  className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
+                  title="Annuler la sélection en cours"
+                >
+                  <span>✕</span>
+                  <span className="hidden sm:inline">Effacer</span>
+                </button>
+              </div>
             </div>
           )}
 
