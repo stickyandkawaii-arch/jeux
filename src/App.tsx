@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { Header } from './components/Header';
@@ -208,7 +208,7 @@ export default function App() {
         completionsCount: 0,
         averageScore: 0
       }
-    }));
+    })).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   });
 
   const [isFirebaseAuthed, setIsFirebaseAuthed] = useState(false);
@@ -599,104 +599,140 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
-  useEffect(() => {
-    let isMounted = true;
+  const mergeCloudGamesWithLocal = useCallback((cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
+    const map = new Map<string, GameItem>();
 
-    const mergeCloudGamesWithLocal = (cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
-      const map = new Map<string, GameItem>();
-
-      // 1. Initialize with DEFAULT_GAMES
-      for (const g of DEFAULT_GAMES) {
-        if (!isSampleGame(g)) {
-          map.set(g.id, g);
-        }
+    // 1. Initialize with DEFAULT_GAMES
+    for (const g of DEFAULT_GAMES) {
+      if (!isSampleGame(g)) {
+        map.set(g.id, g);
       }
+    }
 
-      // 2. Merge local currentList (preserve recent user edits from localStorage / state)
-      for (const localGame of currentList) {
-        if (!isSampleGame(localGame)) {
-          const existing = map.get(localGame.id);
-          if (!existing) {
-            map.set(localGame.id, localGame);
-          } else {
-            const localTime = localGame.updatedAt || localGame.createdAt || 0;
-            const defaultTime = existing.updatedAt || existing.createdAt || 0;
-            if (localTime >= defaultTime) {
-              map.set(localGame.id, {
-                ...existing,
-                ...localGame,
-                accessType: localGame.accessType || existing.accessType || 'members',
-                featuredInHome: localGame.featuredInHome !== undefined ? localGame.featuredInHome : (existing.featuredInHome || false)
-              });
-            }
+    // 2. Merge local currentList (preserve recent user edits from localStorage / state)
+    for (const localGame of currentList) {
+      if (!isSampleGame(localGame)) {
+        const existing = map.get(localGame.id);
+        if (!existing) {
+          map.set(localGame.id, localGame);
+        } else {
+          const localTime = localGame.updatedAt || localGame.createdAt || 0;
+          const defaultTime = existing.updatedAt || existing.createdAt || 0;
+          if (localTime >= defaultTime) {
+            map.set(localGame.id, {
+              ...existing,
+              ...localGame,
+              accessType: localGame.accessType || existing.accessType || 'members',
+              featuredInHome: localGame.featuredInHome !== undefined ? localGame.featuredInHome : (existing.featuredInHome || false)
+            });
           }
         }
       }
+    }
 
-      // 3. Merge cloud games intelligently
-      for (const cloudGame of cloudList) {
-        if (!isSampleGame(cloudGame)) {
-          const existing = map.get(cloudGame.id);
-          if (!existing) {
-            map.set(cloudGame.id, cloudGame);
+    // 3. Merge cloud games intelligently
+    for (const cloudGame of cloudList) {
+      if (!isSampleGame(cloudGame)) {
+        const existing = map.get(cloudGame.id);
+        if (!existing) {
+          map.set(cloudGame.id, cloudGame);
+        } else {
+          const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
+          const localTime = existing.updatedAt || existing.createdAt || 0;
+
+          // If cloud version is strictly newer, use cloud, but preserve accessType / featuredInHome if cloud missed them
+          if (cloudTime > localTime) {
+            map.set(cloudGame.id, {
+              ...existing,
+              ...cloudGame,
+              accessType: cloudGame.accessType || existing.accessType || 'members',
+              featuredInHome: cloudGame.featuredInHome !== undefined ? cloudGame.featuredInHome : (existing.featuredInHome || false)
+            });
           } else {
-            const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
-            const localTime = existing.updatedAt || existing.createdAt || 0;
-
-            // If cloud version is strictly newer, use cloud, but preserve accessType / featuredInHome if cloud missed them
-            if (cloudTime > localTime) {
-              map.set(cloudGame.id, {
-                ...existing,
-                ...cloudGame,
-                accessType: cloudGame.accessType || existing.accessType || 'members',
-                featuredInHome: cloudGame.featuredInHome !== undefined ? cloudGame.featuredInHome : (existing.featuredInHome || false)
-              });
-            } else {
-              // Local is newer or equal: keep local version and update cloud doc if local has newer fields
-              const merged: GameItem = {
-                ...cloudGame,
-                ...existing,
-                accessType: existing.accessType || cloudGame.accessType || 'members',
-                featuredInHome: existing.featuredInHome !== undefined ? existing.featuredInHome : (cloudGame.featuredInHome || false)
-              };
-              map.set(cloudGame.id, merged);
-              
-              // If local has updates (e.g. featuredInHome or public), sync back to Firestore so Firestore is up to date!
-              if (localTime > cloudTime || existing.featuredInHome !== cloudGame.featuredInHome || existing.accessType !== cloudGame.accessType) {
-                const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
-                if (isAdmin && isFirebaseAuthed) {
-                  try {
-                    setDoc(doc(db, 'games', merged.id), merged, { merge: true });
-                  } catch (e) {}
-                }
+            // Local is newer or equal: keep local version and update cloud doc if local has newer fields
+            const merged: GameItem = {
+              ...cloudGame,
+              ...existing,
+              accessType: existing.accessType || cloudGame.accessType || 'members',
+              featuredInHome: existing.featuredInHome !== undefined ? existing.featuredInHome : (cloudGame.featuredInHome || false)
+            };
+            map.set(cloudGame.id, merged);
+            
+            // If local has updates (e.g. featuredInHome or public), sync back to Firestore so Firestore is up to date!
+            if (localTime > cloudTime || existing.featuredInHome !== cloudGame.featuredInHome || existing.accessType !== cloudGame.accessType) {
+              const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
+              if (isAdmin && isFirebaseAuthed) {
+                try {
+                  setDoc(doc(db, 'games', merged.id), merged, { merge: true });
+                } catch (e) {}
               }
             }
           }
         }
       }
+    }
 
-      return Array.from(map.values());
-    };
+    return Array.from(map.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  }, [currentUserEmail, isFirebaseAuthed]);
+
+  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
+  useEffect(() => {
+    let isMounted = true;
 
     const loadCloudData = async () => {
       try {
-        // 1. Fetch games (always public)
-        const gamesSnap = await getDocs(collection(db, 'games'));
-        if (!gamesSnap.empty && isMounted) {
-          const cloudGames = gamesSnap.docs
-            .map(d => d.data() as GameItem)
-            .filter(g => g && g.id && !isSampleGame(g));
-          
-          if (cloudGames.length > 0) {
-            setGames(prevGames => {
-              const merged = mergeCloudGamesWithLocal(cloudGames, prevGames);
-              try {
-                localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-              } catch (e) {}
-              return merged;
-            });
+        // 1. Fetch games from both Server API and Firestore for complete cloud synchronization
+        const cloudGamesList: GameItem[] = [];
+
+        // 1a. Server API games
+        try {
+          const res = await fetch('/api/games');
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.games)) {
+              data.games.forEach((g: GameItem) => {
+                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
+              });
+            }
           }
+        } catch (e) {}
+
+        // 1b. Firestore games
+        try {
+          const gamesSnap = await getDocs(collection(db, 'games'));
+          if (!gamesSnap.empty) {
+            const existingMap = new Map<string, GameItem>();
+            cloudGamesList.forEach(g => existingMap.set(g.id, g));
+
+            gamesSnap.docs.forEach(d => {
+              const gData = d.data() as GameItem;
+              if (gData && gData.id && !isSampleGame(gData)) {
+                const existing = existingMap.get(gData.id);
+                if (!existing) {
+                  existingMap.set(gData.id, gData);
+                } else {
+                  const fsTime = gData.updatedAt || gData.createdAt || 0;
+                  const serverTime = existing.updatedAt || existing.createdAt || 0;
+                  if (fsTime >= serverTime) {
+                    existingMap.set(gData.id, { ...existing, ...gData });
+                  }
+                }
+              }
+            });
+
+            cloudGamesList.length = 0;
+            cloudGamesList.push(...Array.from(existingMap.values()));
+          }
+        } catch (e) {}
+
+        if (cloudGamesList.length > 0 && isMounted) {
+          setGames(prevGames => {
+            const merged = mergeCloudGamesWithLocal(cloudGamesList, prevGames);
+            try {
+              localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+            } catch (e) {}
+            return merged;
+          });
         }
 
         // 2. Fetch subscribers from Server API (always fast and available)
@@ -970,7 +1006,13 @@ export default function App() {
     try {
       const result = await restoreFromCloud();
       if (result.games && result.games.length > 0) {
-        setGames(result.games);
+        setGames(prevGames => {
+          const merged = mergeCloudGamesWithLocal(result.games, prevGames);
+          try {
+            localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
       }
       setScores(result.scores);
       if (result.subscribers && result.subscribers.length > 0) {
@@ -1221,10 +1263,11 @@ export default function App() {
       } else {
         updatedList = [gameWithTimestamp, ...prev];
       }
+      const sorted = updatedList.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
       try {
-        localStorage.setItem('gamecraft_games', JSON.stringify(updatedList));
+        localStorage.setItem('gamecraft_games', JSON.stringify(sorted));
       } catch (e) {}
-      return updatedList;
+      return sorted;
     });
 
     setEditingGame(null);

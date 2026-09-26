@@ -205,13 +205,35 @@ export async function restoreFromCloud(): Promise<{
     const firestoreFetchPromise = (async () => {
       const gamesSnap = await getDocs(collection(db, 'games'));
       if (!gamesSnap.empty) {
-        const existingIds = new Set(cloudGames.map(g => g.id));
+        const gameMap = new Map<string, GameItem>();
+        cloudGames.forEach(g => { if (g && g.id) gameMap.set(g.id, g); });
+
         for (const d of gamesSnap.docs) {
           const gData = d.data() as GameItem;
-          if (!d.id.includes('sample') && !isSampleGame(gData) && !existingIds.has(gData.id)) {
-            cloudGames.push(gData);
+          if (gData && gData.id && !d.id.includes('sample') && !isSampleGame(gData)) {
+            const existing = gameMap.get(gData.id);
+            if (!existing) {
+              gameMap.set(gData.id, gData);
+            } else {
+              const fsTime = gData.updatedAt || gData.createdAt || 0;
+              const serverTime = existing.updatedAt || existing.createdAt || 0;
+              if (fsTime >= serverTime) {
+                gameMap.set(gData.id, {
+                  ...existing,
+                  ...gData,
+                  isDraft: gData.isDraft !== undefined ? gData.isDraft : existing.isDraft
+                });
+              } else {
+                gameMap.set(gData.id, {
+                  ...gData,
+                  ...existing,
+                  isDraft: existing.isDraft !== undefined ? existing.isDraft : gData.isDraft
+                });
+              }
+            }
           }
         }
+        cloudGames = Array.from(gameMap.values());
       }
 
       const playsSnap = await getDocs(collection(db, 'plays'));

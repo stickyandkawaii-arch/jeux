@@ -168,7 +168,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   };
 
   // Filter games based on active tab, access type (for free members), and category
-  const gamesListToDisplay = (allGames.length > 0 ? allGames : unlockedGames).filter(game => {
+  const filteredGames = (allGames.length > 0 ? allGames : unlockedGames).filter(game => {
     // Draft games are strictly hidden from members and subscribers
     if (game.isDraft) return false;
 
@@ -189,12 +189,16 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       if (accessFilter === 'club' && hasFullAccess) {
         return false;
       }
-    } else {
-      // For subscribers, we force accessFilter to 'all' logic (show everything)
-      // They don't see the UI filters anyway, but this ensures no accidental filtering
     }
 
     return true;
+  });
+
+  // Sort games by date: newest first
+  const gamesListToDisplay = [...filteredGames].sort((a, b) => {
+    const timeA = a.updatedAt || a.createdAt || 0;
+    const timeB = b.updatedAt || b.createdAt || 0;
+    return timeB - timeA;
   });
 
   return (
