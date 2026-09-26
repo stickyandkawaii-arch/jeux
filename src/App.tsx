@@ -214,12 +214,66 @@ export default function App() {
   const [isFirebaseAuthed, setIsFirebaseAuthed] = useState(false);
 
   const [scores, setScores] = useState<PlayerScore[]>(() => {
+    const defaultInitialScores: PlayerScore[] = [
+      {
+        id: "score-1790107698522-ieb02",
+        gameId: "game-178868",
+        playerName: "stickyandkawaii@gmail.com",
+        score: 50,
+        maxScore: 100,
+        timeSpentSeconds: 123,
+        completedAt: 1790107698522,
+        moves: 176,
+        isSubscriber: true
+      },
+      {
+        id: "score-1790107425628-ffx6m",
+        gameId: "game-178868",
+        playerName: "stickyandkawaii@gmail.com",
+        score: 50,
+        maxScore: 100,
+        timeSpentSeconds: 64,
+        completedAt: 1790107425628,
+        moves: 90,
+        isSubscriber: true
+      },
+      {
+        id: "score-1789761768806-4ecdm",
+        gameId: "game-178868",
+        playerName: "stickyandkawaii@gmail.com",
+        score: 51,
+        maxScore: 100,
+        timeSpentSeconds: 58,
+        completedAt: 1789761768806,
+        moves: 76,
+        isSubscriber: true
+      },
+      {
+        id: "score-1789741081129-myny1",
+        gameId: "game-178868",
+        playerName: "talaetleschats07@gmail.com",
+        score: 50,
+        maxScore: 100,
+        timeSpentSeconds: 247,
+        completedAt: 1789741081129,
+        moves: 178,
+        isSubscriber: true
+      }
+    ];
+
     try {
       const saved = localStorage.getItem('gamecraft_scores');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const map = new Map<string, PlayerScore>();
+          defaultInitialScores.forEach(s => map.set(s.id, s));
+          parsed.forEach(s => { if (s && s.id) map.set(s.id, s); });
+          return Array.from(map.values());
+        }
+      }
+    } catch (e) {}
+    return defaultInitialScores;
   });
 
   const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
@@ -230,8 +284,28 @@ export default function App() {
   const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
-  const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[]; role?: string; isSubscriber?: boolean; firstName?: string; deleteRequested?: boolean; deleteRequestedAt?: number }[]>([]);
+  const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[]; role?: string; isSubscriber?: boolean; firstName?: string; deleteRequested?: boolean; deleteRequestedAt?: number }[]>(() => {
+    try {
+      const saved = localStorage.getItem('gamecraft_subscribers');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {}
+    return [
+      { email: "talaetleschats07@gmail.com", firstName: "Tala", role: "subscriber", isSubscriber: true, unlockedGameIds: ["game-178868"], lastActive: 1789741081129, createdAt: 1789741081129 },
+      { email: "stickyandkawaii@gmail.com", firstName: "Sticky & Kawaii", role: "admin", isSubscriber: true, unlockedGameIds: ["game-178868"], lastActive: Date.now(), createdAt: 1789741081129 },
+      { email: "karinecrea@gmail.com", firstName: "Karine", role: "admin", isSubscriber: true, unlockedGameIds: [], lastActive: Date.now(), createdAt: 1789741081129 }
+    ];
+  });
   const [favorites, setFavorites] = useState<string[]>([]);
+
+  // Synchronize allSubscribers to localStorage whenever changed
+  useEffect(() => {
+    try {
+      localStorage.setItem('gamecraft_subscribers', JSON.stringify(allSubscribers));
+    } catch (e) {}
+  }, [allSubscribers]);
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
     try {
@@ -625,10 +699,56 @@ export default function App() {
           }
         }
 
-        // Only fetch plays and subscribers if Admin AND Authenticated (prevents permission errors)
+        // 2. Fetch subscribers from Server API (always fast and available)
+        try {
+          const resSubs = await fetch('/api/subscribers');
+          if (resSubs.ok && isMounted) {
+            const dataSubs = await resSubs.json();
+            if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0) {
+              setAllSubscribers(prev => {
+                const subMap = new Map<string, any>();
+                prev.forEach(s => { if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s); });
+                dataSubs.subscribers.forEach((s: any) => {
+                  if (s && s.email) {
+                    const key = s.email.trim().toLowerCase();
+                    const existing = subMap.get(key);
+                    if (!existing) subMap.set(key, s);
+                    else subMap.set(key, { ...existing, ...s });
+                  }
+                });
+                return Array.from(subMap.values());
+              });
+            }
+          }
+        } catch (e) {}
+
+        // 3. Fetch scores from Server API (fast and persists guest + subscriber plays)
+        try {
+          const resScores = await fetch('/api/scores');
+          if (resScores.ok && isMounted) {
+            const dataScores = await resScores.json();
+            if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0) {
+              setScores(prev => {
+                const scoreMap = new Map<string, PlayerScore>();
+                prev.forEach(s => { if (s && s.id) scoreMap.set(s.id, s); });
+                dataScores.scores.forEach((s: PlayerScore) => {
+                  if (s && s.id) scoreMap.set(s.id, s);
+                });
+                const mergedScores = Array.from(scoreMap.values());
+                mergedScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+                try {
+                  localStorage.setItem('gamecraft_scores', JSON.stringify(mergedScores));
+                } catch (e) {}
+                return mergedScores;
+              });
+            }
+          }
+        } catch (e) {}
+
+        // Only fetch plays and subscribers from Firestore if Admin AND Authenticated (prevents permission errors)
         const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
         if (isAdmin && isFirebaseAuthed) {
-          // 2. Fetch scores (plays)
+          // 4. Fetch scores (plays) from Firestore
           const playsSnap = await getDocs(collection(db, 'plays'));
           if (!playsSnap.empty && isMounted) {
             const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
@@ -639,14 +759,28 @@ export default function App() {
             } catch (e) {}
           }
 
-          // 3. Fetch subscribers
+          // 5. Fetch subscribers from Firestore
           const subSnap = await getDocs(collection(db, 'subscribers'));
           if (!subSnap.empty && isMounted) {
-            const subs = subSnap.docs.map(d => ({
+            const firestoreSubs = subSnap.docs.map(d => ({
               email: d.id,
               ...d.data()
             })) as any[];
-            setAllSubscribers(subs);
+            setAllSubscribers(prev => {
+              const subMap = new Map<string, any>();
+              prev.forEach(s => { if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s); });
+              firestoreSubs.forEach(s => {
+                if (s && s.email) {
+                  const key = s.email.trim().toLowerCase();
+                  const existing = subMap.get(key);
+                  if (!existing) subMap.set(key, s);
+                  else subMap.set(key, { ...existing, ...s });
+                }
+              });
+              const merged = Array.from(subMap.values());
+              try { localStorage.setItem('gamecraft_subscribers', JSON.stringify(merged)); } catch (e) {}
+              return merged;
+            });
           }
         }
       } catch (e) {
@@ -811,11 +945,14 @@ export default function App() {
     if (isSyncingCloud || isRestoringCloud) return;
     setIsSyncingCloud(true);
     try {
-      const result = await performCloudSync(games, scores);
+      const result = await performCloudSync(games, scores, allSubscribers);
       setGames(result.games);
       setScores(result.scores);
+      if (result.subscribers && result.subscribers.length > 0) {
+        setAllSubscribers(result.subscribers);
+      }
       setLastSyncTime(result.timestamp);
-      setSyncToast({ message: '☁️ Sauvegarde Cloud effectuée avec succès !', type: 'success' });
+      setSyncToast({ message: `☁️ Sauvegarde Cloud réussie : ${result.syncedGamesCount} jeux, ${result.syncedScoresCount} scores et ${result.syncedSubscribersCount || 0} abonnés synchronisés !`, type: 'success' });
       setTimeout(() => setSyncToast(null), 4000);
     } catch (e) {
       console.error("Manual cloud sync error:", e);
@@ -836,9 +973,12 @@ export default function App() {
         setGames(result.games);
       }
       setScores(result.scores);
+      if (result.subscribers && result.subscribers.length > 0) {
+        setAllSubscribers(result.subscribers);
+      }
       setLastSyncTime(result.timestamp);
       setSyncToast({
-        message: `☁️ Restauration réussie : ${result.games.length} jeux et ${result.scores.length} scores restaurés depuis le Cloud !`,
+        message: `☁️ Restauration réussie : ${result.games.length} jeux, ${result.scores.length} scores et ${result.subscribers?.length || 0} abonnés restaurés depuis le Cloud !`,
         type: 'success'
       });
       setTimeout(() => setSyncToast(null), 4000);
@@ -854,8 +994,8 @@ export default function App() {
   // JSON Export for Admin
   const handleExportJson = () => {
     try {
-      exportToJsonBackup(games, scores);
-      setSyncToast({ message: '📥 Sauvegarde JSON téléchargée avec succès !', type: 'success' });
+      exportToJsonBackup(games, scores, allSubscribers);
+      setSyncToast({ message: '📥 Sauvegarde JSON téléchargée avec succès (jeux, scores & abonnés) !', type: 'success' });
       setTimeout(() => setSyncToast(null), 4000);
     } catch (e: any) {
       setSyncToast({ message: `⚠️ Erreur d'exportation : ${e.message}`, type: 'error' });
@@ -873,9 +1013,12 @@ export default function App() {
       if (result.scores && result.scores.length > 0) {
         setScores(result.scores);
       }
+      if (result.subscribers && result.subscribers.length > 0) {
+        setAllSubscribers(result.subscribers);
+      }
       setLastSyncTime(Date.now());
       setSyncToast({
-        message: `🎉 Importation réussie : ${result.gamesCount} jeux et ${result.scoresCount} scores restaurés !`,
+        message: `🎉 Importation réussie : ${result.gamesCount} jeux, ${result.scoresCount} scores et ${result.subscribersCount || 0} abonnés restaurés !`,
         type: 'success'
       });
       setTimeout(() => setSyncToast(null), 4500);
@@ -898,9 +1041,12 @@ export default function App() {
       if (lastSlot !== slotId) {
         if (currentUserEmail && isAdminEmail(currentUserEmail)) {
           try {
-            const result = await performCloudSync(games, scores);
+            const result = await performCloudSync(games, scores, allSubscribers);
             setGames(result.games);
             setScores(result.scores);
+            if (result.subscribers && result.subscribers.length > 0) {
+              setAllSubscribers(result.subscribers);
+            }
             setLastSyncTime(result.timestamp);
             localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
             console.log(`[CloudSync] Synchronisation planifiée effectuée pour le créneau : ${slotId}`);
@@ -1216,7 +1362,12 @@ export default function App() {
   const handleGameComplete = (score: number, maxScore: number, timeSpent: number, moves?: number) => {
     if (!playingGame) return;
 
-    const resolvedPlayerName = currentUserEmail || 'Invité';
+    const isGuest = !currentUserEmail;
+    const isSub = isUserSubscriber(currentUserEmail) || Boolean(currentUserEmail);
+    const resolvedPlayerName = currentUserEmail 
+      ? currentUserEmail 
+      : (userFirstName ? `Invité (${userFirstName})` : 'Invité');
+
     const newScoreRecord: PlayerScore = {
       id: 'score-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
       gameId: playingGame.id,
@@ -1225,7 +1376,9 @@ export default function App() {
       maxScore,
       timeSpentSeconds: timeSpent,
       completedAt: Date.now(),
-      moves
+      moves,
+      isGuest,
+      isSubscriber: isSub
     };
 
     setScores(prev => {
@@ -1235,6 +1388,15 @@ export default function App() {
       } catch (e) {}
       return updated;
     });
+
+    // Send score immediately to server for persistence
+    try {
+      fetch('/api/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ score: newScoreRecord })
+      }).catch(() => {});
+    } catch (e) {}
 
     const updatedGame = {
       ...playingGame,
@@ -1375,50 +1537,58 @@ export default function App() {
     try {
       // 1. Check if the email is already in use by another subscriber
       if (cleanNewEmail !== oldEmail) {
-        const docSnap = await getDoc(doc(db, 'subscribers', cleanNewEmail));
-        if (docSnap.exists()) {
+        const docSnap = await getDoc(doc(db, 'subscribers', cleanNewEmail)).catch(() => null);
+        if (docSnap && docSnap.exists()) {
           return { success: false, error: "Cette adresse e-mail est déjà utilisée par un autre membre." };
         }
       }
 
       // 2. Fetch the old subscriber document to get unlockedGameIds and stats
-      const oldDocSnap = await getDoc(doc(db, 'subscribers', oldEmail));
+      const oldDocSnap = await getDoc(doc(db, 'subscribers', oldEmail)).catch(() => null);
       let unlockedIds: string[] = [];
       let deleteRequested = false;
       let deleteRequestedAt = null;
 
-      if (oldDocSnap.exists()) {
+      if (oldDocSnap && oldDocSnap.exists()) {
         const oldData = oldDocSnap.data();
         unlockedIds = oldData?.unlockedGameIds || [];
         deleteRequested = oldData?.deleteRequested || false;
         deleteRequestedAt = oldData?.deleteRequestedAt || null;
       }
 
-      // 3. Create or Update the new subscriber document in Firestore if authenticated
+      const subscriberPayload = {
+        email: cleanNewEmail,
+        firstName: newFirstName,
+        unlockedGameIds: unlockedIds,
+        lastActive: Date.now(),
+        deleteRequested,
+        deleteRequestedAt
+      };
+
+      // 3. Save to server API
+      try {
+        await fetch('/api/subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscriber: subscriberPayload })
+        });
+        if (cleanNewEmail !== oldEmail) {
+          await fetch(`/api/subscribers/${encodeURIComponent(oldEmail)}`, { method: 'DELETE' });
+        }
+      } catch (e) {}
+
+      // 4. Create or Update the new subscriber document in Firestore if authenticated
       if (isFirebaseAuthed) {
-        await setDoc(doc(db, 'subscribers', cleanNewEmail), {
-          email: cleanNewEmail,
-          firstName: newFirstName,
-          unlockedGameIds: unlockedIds,
-          lastActive: Date.now(),
-          deleteRequested,
-          deleteRequestedAt
-        }, { merge: true });
+        await setDoc(doc(db, 'subscribers', cleanNewEmail), subscriberPayload, { merge: true }).catch(() => {});
+        if (cleanNewEmail !== oldEmail) {
+          await deleteDoc(doc(db, 'subscribers', oldEmail)).catch(() => {});
+        }
       }
 
       setUserFirstName(newFirstName);
       localStorage.setItem(`gazette_user_first_name_${cleanNewEmail}`, newFirstName);
       if (cleanNewEmail !== oldEmail) {
         localStorage.removeItem(`gazette_user_first_name_${oldEmail}`);
-      }
-
-      // 4. If email changed, delete the old document in Firestore & update LocalStorage
-      if (cleanNewEmail !== oldEmail) {
-        if (isFirebaseAuthed) {
-          await deleteDoc(doc(db, 'subscribers', oldEmail));
-        }
-        
-        // Copy localStorage unlocks
         const oldLocalUnlocked = localStorage.getItem(`gazette_unlocked_${oldEmail}`);
         if (oldLocalUnlocked) {
           localStorage.setItem(`gazette_unlocked_${cleanNewEmail}`, oldLocalUnlocked);
@@ -1428,10 +1598,10 @@ export default function App() {
 
       // 5. Update local allSubscribers state
       setAllSubscribers(prev => {
-        const withoutOld = prev.filter(s => s.email !== oldEmail);
-        const exists = withoutOld.some(s => s.email === cleanNewEmail);
+        const withoutOld = prev.filter(s => s.email.trim().toLowerCase() !== oldEmail);
+        const exists = withoutOld.some(s => s.email.trim().toLowerCase() === cleanNewEmail);
         if (exists) {
-          return withoutOld.map(s => s.email === cleanNewEmail ? { ...s, firstName: newFirstName, lastActive: Date.now() } : s);
+          return withoutOld.map(s => s.email.trim().toLowerCase() === cleanNewEmail ? { ...s, firstName: newFirstName, lastActive: Date.now() } : s);
         }
         return [...withoutOld, { email: cleanNewEmail, firstName: newFirstName, unlockedGameIds: unlockedIds, lastActive: Date.now(), deleteRequested, deleteRequestedAt }];
       });
@@ -1454,17 +1624,32 @@ export default function App() {
 
     try {
       // 1. Fetch current subscriber to get first name
-      const docSnap = await getDoc(doc(db, 'subscribers', cleanEmail));
-      const subData = docSnap.exists() ? docSnap.data() : null;
-      const firstName = subData?.firstName || cleanEmail.split('@')[0];
+      const docSnap = await getDoc(doc(db, 'subscribers', cleanEmail)).catch(() => null);
+      const subData = docSnap && docSnap.exists() ? docSnap.data() : null;
+      const firstName = subData?.firstName || userFirstName || cleanEmail.split('@')[0];
 
-      // 2. Mark deletion request in Firestore if authenticated
+      // 2. Mark deletion request in Firestore and server
       if (isFirebaseAuthed) {
         await setDoc(doc(db, 'subscribers', cleanEmail), {
           deleteRequested: true,
           deleteRequestedAt: Date.now()
-        }, { merge: true });
+        }, { merge: true }).catch(() => {});
       }
+
+      try {
+        await fetch('/api/subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subscriber: {
+              email: cleanEmail,
+              firstName,
+              deleteRequested: true,
+              deleteRequestedAt: Date.now()
+            }
+          })
+        });
+      } catch (e) {}
 
       // 3. Send email to admin via Express API route /api/request-deletion
       try {
@@ -1481,7 +1666,7 @@ export default function App() {
       }
 
       // 4. Update local state
-      setAllSubscribers(prev => prev.map(s => s.email === cleanEmail ? { ...s, deleteRequested: true, deleteRequestedAt: Date.now() } : s));
+      setAllSubscribers(prev => prev.map(s => s.email.trim().toLowerCase() === cleanEmail ? { ...s, deleteRequested: true, deleteRequestedAt: Date.now() } : s));
 
       return { success: true };
     } catch (err: any) {
@@ -1496,13 +1681,22 @@ export default function App() {
     }
     try {
       const cleanEmail = memberEmail.trim().toLowerCase();
-      // Delete from Firestore if Admin AND Authenticated
+      // 1. Delete from Server
+      try {
+        await fetch(`/api/subscribers/${encodeURIComponent(cleanEmail)}`, { method: 'DELETE' });
+      } catch (e) {}
+
+      // 2. Delete from Firestore if Admin AND Authenticated
       if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
-        await deleteDoc(doc(db, 'subscribers', cleanEmail));
+        await deleteDoc(doc(db, 'subscribers', cleanEmail)).catch(() => {});
       }
       
-      // Update local state
-      setAllSubscribers(prev => prev.filter(s => s.email !== cleanEmail));
+      // 3. Update local state
+      setAllSubscribers(prev => {
+        const next = prev.filter(s => s.email.trim().toLowerCase() !== cleanEmail);
+        try { localStorage.setItem('gamecraft_subscribers', JSON.stringify(next)); } catch (e) {}
+        return next;
+      });
       
       // Reset selected view if we were looking at them
       if (selectedMemberStats?.trim().toLowerCase() === cleanEmail) {
@@ -1523,20 +1717,41 @@ export default function App() {
       const newRole = currentlySub ? 'member' : 'subscriber';
       const newIsSub = !currentlySub;
 
-      // Update in Firestore if Admin AND Authenticated
+      const updatedSub = {
+        ...(sub || { email: cleanEmail }),
+        email: cleanEmail,
+        role: newRole,
+        isSubscriber: newIsSub,
+        lastActive: Date.now()
+      };
+
+      // 1. Update on Server
+      try {
+        await fetch('/api/subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscriber: updatedSub })
+        });
+      } catch (e) {}
+
+      // 2. Update in Firestore if Admin AND Authenticated
       if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
         await setDoc(doc(db, 'subscribers', cleanEmail), {
           role: newRole,
           isSubscriber: newIsSub
-        }, { merge: true });
+        }, { merge: true }).catch(() => {});
       }
 
-      // Update local state
-      setAllSubscribers(prev => prev.map(s => 
-        s.email.trim().toLowerCase() === cleanEmail 
-          ? { ...s, role: newRole, isSubscriber: newIsSub } 
-          : s
-      ));
+      // 3. Update local state
+      setAllSubscribers(prev => {
+        const next = prev.map(s => 
+          s.email.trim().toLowerCase() === cleanEmail 
+            ? { ...s, role: newRole, isSubscriber: newIsSub } 
+            : s
+        );
+        try { localStorage.setItem('gamecraft_subscribers', JSON.stringify(next)); } catch (e) {}
+        return next;
+      });
 
       alert(`L'accès abonné a été ${newIsSub ? 'activé' : 'désactivé'} avec succès pour ${memberEmail}.`);
     } catch (err: any) {
@@ -1603,6 +1818,7 @@ export default function App() {
       <>
         <VisitorPortalView
         games={releasedGames}
+        scores={scores}
         onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
           setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux Sticky & Kawaii.`);
@@ -1613,14 +1829,23 @@ export default function App() {
             localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
           }
           
-          // Sauvegarde immédiate dans Firestore sous la collection 'subscribers' pour que l'admin le voie
+          // Sauvegarde immédiate dans le serveur et Firestore sous la collection 'subscribers' pour que l'admin le voie
           const dataToSave: any = {
             email: cleanEmail,
+            role: 'subscriber',
+            isSubscriber: true,
             lastActive: Date.now()
           };
           if (firstName) {
             dataToSave.firstName = firstName;
           }
+
+          // Always push to Server API immediately
+          fetch('/api/subscribers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscriber: dataToSave })
+          }).catch(() => {});
           
           // Only sync to cloud if authenticated with Firebase
           if (isFirebaseAuthed) {
@@ -1631,7 +1856,7 @@ export default function App() {
                   if (prev.some(s => s.email === cleanEmail)) {
                     return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
                   }
-                  return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
+                  return [...prev, { email: cleanEmail, role: 'subscriber', isSubscriber: true, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
                 });
               })
               .catch((err) => {
@@ -1642,12 +1867,12 @@ export default function App() {
                 }
               });
           } else {
-            // Local update only if not Firebase authed
+            // Local update
             setAllSubscribers(prev => {
               if (prev.some(s => s.email === cleanEmail)) {
                 return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now(), ...(firstName ? { firstName } : {}) } : s);
               }
-              return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
+              return [...prev, { email: cleanEmail, role: 'subscriber', isSubscriber: true, lastActive: Date.now(), unlockedGameIds: [], ...(firstName ? { firstName } : {}) }];
             });
           }
         }}
@@ -2141,6 +2366,7 @@ export default function App() {
                         }}
                         onViewStats={g => setSelectedGameForStats(g)}
                         onDelete={handleDeleteGame}
+                        scores={scores}
                       />
                     ))}
                   </div>
@@ -2155,6 +2381,7 @@ export default function App() {
         <SubscriberStatsModal
           game={selectedGameForStats}
           scores={scores}
+          subscribers={allSubscribers}
           onClose={() => setSelectedGameForStats(null)}
         />
       )}

@@ -249,8 +249,19 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* ACCOUNT MODAL */}
       {showAccountModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full border border-purple-100 shadow-xl overflow-hidden animate-scale-up">
+        <div 
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => {
+            setShowAccountModal(false);
+            setShowDeleteConfirm(false);
+            setUpdateError('');
+            setUpdateSuccess(false);
+          }}
+        >
+          <div 
+            className="bg-white rounded-3xl max-w-md w-full border border-purple-100 shadow-xl overflow-hidden animate-scale-up cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             {/* Header */}
             <div className="bg-gradient-to-r from-[#FF758F] to-[#FF4D6D] p-5 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -583,8 +594,14 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
         {/* POPUP CODE MOBILE */}
         {showCodePopup && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in lg:hidden">
-            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl border-4 border-[#FFE3E8] animate-scale-in">
+          <div 
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in lg:hidden cursor-pointer"
+            onClick={() => setShowCodePopup(false)}
+          >
+            <div 
+              className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl border-4 border-[#FFE3E8] animate-scale-in cursor-default"
+              onClick={e => e.stopPropagation()}
+            >
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 bg-[#FFF0F3] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
                   📬
@@ -754,6 +771,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       }}
                       patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
                       isMemberSpace={true}
+                      scores={scores}
                       onLockedClick={() => {
                         const input = document.getElementById('member-code-input');
                         if (input) {
@@ -779,9 +797,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* MODAL HISTORIQUE DES EXPLOITS */}
       {showHistoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 cursor-pointer"
+          onClick={() => setShowHistoryModal(false)}
+        >
           <div 
-            className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200"
+            className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200 cursor-default"
             onClick={e => e.stopPropagation()}
           >
             {/* Header Modal */}

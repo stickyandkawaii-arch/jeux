@@ -116,7 +116,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     timeSpent: number;
     moves?: number;
   } | null>(null);
-  const [viewBoardAfterCompletion, setViewBoardAfterCompletion] = useState(false);
   const [showFullImageModal, setShowFullImageModal] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
 
@@ -169,7 +168,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   const handleResetGame = () => {
     setGameResult(null);
-    setViewBoardAfterCompletion(false);
     setShowFullImageModal(false);
     setIsPlaying(true);
     setIsGamePaused(false);
@@ -464,6 +462,33 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     ? (previousBestMoves !== undefined)
     : (historicalScores.length > 0);
 
+  // Time-based calculations (for word search and speed-based games)
+  const isWordSearch = game.gameType === 'wordsearch';
+  const historicalTimes = historicalScores
+    .filter(s => s.timeSpent !== undefined && s.timeSpent > 0)
+    .map(s => s.timeSpent as number);
+  const previousBestTime = historicalTimes.length > 0 
+    ? Math.min(...historicalTimes) 
+    : undefined;
+
+  const currentTimeSpent = gameResult ? gameResult.timeSpent : 0;
+  const bestTimeOfAllTime = previousBestTime !== undefined && currentTimeSpent > 0
+    ? Math.min(previousBestTime, currentTimeSpent)
+    : (currentTimeSpent || previousBestTime);
+
+  const isNewTimeRecord = isWordSearch && previousBestTime !== undefined && currentTimeSpent < previousBestTime;
+  const isTiedTimeRecord = isWordSearch && previousBestTime !== undefined && currentTimeSpent === previousBestTime;
+  const isSlowerThanBest = isWordSearch && previousBestTime !== undefined && currentTimeSpent > previousBestTime;
+
+  const formatGameDuration = (sec: number): string => {
+    if (!sec || sec <= 0) return '0s';
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (m === 0) return `${s}s`;
+    if (s === 0) return `${m} min`;
+    return `${m} min ${s}s`;
+  };
+
   const isNewRecord = isMoveBasedGame
     ? (currentMovesVal !== undefined && previousBestMoves !== undefined && currentMovesVal < previousBestMoves)
     : (gameResult && hasMultipleAttempts && currentScoreVal > previousBestScore);
@@ -491,7 +516,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
       <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-4 shadow-2xs sticky top-0 z-20">
-        <div className="max-w-4xl mx-auto w-full flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
           <div className="hidden sm:flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-xl shrink-0 font-bold shadow-xs">
               🐌
@@ -555,7 +580,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       </header>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 flex flex-col items-center justify-center my-auto">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 md:p-8 flex flex-col items-center justify-start my-auto">
         {/* ACCESS GATE: IF GAME IS NOT PUBLIC AND USER IS NOT SUBSCRIBER/ADMIN/UNLOCKED */}
         {!isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
           <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
@@ -817,10 +842,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
         {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
         {isPlaying && (
-          <div className="w-full max-w-2xl space-y-4">
+          <div className="w-full max-w-7xl space-y-4">
             {/* GUEST BANNER WITH DIRECT BUTTON TO SAVE PROGRESS */}
             {!currentUserEmail && !gameResult && (
-              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-2xl mx-auto">
+              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-7xl mx-auto">
                 <div className="flex items-center gap-2.5 text-left w-full sm:w-auto">
                   <div className="w-8 h-8 rounded-xl bg-white text-[#E11D48] border border-[#FECDD3] flex items-center justify-center text-sm font-black shrink-0 shadow-2xs">
                     💾
@@ -845,7 +870,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             )}
 
             {/* GAME RESULTS SUMMARY IF COMPLETED */}
-            {gameResult && !viewBoardAfterCompletion ? (
+            {gameResult ? (
               <div className="bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
                 <div className="w-16 h-16 bg-[#FFE4E6] text-[#E11D48] rounded-3xl flex items-center justify-center text-3xl mx-auto shadow-inner">
                   🎉
@@ -979,21 +1004,102 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   </div>
                 )}
 
-                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-4 max-w-md mx-auto pt-2`}>
-                  {!isMoveBasedGame && (
-                    <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
-                      <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">Score</div>
-                      <div className="text-2xl font-black text-[#E11D48] mt-1">
-                        {gameResult.score} / {gameResult.maxScore}
+                {/* 3. MOTS MÊLÉS FINAL RESULT SHOWCASE */}
+                {game.gameType === 'wordsearch' && (() => {
+                  const wordsList: string[] = (game.data?.words && Array.isArray(game.data.words)) ? game.data.words : [];
+                  return (
+                    <div className="bg-gradient-to-br from-emerald-50 via-teal-50/50 to-emerald-50 border-2 border-emerald-200 rounded-3xl p-5 sm:p-7 max-w-lg mx-auto text-center space-y-4 shadow-sm animate-fade-in">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-600 text-white rounded-full text-xs font-black shadow-2xs">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Mots Mêlés Complétés
+                        </span>
+                        <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-lg">
+                          {wordsList.length} / {wordsList.length} mots trouvés 🎯
+                        </span>
                       </div>
+
+                      <div className="space-y-1 text-left">
+                        <h3 className="text-lg font-black text-emerald-950">Résultat de la grille</h3>
+                        <p className="text-xs text-slate-600 font-medium">
+                          Félicitations ! Voici l'ensemble des mots trouvés dans la grille :
+                        </p>
+                      </div>
+
+                      {/* Chips of all words */}
+                      <div className="flex flex-wrap gap-2 justify-center py-1">
+                        {wordsList.map((w, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold shadow-2xs"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{w}</span>
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Mystery hidden word if present */}
+                      {game.data?.hiddenWord && (
+                        <div className="mt-3 p-3.5 bg-white border-2 border-purple-200 rounded-2xl text-center space-y-1 shadow-2xs">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 block">
+                            ✨ Solution du Mot Caché Mystère Découvert ✨
+                          </span>
+                          <div className="text-2xl font-black text-purple-900 tracking-widest uppercase">
+                            {game.data.hiddenWord}
+                          </div>
+                          {game.data.hiddenWordClue && (
+                            <p className="text-xs text-purple-700 italic font-medium">
+                              Indice : "{game.data.hiddenWordClue}"
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
+                  );
+                })()}
+
+                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-4 max-w-md mx-auto pt-2`}>
+                  {isWordSearch ? (
+                    <>
+                      <div className="bg-emerald-50/80 border-2 border-emerald-200 p-4 rounded-2xl shadow-xs">
+                        <div className="text-[11px] uppercase tracking-wider font-black text-emerald-700">
+                          Temps Réalisé ⏱️
+                        </div>
+                        <div className="text-2xl font-black text-emerald-950 mt-1">
+                          {formatGameDuration(gameResult.timeSpent)}
+                        </div>
+                      </div>
+                      <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                        <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
+                          Mots Trouvés
+                        </div>
+                        <div className="text-2xl font-black text-[#E11D48] mt-1">
+                          {gameResult.score} / {gameResult.maxScore}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {!isMoveBasedGame && (
+                        <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                          <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
+                            Score
+                          </div>
+                          <div className="text-2xl font-black text-[#E11D48] mt-1">
+                            {gameResult.score} / {gameResult.maxScore}
+                          </div>
+                        </div>
+                      )}
+                      <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                        <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
+                          Temps
+                        </div>
+                        <div className="text-2xl font-black text-slate-800 mt-1">
+                          {formatGameDuration(gameResult.timeSpent)}
+                        </div>
+                      </div>
+                    </>
                   )}
-                  <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
-                    <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">Temps</div>
-                    <div className="text-2xl font-black text-slate-800 mt-1">
-                      {gameResult.timeSpent}s
-                    </div>
-                  </div>
                   {gameResult.moves !== undefined && (
                     <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
                       <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
@@ -1011,14 +1117,20 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2.5 text-left">
                       <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0 shadow-xs">
-                        👑
+                        {isWordSearch ? '⚡' : '👑'}
                       </div>
                       <div>
                         <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-600 leading-none">
-                          {isMoveBasedGame ? 'Meilleur record de coups' : 'Meilleur score historique'}
+                          {isWordSearch
+                            ? 'Meilleur chrono de vitesse'
+                            : isMoveBasedGame 
+                            ? 'Meilleur record de coups' 
+                            : 'Meilleur score historique'}
                         </div>
                         <div className="text-base font-black text-slate-800 mt-1">
-                          {isMoveBasedGame 
+                          {isWordSearch
+                            ? formatGameDuration(bestTimeOfAllTime || gameResult.timeSpent)
+                            : isMoveBasedGame 
                             ? `${bestMovesOfAllTime !== undefined ? bestMovesOfAllTime : (gameResult.moves || 1)} ${game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}`
                             : `${bestScoreOfAllTime} / ${gameResult.maxScore}`
                           }
@@ -1027,7 +1139,25 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     </div>
                     
                     <div className="text-right shrink-0">
-                      {isNewRecord ? (
+                      {isWordSearch ? (
+                        isNewTimeRecord ? (
+                          <span className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                            🏆 Nouveau Record !
+                          </span>
+                        ) : isTiedTimeRecord ? (
+                          <span className="px-2.5 py-1 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                            ✨ Record Égalé !
+                          </span>
+                        ) : isSlowerThanBest ? (
+                          <span className="px-2.5 py-1 bg-[#FF758F] text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                            ⚡ Presque !
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
+                            ⭐ Premier Chrono !
+                          </span>
+                        )
+                      ) : isNewRecord ? (
                         <span className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
                           🏆 Nouveau Record !
                         </span>
@@ -1049,7 +1179,30 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                   {/* Motivations and CTA to decide if they want to improve */}
                   <div className="text-xs text-left border-t border-purple-100 pt-2.5 font-medium text-slate-600">
-                    {isMoveBasedGame ? (
+                    {isWordSearch ? (
+                      isNewTimeRecord ? (
+                        <p className="text-emerald-700 font-semibold">
+                          🎉 Félicitations{userFirstName ? `, ${userFirstName}` : ''} ! Tu viens d'établir ton nouveau record de vitesse avec seulement <strong>{formatGameDuration(currentTimeSpent)}</strong> !
+                        </p>
+                      ) : isTiedTimeRecord ? (
+                        <p className="text-purple-700 font-semibold">
+                          🔥 Excellent{userFirstName ? `, ${userFirstName}` : ''} ! Tu as égalé ton meilleur chrono de {formatGameDuration(currentTimeSpent)}. Rejoue pour essayer de passer sous cette barre !
+                        </p>
+                      ) : isSlowerThanBest ? (
+                        <div className="space-y-1">
+                          <p className="text-slate-700">
+                            Grille terminée en <strong>{formatGameDuration(currentTimeSpent)}</strong>. {userFirstName ? `${userFirstName}, ton` : 'Ton'} record de vitesse est de <strong className="text-purple-700 font-extrabold">{formatGameDuration(previousBestTime!)}</strong>.
+                          </p>
+                          <p className="text-[#E11D48] font-bold text-xs flex items-center gap-1">
+                            <span>👉 Rejoue dès maintenant pour essayer d'aller plus vite et battre ton chrono !</span>
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-slate-700">
+                          Grille terminée en <strong>{formatGameDuration(currentTimeSpent)}</strong>{userFirstName ? `, bravo ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter d'améliorer ton temps et finir encore plus vite !
+                        </p>
+                      )
+                    ) : isMoveBasedGame ? (
                       isNewRecord ? (
                         <p className="text-slate-700 font-semibold">
                           🎉 Félicitations{userFirstName ? `, ${userFirstName}` : ''} ! Tu viens de battre ton record avec seulement {gameResult.moves} {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !
@@ -1087,29 +1240,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         </div>
                       ) : (
                         <p className="text-slate-700">
-                          C'est ta toute première partie sur ce jeu{userFirstName ? `, ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter de faire un sans-faute ou d'améliorer ton temps.
+                          C'est ta toute première partie sur ce jeu{userFirstName ? `, ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter de faire encore mieux ou de battre ton chrono.
                         </p>
                       )
                     )}
                   </div>
                 </div>
-
-                {/* HIDDEN WORD REVELATION AT THE END OF GAME */}
-                {game.gameType === 'wordsearch' && game.data?.hiddenWord && (
-                  <div className="p-4 bg-gradient-to-r from-purple-50 via-pink-50 to-purple-50 border-2 border-purple-200 rounded-3xl max-w-md mx-auto text-center space-y-1.5 shadow-xs">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 block">
-                      ✨ Solution du Mot Caché Mystère ✨
-                    </span>
-                    <div className="text-2xl font-black text-purple-900 tracking-widest uppercase">
-                      {game.data.hiddenWord}
-                    </div>
-                    {game.data.hiddenWordClue && (
-                      <p className="text-xs text-purple-700 italic font-medium">
-                        Indice : "{game.data.hiddenWordClue}"
-                      </p>
-                    )}
-                  </div>
-                )}
 
                 {/* GUEST RESULTS BANNER: SAVE PROGRESS BUTTON */}
                 {!currentUserEmail && (
@@ -1119,7 +1255,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <span>Conserver ce score et débloquer ce jeu</span>
                     </div>
                     <p className="text-xs text-slate-600 max-w-md mx-auto font-medium">
-                      Connecte-toi ou crée ton compte gratuit pour enregistrer ton score de <strong>{gameResult.score}/{gameResult.maxScore}</strong> et retrouver ce jeu à tout moment dans ton espace personnel.
+                      Connecte-toi ou crée ton compte gratuit pour enregistrer {isWordSearch ? <>ton temps de <strong>{formatGameDuration(gameResult.timeSpent)}</strong></> : <>ton score de <strong>{gameResult.score}/{gameResult.maxScore}</strong></>} et retrouver ce jeu à tout moment dans ton espace personnel.
                     </p>
                     <button
                       onClick={() => setShowSaveProgressModal(true)}
@@ -1140,14 +1276,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <span>Rejouer une partie</span>
                   </button>
 
-                  <button
-                    onClick={() => setViewBoardAfterCompletion(true)}
-                    className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-stone-50 text-slate-700 font-black rounded-2xl text-xs border border-slate-200 shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
-                  >
-                    <Eye className="w-4 h-4 text-purple-600" />
-                    <span>Revoir le plateau de jeu</span>
-                  </button>
-
                   {currentUserEmail && onOpenMemberDashboard && (
                     <button
                       onClick={onOpenMemberDashboard}
@@ -1161,24 +1289,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             ) : (
               /* DEDICATED GAME PLAYERS */
               <div className="w-full relative">
-                {/* STICKY TOP BANNER WHEN REVIEWING COMPLETED BOARD */}
-                {gameResult && viewBoardAfterCompletion && (
-                  <div className="sticky top-2 z-40 mb-5 bg-white/95 backdrop-blur-md border-2 border-purple-300 p-3 sm:p-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 max-w-xl mx-auto animate-fade-in">
-                    <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-800">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>Plateau de jeu terminé avec succès !</span>
-                    </div>
-                    <button
-                      onClick={() => setViewBoardAfterCompletion(false)}
-                      className="px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl cursor-pointer shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Voir les résultats</span>
-                    </button>
-                  </div>
-                )}
                 {/* MAIN GAME AREA */}
-                <div className={`w-full mx-auto space-y-4 ${isFullScreen ? 'fixed inset-0 z-[100] bg-black/80 backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none' : 'max-w-2xl'}`}>
+                <div className={`w-full mx-auto space-y-4 ${isFullScreen ? 'fixed inset-0 z-[100] bg-black/80 backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none' : 'max-w-7xl'}`}>
               {isFullScreen && (
                 <button 
                   onClick={() => setIsFullScreen(false)}
@@ -1191,7 +1303,20 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               {/* BEST RECORD BADGE INTEGRATED INTO GAME BLOCK */}
               {!gameResult && !isFullScreen && (
                 <div className={`flex justify-center mb-2 animate-fade-in ${isFullScreen ? 'mt-8' : ''}`}>
-                  {isMoveBasedGame ? (
+                  {isWordSearch ? (
+                    previousBestTime !== undefined ? (
+                      <div className="flex items-center gap-2 bg-purple-50 border-2 border-purple-100 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-purple-700 font-black text-xs sm:text-base">⚡ Meilleur temps :</span>
+                        <span className="bg-purple-600 text-white font-black text-xs sm:text-base px-4 py-1 rounded-xl shadow-md font-mono">
+                          {formatGameDuration(previousBestTime)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 bg-stone-50 border-2 border-stone-150 px-5 py-2.5 rounded-2xl shadow-sm">
+                        <span className="text-slate-600 font-black text-xs sm:text-base">⏱️ Objectif : Trouver tous les mots le plus vite possible !</span>
+                      </div>
+                    )
+                  ) : isMoveBasedGame ? (
                     previousBestMoves !== undefined ? (
                       <div className="flex items-center gap-2 bg-purple-50 border-2 border-purple-100 px-5 py-2.5 rounded-2xl shadow-sm">
                         <span className="text-purple-700 font-black text-xs sm:text-base">👑 Meilleur record :</span>
@@ -1222,7 +1347,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               )}
 
               <div className="relative group w-full flex flex-col items-center">
-                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-5xl bg-white rounded-[40px] shadow-2xl p-4 sm:p-8' : 'max-w-2xl'}`}>
+                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-6xl bg-white rounded-[40px] shadow-2xl p-4 sm:p-8' : 'max-w-7xl'}`}>
                   {game.gameType === 'wordsearch' && (
                     <WordSearchPlayer
                       gameData={game.data}
@@ -1618,8 +1743,17 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       {/* MODAL: SAUVEGARDER MA PROGRESSION (AVEC GOOGLE & EMAIL) */}
       {showSaveProgressModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-[#FFE3E8] relative space-y-4">
+        <div 
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => {
+            setShowSaveProgressModal(false);
+            setSaveModalError(null);
+          }}
+        >
+          <div 
+            className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-[#FFE3E8] relative space-y-4 cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             <button
               onClick={() => {
                 setShowSaveProgressModal(false);
@@ -1734,8 +1868,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       {/* ADMIN LOGIN MODAL */}
       {showAdminLoginModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="max-w-md w-full relative">
+        <div 
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => setShowAdminLoginModal(false)}
+        >
+          <div 
+            className="max-w-md w-full relative cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             <button
               onClick={() => setShowAdminLoginModal(false)}
               className="absolute -top-3 -right-3 w-8 h-8 bg-white text-slate-600 rounded-full font-bold shadow-md hover:bg-slate-100 flex items-center justify-center z-10 cursor-pointer"

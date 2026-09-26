@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Gamepad2, Sparkles, User, History, Lock, Unlock, ShieldAlert } from 'lucide-react';
+import { Play, Trophy, LogOut, Gamepad2, Sparkles, User, History, Lock, Unlock, ShieldAlert, Clock } from 'lucide-react';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { db, doc, getDoc, auth } from '../firebase';
 import { signInWithGoogleSecure } from '../lib/googleAuth';
@@ -33,9 +33,17 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
   const bestScoresByGame = new Map<string, PlayerScore>();
   userScores.forEach(score => {
     const currentBest = bestScoresByGame.get(score.gameId);
-    if (!currentBest || (score.score / score.maxScore) > (currentBest.score / currentBest.maxScore) || 
-        ((score.score / score.maxScore) === (currentBest.score / currentBest.maxScore) && score.timeSpentSeconds < currentBest.timeSpentSeconds)) {
-      bestScoresByGame.set(score.gameId, score);
+    const gameObj = games.find(g => g.id === score.gameId);
+    if (gameObj?.gameType === 'wordsearch') {
+      // For word search, the fastest time is the best score!
+      if (!currentBest || (score.timeSpentSeconds > 0 && (currentBest.timeSpentSeconds === 0 || score.timeSpentSeconds < currentBest.timeSpentSeconds))) {
+        bestScoresByGame.set(score.gameId, score);
+      }
+    } else {
+      if (!currentBest || (score.score / score.maxScore) > (currentBest.score / currentBest.maxScore) || 
+          ((score.score / score.maxScore) === (currentBest.score / currentBest.maxScore) && score.timeSpentSeconds < currentBest.timeSpentSeconds)) {
+        bestScoresByGame.set(score.gameId, score);
+      }
     }
   });
 
@@ -131,26 +139,44 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                   <p className="text-xs text-slate-500 font-medium mb-6 line-clamp-2">{game.description}</p>
                   
                   {bestScore ? (
-                    <div className="mt-auto bg-[#FFF9C4]/60 rounded-2xl p-4 border border-[#FEF08A] mb-4">
-                      <div className="text-[10px] font-extrabold text-[#A16207] uppercase tracking-wider mb-2 flex items-center gap-1">
-                        <Trophy className="w-3.5 h-3.5 text-[#A16207]" /> Ton Meilleur Score
-                      </div>
-                      <div className="flex justify-between items-end">
-                        <div className="text-2xl font-black text-[#A16207] leading-none">
-                          {bestScore.score} <span className="text-xs text-[#A16207]/70 font-bold">/ {bestScore.maxScore}</span>
+                    game.gameType === 'wordsearch' ? (
+                      <div className="mt-auto bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 mb-4">
+                        <div className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider mb-2 flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-emerald-600" /> Ton Meilleur Temps
                         </div>
-                        <div className="text-right">
-                          <div className="text-xs font-bold text-slate-500">
-                            {bestScore.timeSpentSeconds}s
+                        <div className="flex justify-between items-end">
+                          <div className="text-2xl font-black text-emerald-950 leading-none">
+                            {Math.floor(bestScore.timeSpentSeconds / 60)}m {bestScore.timeSpentSeconds % 60}s
                           </div>
-                          {bestScore.moves !== undefined && (
-                            <div className="text-[10px] font-bold text-[#A16207] mt-0.5">
-                              {bestScore.moves} coups
+                          <div className="text-right">
+                            <div className="text-xs font-bold text-slate-500">
+                              {bestScore.score} / {bestScore.maxScore} mots
                             </div>
-                          )}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="mt-auto bg-[#FFF9C4]/60 rounded-2xl p-4 border border-[#FEF08A] mb-4">
+                        <div className="text-[10px] font-extrabold text-[#A16207] uppercase tracking-wider mb-2 flex items-center gap-1">
+                          <Trophy className="w-3.5 h-3.5 text-[#A16207]" /> Ton Meilleur Score
+                        </div>
+                        <div className="flex justify-between items-end">
+                          <div className="text-2xl font-black text-[#A16207] leading-none">
+                            {bestScore.score} <span className="text-xs text-[#A16207]/70 font-bold">/ {bestScore.maxScore}</span>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-xs font-bold text-slate-500">
+                              {bestScore.timeSpentSeconds}s
+                            </div>
+                            {bestScore.moves !== undefined && (
+                              <div className="text-[10px] font-bold text-[#A16207] mt-0.5">
+                                {bestScore.moves} coups
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
                   ) : (
                     <div className="mt-auto bg-stone-50 rounded-2xl p-4 border border-stone-200/80 mb-4 text-center">
                       <div className="text-xs font-bold text-slate-500">
@@ -262,6 +288,22 @@ export const LoginScreen: React.FC<{
 
         accounts[trimmedEmail] = trimmedPwd;
         localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
+        
+        // Sync subscriber to server
+        fetch('/api/subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subscriber: {
+              email: trimmedEmail,
+              firstName: firstName.trim() || undefined,
+              role: 'subscriber',
+              isSubscriber: true,
+              lastActive: Date.now()
+            }
+          })
+        }).catch(() => {});
+
         onLogin(trimmedEmail, true, firstName.trim() || undefined);
       } else {
         // Regular subscriber login
@@ -297,6 +339,18 @@ export const LoginScreen: React.FC<{
           setIsLoggingIn(false);
           return;
         }
+
+        // Sync subscriber last active to server
+        fetch('/api/subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subscriber: {
+              email: trimmedEmail,
+              lastActive: Date.now()
+            }
+          })
+        }).catch(() => {});
 
         onLogin(trimmedEmail, false);
       }

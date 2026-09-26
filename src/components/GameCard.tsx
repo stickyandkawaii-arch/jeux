@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { GameItem } from '../types';
+import React, { useState, useMemo } from 'react';
+import { GameItem, PlayerScore } from '../types';
 import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart, Lock, KeyRound, FileText } from 'lucide-react';
 import { getGameCategory, getGameShortUrl, getGameShortCode } from '../utils/categoriesAndUrls';
 
@@ -17,6 +17,7 @@ interface GameCardProps {
   patreonUrl?: string;
   isMemberSpace?: boolean;
   onLockedClick?: () => void;
+  scores?: PlayerScore[];
 }
 
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
@@ -25,14 +26,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   // Custom Image Preview if available
   if (data?.imageUrl) {
     return (
-      <div className="bg-[#FFF8F9] border border-[#FFE3E8] rounded-2xl p-2 my-3 flex items-center gap-3">
-        <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#FECDD3] shrink-0 bg-stone-100 shadow-2xs relative">
+      <div className="bg-[#FFF8F9] border border-[#FFE3E8] rounded-2xl p-2 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-[#FECDD3] shrink-0 bg-stone-100 shadow-2xs relative">
           <img src={data.imageUrl} alt="Aperçu du jeu" className="w-full h-full object-cover" />
         </div>
-        <div className="text-left">
-          <div className="text-xs font-black text-slate-800">{game.title}</div>
-          <div className="text-[11px] font-bold text-[#FF758F] mt-0.5">Illustration & Jeu interactif</div>
-          <div className="text-[10px] text-slate-500 font-medium mt-1">Cliquez sur un mode ci-dessous pour jouer !</div>
+        <div className="text-left min-w-0 flex-1 overflow-hidden">
+          <div className="text-xs font-black text-slate-800 truncate">{game.title}</div>
+          <div className="text-[11px] font-bold text-[#FF758F] mt-0.5 truncate">Illustration & Jeu interactif</div>
+          <div className="text-[10px] text-slate-500 font-medium mt-1 truncate">Cliquez sur un mode pour jouer !</div>
         </div>
       </div>
     );
@@ -41,14 +42,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'quiz') {
     const q = data?.questions?.[0];
     return (
-      <div className="bg-[#FFF8F9] border border-[#FFE3E8] rounded-2xl p-3 my-3 text-xs">
-        <div className="font-extrabold text-slate-800 line-clamp-1 mb-2 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#FF758F]" />
-          {q?.question || "Question du quiz..."}
+      <div className="bg-[#FFF8F9] border border-[#FFE3E8] rounded-2xl p-3 my-2.5 text-xs max-w-full overflow-hidden">
+        <div className="font-extrabold text-slate-800 truncate mb-2 flex items-center gap-1.5 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-[#FF758F] shrink-0" />
+          <span className="truncate">{q?.question || "Question du quiz..."}</span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 max-w-full overflow-hidden">
           {(q?.options?.slice(0, 2) || ["Option A", "Option B"]).map((opt: string, idx: number) => (
-            <div key={idx} className="bg-white border border-[#FECDD3] px-2 py-1 rounded-xl font-bold text-[10px] text-slate-700 truncate text-center shadow-2xs">
+            <div key={idx} className="bg-white border border-[#FECDD3] px-2 py-1 rounded-xl font-bold text-[10px] text-slate-700 truncate text-center shadow-2xs min-w-0">
               {opt}
             </div>
           ))}
@@ -66,8 +67,8 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       ['A', 'U', 'R', 'O']
     ];
     return (
-      <div className="bg-[#EEF2FF] border border-[#C7D2FE] rounded-2xl p-3 my-3">
-        <div className="grid grid-cols-4 gap-1 w-28 mx-auto text-center font-black text-[10px] text-[#3730A3]">
+      <div className="bg-[#EEF2FF] border border-[#C7D2FE] rounded-2xl p-3 my-2.5 max-w-full overflow-hidden">
+        <div className="grid grid-cols-4 gap-1 w-28 max-w-full mx-auto text-center font-black text-[10px] text-[#3730A3]">
           {gridSample.map((row, r) => row.map((char, c) => (
             <div key={`${r}-${c}`} className={`p-1 rounded-md ${r === 0 ? 'bg-[#C7D2FE] text-[#1E1B4B]' : 'bg-white'}`}>
               {char}
@@ -85,7 +86,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     const imgUrl = data?.imageUrl || "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=300&auto=format&fit=crop&q=60";
     return (
       <div 
-        className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2 my-3 flex items-center gap-3 select-none"
+        className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2 my-2.5 flex items-center gap-3 select-none max-w-full overflow-hidden"
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#FCD34D] shrink-0 grid grid-cols-3 gap-0.5 bg-amber-200 select-none">
@@ -101,9 +102,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
             ))}
           </div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-[#92400E]">Grille {data?.gridSize || 3}x{data?.gridSize || 3}</div>
-          <div className="text-[10px] font-medium text-slate-500">Reconstitution d'image interactive</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-[#92400E] truncate">Grille {data?.gridSize || 3}x{data?.gridSize || 3}</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Reconstitution d'image interactive</div>
         </div>
       </div>
     );
@@ -113,15 +114,15 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     const word = data?.items?.[0]?.word || "ABONNES";
     const masked = word.split('').map((char: string, i: number) => (i % 2 === 0 ? char : '_'));
     return (
-      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-3 my-3">
-        <div className="flex justify-center gap-1.5 my-1">
-          {masked.map((char: string, idx: number) => (
-            <span key={idx} className="w-5 h-6 bg-white border border-[#FCD34D] rounded-lg flex items-center justify-center font-black text-xs text-[#92400E] shadow-2xs">
+      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-3 my-2.5 max-w-full overflow-hidden">
+        <div className="flex justify-center gap-1.5 my-1 max-w-full overflow-x-auto py-0.5">
+          {masked.slice(0, 8).map((char: string, idx: number) => (
+            <span key={idx} className="w-5 h-6 bg-white border border-[#FCD34D] rounded-lg flex items-center justify-center font-black text-xs text-[#92400E] shadow-2xs shrink-0">
               {char}
             </span>
           ))}
         </div>
-        <div className="text-[10px] font-medium text-slate-500 text-center mt-1">Devinez le mot mystère</div>
+        <div className="text-[10px] font-medium text-slate-500 text-center mt-1 truncate">Devinez le mot mystère</div>
       </div>
     );
   }
@@ -153,24 +154,24 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       // Match emoji presentation or pictographic
       const emojiMatch = val.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u);
       if (emojiMatch) {
-        return <span className="text-xl sm:text-2xl select-none leading-none">{emojiMatch[0]}</span>;
+        return <span className="text-lg sm:text-xl select-none leading-none">{emojiMatch[0]}</span>;
       }
-      return <span className="text-[11px] font-black text-slate-800 line-clamp-1 leading-tight">{val}</span>;
+      return <span className="text-[10px] font-black text-slate-800 line-clamp-1 leading-tight">{val}</span>;
     };
 
     return (
-      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2.5 my-2.5">
-        <div className="grid grid-cols-4 gap-2 justify-items-center">
-          <div className="w-11 h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+      <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-2.5 my-2.5 max-w-full overflow-hidden">
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2 justify-items-center max-w-full overflow-hidden">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center p-0.5 overflow-hidden">
             {renderCardValue(pair1.a)}
           </div>
-          <div className="w-11 h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center p-0.5 overflow-hidden">
             {renderCardValue(pair1.b)}
           </div>
-          <div className="w-11 h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 bg-white border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center p-0.5 overflow-hidden">
             {renderCardValue(pair2.a)}
           </div>
-          <div className="w-11 h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 bg-[#FEF3C7] border-2 border-[#FCD34D] rounded-xl shadow-2xs flex items-center justify-center p-0.5 overflow-hidden">
             {renderCardValue(pair2.b)}
           </div>
         </div>
@@ -180,15 +181,15 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'nonogram') {
     return (
-      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-14 h-14 bg-slate-800 rounded-xl p-1 grid grid-cols-5 gap-0.5 shrink-0 shadow-2xs">
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-800 rounded-xl p-1 grid grid-cols-5 gap-0.5 shrink-0 shadow-2xs">
           {Array.from({ length: 25 }).map((_, i) => (
             <div key={i} className={`rounded-xs ${[1,2,5,6,7,8,10,12,13,14,15,16,17,18,19,21,22,23,24].includes(i) ? 'bg-purple-400' : 'bg-slate-700'}`} />
           ))}
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-purple-900">Grille {data?.gridSize || 5}x{data?.gridSize || 5} • Pixel Art</div>
-          <div className="text-[10px] font-medium text-slate-500">Indices de lignes et colonnes à déduire</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-purple-900 truncate">Grille {data?.gridSize || 5}x{data?.gridSize || 5} • Pixel Art</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Indices de lignes et colonnes à déduire</div>
         </div>
       </div>
     );
@@ -196,17 +197,17 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'takuzu') {
     return (
-      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-14 h-14 bg-sky-200/70 rounded-xl p-1 grid grid-cols-4 gap-1 shrink-0 shadow-2xs">
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-sky-200/70 rounded-xl p-1 grid grid-cols-4 gap-0.5 shrink-0 shadow-2xs">
           {['1', '0', '0', '1', '0', '1', '1', '0', '1', '1', '0', '0', '0', '0', '1', '1'].map((v, i) => (
             <div key={i} className={`rounded-xs font-black text-[9px] flex items-center justify-center ${v === '0' ? 'bg-sky-500 text-white' : 'bg-pink-400 text-white'}`}>
               {v}
             </div>
           ))}
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-sky-900">Takuzu Binaire 0 et 1</div>
-          <div className="text-[10px] font-medium text-slate-500">Équilibre et logique binaire sans triplet</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-sky-900 truncate">Takuzu Binaire 0 et 1</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Équilibre et logique binaire sans triplet</div>
         </div>
       </div>
     );
@@ -214,8 +215,8 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'kakuro') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-14 h-14 bg-slate-800 rounded-xl p-1 grid grid-cols-3 gap-0.5 shrink-0 shadow-2xs">
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-800 rounded-xl p-0.5 grid grid-cols-3 gap-0.5 shrink-0 shadow-2xs">
           <div className="bg-slate-900 rounded-xs" />
           <div className="bg-slate-700 rounded-xs text-[7px] text-amber-300 font-bold flex items-center justify-center">11\</div>
           <div className="bg-slate-700 rounded-xs text-[7px] text-amber-300 font-bold flex items-center justify-center">4\</div>
@@ -226,9 +227,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
           <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">9</div>
           <div className="bg-white rounded-xs text-[9px] font-black text-slate-800 flex items-center justify-center">3</div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-amber-900">Kakuro Croisé</div>
-          <div className="text-[10px] font-medium text-slate-500">Mots croisés avec sommes de chiffres</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Kakuro Croisé</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Mots croisés avec sommes de chiffres</div>
         </div>
       </div>
     );
@@ -236,16 +237,16 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'secret_code') {
     return (
-      <div className="bg-pink-50 border border-pink-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-pink-50 border border-pink-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white p-1.5 rounded-xl border border-pink-200 shrink-0">
           <span className="text-base">🐌</span>
           <span className="text-base">🍓</span>
           <span className="text-base">⭐</span>
           <span className="text-base">🌸</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-pink-900">Code Secret Mastermind</div>
-          <div className="text-[10px] font-medium text-slate-500">Déduction logique en 8 essais max</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-pink-900 truncate">Code Secret Mastermind</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Déduction logique en 8 essais max</div>
         </div>
       </div>
     );
@@ -253,15 +254,15 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'maze') {
     return (
-      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-14 h-14 bg-slate-700 rounded-xl p-1 flex items-center justify-between relative shrink-0">
-          <span className="text-lg">🐌</span>
+      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-700 rounded-xl p-1 flex items-center justify-between relative shrink-0">
+          <span className="text-base sm:text-lg">🐌</span>
           <div className="border-t-2 border-emerald-400 border-dashed flex-1 mx-1" />
-          <span className="text-lg">🥬</span>
+          <span className="text-base sm:text-lg">🥬</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-emerald-900">Labyrinthe Interactif</div>
-          <div className="text-[10px] font-medium text-slate-500">Guidez l’escargot vers sa gourmandise</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-emerald-900 truncate">Labyrinthe Interactif</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Guidez l’escargot vers sa gourmandise</div>
         </div>
       </div>
     );
@@ -269,16 +270,16 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'odd_one_out') {
     return (
-      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white p-1.5 rounded-xl border border-purple-200 shrink-0">
           <span className="text-base">🐌</span>
           <span className="text-base">🪱</span>
           <span className="text-base bg-purple-100 rounded-md">🚀</span>
           <span className="text-base">🐞</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-purple-900">Trouver l’Intrus</div>
-          <div className="text-[10px] font-medium text-slate-500">Séries logiques et explications amusantes</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-purple-900 truncate">Trouver l’Intrus</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Séries logiques et explications amusantes</div>
         </div>
       </div>
     );
@@ -286,14 +287,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'hidden_objects') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-14 h-14 bg-gradient-to-b from-sky-100 to-emerald-100 rounded-xl p-1 relative flex items-center justify-center shrink-0 border border-amber-200">
-          <span className="text-lg">🐌</span>
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-b from-sky-100 to-emerald-100 rounded-xl p-1 relative flex items-center justify-center shrink-0 border border-amber-200">
+          <span className="text-base sm:text-lg">🐌</span>
           <span className="absolute bottom-1 right-1 text-xs">🔍</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-amber-900">Cherche & Trouve</div>
-          <div className="text-[10px] font-medium text-slate-500">Trésors et détails cachés dans la scène</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Cherche & Trouve</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Trésors et détails cachés dans la scène</div>
         </div>
       </div>
     );
@@ -301,16 +302,16 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'sudoku') {
     return (
-      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="grid grid-cols-2 gap-0.5 w-12 h-12 bg-indigo-900 p-1 rounded-xl shrink-0 text-center font-black text-xs text-white">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="grid grid-cols-2 gap-0.5 w-11 h-11 sm:w-12 sm:h-12 bg-indigo-900 p-1 rounded-xl shrink-0 text-center font-black text-xs text-white">
           <div className="bg-indigo-700 rounded-xs flex items-center justify-center">1</div>
           <div className="bg-white text-indigo-900 rounded-xs flex items-center justify-center">2</div>
           <div className="bg-white text-indigo-900 rounded-xs flex items-center justify-center">3</div>
           <div className="bg-indigo-700 rounded-xs flex items-center justify-center">4</div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-indigo-900">Sudoku Kawaii</div>
-          <div className="text-[10px] font-medium text-slate-500">Grille logique avec détection d'erreurs</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-indigo-900 truncate">Sudoku Kawaii</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Grille logique avec détection d'erreurs</div>
         </div>
       </div>
     );
@@ -318,17 +319,17 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'spot_difference') {
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
-          <div className="w-8 h-10 rounded-lg bg-sky-200 flex items-center justify-center text-xs">🐌</div>
-          <div className="w-8 h-10 rounded-lg bg-sky-200 flex items-center justify-center text-xs relative">
+          <div className="w-7 h-9 rounded-lg bg-sky-200 flex items-center justify-center text-xs">🐌</div>
+          <div className="w-7 h-9 rounded-lg bg-sky-200 flex items-center justify-center text-xs relative">
             🐌
-            <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full animate-ping" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping" />
           </div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-rose-900">Trouve les Différences</div>
-          <div className="text-[10px] font-medium text-slate-500">5 anomalies à repérer sur les scènes</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-rose-900 truncate">Trouve les Différences</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">5 anomalies à repérer sur les scènes</div>
         </div>
       </div>
     );
@@ -336,21 +337,21 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'cryptogram') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
-          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
-            <span>S</span><span className="text-[8px] text-slate-400">12</span>
+          <div className="w-5 h-7 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[9px] font-black">
+            <span>S</span><span className="text-[7px] text-slate-400">12</span>
           </div>
-          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
-            <span>N</span><span className="text-[8px] text-slate-400">07</span>
+          <div className="w-5 h-7 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[9px] font-black">
+            <span>N</span><span className="text-[7px] text-slate-400">07</span>
           </div>
-          <div className="w-6 h-8 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[10px] font-black">
-            <span>A</span><span className="text-[8px] text-slate-400">19</span>
+          <div className="w-5 h-7 bg-white border border-amber-300 rounded flex flex-col items-center justify-center text-[9px] font-black">
+            <span>A</span><span className="text-[7px] text-slate-400">19</span>
           </div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-amber-900">Code Secret Symboles</div>
-          <div className="text-[10px] font-medium text-slate-500">Chiffres & symboles à décrypter</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Code Secret Symboles</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Chiffres & symboles à décrypter</div>
         </div>
       </div>
     );
@@ -358,13 +359,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'logical_sequence') {
     return (
-      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-xl border border-indigo-200 shrink-0 text-xs">
           <span>🐌</span><span>🌿</span><span>🐌</span><span className="font-black text-amber-500">?</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-indigo-900">Suite Logique</div>
-          <div className="text-[10px] font-medium text-slate-500">Trouvez l'élément suivant dans la série</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-indigo-900 truncate">Suite Logique</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Trouvez l'élément suivant dans la série</div>
         </div>
       </div>
     );
@@ -372,14 +373,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'true_false') {
     return (
-      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0 font-black text-xs">
           <span className="px-1.5 py-1 bg-emerald-500 text-white rounded-lg">V</span>
           <span className="px-1.5 py-1 bg-rose-500 text-white rounded-lg">F</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-emerald-900">Vrai ou Faux</div>
-          <div className="text-[10px] font-medium text-slate-500">Anecdotes surprenantes et explications</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-emerald-900 truncate">Vrai ou Faux</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Anecdotes surprenantes et explications</div>
         </div>
       </div>
     );
@@ -387,13 +388,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'who_am_i') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-10 h-10 bg-amber-100 border border-amber-300 rounded-xl flex items-center justify-center text-xl shrink-0">
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-10 h-10 bg-amber-100 border border-amber-300 rounded-xl flex items-center justify-center text-lg shrink-0">
           ❓
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-amber-900">Qui suis-je ?</div>
-          <div className="text-[10px] font-medium text-slate-500">Indices successifs pour démasquer le mystère</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Qui suis-je ?</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Indices successifs pour démasquer le mystère</div>
         </div>
       </div>
     );
@@ -401,13 +402,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'battleship') {
     return (
-      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-10 h-10 bg-sky-200 border border-sky-300 rounded-xl flex items-center justify-center text-xl shrink-0">
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-10 h-10 bg-sky-200 border border-sky-300 rounded-xl flex items-center justify-center text-lg shrink-0">
           🚢
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-sky-900">Bataille Navale Solo</div>
-          <div className="text-[10px] font-medium text-slate-500">Placement tactique avec décompte par rangée</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-sky-900 truncate">Bataille Navale Solo</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Placement tactique avec décompte par rangée</div>
         </div>
       </div>
     );
@@ -415,13 +416,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'magic_square') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
-        <div className="w-10 h-10 bg-amber-200 border border-amber-300 rounded-xl flex items-center justify-center font-black text-amber-900 text-sm shrink-0">
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-10 h-10 bg-amber-200 border border-amber-300 rounded-xl flex items-center justify-center font-black text-amber-900 text-xs shrink-0">
           =15
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-amber-900">Carré Magique</div>
-          <div className="text-[10px] font-medium text-slate-500">Somme constante sur toutes les lignes</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Carré Magique</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Somme constante sur toutes les lignes</div>
         </div>
       </div>
     );
@@ -429,14 +430,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'hitori') {
     return (
-      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
           <div className="w-5 h-5 bg-slate-900 rounded"></div>
           <div className="w-5 h-5 bg-white border border-slate-300 rounded flex items-center justify-center text-[10px] font-bold">2</div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-slate-900">Hitori</div>
-          <div className="text-[10px] font-medium text-slate-500">Élimination logique des doublons</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-slate-900 truncate">Hitori</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Élimination logique des doublons</div>
         </div>
       </div>
     );
@@ -444,13 +445,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'futoshiki') {
     return (
-      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 shrink-0 font-black text-xs text-purple-800">
           <span>2</span><span>&gt;</span><span>1</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-purple-900">Futoshiki</div>
-          <div className="text-[10px] font-medium text-slate-500">Grille latine avec inégalités &lt; et &gt;</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-purple-900 truncate">Futoshiki</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Grille latine avec inégalités &lt; et &gt;</div>
         </div>
       </div>
     );
@@ -458,15 +459,15 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'hashi') {
     return (
-      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 shrink-0">
           <div className="w-5 h-5 rounded-full bg-sky-500 text-white font-black text-[10px] flex items-center justify-center">2</div>
-          <div className="w-4 h-0.5 bg-sky-600"></div>
+          <div className="w-3 sm:w-4 h-0.5 bg-sky-600"></div>
           <div className="w-5 h-5 rounded-full bg-sky-500 text-white font-black text-[10px] flex items-center justify-center">3</div>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-sky-900">Hashi (Ponts)</div>
-          <div className="text-[10px] font-medium text-slate-500">Reliez les îles avec 1 ou 2 ponts</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-sky-900 truncate">Hashi (Ponts)</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Reliez les îles avec 1 ou 2 ponts</div>
         </div>
       </div>
     );
@@ -474,13 +475,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'slitherlink') {
     return (
-      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="w-10 h-10 border-2 border-indigo-600 rounded-xl flex items-center justify-center text-xs font-black text-indigo-900 shrink-0">
           3
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-indigo-900">Slitherlink</div>
-          <div className="text-[10px] font-medium text-slate-500">Tracez une boucle unique continue</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-indigo-900 truncate">Slitherlink</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Tracez une boucle unique continue</div>
         </div>
       </div>
     );
@@ -488,14 +489,14 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   if (gameType === 'shadow_match') {
     return (
-      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-3 flex items-center gap-3">
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-base">🐌</span>
           <span className="text-base" style={{ filter: 'brightness(0)' }}>🐌</span>
         </div>
-        <div>
-          <div className="text-xs font-extrabold text-slate-900">Jeu des Ombres</div>
-          <div className="text-[10px] font-medium text-slate-500">Retrouve la silhouette exacte du modèle</div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-slate-900 truncate">Jeu des Ombres</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Retrouve la silhouette exacte du modèle</div>
         </div>
       </div>
     );
@@ -503,17 +504,17 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
 
   // Fallback vignette
   return (
-    <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl p-3 my-3 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
-      <div className="flex items-center gap-2">
-        <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-sm">
+    <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl p-3 my-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 max-w-full overflow-hidden">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-sm shrink-0">
           🐌
         </div>
-        <div className="text-left">
-          <div className="text-xs font-black text-slate-800">{game.title}</div>
-          <div className="text-[10px] text-slate-500 font-medium">Jeu interactif The Snail's Gazette</div>
+        <div className="text-left min-w-0 flex-1 overflow-hidden">
+          <div className="text-xs font-black text-slate-800 truncate">{game.title}</div>
+          <div className="text-[10px] text-slate-500 font-medium truncate">Jeu interactif The Snail's Gazette</div>
         </div>
       </div>
-      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3]">Prêt</span>
+      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] shrink-0">Prêt</span>
     </div>
   );
 };
@@ -531,10 +532,39 @@ export const GameCard: React.FC<GameCardProps> = ({
   isLocked = false,
   patreonUrl = "https://www.patreon.com/cw/Stickyandkawaii62",
   isMemberSpace = false,
-  onLockedClick
+  onLockedClick,
+  scores = []
 }) => {
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // Dynamic score matching to accurately count subscriber plays
+  const gameScores = useMemo(() => {
+    if (!scores || !Array.isArray(scores)) return [];
+    const targetId = game.id;
+    const targetShort = game.shortCode || game.id.replace('game-', '');
+    return scores.filter(s => 
+      s && (
+        s.gameId === targetId || 
+        s.gameId === targetShort || 
+        s.gameId === `game-${targetShort}` || 
+        s.gameId === targetId.replace('game-', '') ||
+        (game.title && s.gameTitle && s.gameTitle.toLowerCase() === game.title.toLowerCase())
+      )
+    );
+  }, [scores, game.id, game.shortCode, game.title]);
+
+  const subscriberCount = useMemo(() => {
+    const subscriberPlayers = new Set<string>();
+    gameScores.forEach(s => {
+      const name = (s.playerName || '').trim();
+      if (name && !name.toLowerCase().startsWith('invité') && !name.toLowerCase().startsWith('invite') && !name.toLowerCase().startsWith('guest') && !s.isGuest) {
+        subscriberPlayers.add(name.toLowerCase());
+      }
+    });
+    if (subscriberPlayers.size > 0) return subscriberPlayers.size;
+    return gameScores.length || game.stats?.playsCount || 0;
+  }, [gameScores, game.stats]);
 
   const getGameTypeLabel = (type: string) => {
     switch(type) {
@@ -653,11 +683,6 @@ export const GameCard: React.FC<GameCardProps> = ({
                 <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
               </button>
             )}
-            {canEdit && (
-              <span className="text-[10px] font-extrabold text-[#FF758F] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] font-mono" title="Code raccourci">
-                #g={shortCode}
-              </span>
-            )}
           </div>
         </div>
 
@@ -701,90 +726,65 @@ export const GameCard: React.FC<GameCardProps> = ({
           <div className="flex items-center gap-4 text-xs font-bold text-slate-500 pt-3 border-t border-stone-100">
             <span className="flex items-center gap-1.5 text-slate-700 bg-stone-100/80 px-2.5 py-1 rounded-full border border-stone-200/60 font-bold">
               <Users className="w-3.5 h-3.5 text-slate-500" />
-              {game.stats?.playsCount || 0} abonnés
+              {subscriberCount} {subscriberCount > 1 ? 'abonnés' : 'abonné'}
             </span>
           </div>
         )}
       </div>
 
-      <div className="bg-[#FAF8F5] px-6 py-3.5 border-t border-stone-200/60 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="bg-[#FAF8F5] px-4 py-3 border-t border-stone-200/60 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-2 shrink-0">
           {isLocked ? (
             isMemberSpace ? (
               <button
                 onClick={onLockedClick}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
               >
                 <KeyRound className="w-3.5 h-3.5 text-white group-hover/btn:scale-110 transition-transform" />
-                <span>Débloquer le jeu</span>
+                <span>Débloquer</span>
               </button>
             ) : (
               <a
                 href={patreonUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
               >
                 <Heart className="w-3.5 h-3.5 fill-current text-white group-hover/btn:scale-110 transition-transform" />
-                <span>Découvrir le Club</span>
+                <span>Club</span>
                 <ExternalLink className="w-3 h-3 text-white/90" />
               </a>
             )
           ) : (
             <button
               onClick={() => onPlay(game)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current text-white" /> Jouer
-            </button>
-          )}
-          
-          {canEdit && onEdit && (
-            <button
-              onClick={() => onEdit(game)}
-              className="inline-flex items-center gap-1 px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
-              title="Modifier ce jeu"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-purple-600" /> Modifier
-            </button>
-          )}
-
-          {canEdit && onToggleDraft && (
-            <button
-              onClick={() => onToggleDraft(game)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-black border transition-all active:scale-95 cursor-pointer shadow-2xs ${
-                game.isDraft
-                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
-                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
-              }`}
-              title={game.isDraft ? "Jeu actuellement en brouillon (caché au public). Cliquez pour publier." : "Jeu actuellement publié. Cliquez pour le passer en brouillon (le masquer au public)."}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>{game.isDraft ? "📝 Brouillon (Publier)" : "✅ Publié"}</span>
             </button>
           )}
 
           {onViewStats && (
             <button
               onClick={() => onViewStats(game)}
-              className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer"
-              title="Statistiques abonnés"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              title="Statistiques du jeu"
             >
               <BarChart2 className="w-3.5 h-3.5 text-slate-500" /> Stats
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 shrink-0">
           {canEdit && (
             <button
               onClick={handleCopyLink}
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
                 copied 
                   ? 'bg-[#FFE4E6] text-[#E11D48] border-[#FECDD3]' 
                   : 'bg-white text-slate-700 border-stone-200 hover:bg-stone-50'
               }`}
-              title="Copier le lien pour les abonnés"
+              title="Copier le lien"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-[#E11D48]" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
               <span>{copied ? "Copié !" : "Lien"}</span>
@@ -794,7 +794,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           {onDelete && (
             <button
               onClick={() => setShowDeleteModal(true)}
-              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-2xl transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer"
               title="Supprimer le jeu"
             >
               <Trash2 className="w-4 h-4" />
@@ -804,8 +804,14 @@ export const GameCard: React.FC<GameCardProps> = ({
       </div>
 
       {showDeleteModal && onDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-xl border border-slate-100">
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm cursor-pointer animate-fade-in"
+          onClick={() => setShowDeleteModal(false)}
+        >
+          <div 
+            className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-xl border border-slate-100 cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="flex items-center gap-3 text-rose-500 mb-4">
               <div className="p-3 bg-rose-100 rounded-full">
                 <AlertCircle className="w-6 h-6" />

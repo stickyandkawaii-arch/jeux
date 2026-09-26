@@ -132,12 +132,15 @@ export interface GameItem {
 export interface PlayerScore {
   id: string;
   gameId: string;
+  gameTitle?: string;
   playerName: string;
   score: number;
   maxScore: number;
   timeSpentSeconds: number;
   completedAt: number;
   moves?: number;
+  isGuest?: boolean;
+  isSubscriber?: boolean;
 }
 
 export interface UploadedImage {

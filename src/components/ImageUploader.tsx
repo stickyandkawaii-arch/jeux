@@ -312,8 +312,14 @@ export const ImageUploader: React.FC = () => {
 
       {/* FULL PREVIEW MODAL */}
       {selectedPreviewImage && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl overflow-hidden border border-[#FFE3E8] animate-scaleUp">
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer animate-fade-in"
+          onClick={() => setSelectedPreviewImage(null)}
+        >
+          <div 
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl overflow-hidden border border-[#FFE3E8] animate-scaleUp cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-black text-slate-800 text-lg">{selectedPreviewImage.name}</h3>

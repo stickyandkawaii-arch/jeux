@@ -159,8 +159,9 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     featuredInHome: true,
     data: {
       words: ["ESCARGOT", "GAZETTE", "KAWAII", "JARDIN", "SALADE", "COQUILLE", "FLEURS", "AMITIE"],
-      gridSize: 10,
-      allowedDirections: ['horizontal', 'vertical', 'diagonal']
+      gridSize: 12,
+      minGridSize: 12,
+      allowedDirections: ['E', 'S', 'SE', 'NE', 'W', 'SW']
     },
     settings: { allowRetry: true, showLeaderboard: true },
     stats: { playsCount: 0, completionsCount: 0 }

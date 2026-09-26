@@ -10,6 +10,7 @@ dotenv.config();
 
 const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
 const SCORES_FILE = path.join(process.cwd(), "shared_scores.json");
+const SUBSCRIBERS_FILE = path.join(process.cwd(), "shared_subscribers.json");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
 if (!fs.existsSync(BACKUPS_DIR)) {
@@ -67,13 +68,77 @@ function saveSharedScores(scores: any[]) {
   } catch (e) {}
 }
 
-function createServerBackupSnapshot(games: any[], scores: any[], origin: string = 'manual') {
+function loadSharedSubscribers(): any[] {
+  let subscribers: any[] = [];
+  try {
+    if (fs.existsSync(SUBSCRIBERS_FILE)) {
+      const content = fs.readFileSync(SUBSCRIBERS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) {
+        subscribers = parsed;
+      }
+    }
+  } catch (e) {
+    console.error("Error reading shared_subscribers.json:", e);
+  }
+
+  // Ensure default known members & admins are always present
+  const defaultAccounts = [
+    { email: "talaetleschats07@gmail.com", firstName: "Tala", role: "subscriber", isSubscriber: true, unlockedGameIds: ["game-178868"] },
+    { email: "stickyandkawaii@gmail.com", firstName: "Sticky & Kawaii", role: "admin", isSubscriber: true, unlockedGameIds: ["game-178868"] },
+    { email: "karinecrea@gmail.com", firstName: "Karine", role: "admin", isSubscriber: true, unlockedGameIds: [] }
+  ];
+
+  for (const acc of defaultAccounts) {
+    const existing = subscribers.find(s => s.email && s.email.trim().toLowerCase() === acc.email);
+    if (!existing) {
+      subscribers.push({ ...acc, lastActive: Date.now(), createdAt: Date.now() });
+    } else {
+      if (!existing.role && acc.role) existing.role = acc.role;
+      if (existing.isSubscriber === undefined && acc.isSubscriber !== undefined) existing.isSubscriber = acc.isSubscriber;
+    }
+  }
+
+  // Also auto-infer any players who played games from shared_scores.json
+  try {
+    const scores = loadSharedScores();
+    for (const score of scores) {
+      if (score.playerName && score.playerName.includes('@')) {
+        const cleanEmail = score.playerName.trim().toLowerCase();
+        if (!subscribers.some(s => s.email && s.email.trim().toLowerCase() === cleanEmail)) {
+          subscribers.push({
+            email: cleanEmail,
+            role: 'subscriber',
+            isSubscriber: true,
+            unlockedGameIds: score.gameId ? [score.gameId] : [],
+            lastActive: score.completedAt || Date.now(),
+            createdAt: score.completedAt || Date.now()
+          });
+        }
+      }
+    }
+  } catch (e) {}
+
+  return subscribers;
+}
+
+function saveSharedSubscribers(subscribers: any[]) {
+  try {
+    const clean = Array.isArray(subscribers) ? subscribers : [];
+    fs.writeFileSync(SUBSCRIBERS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+  } catch (e) {
+    console.error("Error writing shared_subscribers.json:", e);
+  }
+}
+
+function createServerBackupSnapshot(games: any[], scores: any[], subscribers?: any[], origin: string = 'manual') {
   try {
     if (!fs.existsSync(BACKUPS_DIR)) {
       fs.mkdirSync(BACKUPS_DIR, { recursive: true });
     }
-    const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : [];
-    const cleanScores = Array.isArray(scores) ? scores : [];
+    const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : loadSharedGames();
+    const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
+    const cleanSubscribers = Array.isArray(subscribers) ? subscribers : loadSharedSubscribers();
     const now = new Date();
     const isoString = now.toISOString().replace(/[:.]/g, '-');
     const backupData = {
@@ -83,8 +148,10 @@ function createServerBackupSnapshot(games: any[], scores: any[], origin: string 
       origin,
       gamesCount: cleanGames.length,
       scoresCount: cleanScores.length,
+      subscribersCount: cleanSubscribers.length,
       games: cleanGames,
-      scores: cleanScores
+      scores: cleanScores,
+      subscribers: cleanSubscribers
     };
 
     // Save latest
@@ -422,25 +489,191 @@ async function startServer() {
   });
 
   // =========================================================================
+  // SCORES & GAMEPLAYS ENDPOINTS
+  // =========================================================================
+
+  // GET all shared scores (both subscribers and guests)
+  app.get("/api/scores", (req, res) => {
+    try {
+      const scores = loadSharedScores();
+      res.json({ success: true, scores });
+    } catch (err: any) {
+      console.error("Error in GET /api/scores:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // POST record a new score (supports guests & subscribers)
+  app.post("/api/scores", (req, res) => {
+    try {
+      const { score } = req.body;
+      const scoreRecord = score || req.body;
+      if (!scoreRecord || !scoreRecord.gameId) {
+        return res.status(400).json({ success: false, error: "Score invalide." });
+      }
+
+      const cleanRecord = {
+        id: scoreRecord.id || `score-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        gameId: scoreRecord.gameId,
+        playerName: scoreRecord.playerName || (scoreRecord.isGuest ? 'Invité' : 'Anonyme'),
+        score: Number(scoreRecord.score || 0),
+        maxScore: Number(scoreRecord.maxScore || 0),
+        timeSpentSeconds: Number(scoreRecord.timeSpentSeconds || 0),
+        completedAt: scoreRecord.completedAt || Date.now(),
+        moves: scoreRecord.moves !== undefined ? Number(scoreRecord.moves) : undefined,
+        isGuest: Boolean(scoreRecord.isGuest),
+        isSubscriber: Boolean(scoreRecord.isSubscriber)
+      };
+
+      const scores = loadSharedScores();
+      scores.unshift(cleanRecord);
+      saveSharedScores(scores);
+
+      res.json({ success: true, score: cleanRecord });
+    } catch (err: any) {
+      console.error("Error in POST /api/scores:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // SUBSCRIBERS ENDPOINTS
+  // =========================================================================
+
+  // GET all subscribers
+  app.get("/api/subscribers", (req, res) => {
+    try {
+      const subscribers = loadSharedSubscribers();
+      res.json({ success: true, subscribers });
+    } catch (err: any) {
+      console.error("Error in GET /api/subscribers:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // POST save or update single subscriber
+  app.post("/api/subscribers", (req, res) => {
+    try {
+      const body = req.body;
+      const subData = body.subscriber || body;
+      if (!subData || !subData.email) {
+        return res.status(400).json({ success: false, error: "Adresse email manquante." });
+      }
+
+      const cleanEmail = subData.email.trim().toLowerCase();
+      const subscribers = loadSharedSubscribers();
+      const existingIdx = subscribers.findIndex(s => s.email && s.email.trim().toLowerCase() === cleanEmail);
+
+      const updatedSubscriber = {
+        email: cleanEmail,
+        firstName: subData.firstName !== undefined ? subData.firstName : (existingIdx >= 0 ? subscribers[existingIdx].firstName : ''),
+        role: subData.role || (existingIdx >= 0 ? subscribers[existingIdx].role : 'subscriber'),
+        isSubscriber: subData.isSubscriber !== undefined ? subData.isSubscriber : (existingIdx >= 0 ? subscribers[existingIdx].isSubscriber : true),
+        unlockedGameIds: Array.isArray(subData.unlockedGameIds) ? subData.unlockedGameIds : (existingIdx >= 0 && Array.isArray(subscribers[existingIdx].unlockedGameIds) ? subscribers[existingIdx].unlockedGameIds : []),
+        favorites: Array.isArray(subData.favorites) ? subData.favorites : (existingIdx >= 0 && Array.isArray(subscribers[existingIdx].favorites) ? subscribers[existingIdx].favorites : []),
+        lastActive: subData.lastActive || Date.now(),
+        createdAt: existingIdx >= 0 && subscribers[existingIdx].createdAt ? subscribers[existingIdx].createdAt : (subData.createdAt || Date.now()),
+        deleteRequested: subData.deleteRequested !== undefined ? subData.deleteRequested : (existingIdx >= 0 ? subscribers[existingIdx].deleteRequested : false),
+        deleteRequestedAt: subData.deleteRequestedAt || (existingIdx >= 0 ? subscribers[existingIdx].deleteRequestedAt : undefined)
+      };
+
+      if (existingIdx >= 0) {
+        subscribers[existingIdx] = { ...subscribers[existingIdx], ...updatedSubscriber };
+      } else {
+        subscribers.unshift(updatedSubscriber);
+      }
+
+      saveSharedSubscribers(subscribers);
+      createServerBackupSnapshot(loadSharedGames(), loadSharedScores(), subscribers, 'subscriber_update');
+
+      res.json({ success: true, subscriber: updatedSubscriber });
+    } catch (err: any) {
+      console.error("Error in POST /api/subscribers:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // POST bulk save subscribers
+  app.post("/api/subscribers/bulk", (req, res) => {
+    try {
+      const { subscribers: incoming } = req.body;
+      if (!Array.isArray(incoming)) {
+        return res.status(400).json({ success: false, error: "Liste d'abonnés invalide." });
+      }
+
+      const current = loadSharedSubscribers();
+      const map = new Map<string, any>();
+      current.forEach(s => {
+        if (s.email) map.set(s.email.trim().toLowerCase(), s);
+      });
+
+      incoming.forEach(s => {
+        if (s && s.email) {
+          const key = s.email.trim().toLowerCase();
+          const existing = map.get(key);
+          if (!existing) {
+            map.set(key, { ...s, email: key, lastActive: s.lastActive || Date.now() });
+          } else {
+            map.set(key, {
+              ...existing,
+              ...s,
+              email: key,
+              firstName: s.firstName || existing.firstName || '',
+              role: s.role || existing.role || 'subscriber',
+              isSubscriber: s.isSubscriber !== undefined ? s.isSubscriber : (existing.isSubscriber !== undefined ? existing.isSubscriber : true),
+              unlockedGameIds: Array.from(new Set([...(existing.unlockedGameIds || []), ...(s.unlockedGameIds || [])])),
+              lastActive: Math.max(existing.lastActive || 0, s.lastActive || 0)
+            });
+          }
+        }
+      });
+
+      const merged = Array.from(map.values());
+      saveSharedSubscribers(merged);
+      res.json({ success: true, count: merged.length, subscribers: merged });
+    } catch (err: any) {
+      console.error("Error in /api/subscribers/bulk:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // DELETE subscriber
+  app.delete("/api/subscribers/:email", (req, res) => {
+    try {
+      const cleanEmail = decodeURIComponent(req.params.email).trim().toLowerCase();
+      let subscribers = loadSharedSubscribers();
+      subscribers = subscribers.filter(s => s.email && s.email.trim().toLowerCase() !== cleanEmail);
+      saveSharedSubscribers(subscribers);
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("Error in DELETE /api/subscribers:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
   // BACKUP & CLOUD RESTORE ENDPOINTS (ADMIN ONLY)
   // =========================================================================
 
   // Save complete backup on server
   app.post("/api/backup/save", (req, res) => {
     try {
-      const { games, scores } = req.body;
+      const { games, scores, subscribers } = req.body;
       const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : loadSharedGames();
       const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
+      const cleanSubscribers = Array.isArray(subscribers) ? subscribers : loadSharedSubscribers();
 
       saveSharedGames(cleanGames);
       saveSharedScores(cleanScores);
-      const snapshot = createServerBackupSnapshot(cleanGames, cleanScores, 'admin_sync');
+      saveSharedSubscribers(cleanSubscribers);
+      const snapshot = createServerBackupSnapshot(cleanGames, cleanScores, cleanSubscribers, 'admin_sync');
 
       res.json({
         success: true,
         timestamp: Date.now(),
         gamesCount: cleanGames.length,
         scoresCount: cleanScores.length,
+        subscribersCount: cleanSubscribers.length,
         snapshot
       });
     } catch (err: any) {
@@ -454,6 +687,7 @@ async function startServer() {
     try {
       const games = loadSharedGames();
       const scores = loadSharedScores();
+      const subscribers = loadSharedSubscribers();
       const backupData = {
         version: 2,
         exportedAt: Date.now(),
@@ -461,8 +695,10 @@ async function startServer() {
         site: "Sticky & Kawaii - Gazette",
         gamesCount: games.length,
         scoresCount: scores.length,
+        subscribersCount: subscribers.length,
         games,
-        scores
+        scores,
+        subscribers
       };
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Content-Disposition', `attachment; filename="sticky_gazette_backup_${new Date().toISOString().slice(0, 10)}.json"`);
@@ -492,34 +728,47 @@ async function startServer() {
 
       let importedGames: any[] = [];
       let importedScores: any[] = [];
+      let importedSubscribers: any[] = [];
 
       if (Array.isArray(rawData)) {
         importedGames = rawData;
       } else if (typeof rawData === 'object' && rawData !== null) {
         importedGames = Array.isArray(rawData.games) ? rawData.games : [];
         importedScores = Array.isArray(rawData.scores) ? rawData.scores : [];
+        importedSubscribers = Array.isArray(rawData.subscribers) ? rawData.subscribers : [];
       }
 
       const validGames = importedGames.filter(g => g && g.title && !isSampleGameServer(g));
-      if (validGames.length === 0 && importedScores.length === 0) {
+      if (validGames.length === 0 && importedScores.length === 0 && importedSubscribers.length === 0) {
         return res.status(400).json({
           success: false,
-          error: "Aucun jeu ou score valide trouvé dans ce fichier JSON."
+          error: "Aucun jeu, score ou abonné valide trouvé dans ce fichier JSON."
         });
       }
 
-      saveSharedGames(validGames);
+      if (validGames.length > 0) {
+        saveSharedGames(validGames);
+      }
       if (importedScores.length > 0) {
         saveSharedScores(importedScores);
       }
-      createServerBackupSnapshot(validGames, importedScores, 'json_import');
+      if (importedSubscribers.length > 0) {
+        saveSharedSubscribers(importedSubscribers);
+      }
+      const finalGames = validGames.length > 0 ? validGames : loadSharedGames();
+      const finalScores = importedScores.length > 0 ? importedScores : loadSharedScores();
+      const finalSubscribers = importedSubscribers.length > 0 ? importedSubscribers : loadSharedSubscribers();
+
+      createServerBackupSnapshot(finalGames, finalScores, finalSubscribers, 'json_import');
 
       res.json({
         success: true,
-        gamesCount: validGames.length,
-        scoresCount: importedScores.length,
-        games: validGames,
-        scores: importedScores,
+        gamesCount: finalGames.length,
+        scoresCount: finalScores.length,
+        subscribersCount: finalSubscribers.length,
+        games: finalGames,
+        scores: finalScores,
+        subscribers: finalSubscribers,
         timestamp: Date.now()
       });
     } catch (err: any) {
@@ -542,8 +791,9 @@ async function startServer() {
           lastServerBackupSlot = slot;
           const games = loadSharedGames();
           const scores = loadSharedScores();
-          createServerBackupSnapshot(games, scores, `scheduled_${h}h`);
-          console.log(`[Server] Sauvegarde automatique Cloud exécutée avec succès (${slot}) : ${games.length} jeux, ${scores.length} scores.`);
+          const subscribers = loadSharedSubscribers();
+          createServerBackupSnapshot(games, scores, subscribers, `scheduled_${h}h`);
+          console.log(`[Server] Sauvegarde automatique Cloud exécutée avec succès (${slot}) : ${games.length} jeux, ${scores.length} scores, ${subscribers.length} abonnés.`);
         }
       }
     } catch (e) {

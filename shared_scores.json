@@ -1,1 +1,62 @@
-[]
+[
+  {
+    "id": "score-1790107698522-ieb02",
+    "gameId": "game-178868",
+    "playerName": "stickyandkawaii@gmail.com",
+    "score": 50,
+    "maxScore": 100,
+    "timeSpentSeconds": 123,
+    "completedAt": 1790107698522,
+    "moves": 176
+  },
+  {
+    "id": "score-1790107425628-ffx6m",
+    "gameId": "game-178868",
+    "playerName": "stickyandkawaii@gmail.com",
+    "score": 50,
+    "maxScore": 100,
+    "timeSpentSeconds": 64,
+    "completedAt": 1790107425628,
+    "moves": 90
+  },
+  {
+    "maxScore": 0,
+    "score": 0,
+    "completedAt": 1789854930590,
+    "timeSpentSeconds": 86,
+    "id": "score-1789854930589-2d5bx",
+    "moves": 26,
+    "gameId": "game-nono01",
+    "playerName": "stickyandkawaii@gmail.com"
+  },
+  {
+    "score": 100,
+    "id": "score-1789826132550-lrnk8",
+    "playerName": "stickyandkawaii@gmail.com",
+    "maxScore": 100,
+    "moves": 20,
+    "completedAt": 1789826132550,
+    "gameId": "game-maze01",
+    "timeSpentSeconds": 11
+  },
+  {
+    "timeSpentSeconds": 58,
+    "playerName": "stickyandkawaii@gmail.com",
+    "moves": 76,
+    "completedAt": 1789761768806,
+    "maxScore": 100,
+    "gameId": "game-178868",
+    "id": "score-1789761768806-4ecdm",
+    "score": 51
+  },
+  {
+    "timeSpentSeconds": 247,
+    "playerName": "talaetleschats07@gmail.com",
+    "gameId": "game-178868",
+    "score": 50,
+    "id": "score-1789741081129-myny1",
+    "moves": 178,
+    "maxScore": 100,
+    "completedAt": 1789741081129
+  }
+]

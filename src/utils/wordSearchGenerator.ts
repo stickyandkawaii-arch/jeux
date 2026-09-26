@@ -103,6 +103,116 @@ export function normalizeWord(word: string, removeAccents: boolean = true): stri
 }
 
 /**
+ * Normalizes allowed directions from user configuration or legacy format strings
+ */
+export function normalizeAllowedDirections(dirs?: any[]): WordSearchDirection[] {
+  if (!dirs || !Array.isArray(dirs) || dirs.length === 0) return ALL_DIRECTIONS;
+  const result: WordSearchDirection[] = [];
+  for (const d of dirs) {
+    if (typeof d !== 'string') continue;
+    const upper = d.toUpperCase();
+    if (ALL_DIRECTIONS.includes(upper as WordSearchDirection)) {
+      result.push(upper as WordSearchDirection);
+    } else {
+      const lower = d.toLowerCase();
+      if (lower === 'horizontal') {
+        result.push('E', 'W');
+      } else if (lower === 'vertical') {
+        result.push('S', 'N');
+      } else if (lower === 'diagonal') {
+        result.push('SE', 'SW', 'NE', 'NW');
+      }
+    }
+  }
+  return result.length > 0 ? Array.from(new Set(result)) : ALL_DIRECTIONS;
+}
+
+/**
+ * Checks if a candidate placement is parallel and immediately adjacent (side-by-side)
+ * to an already placed word. This guarantees words are never trivial runs on adjacent rows or columns!
+ */
+export function isParallelOrAdjacentToExisting(
+  candidateCells: { r: number; c: number }[],
+  candidateDir: WordSearchDirection,
+  placedWords: PlacedWordInfo[]
+): boolean {
+  const isHorizA = candidateDir === 'E' || candidateDir === 'W';
+  const isVertA = candidateDir === 'S' || candidateDir === 'N';
+  const isDiagSE_NW_A = candidateDir === 'SE' || candidateDir === 'NW';
+  const isDiagNE_SW_A = candidateDir === 'NE' || candidateDir === 'SW';
+
+  const rA_min = Math.min(...candidateCells.map(c => c.r));
+  const rA_max = Math.max(...candidateCells.map(c => c.r));
+  const cA_min = Math.min(...candidateCells.map(c => c.c));
+  const cA_max = Math.max(...candidateCells.map(c => c.c));
+
+  for (const placed of placedWords) {
+    const isHorizB = placed.direction === 'E' || placed.direction === 'W';
+    const isVertB = placed.direction === 'S' || placed.direction === 'N';
+    const isDiagSE_NW_B = placed.direction === 'SE' || placed.direction === 'NW';
+    const isDiagNE_SW_B = placed.direction === 'NE' || placed.direction === 'SW';
+
+    const rB_min = Math.min(...placed.cells.map(c => c.r));
+    const rB_max = Math.max(...placed.cells.map(c => c.r));
+    const cB_min = Math.min(...placed.cells.map(c => c.c));
+    const cB_max = Math.max(...placed.cells.map(c => c.c));
+
+    // 1. Parallel Horizontal Words
+    if (isHorizA && isHorizB) {
+      const rA = candidateCells[0].r;
+      const rB = placed.cells[0].r;
+      const colOverlap = Math.max(cA_min, cB_min) <= Math.min(cA_max, cB_max) + 1;
+
+      // Adjacent rows running side-by-side (e.g., row 2 and row 3)!
+      if (Math.abs(rA - rB) === 1 && colOverlap) return true;
+
+      // Same row without proper space
+      if (rA === rB && Math.max(cA_min, cB_min) <= Math.min(cA_max, cB_max) + 1) {
+        // Disallow touching on the same row unless clean single-letter cross (not possible for parallel)
+        return true;
+      }
+    }
+
+    // 2. Parallel Vertical Words
+    if (isVertA && isVertB) {
+      const cA = candidateCells[0].c;
+      const cB = placed.cells[0].c;
+      const rowOverlap = Math.max(rA_min, rB_min) <= Math.min(rA_max, rB_max) + 1;
+
+      // Adjacent columns running side-by-side (e.g., col 4 and col 5)!
+      if (Math.abs(cA - cB) === 1 && rowOverlap) return true;
+
+      // Same column without space
+      if (cA === cB && Math.max(rA_min, rB_min) <= Math.min(rA_max, rB_max) + 1) {
+        return true;
+      }
+    }
+
+    // 3. Parallel Diagonals (SE / NW)
+    if (isDiagSE_NW_A && isDiagSE_NW_B) {
+      const kA = candidateCells[0].r - candidateCells[0].c;
+      const kB = placed.cells[0].r - placed.cells[0].c;
+      if (Math.abs(kA - kB) <= 1) {
+        const rowOverlap = Math.max(rA_min, rB_min) <= Math.min(rA_max, rB_max) + 1;
+        if (rowOverlap) return true;
+      }
+    }
+
+    // 4. Parallel Diagonals (NE / SW)
+    if (isDiagNE_SW_A && isDiagNE_SW_B) {
+      const kA = candidateCells[0].r + candidateCells[0].c;
+      const kB = placed.cells[0].r + placed.cells[0].c;
+      if (Math.abs(kA - kB) <= 1) {
+        const rowOverlap = Math.max(rA_min, rB_min) <= Math.min(rA_max, rB_max) + 1;
+        if (rowOverlap) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * Checks if a cell at (r, c) is inside the given shape mask for a grid of size x size
  */
 export function isCellInShape(r: number, c: number, size: number, shape: WordSearchShape = 'square'): boolean {
@@ -208,9 +318,7 @@ export function generateWordSearchGrid(
 
   const cleanHiddenWord = normalizeWord(options.hiddenWord || '', removeAccents);
   const hasHiddenWord = cleanHiddenWord.length > 0;
-  const allowedDirections = (options.allowedDirections && options.allowedDirections.length > 0)
-    ? options.allowedDirections
-    : ALL_DIRECTIONS;
+  const allowedDirections = normalizeAllowedDirections(options.allowedDirections);
   const shape = options.shape || 'square';
 
   // Total letters calculation
@@ -219,15 +327,14 @@ export function generateWordSearchGrid(
   const maxWordLen = cleanWordObjects.reduce((max, w) => Math.max(max, w.normalized.length), 0);
 
   // Determine minimal starting grid size
-  // Requirement: "Quand je fais avec mot caché, il faut que la taille s'adapte comme sur l'exemple pour éviter trop de cases inutiles (jamais plus de 15 cases inutiles)"
+  // Avoid overly cramped grids so words have breathing room and don't end up bunched up
   let minStartSize: number;
   if (hasHiddenWord) {
     if (shape === 'square') {
-      // In a square grid, minimal theoretical size is max(longestWord, ceil(sqrt(totalLettersNeeded)))
-      minStartSize = Math.max(maxWordLen, Math.ceil(Math.sqrt(totalLettersNeeded)));
+      const minBase = emptyCellsMode === 'colored_empty' ? 10 : (options.minGridSize || 12);
+      minStartSize = Math.max(minBase, maxWordLen + 1, Math.ceil(Math.sqrt(totalLettersNeeded)));
     } else {
-      // Find smallest size for non-square shape that has enough active cells
-      minStartSize = maxWordLen;
+      minStartSize = Math.max(maxWordLen + 1, 10);
       while (minStartSize <= 25) {
         let active = 0;
         for (let r = 0; r < minStartSize; r++) {
@@ -240,11 +347,11 @@ export function generateWordSearchGrid(
       }
     }
   } else {
-    // When no hidden word, respect options.minGridSize or default to reasonable size
-    const requested = options.minGridSize || 10;
-    minStartSize = Math.max(requested, maxWordLen + 1);
-    if (shape !== 'square' && minStartSize < 10) {
-      minStartSize = Math.max(minStartSize, 10);
+    // When no hidden word, respect options.minGridSize or default to comfortable 12x12
+    const requested = options.minGridSize || 12;
+    minStartSize = Math.max(requested, maxWordLen + 2, Math.ceil(Math.sqrt(totalLettersNeeded * 1.35)));
+    if (shape !== 'square' && minStartSize < 12) {
+      minStartSize = Math.max(minStartSize, 12);
     }
   }
 
@@ -261,7 +368,7 @@ export function generateWordSearchGrid(
       return bestResult;
     }
 
-    const attemptsForSize = hasHiddenWord ? 80 : 30;
+    const attemptsForSize = hasHiddenWord ? 80 : 35;
 
     for (let attempt = 0; attempt < attemptsForSize; attempt++) {
       // 1. Build mask
@@ -289,64 +396,116 @@ export function generateWordSearchGrid(
         }
       }
 
-      // Sort words by length descending for best packing
+      // Sort words by length descending for best placement foundation
       const sortedWords = [...cleanWordObjects].sort((a, b) => b.normalized.length - a.normalized.length);
       const placedWordsList: PlacedWordInfo[] = [];
       const unplacedWordsList: string[] = [];
+      const dirUsageCount: Record<string, number> = {};
+      for (const d of allowedDirections) dirUsageCount[d] = 0;
 
       for (let wordIdx = 0; wordIdx < sortedWords.length; wordIdx++) {
         const { original, normalized: word } = sortedWords[wordIdx];
         let placed = false;
-        const maxTries = 200;
 
-        for (let tryIdx = 0; tryIdx < maxTries; tryIdx++) {
-          const dirKey = allowedDirections[Math.floor(Math.random() * allowedDirections.length)];
+        // Balance direction usage: sort allowedDirections by usage count ascending, with tie-break randomization
+        const prioritizedDirs = [...allowedDirections].sort((a, b) => {
+          const countDiff = (dirUsageCount[a] || 0) - (dirUsageCount[b] || 0);
+          return countDiff !== 0 ? countDiff : (Math.random() - 0.5);
+        });
+
+        let bestCandidate: {
+          wordCells: { r: number; c: number }[];
+          startR: number;
+          startC: number;
+          endR: number;
+          endC: number;
+          dirKey: WordSearchDirection;
+          score: number;
+        } | null = null;
+
+        for (const dirKey of prioritizedDirs) {
           const { dr, dc } = DIRECTION_MAP[dirKey];
+          const maxTriesForDir = 45;
 
-          const startR = Math.floor(Math.random() * currentSize);
-          const startC = Math.floor(Math.random() * currentSize);
+          for (let tryIdx = 0; tryIdx < maxTriesForDir; tryIdx++) {
+            const startR = Math.floor(Math.random() * currentSize);
+            const startC = Math.floor(Math.random() * currentSize);
 
-          const endR = startR + dr * (word.length - 1);
-          const endC = startC + dc * (word.length - 1);
+            const endR = startR + dr * (word.length - 1);
+            const endC = startC + dc * (word.length - 1);
 
-          if (endR < 0 || endR >= currentSize || endC < 0 || endC >= currentSize) {
-            continue;
-          }
-
-          let fits = true;
-          const wordCells: { r: number; c: number }[] = [];
-          for (let i = 0; i < word.length; i++) {
-            const r = startR + dr * i;
-            const c = startC + dc * i;
-            if (!mask[r][c]) {
-              fits = false;
-              break;
+            if (endR < 0 || endR >= currentSize || endC < 0 || endC >= currentSize) {
+              continue;
             }
-            const currentLetter = grid[r][c];
-            if (currentLetter !== '' && currentLetter !== word[i]) {
-              fits = false;
-              break;
-            }
-            wordCells.push({ r, c });
-          }
 
-          if (fits) {
+            let fits = true;
+            let intersections = 0;
+            const wordCells: { r: number; c: number }[] = [];
             for (let i = 0; i < word.length; i++) {
-              grid[wordCells[i].r][wordCells[i].c] = word[i];
+              const r = startR + dr * i;
+              const c = startC + dc * i;
+              if (!mask[r][c]) {
+                fits = false;
+                break;
+              }
+              const currentLetter = grid[r][c];
+              if (currentLetter !== '' && currentLetter !== word[i]) {
+                fits = false;
+                break;
+              }
+              if (currentLetter === word[i]) {
+                intersections++;
+              }
+              wordCells.push({ r, c });
             }
-            const color = HIGHLIGHT_COLORS[placedWordsList.length % HIGHLIGHT_COLORS.length];
-            placedWordsList.push({
-              word,
-              originalWord: original,
-              cells: wordCells,
-              start: { r: startR, c: startC },
-              end: { r: endR, c: endC },
-              direction: dirKey,
-              color
-            });
-            placed = true;
+
+            if (!fits) continue;
+
+            // Reject candidate if it runs parallel and immediately adjacent (side-by-side) to any placed word
+            if (isParallelOrAdjacentToExisting(wordCells, dirKey, placedWordsList)) {
+              continue;
+            }
+
+            const dirUsage = dirUsageCount[dirKey] || 0;
+            const score = 100 + (intersections * 30) - (dirUsage * 15) + Math.floor(Math.random() * 10);
+
+            if (!bestCandidate || score > bestCandidate.score) {
+              bestCandidate = {
+                wordCells,
+                startR,
+                startC,
+                endR,
+                endC,
+                dirKey,
+                score
+              };
+              if (intersections > 0 && dirUsage === 0) {
+                break;
+              }
+            }
+          }
+
+          if (bestCandidate && bestCandidate.score >= 125) {
             break;
           }
+        }
+
+        if (bestCandidate) {
+          for (let i = 0; i < word.length; i++) {
+            grid[bestCandidate.wordCells[i].r][bestCandidate.wordCells[i].c] = word[i];
+          }
+          const color = HIGHLIGHT_COLORS[placedWordsList.length % HIGHLIGHT_COLORS.length];
+          placedWordsList.push({
+            word,
+            originalWord: original,
+            cells: bestCandidate.wordCells,
+            start: { r: bestCandidate.startR, c: bestCandidate.startC },
+            end: { r: bestCandidate.endR, c: bestCandidate.endC },
+            direction: bestCandidate.dirKey,
+            color
+          });
+          dirUsageCount[bestCandidate.dirKey] = (dirUsageCount[bestCandidate.dirKey] || 0) + 1;
+          placed = true;
         }
 
         if (!placed) {
@@ -372,27 +531,47 @@ export function generateWordSearchGrid(
 
         if (cleanHiddenWord.length > 0) {
           if (emptyCells.length >= cleanHiddenWord.length) {
-            // Place hidden word letters in natural reading order into empty cells (as in image.png)
-            for (let i = 0; i < cleanHiddenWord.length; i++) {
-              const cell = emptyCells[i];
-              grid[cell.r][cell.c] = cleanHiddenWord[i];
-              hiddenWordCells.push({
-                r: cell.r,
-                c: cell.c,
-                letter: cleanHiddenWord[i],
-                index: i
-              });
+            const K = cleanHiddenWord.length;
+            const M = emptyCells.length;
+
+            // Distribute the K hidden word letters across the M available empty cells
+            // so they are nicely spread across top, middle, and bottom of the grid
+            // rather than all clumped in the first top corner.
+            const chosenIndices: number[] = [];
+            for (let i = 0; i < K; i++) {
+              const segStart = Math.floor(i * M / K);
+              const segEnd = Math.floor((i + 1) * M / K) - 1;
+              const minIdx = chosenIndices.length > 0 ? chosenIndices[chosenIndices.length - 1] + 1 : segStart;
+              const maxIdx = Math.max(minIdx, segEnd);
+              const pick = minIdx + Math.floor(Math.random() * (maxIdx - minIdx + 1));
+              chosenIndices.push(Math.min(pick, M - 1));
             }
 
-            // Remaining cells outside placed words and hidden word become useless cells
-            for (let i = cleanHiddenWord.length; i < emptyCells.length; i++) {
-              const cell = emptyCells[i];
-              if (emptyCellsMode === 'colored_empty') {
-                grid[cell.r][cell.c] = ''; // Blank cell = useless colored cell!
+            const chosenSet = new Set(chosenIndices);
+
+            // Assign hidden word letters and useless cells
+            let letterIdx = 0;
+            for (let idx = 0; idx < M; idx++) {
+              const cell = emptyCells[idx];
+              if (chosenSet.has(idx) && letterIdx < K) {
+                const char = cleanHiddenWord[letterIdx];
+                grid[cell.r][cell.c] = char;
+                hiddenWordCells.push({
+                  r: cell.r,
+                  c: cell.c,
+                  letter: char,
+                  index: letterIdx
+                });
+                letterIdx++;
               } else {
-                grid[cell.r][cell.c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+                // Useless cell
+                if (emptyCellsMode === 'colored_empty') {
+                  grid[cell.r][cell.c] = ''; // Blank cell = useless colored cell!
+                } else {
+                  grid[cell.r][cell.c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+                }
+                uselessCells.push({ r: cell.r, c: cell.c });
               }
-              uselessCells.push({ r: cell.r, c: cell.c });
             }
 
             const candidateResult: GeneratedGridResult = {
@@ -409,7 +588,7 @@ export function generateWordSearchGrid(
             };
 
             // Requirement: "jamais plus de 15 cases inutiles"
-            // If uselessCells <= 15, we have found the optimal compact grid!
+            // If uselessCells <= 15, we have found an optimal compact grid!
             if (uselessCells.length <= 15) {
               return candidateResult;
             }
@@ -475,12 +654,14 @@ export function generateWordSearchGrid(
     currentSize++;
   }
 
-  // Fallback if max size exceeded: return best attempt with remaining cells filled
+  // Fallback if max size reached: return best valid attempt preserving emptyCellsMode
   if (bestResult) {
-    for (let r = 0; r < bestResult.size; r++) {
-      for (let c = 0; c < bestResult.size; c++) {
-        if (bestResult.grid[r][c] === '') {
-          bestResult.grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+    if (bestResult.emptyCellsMode === 'random_letters') {
+      for (let r = 0; r < bestResult.size; r++) {
+        for (let c = 0; c < bestResult.size; c++) {
+          if (bestResult.grid[r][c] === '') {
+            bestResult.grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
         }
       }
     }

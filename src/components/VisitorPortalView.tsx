@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle } from 'lucide-react';
-import { GameItem } from '../types';
+import { GameItem, PlayerScore } from '../types';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -19,6 +19,7 @@ interface VisitorPortalViewProps {
   isRestoringCloud?: boolean;
   lastSyncTime?: number | null;
   gamesCount?: number;
+  scores?: PlayerScore[];
 }
 
 export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ 
@@ -31,7 +32,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   isSyncingCloud = false,
   isRestoringCloud = false,
   lastSyncTime = null,
-  gamesCount = 0
+  gamesCount = 0,
+  scores = []
 }) => {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
@@ -221,6 +223,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     isLocked={!isPublic}
                     onPlay={() => handleLaunchGame(game)}
                     patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
+                    scores={scores}
                   />
                 );
               })}
@@ -381,15 +384,23 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
       {/* MODAL DE CONNEXION / INSCRIPTION */}
       {showAuthModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <LoginScreen
-            initialMode={authMode}
-            onLogin={(email, isNewAccount, firstName) => {
-              setShowAuthModal(false);
-              onLogin(email, isNewAccount, firstName);
-            }}
-            onClose={() => setShowAuthModal(false)}
-          />
+        <div 
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => setShowAuthModal(false)}
+        >
+          <div 
+            className="w-full max-w-md cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
+            <LoginScreen
+              initialMode={authMode}
+              onLogin={(email, isNewAccount, firstName) => {
+                setShowAuthModal(false);
+                onLogin(email, isNewAccount, firstName);
+              }}
+              onClose={() => setShowAuthModal(false)}
+            />
+          </div>
         </div>
       )}
     </div>

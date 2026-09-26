@@ -73,24 +73,28 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Prom
  */
 export async function performCloudSync(
   currentGames: GameItem[],
-  currentScores: PlayerScore[]
+  currentScores: PlayerScore[],
+  currentSubscribers: any[] = []
 ): Promise<{
   games: GameItem[];
   scores: PlayerScore[];
+  subscribers: any[];
   syncedGamesCount: number;
   syncedScoresCount: number;
+  syncedSubscribersCount: number;
   timestamp: number;
 }> {
   const now = Date.now();
   const cleanGames = currentGames.filter(g => !isSampleGame(g));
   const cleanScores = currentScores || [];
+  const cleanSubscribers = currentSubscribers || [];
 
   // 1. Instant bulk save to server
   try {
     await fetch('/api/backup/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ games: cleanGames, scores: cleanScores })
+      body: JSON.stringify({ games: cleanGames, scores: cleanScores, subscribers: cleanSubscribers })
     });
   } catch (e) {
     console.warn("Server backup save error:", e);
@@ -107,6 +111,11 @@ export async function performCloudSync(
       // Push scores
       await Promise.allSettled(
         cleanScores.map(score => setDoc(doc(db, 'plays', score.id), score, { merge: true }))
+      );
+
+      // Push subscribers
+      await Promise.allSettled(
+        cleanSubscribers.filter(s => s && s.email).map(sub => setDoc(doc(db, 'subscribers', sub.email.trim().toLowerCase()), sub, { merge: true }))
       );
 
       // Pull cloud games if available
@@ -136,6 +145,7 @@ export async function performCloudSync(
   try {
     localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
     localStorage.setItem('gamecraft_scores', JSON.stringify(cleanScores));
+    localStorage.setItem('gamecraft_subscribers', JSON.stringify(cleanSubscribers));
     localStorage.setItem(LAST_SYNC_KEY, now.toString());
   } catch (e) {
     console.warn("Could not save to localStorage after sync:", e);
@@ -144,34 +154,51 @@ export async function performCloudSync(
   return {
     games: cleanGames,
     scores: cleanScores,
+    subscribers: cleanSubscribers,
     syncedGamesCount: cleanGames.length,
     syncedScoresCount: cleanScores.length,
+    syncedSubscribersCount: cleanSubscribers.length,
     timestamp: now
   };
 }
 
 /**
- * Restores all games and scores directly from Server Backup & Firestore.
+ * Restores all games, scores, and subscribers directly from Server Backup & Firestore.
  */
 export async function restoreFromCloud(): Promise<{
   games: GameItem[];
   scores: PlayerScore[];
+  subscribers: any[];
   timestamp: number;
 }> {
   const now = Date.now();
   let cloudGames: GameItem[] = [];
   let cloudScores: PlayerScore[] = [];
+  let cloudSubscribers: any[] = [];
 
   // 1. Fetch from Server API
   try {
-    const res = await fetch('/api/games');
-    if (res.ok) {
-      const data = await res.json();
+    const [resGames, resSubs] = await Promise.all([
+      fetch('/api/games').catch(() => null),
+      fetch('/api/subscribers').catch(() => null)
+    ]);
+
+    if (resGames && resGames.ok) {
+      const data = await resGames.json();
       if (data && data.games && Array.isArray(data.games)) {
         cloudGames = data.games.filter((g: GameItem) => !isSampleGame(g));
       }
     }
-  } catch (e) {}
+
+    if (resSubs && resSubs.ok) {
+      const subData = await resSubs.json();
+      if (subData && subData.subscribers && Array.isArray(subData.subscribers)) {
+        cloudSubscribers = subData.subscribers;
+      }
+    }
+  } catch (e) {
+    console.warn("Server restore fetch error:", e);
+  }
 
   // 2. Fetch from Firestore (with timeout)
   try {
@@ -191,12 +218,55 @@ export async function restoreFromCloud(): Promise<{
       if (!playsSnap.empty) {
         cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
       }
+
+      const subSnap = await getDocs(collection(db, 'subscribers'));
+      if (!subSnap.empty) {
+        const subMap = new Map<string, any>();
+        cloudSubscribers.forEach(s => {
+          if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s);
+        });
+
+        for (const d of subSnap.docs) {
+          const sData = { email: d.id, ...d.data() } as any;
+          const key = (sData.email || d.id).trim().toLowerCase();
+          const existing = subMap.get(key);
+          if (!existing) {
+            subMap.set(key, sData);
+          } else {
+            subMap.set(key, { ...existing, ...sData });
+          }
+        }
+        cloudSubscribers = Array.from(subMap.values());
+      }
     })();
 
     await withTimeout(firestoreFetchPromise, 3500, null);
   } catch (e) {
     console.warn("Firestore restore fetch warning:", e);
   }
+
+  // Merge with any cached subscribers in localStorage if any exist
+  try {
+    const cached = localStorage.getItem('gamecraft_subscribers');
+    if (cached) {
+      const localSubs = JSON.parse(cached);
+      if (Array.isArray(localSubs)) {
+        const subMap = new Map<string, any>();
+        cloudSubscribers.forEach(s => {
+          if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s);
+        });
+        localSubs.forEach(s => {
+          if (s && s.email) {
+            const key = s.email.trim().toLowerCase();
+            if (!subMap.has(key)) {
+              subMap.set(key, s);
+            }
+          }
+        });
+        cloudSubscribers = Array.from(subMap.values());
+      }
+    }
+  } catch (e) {}
 
   // 3. Save to LocalStorage
   if (cloudGames.length > 0) {
@@ -209,6 +279,11 @@ export async function restoreFromCloud(): Promise<{
       localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
     } catch (e) {}
   }
+  if (cloudSubscribers.length > 0) {
+    try {
+      localStorage.setItem('gamecraft_subscribers', JSON.stringify(cloudSubscribers));
+    } catch (e) {}
+  }
   try {
     localStorage.setItem(LAST_SYNC_KEY, now.toString());
   } catch (e) {}
@@ -216,6 +291,7 @@ export async function restoreFromCloud(): Promise<{
   return {
     games: cloudGames,
     scores: cloudScores,
+    subscribers: cloudSubscribers,
     timestamp: now
   };
 }
@@ -223,9 +299,10 @@ export async function restoreFromCloud(): Promise<{
 /**
  * Exports all games, scores and settings as a downloadable .json file for Admin backup
  */
-export function exportToJsonBackup(games: GameItem[], scores: PlayerScore[]) {
+export function exportToJsonBackup(games: GameItem[], scores: PlayerScore[], subscribers: any[] = []) {
   const cleanGames = games.filter(g => !isSampleGame(g));
   const cleanScores = scores || [];
+  const cleanSubscribers = subscribers || [];
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10);
   const timeStr = `${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
@@ -237,8 +314,10 @@ export function exportToJsonBackup(games: GameItem[], scores: PlayerScore[]) {
     exportedDate: now.toISOString(),
     totalGames: cleanGames.length,
     totalScores: cleanScores.length,
+    totalSubscribers: cleanSubscribers.length,
     games: cleanGames,
-    scores: cleanScores
+    scores: cleanScores,
+    subscribers: cleanSubscribers
   };
 
   const jsonString = JSON.stringify(backupData, null, 2);
@@ -260,8 +339,10 @@ export async function importFromJsonFile(file: File): Promise<{
   success: boolean;
   games: GameItem[];
   scores: PlayerScore[];
+  subscribers: any[];
   gamesCount: number;
   scoresCount: number;
+  subscribersCount: number;
 }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -276,24 +357,26 @@ export async function importFromJsonFile(file: File): Promise<{
         const parsed = JSON.parse(text);
         let importedGames: GameItem[] = [];
         let importedScores: PlayerScore[] = [];
+        let importedSubscribers: any[] = [];
 
         if (Array.isArray(parsed)) {
           importedGames = parsed;
         } else if (typeof parsed === 'object' && parsed !== null) {
           importedGames = Array.isArray(parsed.games) ? parsed.games : [];
           importedScores = Array.isArray(parsed.scores) ? parsed.scores : [];
+          importedSubscribers = Array.isArray(parsed.subscribers) ? parsed.subscribers : [];
         }
 
         const cleanGames = importedGames.filter(g => g && g.title && !isSampleGame(g));
-        if (cleanGames.length === 0 && importedScores.length === 0) {
-          throw new Error("Aucun jeu ou score valide trouvé dans ce fichier JSON.");
+        if (cleanGames.length === 0 && importedScores.length === 0 && importedSubscribers.length === 0) {
+          throw new Error("Aucun jeu, score ou abonné valide trouvé dans ce fichier JSON.");
         }
 
         // Send to server
         const res = await fetch('/api/backup/import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: { games: cleanGames, scores: importedScores } })
+          body: JSON.stringify({ data: { games: cleanGames, scores: importedScores, subscribers: importedSubscribers } })
         });
 
         if (!res.ok) {
@@ -302,24 +385,32 @@ export async function importFromJsonFile(file: File): Promise<{
         }
 
         const now = Date.now();
-        localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
+        if (cleanGames.length > 0) {
+          localStorage.setItem('gamecraft_games', JSON.stringify(cleanGames));
+        }
         if (importedScores.length > 0) {
           localStorage.setItem('gamecraft_scores', JSON.stringify(importedScores));
+        }
+        if (importedSubscribers.length > 0) {
+          localStorage.setItem('gamecraft_subscribers', JSON.stringify(importedSubscribers));
         }
         localStorage.setItem(LAST_SYNC_KEY, now.toString());
 
         // Also push to Firestore in background
         Promise.allSettled([
           ...cleanGames.map(g => setDoc(doc(db, 'games', g.id), g)),
-          ...importedScores.map(s => setDoc(doc(db, 'plays', s.id), s, { merge: true }))
+          ...importedScores.map(s => setDoc(doc(db, 'plays', s.id), s, { merge: true })),
+          ...importedSubscribers.filter(s => s && s.email).map(s => setDoc(doc(db, 'subscribers', s.email.trim().toLowerCase()), s, { merge: true }))
         ]).catch(() => {});
 
         resolve({
           success: true,
           games: cleanGames,
           scores: importedScores,
+          subscribers: importedSubscribers,
           gamesCount: cleanGames.length,
-          scoresCount: importedScores.length
+          scoresCount: importedScores.length,
+          subscribersCount: importedSubscribers.length
         });
       } catch (err: any) {
         reject(err);

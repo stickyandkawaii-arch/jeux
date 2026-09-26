@@ -68,6 +68,85 @@ export interface WordSearchEditorProps {
   gameTitle?: string;
 }
 
+export interface ParsedWordItem {
+  word: string;
+  definition?: string;
+}
+
+export const parseImportedWordList = (rawText: string, splitBySpaces: boolean = true): ParsedWordItem[] => {
+  if (!rawText || !rawText.trim()) return [];
+
+  // Split by line breaks first
+  const lines = rawText.split(/[\r\n]+/);
+  const items: ParsedWordItem[] = [];
+  const seenWords = new Set<string>();
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // Check if line contains multiple comma, semicolon, tab or pipe separated segments
+    const segments = line.split(/[;,\t|]+/).map(s => s.trim()).filter(Boolean);
+
+    for (const segment of segments) {
+      if (!segment) continue;
+
+      let wordPart = segment;
+      let defPart: string | undefined = undefined;
+
+      // Check if definition is included via colon or hyphen
+      const colonIdx = segment.indexOf(':');
+      if (colonIdx > 0 && colonIdx < segment.length - 1) {
+        wordPart = segment.substring(0, colonIdx).trim();
+        defPart = segment.substring(colonIdx + 1).trim();
+      } else {
+        const hyphenMatch = segment.match(/^([A-Za-zÀ-ÖØ-öø-ÿ0-9\s]{2,})\s*[-–—]\s*(.+)$/);
+        if (hyphenMatch && hyphenMatch[2] && hyphenMatch[2].length > 1) {
+          wordPart = hyphenMatch[1].trim();
+          defPart = hyphenMatch[2].trim();
+        }
+      }
+
+      // Clean leading numbering / bullets like "1. ", "02) ", "3 - ", "• ", "- ", "* "
+      wordPart = wordPart.replace(/^(\d+[\.\)\-:]\s*|[-*•#]\s*)+/, '').trim();
+      // Remove enclosing quotes or brackets
+      wordPart = wordPart.replace(/^["'«“\[\(]+|["'»”\]\)]+$/g, '').trim();
+
+      if (!wordPart) continue;
+
+      // If splitBySpaces is enabled and no definition was attached, check for space separated tokens
+      if (splitBySpaces && !defPart && /\s+/.test(wordPart)) {
+        const spaceTokens = wordPart
+          .split(/\s+/)
+          .map(t => t.replace(/^(\d+[\.\)\-:]\s*|[-*•#]\s*)+/, '').replace(/^["'«“\[\(]+|["'»”\]\)]+$/g, '').trim())
+          .filter(t => t.length > 0);
+
+        if (spaceTokens.length > 1) {
+          for (const token of spaceTokens) {
+            const clean = token.toUpperCase().trim();
+            if (clean && !seenWords.has(clean)) {
+              seenWords.add(clean);
+              items.push({ word: clean });
+            }
+          }
+          continue;
+        }
+      }
+
+      const cleanWord = wordPart.toUpperCase().trim();
+      if (cleanWord && !seenWords.has(cleanWord)) {
+        seenWords.add(cleanWord);
+        items.push({
+          word: cleanWord,
+          definition: defPart ? defPart.trim() : undefined
+        });
+      }
+    }
+  }
+
+  return items;
+};
+
 // 7x7 miniature shape preview matrix
 const ShapePreview: React.FC<{ shape: WordSearchShape; isSelected: boolean }> = ({ shape, isSelected }) => {
   const dotColor = isSelected ? 'bg-emerald-600' : 'bg-slate-400';
@@ -201,8 +280,10 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
 
   // Bulk import state
   const [quickInput, setQuickInput] = useState('');
+  const [splitBySpaces, setSplitBySpaces] = useState(true);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Live preview state
   const [showSolutions, setShowSolutions] = useState(true);
@@ -231,18 +312,65 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
     setShowAddMenu(false);
   };
 
-  // Bulk add
-  const handleQuickAdd = () => {
-    if (!quickInput.trim()) return;
-    const splitWords = quickInput
-      .split(/[\n,;]+/)
-      .map(w => w.trim().toUpperCase())
-      .filter(w => w.length > 0);
+  // Live parsed words for bulk import
+  const parsedImportWords = useMemo(() => {
+    return parseImportedWordList(quickInput, splitBySpaces);
+  }, [quickInput, splitBySpaces]);
 
-    const merged = Array.from(new Set([...words.filter(w => w.trim().length > 0), ...splitWords]));
-    onChangeWords(merged);
+  // Bulk add with options to append or replace
+  const handleBulkImport = (mode: 'append' | 'replace' = 'append') => {
+    if (parsedImportWords.length === 0) return;
+
+    const importedWords = parsedImportWords.map(item => item.word);
+    let finalWords: string[] = [];
+
+    if (mode === 'append') {
+      const existingClean = words.filter(w => w.trim().length > 0);
+      finalWords = Array.from(new Set([...existingClean, ...importedWords]));
+    } else {
+      finalWords = Array.from(new Set(importedWords));
+    }
+
+    if (finalWords.length === 0) {
+      finalWords = [''];
+    }
+
+    // Attach any extracted definitions
+    if (onChangeWordMedia) {
+      const newMedia = mode === 'replace' ? {} : { ...wordMedia };
+      parsedImportWords.forEach(item => {
+        if (item.definition) {
+          newMedia[item.word] = {
+            ...(newMedia[item.word] || {}),
+            type: 'text',
+            text: item.definition,
+            definition: item.definition
+          };
+        }
+      });
+      onChangeWordMedia(newMedia);
+    }
+
+    onChangeWords(finalWords);
     setQuickInput('');
     setShowQuickAdd(false);
+  };
+
+  // Handle file upload for bulk import (.txt, .csv)
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        setQuickInput(prev => prev ? `${prev}\n${content}` : content);
+      }
+    };
+    reader.readAsText(file);
+    // Reset file input
+    if (e.target) e.target.value = '';
   };
 
   // Update media for a word
@@ -645,31 +773,118 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
 
                 {/* BULK IMPORT MODAL / COLLAPSIBLE */}
                 {showQuickAdd && (
-                  <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 animate-fade-in">
-                    <label className="block text-xs font-bold text-amber-900">
-                      Collez vos mots (séparés par des retours à la ligne ou virgules) :
-                    </label>
+                  <div className="p-4 bg-gradient-to-br from-amber-50 to-orange-50/60 border-2 border-amber-300 rounded-2xl space-y-3 animate-fade-in shadow-xs">
+                    <div className="flex items-center justify-between gap-2 border-b border-amber-200/80 pb-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-amber-600" />
+                        <h4 className="text-xs font-black text-amber-950 uppercase tracking-wide">
+                          Importer une liste de mots individuels
+                        </h4>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".txt,.csv"
+                          className="hidden"
+                          onChange={handleFileUpload}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                          title="Importer depuis un fichier texte ou CSV"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>Fichier .txt / .csv</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-amber-900/80 leading-relaxed">
+                      Collez vos mots : chaque mot sera automatiquement importé dans sa propre case individuelle. Séparateurs acceptés : retours à la ligne, virgules, points-virgules, tabulations ou espaces. Vous pouvez aussi renseigner une définition avec le format <code className="bg-amber-200/60 px-1 py-0.5 rounded font-mono text-[10px]">MOT : Définition</code>.
+                    </p>
+
                     <textarea
                       value={quickInput}
                       onChange={e => setQuickInput(e.target.value)}
-                      placeholder="BIENVENUE, SOLEIL, VACANCES, PLAGE, MER..."
-                      rows={3}
-                      className="w-full text-xs font-bold p-2.5 bg-white border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-400 uppercase"
+                      placeholder={"SOLEIL, PLAGE, VACANCES, MER, COQUILLAGE\nou une liste ligne par ligne :\nPARIS : Capitale de la France\nLONDRES : Capitale du Royaume-Uni\nROME : Capitale de l'Italie"}
+                      rows={4}
+                      className="w-full text-xs font-bold p-3 bg-white border border-amber-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none placeholder:text-slate-400 uppercase shadow-inner"
                     />
-                    <div className="flex justify-end gap-2">
+
+                    {/* IMPORT OPTIONS */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                      <label className="flex items-center gap-2 cursor-pointer select-none text-slate-700 font-bold text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={splitBySpaces}
+                          onChange={e => setSplitBySpaces(e.target.checked)}
+                          className="rounded border-amber-300 text-amber-600 focus:ring-amber-500 w-3.5 h-3.5"
+                        />
+                        <span>Découper aussi les mots séparés par des espaces (ex: "CHAT CHIEN" donne 2 mots)</span>
+                      </label>
+                    </div>
+
+                    {/* LIVE PARSED WORDS PREVIEW */}
+                    {parsedImportWords.length > 0 && (
+                      <div className="p-2.5 bg-white/90 border border-amber-200 rounded-xl space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
+                          <span>✅ {parsedImportWords.length} mots individuels prêts à être importés :</span>
+                          <span className="text-[10px] font-mono text-slate-500">{words.filter(w => w.trim().length > 0).length} déjà existants</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 bg-amber-50/40 rounded-lg">
+                          {parsedImportWords.map((item, pIdx) => (
+                            <span
+                              key={pIdx}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-amber-300 rounded-md text-[11px] font-extrabold text-slate-800 shadow-2xs"
+                              title={item.definition ? `Définition: ${item.definition}` : item.word}
+                            >
+                              <span className="text-amber-600 text-[9px]">#{pIdx + 1}</span>
+                              <span>{item.word}</span>
+                              {item.definition && (
+                                <span className="text-[9px] text-purple-600 font-bold bg-purple-50 px-1 rounded">
+                                  déf.
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ACTION BUTTONS */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-amber-200/80">
                       <button
                         type="button"
-                        onClick={() => setShowQuickAdd(false)}
-                        className="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-bold cursor-pointer"
+                        onClick={() => {
+                          setQuickInput('');
+                          setShowQuickAdd(false);
+                        }}
+                        className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer transition-colors"
                       >
                         Annuler
                       </button>
+
                       <button
                         type="button"
-                        onClick={handleQuickAdd}
-                        className="px-3.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        disabled={parsedImportWords.length === 0}
+                        onClick={() => handleBulkImport('append')}
+                        className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black cursor-pointer shadow-xs transition-colors flex items-center gap-1.5"
                       >
-                        Intégrer les mots
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Ajouter aux mots existants ({parsedImportWords.length})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={parsedImportWords.length === 0}
+                        onClick={() => handleBulkImport('replace')}
+                        className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black cursor-pointer shadow-xs transition-colors flex items-center gap-1.5"
+                      >
+                        <RefreshCw className="w-3 h-3 text-amber-300" />
+                        <span>Remplacer toute la liste ({parsedImportWords.length})</span>
                       </button>
                     </div>
                   </div>
@@ -691,13 +906,76 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
                             {idx + 1}
                           </div>
 
-                          {/* WORD INPUT */}
+                          {/* WORD INPUT WITH ONPASTE AND SMART SPLIT */}
                           <input
                             type="text"
                             value={word}
+                            onPaste={e => {
+                              const pasteText = e.clipboardData.getData('text');
+                              if (!pasteText) return;
+                              const parsed = parseImportedWordList(pasteText, true);
+                              if (parsed.length > 1) {
+                                e.preventDefault();
+                                const newWords = [...words];
+                                const newMedia = onChangeWordMedia ? { ...wordMedia } : undefined;
+                                
+                                parsed.forEach((item, offset) => {
+                                  const targetIdx = idx + offset;
+                                  if (targetIdx < newWords.length) {
+                                    newWords[targetIdx] = item.word;
+                                  } else {
+                                    newWords.push(item.word);
+                                  }
+                                  if (item.definition && newMedia) {
+                                    newMedia[item.word] = {
+                                      ...(newMedia[item.word] || {}),
+                                      type: 'text',
+                                      text: item.definition,
+                                      definition: item.definition
+                                    };
+                                  }
+                                });
+
+                                onChangeWords(newWords);
+                                if (newMedia && onChangeWordMedia) {
+                                  onChangeWordMedia(newMedia);
+                                }
+                              }
+                            }}
                             onChange={e => {
+                              const val = e.target.value;
+                              // Auto split if contains comma, semicolon, tab or newline
+                              if (val.includes(',') || val.includes(';') || val.includes('\n') || val.includes('\t')) {
+                                const parsed = parseImportedWordList(val, true);
+                                if (parsed.length > 1) {
+                                  const newWords = [...words];
+                                  const newMedia = onChangeWordMedia ? { ...wordMedia } : undefined;
+                                  parsed.forEach((item, offset) => {
+                                    const targetIdx = idx + offset;
+                                    if (targetIdx < newWords.length) {
+                                      newWords[targetIdx] = item.word;
+                                    } else {
+                                      newWords.push(item.word);
+                                    }
+                                    if (item.definition && newMedia) {
+                                      newMedia[item.word] = {
+                                        ...(newMedia[item.word] || {}),
+                                        type: 'text',
+                                        text: item.definition,
+                                        definition: item.definition
+                                      };
+                                    }
+                                  });
+                                  onChangeWords(newWords);
+                                  if (newMedia && onChangeWordMedia) {
+                                    onChangeWordMedia(newMedia);
+                                  }
+                                  return;
+                                }
+                              }
+
                               const oldWord = word;
-                              const newWord = e.target.value.toUpperCase();
+                              const newWord = val.toUpperCase();
                               const copy = [...words];
                               copy[idx] = newWord;
                               onChangeWords(copy);

@@ -1567,28 +1567,28 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                         });
                       }
                     }}
-                    className="px-6 py-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
                   >
-                    Tester l'aperçu
+                    <span>Tester l'aperçu</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSaveWithDraftStatus(true)}
-                    className="px-5 py-3 font-extrabold rounded-full text-sm border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-2xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    className="px-4 py-2.5 font-bold rounded-2xl text-xs border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs"
                     title="Sauvegarder ce jeu en mode brouillon (masqué aux joueurs)"
                   >
-                    <FileText className="w-4 h-4 text-amber-700" />
-                    <span>Enregistrer comme Brouillon</span>
+                    <FileText className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Brouillon</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSaveWithDraftStatus(false)}
-                    className="px-6 py-3 font-extrabold rounded-full text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95 bg-[#FF758F] hover:bg-[#FF5277] text-white"
+                    className="px-6 py-2.5 font-black rounded-2xl text-xs sm:text-sm shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 bg-[#FF758F] hover:bg-[#FF5277] text-white"
                     title="Publier ce jeu pour qu'il soit immédiatement accessible"
                   >
                     <CheckCircle2 className="w-4 h-4 text-white" />
-                    <span>{isEditing ? "Enregistrer et Publier" : "Créer et Publier"}</span>
+                    <span>Publier</span>
                   </button>
                 </div>
               </div>
@@ -1599,8 +1599,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
       {/* MODAL NOTIFICATION EMAIL AUX ABONNÉS (UNIQUEMENT LORS DE LA MODIFICATION D'UN JEU) */}
       {showNotifyModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-rose-200 text-left space-y-5 relative">
+        <div 
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => setShowNotifyModal(false)}
+        >
+          <div 
+            className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-rose-200 text-left space-y-5 relative cursor-default"
+            onClick={e => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={() => setShowNotifyModal(false)}
