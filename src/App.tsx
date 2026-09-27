@@ -180,27 +180,47 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     const saved = localStorage.getItem('gamecraft_games');
-    let list: GameItem[] = DEFAULT_GAMES;
+    const gameMap = new Map<string, GameItem>();
+
+    // 1. Load DEFAULT_GAMES first (which includes published games like Gazette and Récolte)
+    for (const defGame of DEFAULT_GAMES) {
+      if (!isSampleGame(defGame)) {
+        gameMap.set(defGame.id, defGame);
+      }
+    }
+
+    // 2. Merge saved games from localStorage
     if (saved) {
-      try { 
+      try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          list = parsed.filter(g => !isSampleGame(g));
+          for (const item of parsed) {
+            if (item && item.id && !isSampleGame(item)) {
+              const def = gameMap.get(item.id);
+              if (!def) {
+                gameMap.set(item.id, item);
+              } else {
+                const itemTime = item.updatedAt || item.createdAt || 0;
+                const defTime = def.updatedAt || def.createdAt || 0;
+                const isDraftResolved = (def.isDraft === false || item.isDraft === false) ? false : (item.isDraft ?? def.isDraft);
+                if (itemTime > defTime) {
+                  gameMap.set(item.id, { ...def, ...item, isDraft: isDraftResolved });
+                } else {
+                  gameMap.set(item.id, { ...item, ...def, isDraft: isDraftResolved });
+                }
+              }
+            }
+          }
         }
       } catch (e) { /* ignore */ }
     }
+
+    const list = Array.from(gameMap.values());
     const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
     if (!has178868) {
-      list = [GAZETTE_178868_GAME, ...list];
+      list.push(GAZETTE_178868_GAME);
     }
-    // Merge any missing games from DEFAULT_GAMES
-    const existingIds = new Set(list.map(g => g.id));
-    for (const defGame of DEFAULT_GAMES) {
-      if (!existingIds.has(defGame.id)) {
-        list.push(defGame);
-      }
-    }
-    // Clean all stats on loaded games to ensure 0 and remove samples
+
     return list.filter(g => !isSampleGame(g)).map(g => ({
       ...g,
       stats: {
