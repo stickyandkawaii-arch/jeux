@@ -51,70 +51,26 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const isFeaturedGame = (g: GameItem) => 
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
-  // Only published games are visible to visitors
-  const publishedGames = games.filter(g => !g.isDraft);
+  // Only published games are visible to visitors, sorted newest first
+  const publishedGames = React.useMemo(() => {
+    return games
+      .filter(g => !g.isDraft)
+      .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  }, [games]);
 
   // Filter public games safely
   const publicGames = publishedGames.filter(isPublicGame);
   
-  // Sort public games: featured first, then newest first
-  const sortedPublicGames = [...publicGames].sort((a, b) => {
-    const aFeat = isFeaturedGame(a);
-    const bFeat = isFeaturedGame(b);
-    if (aFeat && !bFeat) return -1;
-    if (!aFeat && bFeat) return 1;
-    return (b.createdAt || 0) - (a.createdAt || 0);
-  });
-
   // Spotlight game is the top featured public game or the latest public game
-  const spotlightGame = sortedPublicGames[0] || null;
+  const spotlightGame = React.useMemo(() => {
+    const featured = publicGames.find(isFeaturedGame);
+    return featured || publicGames[0] || null;
+  }, [publicGames]);
 
-  // Generate exactly 3 random games for the home preview (1 public gratuit, 2 abonnés payants)
-  // We exclude the spotlightGame from the public list to avoid duplication on the homepage
-  const homeRandomGames = React.useMemo(() => {
-    if (!games || games.length === 0) return [];
-    
-    const published = games.filter(g => !g.isDraft);
-    const publicList = published.filter(isPublicGame);
-    const membersList = published.filter(g => !isPublicGame(g));
-
-    // Fisher-Yates shuffle
-    const shuffle = <T,>(arr: T[]): T[] => {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    };
-
-    // Filter out spotlightGame from publicList if possible to ensure variety
-    const remainingPublic = spotlightGame 
-      ? publicList.filter(g => g.id !== spotlightGame.id) 
-      : publicList;
-
-    const finalPublicSource = remainingPublic.length > 0 ? remainingPublic : publicList;
-
-    const shuffledPublic = shuffle(finalPublicSource);
-    const shuffledMembers = shuffle(membersList);
-
-    // Aim for 2 public & 2 member (total of 4 games)
-    let pickPublicCount = 2;
-    let pickMemberCount = 2;
-
-    if (shuffledPublic.length < pickPublicCount) {
-      pickPublicCount = shuffledPublic.length;
-      pickMemberCount = Math.min(shuffledMembers.length, 4 - pickPublicCount);
-    } else if (shuffledMembers.length < pickMemberCount) {
-      pickMemberCount = shuffledMembers.length;
-      pickPublicCount = Math.min(shuffledPublic.length, 4 - pickMemberCount);
-    }
-
-    const selectedPublic = shuffledPublic.slice(0, pickPublicCount);
-    const selectedMembers = shuffledMembers.slice(0, pickMemberCount);
-
-    return [...selectedPublic, ...selectedMembers];
-  }, [games, spotlightGame]);
+  // Display all published games in the selection grid (newest first)
+  const homeDisplayGames = React.useMemo(() => {
+    return publishedGames;
+  }, [publishedGames]);
 
   const handleOpenAuth = (mode: 'login' | 'signup') => {
     setAuthMode(mode);
@@ -205,8 +161,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             </p>
           </div>
 
-          {/* GRILLE DES 4 CARTES DE JEUX */}
-          {homeRandomGames.length === 0 ? (
+          {/* GRILLE DES CARTES DE JEUX */}
+          {homeDisplayGames.length === 0 ? (
             <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 text-center">
               <p className="text-sm font-bold text-slate-600">
                 Aucun jeu disponible pour le moment.
@@ -214,7 +170,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {homeRandomGames.map((game) => {
+              {homeDisplayGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
                   <GameCard
