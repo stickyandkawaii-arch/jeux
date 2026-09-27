@@ -4,12 +4,12 @@ import {
   Firestore, 
   collection, 
   doc, 
-  setDoc, 
+  setDoc as originalSetDoc, 
   getDocs, 
   getDoc, 
   deleteDoc,
-  addDoc,
-  updateDoc,
+  addDoc as originalAddDoc,
+  updateDoc as originalUpdateDoc,
   onSnapshot, 
   query, 
   orderBy, 
@@ -25,6 +25,48 @@ import {
   type User as FirebaseUser
 } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
+
+/**
+ * Recursively removes any keys with `undefined` values from an object or array,
+ * preventing Firestore errors ("Unsupported field value: undefined").
+ */
+export function sanitizeForFirestore<T>(obj: T): T {
+  if (obj === null || obj === undefined) {
+    return obj;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(item => sanitizeForFirestore(item)) as unknown as T;
+  }
+  if (typeof obj === 'object' && !(obj instanceof Date)) {
+    const cleaned: any = {};
+    for (const key of Object.keys(obj)) {
+      const val = (obj as any)[key];
+      if (val !== undefined) {
+        cleaned[key] = sanitizeForFirestore(val);
+      }
+    }
+    return cleaned as T;
+  }
+  return obj;
+}
+
+// Wrapped setDoc to automatically sanitize data before sending to Firestore
+const safeSetDoc = (reference: any, data: any, options?: any) => {
+  const cleanData = sanitizeForFirestore(data);
+  return options ? originalSetDoc(reference, cleanData, options) : originalSetDoc(reference, cleanData);
+};
+
+// Wrapped addDoc to automatically sanitize data before sending to Firestore
+const safeAddDoc = (reference: any, data: any) => {
+  const cleanData = sanitizeForFirestore(data);
+  return originalAddDoc(reference, cleanData);
+};
+
+// Wrapped updateDoc to automatically sanitize data before sending to Firestore
+const safeUpdateDoc = (reference: any, data: any) => {
+  const cleanData = sanitizeForFirestore(data);
+  return originalUpdateDoc(reference, cleanData);
+};
 
 // Initialize Firebase App safely
 console.log("Initializing Firebase for project:", firebaseConfig.projectId);
@@ -89,12 +131,12 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 export { 
   collection, 
   doc, 
-  setDoc, 
+  safeSetDoc as setDoc, 
   getDocs, 
   getDoc, 
   deleteDoc,
-  addDoc,
-  updateDoc,
+  safeAddDoc as addDoc,
+  safeUpdateDoc as updateDoc,
   onSnapshot, 
   query, 
   orderBy, 

@@ -100,13 +100,25 @@ export async function performCloudSync(
     console.warn("Server backup save error:", e);
   }
 
-  // 2. Parallel Firestore Push & Pull (with 3-second timeout protection so it never freezes)
+  // 2. Parallel Firestore Push & Cleanup (with timeout protection so it never freezes)
   try {
     const firestoreSyncPromise = (async () => {
-      // Push games
+      const cleanIds = new Set(cleanGames.map(g => g.id));
+
+      // Push clean games
       await Promise.allSettled(
         cleanGames.map(game => setDoc(doc(db, 'games', game.id), game))
       );
+
+      // Clean up deleted games in Firestore that are no longer in cleanGames
+      const gamesSnap = await getDocs(collection(db, 'games'));
+      if (!gamesSnap.empty) {
+        for (const d of gamesSnap.docs) {
+          if (!cleanIds.has(d.id)) {
+            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+          }
+        }
+      }
 
       // Push scores
       await Promise.allSettled(
@@ -118,22 +130,7 @@ export async function performCloudSync(
         cleanSubscribers.filter(s => s && s.email).map(sub => setDoc(doc(db, 'subscribers', sub.email.trim().toLowerCase()), sub, { merge: true }))
       );
 
-      // Pull cloud games if available
-      const gamesSnap = await getDocs(collection(db, 'games'));
-      let mergedGames = [...cleanGames];
-      if (!gamesSnap.empty) {
-        const existingIds = new Set(mergedGames.map(g => g.id));
-        for (const d of gamesSnap.docs) {
-          const gData = d.data() as GameItem;
-          if (d.id.includes('sample') || isSampleGame(gData)) {
-            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
-          } else if (!existingIds.has(gData.id)) {
-            mergedGames.push(gData);
-          }
-        }
-      }
-
-      return mergedGames;
+      return cleanGames;
     })();
 
     await withTimeout(firestoreSyncPromise, 3500, cleanGames);
@@ -175,6 +172,7 @@ export async function restoreFromCloud(): Promise<{
   let cloudGames: GameItem[] = [];
   let cloudScores: PlayerScore[] = [];
   let cloudSubscribers: any[] = [];
+  let hasServerGames = false;
 
   // 1. Fetch from Server API
   try {
@@ -187,6 +185,7 @@ export async function restoreFromCloud(): Promise<{
       const data = await resGames.json();
       if (data && data.games && Array.isArray(data.games)) {
         cloudGames = data.games.filter((g: GameItem) => !isSampleGame(g));
+        hasServerGames = true;
       }
     }
 
@@ -207,10 +206,14 @@ export async function restoreFromCloud(): Promise<{
       if (!gamesSnap.empty) {
         const gameMap = new Map<string, GameItem>();
         cloudGames.forEach(g => { if (g && g.id) gameMap.set(g.id, g); });
+        const serverIds = hasServerGames ? new Set(cloudGames.map(g => g.id)) : null;
 
         for (const d of gamesSnap.docs) {
           const gData = d.data() as GameItem;
-          if (gData && gData.id && !d.id.includes('sample') && !isSampleGame(gData)) {
+          // If server list is available and Firestore has a game doc that was deleted from server, delete from Firestore
+          if (serverIds && !serverIds.has(d.id)) {
+            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+          } else if (gData && gData.id && !d.id.includes('sample') && !isSampleGame(gData)) {
             const existing = gameMap.get(gData.id);
             if (!existing) {
               gameMap.set(gData.id, gData);

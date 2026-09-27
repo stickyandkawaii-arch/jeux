@@ -622,46 +622,41 @@ export default function App() {
   const mergeCloudGamesWithLocal = useCallback((cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
     const map = new Map<string, GameItem>();
 
-    // 1. Initialize with DEFAULT_GAMES
-    for (const g of DEFAULT_GAMES) {
-      if (!isSampleGame(g)) {
-        map.set(g.id, g);
+    if (cloudList && cloudList.length > 0) {
+      // Cloud list is authoritative
+      for (const cloudGame of cloudList) {
+        if (!isSampleGame(cloudGame)) {
+          map.set(cloudGame.id, cloudGame);
+        }
       }
-    }
 
-    // 2. Merge cloud games FIRST (the authoritative Cloud state)
-    for (const cloudGame of cloudList) {
-      if (!isSampleGame(cloudGame)) {
-        map.set(cloudGame.id, cloudGame);
-      }
-    }
+      // Merge local edits ONLY for games that exist in Cloud or were newly created
+      for (const localGame of currentList) {
+        if (!isSampleGame(localGame)) {
+          const existing = map.get(localGame.id);
+          if (existing) {
+            const localTime = localGame.updatedAt || localGame.createdAt || 0;
+            const cloudTime = existing.updatedAt || existing.createdAt || 0;
+            const isDraftResolved = (existing.isDraft === false || localGame.isDraft === false) ? false : existing.isDraft;
 
-    // 3. Merge local currentList (preserve recent user edits from localStorage / state)
-    for (const localGame of currentList) {
-      if (!isSampleGame(localGame)) {
-        const existing = map.get(localGame.id);
-        if (!existing) {
-          map.set(localGame.id, localGame);
-        } else {
-          const localTime = localGame.updatedAt || localGame.createdAt || 0;
-          const cloudTime = existing.updatedAt || existing.createdAt || 0;
-
-          // Prefer published status (isDraft: false) if either version was published
-          const isDraftResolved = (existing.isDraft === false || localGame.isDraft === false) ? false : existing.isDraft;
-
-          if (localTime > cloudTime) {
-            map.set(localGame.id, {
-              ...existing,
-              ...localGame,
-              isDraft: isDraftResolved
-            });
-          } else {
-            map.set(localGame.id, {
-              ...localGame,
-              ...existing,
-              isDraft: isDraftResolved
-            });
+            if (localTime > cloudTime) {
+              map.set(localGame.id, { ...existing, ...localGame, isDraft: isDraftResolved });
+            } else {
+              map.set(localGame.id, { ...localGame, ...existing, isDraft: isDraftResolved });
+            }
           }
+        }
+      }
+    } else {
+      // Fallback only if no cloud list is returned
+      for (const g of DEFAULT_GAMES) {
+        if (!isSampleGame(g)) {
+          map.set(g.id, g);
+        }
+      }
+      for (const localGame of currentList) {
+        if (!isSampleGame(localGame)) {
+          map.set(localGame.id, localGame);
         }
       }
     }

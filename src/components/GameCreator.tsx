@@ -528,7 +528,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       themeColor: initialGame?.themeColor || "sky",
       createdAt: initialGame?.createdAt || Date.now(),
       accessType,
-      releaseDate: releaseDate || undefined,
+      ...(releaseDate ? { releaseDate } : {}),
       isDraft: finalDraft,
       featuredInHome,
       data: gameData,
