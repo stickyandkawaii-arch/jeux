@@ -622,6 +622,7 @@ export default function App() {
             map.set(localGame.id, {
               ...existing,
               ...localGame,
+              isDraft: localGame.isDraft !== undefined ? localGame.isDraft : existing.isDraft,
               accessType: localGame.accessType || existing.accessType || 'members',
               featuredInHome: localGame.featuredInHome !== undefined ? localGame.featuredInHome : (existing.featuredInHome || false)
             });
@@ -640,19 +641,24 @@ export default function App() {
           const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
           const localTime = existing.updatedAt || existing.createdAt || 0;
 
-          // If cloud version is strictly newer, use cloud, but preserve accessType / featuredInHome if cloud missed them
-          if (cloudTime > localTime) {
+          // If either cloud or local has published (isDraft === false), prefer published (isDraft: false)!
+          const isDraftResolved = (cloudGame.isDraft === false || existing.isDraft === false)
+            ? false
+            : (cloudTime >= localTime ? (cloudGame.isDraft ?? existing.isDraft) : (existing.isDraft ?? cloudGame.isDraft));
+
+          if (cloudTime >= localTime) {
             map.set(cloudGame.id, {
               ...existing,
               ...cloudGame,
+              isDraft: isDraftResolved,
               accessType: cloudGame.accessType || existing.accessType || 'members',
               featuredInHome: cloudGame.featuredInHome !== undefined ? cloudGame.featuredInHome : (existing.featuredInHome || false)
             });
           } else {
-            // Local is newer or equal: keep local version and update cloud doc if local has newer fields
             const merged: GameItem = {
               ...cloudGame,
               ...existing,
+              isDraft: isDraftResolved,
               accessType: existing.accessType || cloudGame.accessType || 'members',
               featuredInHome: existing.featuredInHome !== undefined ? existing.featuredInHome : (cloudGame.featuredInHome || false)
             };
@@ -1006,13 +1012,11 @@ export default function App() {
     try {
       const result = await restoreFromCloud();
       if (result.games && result.games.length > 0) {
-        setGames(prevGames => {
-          const merged = mergeCloudGamesWithLocal(result.games, prevGames);
-          try {
-            localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-          } catch (e) {}
-          return merged;
-        });
+        const sortedGames = [...result.games].sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+        setGames(sortedGames);
+        try {
+          localStorage.setItem('gamecraft_games', JSON.stringify(sortedGames));
+        } catch (e) {}
       }
       setScores(result.scores);
       if (result.subscribers && result.subscribers.length > 0) {
@@ -1331,21 +1335,30 @@ export default function App() {
 
   const handleToggleDraft = async (gameToToggle: GameItem) => {
     const newDraftStatus = !gameToToggle.isDraft;
+    const updatedGame = { ...gameToToggle, isDraft: newDraftStatus, updatedAt: Date.now() };
     const updatedGames = games.map(g => 
-      g.id === gameToToggle.id ? { ...g, isDraft: newDraftStatus, updatedAt: Date.now() } : g
+      g.id === gameToToggle.id ? updatedGame : g
     );
     setGames(updatedGames);
     try {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
+    // Fallback sync to local server API
+    try {
+      await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedGame)
+      });
+    } catch (e) {
+      console.warn("Could not save game to server API:", e);
+    }
+
     // Update in Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
-        await setDoc(doc(db, 'games', gameToToggle.id), { 
-          isDraft: newDraftStatus, 
-          updatedAt: Date.now() 
-        }, { merge: true });
+        await setDoc(doc(db, 'games', gameToToggle.id), updatedGame, { merge: true });
       } catch (e) {
         console.warn("Could not update draft status in Firestore:", e);
       }
