@@ -609,7 +609,14 @@ export default function App() {
       }
     }
 
-    // 2. Merge local currentList (preserve recent user edits from localStorage / state)
+    // 2. Merge cloud games FIRST (the authoritative Cloud state)
+    for (const cloudGame of cloudList) {
+      if (!isSampleGame(cloudGame)) {
+        map.set(cloudGame.id, cloudGame);
+      }
+    }
+
+    // 3. Merge local currentList (preserve recent user edits from localStorage / state)
     for (const localGame of currentList) {
       if (!isSampleGame(localGame)) {
         const existing = map.get(localGame.id);
@@ -617,62 +624,23 @@ export default function App() {
           map.set(localGame.id, localGame);
         } else {
           const localTime = localGame.updatedAt || localGame.createdAt || 0;
-          const defaultTime = existing.updatedAt || existing.createdAt || 0;
-          if (localTime >= defaultTime) {
+          const cloudTime = existing.updatedAt || existing.createdAt || 0;
+
+          // Prefer published status (isDraft: false) if either version was published
+          const isDraftResolved = (existing.isDraft === false || localGame.isDraft === false) ? false : existing.isDraft;
+
+          if (localTime > cloudTime) {
             map.set(localGame.id, {
               ...existing,
               ...localGame,
-              isDraft: localGame.isDraft !== undefined ? localGame.isDraft : existing.isDraft,
-              accessType: localGame.accessType || existing.accessType || 'members',
-              featuredInHome: localGame.featuredInHome !== undefined ? localGame.featuredInHome : (existing.featuredInHome || false)
-            });
-          }
-        }
-      }
-    }
-
-    // 3. Merge cloud games intelligently
-    for (const cloudGame of cloudList) {
-      if (!isSampleGame(cloudGame)) {
-        const existing = map.get(cloudGame.id);
-        if (!existing) {
-          map.set(cloudGame.id, cloudGame);
-        } else {
-          const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
-          const localTime = existing.updatedAt || existing.createdAt || 0;
-
-          // If either cloud or local has published (isDraft === false), prefer published (isDraft: false)!
-          const isDraftResolved = (cloudGame.isDraft === false || existing.isDraft === false)
-            ? false
-            : (cloudTime >= localTime ? (cloudGame.isDraft ?? existing.isDraft) : (existing.isDraft ?? cloudGame.isDraft));
-
-          if (cloudTime >= localTime) {
-            map.set(cloudGame.id, {
-              ...existing,
-              ...cloudGame,
-              isDraft: isDraftResolved,
-              accessType: cloudGame.accessType || existing.accessType || 'members',
-              featuredInHome: cloudGame.featuredInHome !== undefined ? cloudGame.featuredInHome : (existing.featuredInHome || false)
+              isDraft: isDraftResolved
             });
           } else {
-            const merged: GameItem = {
-              ...cloudGame,
+            map.set(localGame.id, {
+              ...localGame,
               ...existing,
-              isDraft: isDraftResolved,
-              accessType: existing.accessType || cloudGame.accessType || 'members',
-              featuredInHome: existing.featuredInHome !== undefined ? existing.featuredInHome : (cloudGame.featuredInHome || false)
-            };
-            map.set(cloudGame.id, merged);
-            
-            // If local has updates (e.g. featuredInHome or public), sync back to Firestore so Firestore is up to date!
-            if (localTime > cloudTime || existing.featuredInHome !== cloudGame.featuredInHome || existing.accessType !== cloudGame.accessType) {
-              const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
-              if (isAdmin && isFirebaseAuthed) {
-                try {
-                  setDoc(doc(db, 'games', merged.id), merged, { merge: true });
-                } catch (e) {}
-              }
-            }
+              isDraft: isDraftResolved
+            });
           }
         }
       }
@@ -719,8 +687,11 @@ export default function App() {
                 } else {
                   const fsTime = gData.updatedAt || gData.createdAt || 0;
                   const serverTime = existing.updatedAt || existing.createdAt || 0;
+                  const isDraftResolved = (existing.isDraft === false || gData.isDraft === false) ? false : (fsTime >= serverTime ? (gData.isDraft ?? existing.isDraft) : (existing.isDraft ?? gData.isDraft));
                   if (fsTime >= serverTime) {
-                    existingMap.set(gData.id, { ...existing, ...gData });
+                    existingMap.set(gData.id, { ...existing, ...gData, isDraft: isDraftResolved });
+                  } else {
+                    existingMap.set(gData.id, { ...gData, ...existing, isDraft: isDraftResolved });
                   }
                 }
               }

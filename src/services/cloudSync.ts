@@ -217,17 +217,18 @@ export async function restoreFromCloud(): Promise<{
             } else {
               const fsTime = gData.updatedAt || gData.createdAt || 0;
               const serverTime = existing.updatedAt || existing.createdAt || 0;
+              const isDraftResolved = (existing.isDraft === false || gData.isDraft === false) ? false : (fsTime >= serverTime ? (gData.isDraft ?? existing.isDraft) : (existing.isDraft ?? gData.isDraft));
               if (fsTime >= serverTime) {
                 gameMap.set(gData.id, {
                   ...existing,
                   ...gData,
-                  isDraft: gData.isDraft !== undefined ? gData.isDraft : existing.isDraft
+                  isDraft: isDraftResolved
                 });
               } else {
                 gameMap.set(gData.id, {
                   ...gData,
                   ...existing,
-                  isDraft: existing.isDraft !== undefined ? existing.isDraft : gData.isDraft
+                  isDraft: isDraftResolved
                 });
               }
             }
@@ -483,16 +484,7 @@ export async function forceHardCacheReset(): Promise<void> {
           await caches.delete(k);
         }
       }
-      const saved = localStorage.getItem('gamecraft_games');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            const cleaned = parsed.filter(g => !isSampleGame(g));
-            localStorage.setItem('gamecraft_games', JSON.stringify(cleaned));
-          }
-        } catch (e) {}
-      }
+      localStorage.removeItem('gamecraft_games');
       window.location.reload();
     }
   } catch (e) {
