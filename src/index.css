@@ -1,11 +1,19 @@
 @import "tailwindcss";
 
-body {
+html, body {
   background-color: #F5EEFE;
+  overflow-x: hidden;
+  max-width: 100vw;
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+#root {
+  overflow-x: hidden;
+  max-width: 100vw;
+  min-height: 100vh;
 }
 
 img {

@@ -121,8 +121,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
       {/* Header Bar */}
       <div className="bg-white border-2 border-purple-100 rounded-3xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
-            <span className="text-2xl">🧩</span> {title || "Logigramme"}
+          <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug flex items-center gap-2">
+            <span className="text-xl sm:text-2xl">🧩</span> {title || "Logigramme"}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {description || "Deduisez les correspondances exactes grâce aux indices fournis."}

@@ -105,8 +105,8 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
     <div className={`max-w-xl mx-auto ${isFullScreen ? 'p-2 sm:p-4 border-0 shadow-none' : 'p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100'}`}>
       {!isFullScreen && (
         <div className="text-center mb-6">
-          <h2 className="text-xl font-bold text-slate-800">{title}</h2>
-          <p className="text-sm text-slate-500 mt-1">{description}</p>
+          <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{description}</p>
           <span className="inline-block mt-3 text-xs font-semibold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
             Mot {currentIndex + 1} / {items.length}
           </span>

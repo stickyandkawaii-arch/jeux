@@ -309,12 +309,19 @@ export function generateWordSearchGrid(
   const emptyCellColor: EmptyCellColor = options.emptyCellColor ?? 'amber';
   
   // Deduplicate and filter words
+  const seenWordKeys = new Set<string>();
   const cleanWordObjects = rawWords
     .map(w => ({
       original: w.trim(),
       normalized: normalizeWord(w, removeAccents)
     }))
-    .filter(o => o.normalized.length > 0);
+    .filter(o => {
+      if (o.normalized.length === 0) return false;
+      const key = o.normalized.toUpperCase();
+      if (seenWordKeys.has(key)) return false;
+      seenWordKeys.add(key);
+      return true;
+    });
 
   const cleanHiddenWord = normalizeWord(options.hiddenWord || '', removeAccents);
   const hasHiddenWord = cleanHiddenWord.length > 0;

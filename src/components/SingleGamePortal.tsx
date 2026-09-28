@@ -33,7 +33,7 @@ import { FutoshikiPlayer } from './players/FutoshikiPlayer';
 import { HashiPlayer } from './players/HashiPlayer';
 import { SlitherlinkPlayer } from './players/SlitherlinkPlayer';
 import { ShadowMatchPlayer } from './players/ShadowMatchPlayer';
-import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X } from 'lucide-react';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X, Home, ArrowLeft, MoreVertical } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -41,6 +41,7 @@ import { ScrollToTopButton } from './ScrollToTopButton';
 import { triggerMysteryWordConfetti } from '../utils/confetti';
 import { ProtectedWatermarkOverlay } from './ProtectedWatermarkOverlay';
 import { auth } from '../firebase';
+import snailMascotImg from '../assets/images/user_snail_mascot_1789733276616.jpg';
 import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
 
@@ -58,6 +59,7 @@ interface SingleGamePortalProps {
   onBackToPortal?: () => void;
   scores?: PlayerScore[];
   userFirstName?: string;
+  onToggleClubAccess?: (game: GameItem) => void;
 }
 
 export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
@@ -72,7 +74,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   onOpenMemberDashboard,
   onBackToPortal,
   scores = [],
-  userFirstName = ''
+  userFirstName = '',
+  onToggleClubAccess
 }) => {
   const isPublicGame = (g: GameItem) =>
     g.accessType === 'public' ||
@@ -182,6 +185,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   };
 
   const [resetKey, setResetKey] = useState(0);
+  const [mobileGameMenuOpen, setMobileGameMenuOpen] = useState(false);
 
   const handleResetGame = () => {
     setGameResult(null);
@@ -521,8 +525,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 flex flex-col font-sans select-none justify-between">
-      {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER */}
-      <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+      {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER - Compact/hidden on mobile during active gameplay to maximize playable game area */}
+      <div className={isPlaying ? "hidden md:block" : "block"}>
+        <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+      </div>
 
       {/* TOAST NOTIFICATION */}
       {saveSuccessToast && (
@@ -532,20 +538,51 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         </div>
       )}
 
-      {/* MINIMAL GAME HEADER - STRICTLY NO RETURN BUTTON TO ADMIN OR CATALOG */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-4 shadow-2xs sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
-          <div className="hidden sm:flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-xl shrink-0 font-bold shadow-xs">
+      {/* GAME HEADER WITH HOME BUTTON & MOBILE MENU */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-2.5 sm:px-6 py-2.5 sm:py-3.5 shadow-2xs sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2 sm:gap-3">
+          {/* LEFT: BACK TO HOME, SNAIL ICON & GAME TITLE */}
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            {onBackToPortal && (
+              <button
+                type="button"
+                onClick={onBackToPortal}
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-slate-700 hover:text-slate-900 text-xs font-black transition-all active:scale-95 cursor-pointer shadow-2xs shrink-0"
+                title="Retourner à l'accueil"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#FF758F]" />
+                <span className="text-xs">Accueil</span>
+              </button>
+            )}
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#FFE4E6] flex items-center justify-center text-[#E11D48] text-base sm:text-xl shrink-0 font-bold shadow-xs">
               🐌
             </div>
-            <div className="truncate">
-              <span className="text-[11px] font-black text-[#FF758F] uppercase tracking-wider block leading-none mb-1">The Snail's Gazette</span>
-              <span className="text-sm sm:text-base font-black text-slate-800 truncate block">{game.title}</span>
+            <div className="truncate min-w-0">
+              <span className="text-[9px] sm:text-[11px] font-black text-[#FF758F] uppercase tracking-wider block leading-none mb-0.5">The Snail's Gazette</span>
+              <span className="text-xs sm:text-base font-black text-slate-800 truncate block leading-tight">{game.title}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* RIGHT: DESKTOP ACTIONS */}
+          <div className="hidden md:flex items-center gap-2 sm:gap-3 shrink-0">
+            {onToggleClubAccess && (
+              <button
+                type="button"
+                onClick={() => onToggleClubAccess(game)}
+                className={`text-[11px] font-black px-3 py-1.5 rounded-full border transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+                  game.accessType === 'members'
+                    ? 'bg-rose-100 text-rose-950 border-rose-300 hover:bg-rose-200'
+                    : game.accessType === 'subscribers'
+                    ? 'bg-amber-100 text-amber-950 border-amber-300 hover:bg-amber-200'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+                title="Cliquer pour changer le type d'accès"
+              >
+                <span>
+                  {game.accessType === 'members' ? '👑 Accès : Club' : game.accessType === 'subscribers' ? '⚔️ Accès : Abonnés' : '🌸 Accès : Gratuit'}
+                </span>
+              </button>
+            )}
             {currentUserEmail ? (
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className={`inline-flex items-center text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
@@ -587,18 +624,160 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] hover:bg-[#FFE4E6] border border-[#FECDD3] px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
                   >
                     <Sparkles className="w-3 h-3 text-[#E11D48]" />
-                    <span className="hidden sm:inline">Sauvegarder ma progression</span>
-                    <span className="sm:hidden">Sauvegarder</span>
+                    <span>Sauvegarder ma progression</span>
                   </button>
                 )}
               </div>
             )}
           </div>
+
+          {/* RIGHT: MOBILE STREAMLINED ACTIONS & MENU BUTTON */}
+          <div className="flex md:hidden items-center gap-1.5 shrink-0">
+            {currentUserEmail ? (
+              <span className="text-[10px] font-black text-[#E11D48] bg-[#FFF0F3] px-2 py-0.5 rounded-full border border-[#FECDD3] max-w-[90px] truncate">
+                {userFirstName || currentUserEmail.split('@')[0]}
+              </span>
+            ) : isPlaying ? (
+              <button
+                type="button"
+                onClick={() => setShowSaveProgressModal(true)}
+                className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] hover:bg-[#FFE4E6] border border-[#FECDD3] px-2.5 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1 shadow-2xs active:scale-95"
+              >
+                <Sparkles className="w-3 h-3 text-[#E11D48]" />
+                <span>Sauver</span>
+              </button>
+            ) : (
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                Invité
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMobileGameMenuOpen(!mobileGameMenuOpen)}
+              className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 active:scale-95 transition-all cursor-pointer shadow-2xs flex items-center justify-center"
+              aria-label="Menu mobile du jeu"
+              title="Menu du jeu"
+            >
+              {mobileGameMenuOpen ? <X className="w-4 h-4 text-slate-700" /> : <MoreVertical className="w-4 h-4 text-slate-700" />}
+            </button>
+          </div>
         </div>
+
+        {/* MOBILE DROPDOWN MENU */}
+        {mobileGameMenuOpen && (
+          <div className="md:hidden border-t border-[#FFE3E8] bg-white/98 backdrop-blur-md px-3.5 py-3 shadow-xl animate-fade-in space-y-2 mt-2 rounded-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2 truncate">
+                <span className="text-base">🐌</span>
+                <span className="text-xs font-black text-slate-800 truncate">{game.title}</span>
+              </div>
+              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                currentUserEmail 
+                  ? (isSubscriber ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-pink-50 text-[#E11D48] border border-pink-200')
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              }`}>
+                {currentUserEmail ? (isSubscriber ? '⚔️ Abonné' : '🌸 Gratuit') : '👤 Invité'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5 pt-0.5">
+              {isPlaying && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    handleResetGame();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer text-left"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                  <span>Recommencer la partie</span>
+                </button>
+              )}
+
+              {!currentUserEmail && isPlaying && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    setShowSaveProgressModal(true);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-[#FFF0F3] hover:bg-[#FFE4E6] text-[#E11D48] text-xs font-black flex items-center gap-2 transition-colors border border-[#FECDD3] cursor-pointer text-left"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+                  <span>Sauvegarder ma progression</span>
+                </button>
+              )}
+
+              {currentUserEmail && onOpenMemberDashboard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    onOpenMemberDashboard();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer text-left"
+                >
+                  <span>📋 Mes Jeux Débloqués</span>
+                </button>
+              )}
+
+              {onToggleClubAccess && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    onToggleClubAccess(game);
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl text-xs font-black flex items-center gap-2 transition-colors cursor-pointer text-left ${
+                    game.accessType === 'members'
+                      ? 'bg-rose-100 text-rose-950 border border-rose-300'
+                      : game.accessType === 'subscribers'
+                      ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                      : 'bg-emerald-50 text-emerald-900 border border-emerald-200'
+                  }`}
+                >
+                  <span>
+                    {game.accessType === 'members' ? '👑 Accès : Club' : game.accessType === 'subscribers' ? '⚔️ Accès : Abonnés' : '🌸 Accès : Gratuit'}
+                  </span>
+                </button>
+              )}
+
+              {onBackToPortal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    onBackToPortal();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer text-left"
+                >
+                  <Home className="w-3.5 h-3.5 text-[#FF758F] shrink-0" />
+                  <span>Retourner à l'accueil des jeux</span>
+                </button>
+              )}
+
+              {currentUserEmail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileGameMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl hover:bg-rose-50 text-rose-600 text-xs font-bold flex items-center gap-2 transition-colors text-left cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span>Se déconnecter</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 md:p-8 flex flex-col items-center justify-start my-auto">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-1.5 py-2 sm:p-6 md:p-8 flex flex-col items-center justify-start my-auto">
         {/* ACCESS GATE: IF GAME IS NOT PUBLIC AND USER IS NOT SUBSCRIBER/ADMIN/UNLOCKED */}
         {!isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
           <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
@@ -818,6 +997,19 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 </button>
               </div>
             </div>
+
+            {onBackToPortal && (
+              <div className="pt-2 text-center border-t border-[#FFE3E8]/80">
+                <button
+                  type="button"
+                  onClick={onBackToPortal}
+                  className="inline-flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800 font-extrabold px-4 py-2 rounded-xl hover:bg-stone-50 transition-all cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-[#FF758F]" />
+                  <span>Retourner à l'accueil des jeux</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : null}
 
@@ -861,29 +1053,41 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         {/* 3. ACTIVE GAME PLAYING (GUEST OR LOGGED IN) */}
         {isPlaying && (
           <div className="w-full max-w-7xl space-y-4">
-            {/* GUEST BANNER WITH DIRECT BUTTON TO SAVE PROGRESS */}
+            {/* GUEST BANNER WITH DIRECT BUTTONS TO SAVE PROGRESS AND RETURN HOME */}
             {!currentUserEmail && !gameResult && (
-              <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-7xl mx-auto">
+              <div className="bg-gradient-to-r from-[#FFF0F3] via-white to-[#FFF8F8] border border-[#FECDD3] rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-7xl mx-auto">
                 <div className="flex items-center gap-2.5 text-left w-full sm:w-auto">
                   <div className="w-8 h-8 rounded-xl bg-white text-[#E11D48] border border-[#FECDD3] flex items-center justify-center text-sm font-black shrink-0 shadow-2xs">
-                    💾
+                    🎮
                   </div>
                   <div>
                     <div className="text-xs font-black text-slate-800 flex items-center gap-1.5">
                       <span>Partie en cours (Invité)</span>
                     </div>
                     <p className="text-[11px] text-slate-600 font-medium">
-                      Connecte-toi ou crée ton compte pour sauvegarder tes résultats.
+                      Tu joues librement en tant qu'invité. Sauvegarde tes résultats pour les retrouver !
                     </p>
                   </div>
                 </div>
-                <button
-                  onClick={() => setShowSaveProgressModal(true)}
-                  className="w-full sm:w-auto px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-white" />
-                  <span>Sauvegarder ma progression</span>
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {onBackToPortal && (
+                    <button
+                      type="button"
+                      onClick={onBackToPortal}
+                      className="flex-1 sm:flex-initial px-3.5 py-2 bg-white hover:bg-stone-50 border border-stone-200 text-slate-700 text-xs font-black rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5"
+                    >
+                      <Home className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Retourner à l'accueil</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowSaveProgressModal(true)}
+                    className="flex-1 sm:flex-initial px-4 py-2 bg-[#FF758F] hover:bg-[#FF5277] text-white text-xs font-black rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-white" />
+                    <span>Sauvegarder</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1296,19 +1500,29 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   </div>
                 )}
 
-                <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
                   <button
                     onClick={handleResetGame}
-                    className="w-full sm:w-auto px-6 py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs shadow-sm cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                    className="w-full sm:w-auto px-6 py-3 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-sm cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>Rejouer une partie</span>
                   </button>
 
+                  {onBackToPortal && (
+                    <button
+                      onClick={onBackToPortal}
+                      className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-stone-50 border border-stone-200 text-slate-700 font-black rounded-2xl text-xs sm:text-sm shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <Home className="w-4 h-4 text-[#FF758F]" />
+                      <span>Retourner à l'accueil</span>
+                    </button>
+                  )}
+
                   {currentUserEmail && onOpenMemberDashboard && (
                     <button
                       onClick={onOpenMemberDashboard}
-                      className="w-full sm:w-auto px-6 py-3 bg-stone-100 hover:bg-stone-200 text-slate-700 font-black rounded-2xl text-xs cursor-pointer transition-colors"
+                      className="w-full sm:w-auto px-6 py-3 bg-stone-100 hover:bg-stone-200 text-slate-700 font-black rounded-2xl text-xs sm:text-sm cursor-pointer transition-colors"
                     >
                       <span>Accéder à mes jeux</span>
                     </button>
@@ -1680,15 +1894,56 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   )}
                 </div>
 
-                {!isFullScreen && !gameResult && (game.gameType === 'slidingpuzzle' || game.gameType === 'memory' || game.gameType === 'hidden_objects' || game.gameType === 'spot_difference') && (
-                  <div className="mt-6 flex justify-center w-full sm:hidden">
-                    <button
-                      onClick={() => setIsFullScreen(true)}
-                      className="flex items-center gap-2 px-6 py-3 bg-white border-2 border-[#FFE3E8] rounded-full text-xs font-black text-slate-700 shadow-sm hover:bg-stone-50 transition-all active:scale-95"
-                    >
-                      <Maximize2 className="w-4 h-4 text-[#FF758F]" />
-                      <span>Voir en plein écran</span>
-                    </button>
+                {/* TOOLBAR DESSOUS DE JEU : Recommencer, Accueil, Plein écran, Sauvegarder */}
+                {!gameResult && (
+                  <div className="mt-5 w-full flex flex-wrap items-center justify-between gap-3 p-3.5 sm:px-5 bg-white border border-[#FFE3E8] rounded-2xl shadow-2xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleResetGame}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-bold rounded-xl border border-stone-200/80 transition-colors shadow-2xs cursor-pointer active:scale-95"
+                        title="Recommencer ce jeu depuis le début"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 text-purple-600" />
+                        <span>Recommencer</span>
+                      </button>
+
+                      {onBackToPortal && (
+                        <button
+                          type="button"
+                          onClick={onBackToPortal}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-bold rounded-xl border border-stone-200/80 transition-colors shadow-2xs cursor-pointer active:scale-95"
+                          title="Retourner à l'accueil"
+                        >
+                          <Home className="w-3.5 h-3.5 text-[#FF758F]" />
+                          <span>Retour à l'accueil</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!currentUserEmail && (
+                        <button
+                          type="button"
+                          onClick={() => setShowSaveProgressModal(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FFF0F3] hover:bg-[#FFE4E6] text-[#E11D48] text-xs font-bold rounded-xl border border-[#FECDD3] transition-colors shadow-2xs cursor-pointer active:scale-95"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+                          <span className="hidden sm:inline">Sauvegarder ma progression</span>
+                          <span className="sm:hidden">Sauvegarder</span>
+                        </button>
+                      )}
+
+                      {!isFullScreen && (game.gameType === 'slidingpuzzle' || game.gameType === 'memory' || game.gameType === 'hidden_objects' || game.gameType === 'spot_difference') && (
+                        <button
+                          onClick={() => setIsFullScreen(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-stone-50 text-slate-700 text-xs font-bold rounded-xl border border-stone-200 shadow-2xs cursor-pointer active:scale-95"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5 text-[#FF758F]" />
+                          <span>Plein écran</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1734,33 +1989,67 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       </div>
     )}
 
-        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES POUR LES JEUX PUBLICS (UNIQUEMENT VISITEURS NON CONNECTÉS) */}
-        {!currentUserEmail && !isSubscriber && !isUnlocked && game.accessType === 'public' && (
-          <div className="bg-gradient-to-b from-[#FFF0F3] via-white to-[#FFE4E6]/50 border border-[#FECDD3] rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-              <span>Envie de plus de jeux et d'aventures ?</span>
-            </div>
-            
-            <h3 className="text-xl sm:text-2xl font-black text-slate-800">
-              Rejoignez le Club des Mousquetaires !
-            </h3>
-            
-            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-xl mx-auto leading-relaxed">
-              Chaque mois, les membres reçoivent par la poste un univers illustré original, de nouveaux puzzles, quiz exclusifs et rendez-vous créatifs dans leur boîte aux lettres.
-            </p>
-            
-            <div className="pt-1">
-              <a
-                href="https://www.patreon.com/cw/Stickyandkawaii62"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2.5 py-3.5 px-7 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95 group"
-              >
-                <Heart className="w-4 h-4 fill-white text-white group-hover:scale-110 transition-transform" />
-                <span>Découvrir le Club & s'abonner</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES (POUR LES JOUEURS EN DESSOUS DU JEU) */}
+        {!isSubscriber && (
+          <div className="mt-8 w-full max-w-4xl mx-auto bg-gradient-to-br from-white via-[#FFF5F7] to-[#FCE7F3]/70 border-2 border-[#FECDD3] rounded-[32px] p-6 sm:p-8 shadow-sm relative overflow-hidden">
+            {/* Background decorative soft glows */}
+            <div className="absolute -top-10 -right-10 w-44 h-44 rounded-full bg-[#FFE4E6]/50 blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-10 -left-10 w-44 h-44 rounded-full bg-purple-100/40 blur-2xl pointer-events-none" />
+
+            <div className="relative flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+              {/* Snail Mascot badge */}
+              <div className="relative shrink-0">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl overflow-hidden border-4 border-white shadow-md bg-[#FFE4E6]">
+                  <img
+                    src={snailMascotImg}
+                    alt="Mascotte Escargot Mousquetaire"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black shadow-xs border border-white flex items-center gap-1">
+                  ⭐ Club
+                </span>
+              </div>
+
+              {/* Text content */}
+              <div className="flex-1 space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
+                  <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+                  <span>The Snail's Gazette • Club Postal Mensuel</span>
+                </div>
+
+                <h3 className="text-xl sm:text-2xl font-black text-slate-800">
+                  Tu as aimé ce jeu ? Rejoins le Club des Mousquetaires !
+                </h3>
+
+                <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed max-w-xl">
+                  Chaque mois, les membres reçoivent par la poste une gazette illustrée originale, de nouveaux jeux exclusifs, des stickers et des surprises créatives dans leur boîte aux lettres !
+                </p>
+
+                <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-3">
+                  <a
+                    href="https://www.patreon.com/cw/Stickyandkawaii62"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 py-3 px-6 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95 group"
+                  >
+                    <Heart className="w-4 h-4 fill-white text-white group-hover:scale-110 transition-transform" />
+                    <span>Découvrir le Club & s'abonner</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+
+                  {onBackToPortal && (
+                    <button
+                      type="button"
+                      onClick={onBackToPortal}
+                      className="inline-flex items-center justify-center gap-1.5 py-3 px-5 bg-white hover:bg-stone-50 border border-stone-200 text-slate-700 font-extrabold rounded-2xl text-xs sm:text-sm shadow-2xs transition-all cursor-pointer active:scale-95"
+                    >
+                      <Home className="w-4 h-4 text-purple-600" />
+                      <span>Retourner à l'accueil</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

@@ -120,7 +120,7 @@ export const AssociationPlayer: React.FC<AssociationPlayerProps> = ({
     <div className="w-full max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-8 shadow-md border border-slate-100 flex flex-col items-center">
       {/* Title */}
       <div className="text-center mb-4">
-        <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center justify-center gap-2">
+        <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug flex items-center justify-center gap-2">
           <span>🔗</span> {title}
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">{description}</p>

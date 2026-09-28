@@ -306,7 +306,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
             <Lock className="w-3.5 h-3.5" />
             <span>Code Secret • {difficultyConfig.name}</span>
           </div>
-          <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
+          <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             {description || `Retrouve le code secret de ${codeLength} éléments en moins de ${maxAttempts} tentatives !`}
           </p>

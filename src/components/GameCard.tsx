@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, AlertCircle, Bookmark, Edit3, Heart, Lock, KeyRound, FileText } from 'lucide-react';
+import { Share2, Play, BarChart2, Trash2, Check, Copy, ExternalLink, Sparkles, Clock, Users, User, AlertCircle, Bookmark, Edit3, Heart, Lock, KeyRound, FileText } from 'lucide-react';
 import { getGameCategory, getGameShortUrl, getGameShortCode } from '../utils/categoriesAndUrls';
 
 interface GameCardProps {
@@ -10,6 +10,8 @@ interface GameCardProps {
   onDelete?: (gameId: string) => void;
   onEdit?: (game: GameItem) => void;
   onToggleDraft?: (game: GameItem) => void;
+  onToggleClubAccess?: (game: GameItem) => void;
+  onToggleAccessType?: (game: GameItem) => void;
   canEdit?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: (gameId: string) => void;
@@ -31,7 +33,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
           <img src={data.imageUrl} alt="Aperçu du jeu" className="w-full h-full object-cover" />
         </div>
         <div className="text-left min-w-0 flex-1 overflow-hidden">
-          <div className="text-xs font-black text-slate-800 truncate">{game.title}</div>
+          <div className="text-xs font-black text-slate-800 line-clamp-2 leading-tight break-words">{game.title}</div>
           <div className="text-[11px] font-bold text-[#FF758F] mt-0.5 truncate">Illustration & Jeu interactif</div>
           <div className="text-[10px] text-slate-500 font-medium mt-1 truncate">Cliquez sur un mode pour jouer !</div>
         </div>
@@ -510,7 +512,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
           🐌
         </div>
         <div className="text-left min-w-0 flex-1 overflow-hidden">
-          <div className="text-xs font-black text-slate-800 truncate">{game.title}</div>
+          <div className="text-xs font-black text-slate-800 line-clamp-2 leading-tight break-words">{game.title}</div>
           <div className="text-[10px] text-slate-500 font-medium truncate">Jeu interactif The Snail's Gazette</div>
         </div>
       </div>
@@ -526,6 +528,8 @@ export const GameCard: React.FC<GameCardProps> = ({
   onDelete,
   onEdit,
   onToggleDraft,
+  onToggleClubAccess,
+  onToggleAccessType,
   canEdit = false,
   isFavorite = false,
   onToggleFavorite,
@@ -558,11 +562,18 @@ export const GameCard: React.FC<GameCardProps> = ({
     const subscriberPlayers = new Set<string>();
     gameScores.forEach(s => {
       const name = (s.playerName || '').trim();
-      if (name && !name.toLowerCase().startsWith('invité') && !name.toLowerCase().startsWith('invite') && !name.toLowerCase().startsWith('guest') && !s.isGuest) {
+      if (name && !name.toLowerCase().startsWith('invité') && !name.toLowerCase().startsWith('invite') && !name.toLowerCase().startsWith('guest') && !s.isGuest && name.includes('@')) {
         subscriberPlayers.add(name.toLowerCase());
       }
     });
-    if (subscriberPlayers.size > 0) return subscriberPlayers.size;
+    return subscriberPlayers.size;
+  }, [gameScores]);
+
+  const guestPlaysCount = useMemo(() => {
+    return gameScores.filter(s => s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@')))).length;
+  }, [gameScores]);
+
+  const totalPlaysCount = useMemo(() => {
     return gameScores.length || game.stats?.playsCount || 0;
   }, [gameScores, game.stats]);
 
@@ -652,18 +663,34 @@ export const GameCard: React.FC<GameCardProps> = ({
             <span className={`text-xs font-bold px-3 py-0.5 rounded-full border ${typeInfo.color}`}>
               {typeInfo.label}
             </span>
-            {game.accessType === 'public' ? (
-              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                🌸 Gratuit
-              </span>
-            ) : isLocked ? (
-              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3] flex items-center gap-1">
-                <Lock className="w-3 h-3 text-[#E11D48]" />
-                Réservé aux abonnés du club
+            {/* 1. TYPE D'ACCÈS : GRATUIT vs ABONNÉS */}
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onToggleAccessType) {
+                    onToggleAccessType(game);
+                  } else {
+                    onToggleClubAccess?.(game);
+                  }
+                }}
+                className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:scale-105 ${
+                  game.accessType === 'subscribers'
+                    ? 'bg-amber-100 text-amber-950 border-amber-300 hover:bg-amber-200'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+                title="Cliquer pour basculer : Gratuit ou Abonnés"
+              >
+                {game.accessType === 'subscribers' ? '⚔️ Abonnés' : '🌸 Gratuit'}
+              </button>
+            ) : game.accessType === 'subscribers' ? (
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                ⚔️ Abonnés
               </span>
             ) : (
-              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#FFF0F3] text-[#E11D48] border border-[#FECDD3]">
-                ⚔️ Membres
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                🌸 Gratuit
               </span>
             )}
           </div>
@@ -691,10 +718,10 @@ export const GameCard: React.FC<GameCardProps> = ({
           className="cursor-pointer"
           title={isLocked ? (isMemberSpace ? "Jeu secret - Saisis ton code de jeu ci-dessus pour le débloquer !" : "Réservé aux abonnés - Cliquer pour découvrir le Club") : canEdit ? "Cliquer pour modifier ce jeu" : "Cliquer pour lancer le jeu"}
         >
-          <h3 className="font-extrabold text-slate-800 text-lg mb-1 line-clamp-1 group-hover:text-[#FF758F] transition-colors flex items-center justify-between gap-2">
-            <span className="truncate">{game.title}</span>
+          <h3 className="font-extrabold text-slate-800 text-base sm:text-lg mb-1 group-hover:text-[#FF758F] transition-colors flex items-start justify-between gap-2">
+            <span className="line-clamp-2 leading-snug flex-1 break-words">{game.title}</span>
             {canEdit && (
-              <span className="shrink-0 text-[10px] font-black text-purple-700 bg-purple-100/90 px-2 py-0.5 rounded-full border border-purple-200 inline-flex items-center gap-1">
+              <span className="shrink-0 text-[10px] font-black text-purple-700 bg-purple-100/90 px-2 py-0.5 rounded-full border border-purple-200 inline-flex items-center gap-1 mt-0.5">
                 <Edit3 className="w-2.5 h-2.5 text-purple-600" /> Modifier
               </span>
             )}
@@ -723,22 +750,29 @@ export const GameCard: React.FC<GameCardProps> = ({
         <p className="text-slate-500 text-xs mb-4 line-clamp-2 leading-relaxed font-medium">{game.description}</p>
 
         {canEdit && (
-          <div className="flex items-center gap-4 text-xs font-bold text-slate-500 pt-3 border-t border-stone-100">
-            <span className="flex items-center gap-1.5 text-slate-700 bg-stone-100/80 px-2.5 py-1 rounded-full border border-stone-200/60 font-bold">
-              <Users className="w-3.5 h-3.5 text-slate-500" />
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold pt-3 border-t border-stone-100">
+            <span className="flex items-center gap-1.5 text-purple-800 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200/60 font-bold" title="Membres abonnés inscrits">
+              <Users className="w-3.5 h-3.5 text-purple-600" />
               {subscriberCount} {subscriberCount > 1 ? 'abonnés' : 'abonné'}
+            </span>
+            <span className="flex items-center gap-1.5 text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60 font-bold" title="Parties jouées par des visiteurs ou invités non abonnés">
+              <User className="w-3.5 h-3.5 text-emerald-600" />
+              {guestPlaysCount} {guestPlaysCount > 1 ? 'invités' : 'invité'}
+            </span>
+            <span className="flex items-center gap-1 text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 font-bold" title="Total cumulé des parties">
+              {totalPlaysCount} {totalPlaysCount > 1 ? 'parties' : 'partie'}
             </span>
           </div>
         )}
       </div>
 
-      <div className="bg-[#FAF8F5] px-4 py-3 border-t border-stone-200/60 flex items-center justify-between gap-2 flex-nowrap">
-        <div className="flex items-center gap-2 shrink-0">
+      <div className="bg-[#FAF8F5] px-2.5 sm:px-4 py-2 border-t border-stone-200/60 flex items-center justify-between gap-1 flex-nowrap">
+        <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap shrink-0">
           {isLocked ? (
             isMemberSpace ? (
               <button
                 onClick={onLockedClick}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn shrink-0"
               >
                 <KeyRound className="w-3.5 h-3.5 text-white group-hover/btn:scale-110 transition-transform" />
                 <span>Débloquer</span>
@@ -748,7 +782,7 @@ export const GameCard: React.FC<GameCardProps> = ({
                 href={patreonUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer group/btn shrink-0"
               >
                 <Heart className="w-3.5 h-3.5 fill-current text-white group-hover/btn:scale-110 transition-transform" />
                 <span>Club</span>
@@ -758,28 +792,28 @@ export const GameCard: React.FC<GameCardProps> = ({
           ) : (
             <button
               onClick={() => onPlay(game)}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 bg-[#FF758F] hover:bg-[#FF5277] text-white rounded-full text-xs font-extrabold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
             >
-              <Play className="w-3.5 h-3.5 fill-current text-white" /> Jouer
+              <Play className="w-3.5 h-3.5 fill-current text-white" />
+              <span>Jouer</span>
             </button>
           )}
 
           {onViewStats && (
             <button
               onClick={() => onViewStats(game)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 rounded-full text-xs font-bold transition-all cursor-pointer shadow-2xs shrink-0"
               title="Statistiques du jeu"
             >
-              <BarChart2 className="w-3.5 h-3.5 text-slate-500" /> Stats
+              <BarChart2 className="w-3.5 h-3.5 text-slate-500" />
+              <span>Stats</span>
             </button>
           )}
-        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
           {canEdit && (
             <button
               onClick={handleCopyLink}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer shrink-0 ${
                 copied 
                   ? 'bg-[#FFE4E6] text-[#E11D48] border-[#FECDD3]' 
                   : 'bg-white text-slate-700 border-stone-200 hover:bg-stone-50'
@@ -790,17 +824,17 @@ export const GameCard: React.FC<GameCardProps> = ({
               <span>{copied ? "Copié !" : "Lien"}</span>
             </button>
           )}
-
-          {onDelete && (
-            <button
-              onClick={() => setShowDeleteModal(true)}
-              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer"
-              title="Supprimer le jeu"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
         </div>
+
+        {onDelete && (
+          <button
+            onClick={() => setShowDeleteModal(true)}
+            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer shrink-0"
+            title="Supprimer le jeu"
+          >
+            <Trash2 className="w-4 h-4 text-slate-400 hover:text-rose-600" />
+          </button>
+        )}
       </div>
 
       {showDeleteModal && onDelete && (

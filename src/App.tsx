@@ -20,7 +20,7 @@ import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 
-import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart } from 'lucide-react';
+import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users } from 'lucide-react';
 
 // Fallback Game for Gazette 178868
 const GAZETTE_178868_GAME: GameItem = {
@@ -177,6 +177,38 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
   };
 }
 
+function sanitizeGameItem(g: GameItem): GameItem {
+  if (!g) return g;
+  const canonicalDef = DEFAULT_GAMES.find(d => d.id === g.id || (d.shortCode && d.shortCode === g.shortCode));
+  const isMaelleWordsearch = g.id === 'game-344015' || 
+    (g.title && g.title.toLowerCase().includes('récolte de maelle')) ||
+    (g.title && g.title.toLowerCase().includes('recolte de maelle'));
+    
+  if (isMaelleWordsearch) {
+    const defaultData = canonicalDef?.data || DEFAULT_GAMES[0].data;
+    const hasValidWords = g.data && Array.isArray(g.data.words) && g.data.words.length > 0;
+    return {
+      ...g,
+      title: "Mots mêlés de la grande récolte de Maelle",
+      gameType: 'wordsearch',
+      category: 'Mots',
+      data: hasValidWords ? g.data : defaultData
+    };
+  }
+
+  // General heuristic: if the title explicitly mentions "mots mêlés" or "mots meles" but gameType was saved as something else
+  if (g.title && (g.title.toLowerCase().includes('mots mêlés') || g.title.toLowerCase().includes('mots meles')) && g.gameType !== 'wordsearch') {
+    return {
+      ...g,
+      gameType: 'wordsearch',
+      category: 'Mots',
+      data: (g.data && Array.isArray(g.data.words)) ? g.data : { words: ["SEPTEMBRE", "RECOLTE", "AUTOMNE"] }
+    };
+  }
+
+  return g;
+}
+
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     const saved = localStorage.getItem('gamecraft_games');
@@ -185,7 +217,7 @@ export default function App() {
     // 1. Load DEFAULT_GAMES first (which includes published games like Gazette and Récolte)
     for (const defGame of DEFAULT_GAMES) {
       if (!isSampleGame(defGame)) {
-        gameMap.set(defGame.id, defGame);
+        gameMap.set(defGame.id, sanitizeGameItem(defGame));
       }
     }
 
@@ -194,7 +226,8 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          for (const item of parsed) {
+          for (const rawItem of parsed) {
+            const item = sanitizeGameItem(rawItem);
             if (item && item.id && !isSampleGame(item)) {
               const def = gameMap.get(item.id);
               if (!def) {
@@ -215,13 +248,13 @@ export default function App() {
       } catch (e) { /* ignore */ }
     }
 
-    const list = Array.from(gameMap.values());
+    const list = Array.from(gameMap.values()).map(sanitizeGameItem);
     const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
     if (!has178868) {
       list.push(GAZETTE_178868_GAME);
     }
 
-    return list.filter(g => !isSampleGame(g)).map(g => ({
+    const finalList = list.filter(g => !isSampleGame(g)).map(g => ({
       ...g,
       stats: {
         playsCount: 0,
@@ -229,6 +262,13 @@ export default function App() {
         averageScore: 0
       }
     })).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+
+    // Update localStorage cache with sanitized games
+    try {
+      localStorage.setItem('gamecraft_games', JSON.stringify(finalList));
+    } catch (e) {}
+
+    return finalList;
   });
 
   const [isFirebaseAuthed, setIsFirebaseAuthed] = useState(false);
@@ -297,7 +337,8 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('Toutes');
+  const [selectedCategoryFilters, setSelectedCategoryFilters] = useState<string[]>(['Toutes']);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sharedImageViewing, setSharedImageViewing] = useState<UploadedImage | null>(null);
 
@@ -661,7 +702,7 @@ export default function App() {
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    return Array.from(map.values()).map(sanitizeGameItem).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   }, [currentUserEmail, isFirebaseAuthed]);
 
   // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
@@ -1290,13 +1331,24 @@ export default function App() {
     setPlayingGame(null);
     window.location.hash = '';
     setActiveTab('create');
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleDeleteGame = async (gameId: string) => {
+    const deletedShortCode = gameId.replace('game-', '');
+
     setGames(prev => {
-      const updated = prev.filter(g => g.id !== gameId);
+      const updated = prev.filter(g => g.id !== gameId && g.shortCode !== deletedShortCode);
       try {
         localStorage.setItem('gamecraft_games', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    setScores(prev => {
+      const updated = prev.filter(s => s.gameId !== gameId && s.gameId !== deletedShortCode && s.gameId !== `game-${deletedShortCode}`);
+      try {
+        localStorage.setItem('gamecraft_scores', JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -1347,6 +1399,82 @@ export default function App() {
         await setDoc(doc(db, 'games', gameToToggle.id), updatedGame, { merge: true });
       } catch (e) {
         console.warn("Could not update draft status in Firestore:", e);
+      }
+    }
+  };
+
+  const handleToggleClubAccess = async (gameToToggle: GameItem) => {
+    const isCurrentlyClub = Boolean(gameToToggle.isClubGame || gameToToggle.accessType === 'members');
+    const updatedGame: GameItem = { 
+      ...gameToToggle, 
+      isClubGame: !isCurrentlyClub,
+      accessType: gameToToggle.accessType === 'members' ? 'public' : (gameToToggle.accessType || 'public'),
+      updatedAt: Date.now() 
+    };
+    const updatedGames = games.map(g => 
+      g.id === gameToToggle.id ? updatedGame : g
+    );
+    setGames(updatedGames);
+    if (playingGame && playingGame.id === gameToToggle.id) {
+      setPlayingGame(updatedGame);
+    }
+    try {
+      localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
+    } catch (e) {}
+
+    try {
+      await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedGame)
+      });
+    } catch (e) {
+      console.warn("Could not save game to server API:", e);
+    }
+
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'games', gameToToggle.id), updatedGame, { merge: true });
+      } catch (e) {
+        console.warn("Could not update access type in Firestore:", e);
+      }
+    }
+  };
+
+  const handleToggleAccessType = async (gameToToggle: GameItem) => {
+    const isPublic = gameToToggle.accessType === 'public' || (!gameToToggle.accessType && !gameToToggle.isClubGame);
+    const newAccess: 'public' | 'subscribers' = isPublic ? 'subscribers' : 'public';
+    const updatedGame: GameItem = { 
+      ...gameToToggle, 
+      accessType: newAccess, 
+      updatedAt: Date.now() 
+    };
+    const updatedGames = games.map(g => 
+      g.id === gameToToggle.id ? updatedGame : g
+    );
+    setGames(updatedGames);
+    if (playingGame && playingGame.id === gameToToggle.id) {
+      setPlayingGame(updatedGame);
+    }
+    try {
+      localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
+    } catch (e) {}
+
+    try {
+      await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedGame)
+      });
+    } catch (e) {
+      console.warn("Could not save game to server API:", e);
+    }
+
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'games', gameToToggle.id), updatedGame, { merge: true });
+      } catch (e) {
+        console.warn("Could not update access type in Firestore:", e);
       }
     }
   };
@@ -1551,6 +1679,7 @@ export default function App() {
         }}
         scores={scores}
         userFirstName={userFirstName}
+        onToggleClubAccess={handleToggleClubAccess}
       />
     </>
     );
@@ -1994,13 +2123,6 @@ export default function App() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={handleBulkDraft}
-                  className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 border border-stone-300 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
-                  title="Passer tous les jeux en brouillon sauf Gazette Septembre 2026"
-                >
-                  <span>📝 Tout passer en brouillon (Sauf Gazette)</span>
-                </button>
-                <button
                   onClick={handleResetAllStats}
                   className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
                   title="Remettre tous les compteurs de jeux, scores et parties jouées à 0"
@@ -2010,276 +2132,334 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
-                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Jeux Actifs</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
-                  <span className="text-xs text-purple-600 font-bold">Modèles ✨</span>
-                </div>
-              </div>
-              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
-                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Parties Jouées Abonnés</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-purple-700">{scores.length}</span>
-                  <span className="text-xs text-purple-600 font-bold">Parties ✨</span>
-                </div>
-              </div>
-              <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-2xs">
-                <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Taux de Réussite</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-slate-800">
-                    {scores.length > 0 ? Math.round((scores.reduce((a, b) => a + (b.score / b.maxScore), 0) / scores.length) * 100) + '%' : '0%'}
-                  </span>
-                  <span className="text-xs text-purple-600 font-bold">Moyen ✨</span>
-                </div>
-              </div>
-            </div>
+            {(() => {
+              // Only include scores for games that currently exist (exclude deleted games)
+              const existingGameIds = new Set(games.map(g => g.id));
+              const existingShortCodes = new Set(games.map(g => g.shortCode).filter(Boolean));
+              const activeScores = scores.filter(s => {
+                if (!s || !s.gameId) return false;
+                const cleanId = s.gameId;
+                const shortId = cleanId.replace('game-', '');
+                return existingGameIds.has(cleanId) || existingGameIds.has(`game-${cleanId}`) || existingShortCodes.has(cleanId) || existingShortCodes.has(shortId);
+              });
 
-            {!selectedMemberStats ? (
-              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6 space-y-6">
-                <div>
-                  <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                    <span>⚔️ Membres & Joueurs Enregistrés</span>
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium mt-1">Tous vos abonnés inscrits et les invités ayant participé à vos jeux.</p>
-                </div>
+              return (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div className="bg-white p-5 rounded-3xl border border-purple-100 shadow-2xs">
+                      <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Jeux Actifs</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
+                        <span className="text-xs text-purple-600 font-bold">Jeux ✨</span>
+                      </div>
+                    </div>
+                    <div className="bg-white p-5 rounded-3xl border border-amber-100 shadow-2xs">
+                      <p className="text-xs font-extrabold text-amber-700 uppercase tracking-wider mb-1">Parties Abonnés</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-extrabold text-amber-800">
+                          {activeScores.filter(s => s.isSubscriber || (!s.isGuest && s.playerName && s.playerName.includes('@'))).length}
+                        </span>
+                        <span className="text-xs text-amber-700 font-bold">👑 Abonnés</span>
+                      </div>
+                    </div>
+                    <div className="bg-white p-5 rounded-3xl border border-emerald-100 shadow-2xs">
+                      <p className="text-xs font-extrabold text-emerald-700 uppercase tracking-wider mb-1">Parties Non-Membres</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-extrabold text-emerald-800">
+                          {activeScores.filter(s => s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@')))).length}
+                        </span>
+                        <span className="text-xs text-emerald-700 font-bold">👤 Visiteurs</span>
+                      </div>
+                    </div>
+                    <div className="bg-white p-5 rounded-3xl border border-pink-100 shadow-2xs">
+                      <p className="text-xs font-extrabold text-[#E11D48] uppercase tracking-wider mb-1">Total Parties Jouées</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-extrabold text-[#E11D48]">{activeScores.length}</span>
+                        <span className="text-xs text-pink-600 font-bold">Total 📊</span>
+                      </div>
+                    </div>
+                  </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {(() => {
-                    const allEmails = new Set<string>();
-                    const allGuests = new Set<string>();
-                    
-                    allSubscribers.forEach(s => {
-                      if (s.email) {
-                        const email = s.email.trim().toLowerCase();
-                        if (!isAdminEmail(email)) {
-                          allEmails.add(email);
-                        }
-                      }
-                    });
-                    
-                    scores.forEach(s => {
-                      if (s.playerName) {
-                        const name = s.playerName.trim();
-                        if (name.includes('@')) {
-                          const email = name.toLowerCase();
-                          if (!isAdminEmail(email)) {
-                            allEmails.add(email);
+                  {!selectedMemberStats ? (
+                    <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6 space-y-6">
+                      <div>
+                        <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                          <span>⚔️ Membres, Abonnés & Visiteurs</span>
+                        </h3>
+                        <p className="text-xs text-slate-500 font-medium mt-1">Consultez les détails des parties jouées par vos abonnés ainsi que par les visiteurs non membres.</p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                        {(() => {
+                          const allEmails = new Set<string>();
+                          const allGuests = new Set<string>();
+                          
+                          allSubscribers.forEach(s => {
+                            if (s.email) {
+                              const email = s.email.trim().toLowerCase();
+                              if (!isAdminEmail(email)) {
+                                allEmails.add(email);
+                              }
+                            }
+                          });
+                          
+                          activeScores.forEach(s => {
+                            if (s.playerName) {
+                              const name = s.playerName.trim();
+                              if (name.includes('@')) {
+                                const email = name.toLowerCase();
+                                if (!isAdminEmail(email)) {
+                                  allEmails.add(email);
+                                }
+                              } else if (name.toLowerCase() !== 'admin') {
+                                allGuests.add(name);
+                              }
+                            }
+                          });
+
+                          const memberList = Array.from(allEmails);
+                          const guestList = Array.from(allGuests);
+
+                          const anonymousGuestScores = activeScores.filter(s => s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@'))));
+
+                          if (memberList.length === 0 && guestList.length === 0 && anonymousGuestScores.length === 0) {
+                            return (
+                              <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun membre ni joueur n'est encore enregistré.</p>
+                            );
                           }
-                        } else if (name.toLowerCase() !== 'admin' && name.toLowerCase() !== 'invité') {
-                          allGuests.add(name);
-                        }
-                      }
-                    });
 
-                    const memberList = Array.from(allEmails);
-                    const guestList = Array.from(allGuests);
-
-                    if (memberList.length === 0 && guestList.length === 0) {
-                      return (
-                        <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun membre ni joueur n'est encore enregistré.</p>
-                      );
-                    }
-
-                    return [
-                      ...memberList.map(member => {
-                        const memberScores = scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === member);
-                        const subData = allSubscribers.find(s => s.email.trim().toLowerCase() === member);
-                        const isDeleteRequested = !!subData?.deleteRequested;
-                        const hasFirstName = subData?.firstName;
-                        return (
-                          <button
-                            key={member}
-                            onClick={() => setSelectedMemberStats(member)}
-                            className={`p-4 rounded-2xl font-bold transition-all text-center shadow-2xs cursor-pointer border flex flex-col justify-center min-h-[115px] relative overflow-hidden ${
-                              isDeleteRequested 
-                                ? 'bg-rose-50 border-rose-200 hover:bg-rose-100/80 text-rose-950 animate-pulse' 
-                                : 'bg-purple-50/60 border-purple-100 hover:bg-purple-100/80 text-purple-950'
-                            }`}
-                          >
-                            <div className="text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
-                              {isDeleteRequested ? (
-                                <span className="text-rose-600 font-extrabold">🚨 Suppression Demandée</span>
-                              ) : (subData && ((subData as any).role === 'subscriber' || (subData as any).isSubscriber)) ? (
-                                <span className="text-amber-600 font-extrabold flex items-center gap-0.5">👑 Abonné Actif</span>
-                              ) : (
-                                <span className="text-[#E11D48]">⚔️ Mousquetaire</span>
-                              )}
-                            </div>
-                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>
-                              {hasFirstName ? `${hasFirstName} (${member})` : member}
-                            </div>
-                            <div className={`text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full inline-block ${
-                              isDeleteRequested ? 'bg-rose-200 text-rose-800' : 'bg-purple-100 text-purple-600'
-                            }`}>
-                              {memberScores.length} {memberScores.length === 1 ? 'partie' : 'parties'}
-                            </div>
-                          </button>
-                        );
-                      }),
-                      ...guestList.map(guest => {
-                        const guestScores = scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === guest.toLowerCase());
-                        return (
-                          <button
-                            key={guest}
-                            onClick={() => setSelectedMemberStats(guest)}
-                            className="p-4 bg-stone-50 hover:bg-stone-100 text-stone-800 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-stone-200 flex flex-col justify-center min-h-[110px]"
-                          >
-                            <div className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">👤 Invité / Visiteur</div>
-                            <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={guest}>{guest}</div>
-                            <div className="text-[10px] text-slate-500 font-bold mt-2 bg-stone-200/60 px-2 py-0.5 rounded-full inline-block">
-                              {guestScores.length} {guestScores.length === 1 ? 'partie' : 'parties'}
-                            </div>
-                          </button>
-                        );
-                      })
-                    ];
-                  })()}
-                </div>
-              </div>
-            ) : (
-              <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                  <div>
-                    <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                      Activité de <span className="text-purple-700">{selectedMemberStats}</span>
-                    </h3>
-                    {(() => {
-                      const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
-                      if (sub) {
-                        return (
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                            {sub.firstName && (
-                              <span className="text-xs font-bold text-slate-600 bg-stone-100 px-2 py-0.5 rounded-lg border border-stone-200">
-                                Prénom : {sub.firstName}
-                              </span>
-                            )}
-                            {((sub as any).role === 'subscriber' || (sub as any).isSubscriber) && (
-                              <span className="text-xs font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200 inline-flex items-center gap-1 shadow-2xs">
-                                👑 Accès Abonné Actif (Tous les jeux débloqués)
-                              </span>
-                            )}
-                            {sub.deleteRequested && (
-                              <span className="text-xs font-black text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-200 animate-pulse">
-                                🚨 Suppression Demandée
-                              </span>
-                            )}
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(() => {
-                      const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
-                      if (!sub) return null;
-                      const isSub = (sub as any).role === 'subscriber' || (sub as any).isSubscriber;
-                      return (
-                        <>
-                          <button
-                            onClick={() => handleToggleSubscriberAccess(selectedMemberStats)}
-                            className={`text-xs font-black px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs border ${
-                              isSub 
-                                ? 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200 hover:border-transparent' 
-                                : 'bg-[#FF758F]/10 hover:bg-[#FF758F] text-[#FF758F] hover:text-white border-[#FF758F]/20 hover:border-transparent'
-                            }`}
-                          >
-                            {isSub ? "🔓 Retirer l'accès Abonné" : "👑 Activer l'accès Abonné"}
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSubscriber(selectedMemberStats)}
-                            className="text-xs font-black text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-transparent px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
-                          >
-                            🗑️ Supprimer le compte
-                          </button>
-                        </>
-                      );
-                    })()}
-                    <button 
-                      onClick={() => setSelectedMemberStats(null)} 
-                      className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
-                    >
-                      Retour aux membres
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  {Object.entries(
-                    scores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase()).reduce((acc, s) => {
-                      if (!acc[s.gameId]) acc[s.gameId] = { plays: 0, score: 0, maxScore: 0, date: 0 };
-                      acc[s.gameId].plays++;
-                      acc[s.gameId].score += s.score;
-                      acc[s.gameId].maxScore += s.maxScore;
-                      acc[s.gameId].date = Math.max(acc[s.gameId].date, s.completedAt);
-                      return acc;
-                    }, {} as Record<string, { plays: number, score: number, maxScore: number, date: number }>)
-                  ).sort((a: any, b: any) => b[1].date - a[1].date).map(([gameId, data]: [string, any]) => {
-                    const game = games.find(g => g.id === gameId);
-                    const rate = data.maxScore > 0 ? Math.round((data.score / data.maxScore) * 100) : 0;
-                    return (
-                      <div key={gameId} className="p-4 bg-purple-50/40 rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          return [
+                            ...memberList.map(member => {
+                              const memberScores = activeScores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === member);
+                              const subData = allSubscribers.find(s => s.email.trim().toLowerCase() === member);
+                              const isDeleteRequested = !!subData?.deleteRequested;
+                              const hasFirstName = subData?.firstName;
+                              return (
+                                <button
+                                  key={member}
+                                  onClick={() => setSelectedMemberStats(member)}
+                                  className={`p-4 rounded-2xl font-bold transition-all text-center shadow-2xs cursor-pointer border flex flex-col justify-center min-h-[115px] relative overflow-hidden ${
+                                    isDeleteRequested 
+                                      ? 'bg-rose-50 border-rose-200 hover:bg-rose-100/80 text-rose-950 animate-pulse' 
+                                      : 'bg-purple-50/60 border-purple-100 hover:bg-purple-100/80 text-purple-950'
+                                  }`}
+                                >
+                                  <div className="text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
+                                    {isDeleteRequested ? (
+                                      <span className="text-rose-600 font-extrabold">🚨 Suppression Demandée</span>
+                                    ) : (subData && ((subData as any).role === 'subscriber' || (subData as any).isSubscriber)) ? (
+                                      <span className="text-amber-600 font-extrabold flex items-center gap-0.5">👑 Abonné Actif</span>
+                                    ) : (
+                                      <span className="text-[#E11D48]">⚔️ Membre</span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>
+                                    {hasFirstName ? `${hasFirstName} (${member})` : member}
+                                  </div>
+                                  <div className={`text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full inline-block ${
+                                    isDeleteRequested ? 'bg-rose-200 text-rose-800' : 'bg-purple-100 text-purple-600'
+                                  }`}>
+                                    {memberScores.length} {memberScores.length === 1 ? 'partie' : 'parties'}
+                                  </div>
+                                </button>
+                              );
+                            }),
+                            // Card for all Non-Member Visitors / Guests
+                            ...(anonymousGuestScores.length > 0 ? [(
+                              <button
+                                key="guests-all"
+                                onClick={() => setSelectedMemberStats('__GUESTS_ALL__')}
+                                className="p-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-emerald-200 flex flex-col justify-center min-h-[115px]"
+                              >
+                                <div className="text-[10px] text-emerald-700 font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
+                                  👤 Non-Membres & Invités
+                                </div>
+                                <div className="text-xs font-extrabold truncate max-w-full text-emerald-900" title="Tous les visiteurs sans compte">
+                                  Joueurs Visiteurs
+                                </div>
+                                <div className="text-[10px] font-bold mt-2 bg-emerald-200/70 text-emerald-800 px-2 py-0.5 rounded-full inline-block">
+                                  {anonymousGuestScores.length} {anonymousGuestScores.length === 1 ? 'partie' : 'parties'}
+                                </div>
+                              </button>
+                            )] : []),
+                            ...guestList.filter(g => g.toLowerCase() !== 'invité' && g.toLowerCase() !== 'guest').map(guest => {
+                              const guestScores = activeScores.filter(s => s.playerName && s.playerName.trim().toLowerCase() === guest.toLowerCase());
+                              return (
+                                <button
+                                  key={guest}
+                                  onClick={() => setSelectedMemberStats(guest)}
+                                  className="p-4 bg-stone-50 hover:bg-stone-100 text-stone-800 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-stone-200 flex flex-col justify-center min-h-[110px]"
+                                >
+                                  <div className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">👤 Invité Prénom</div>
+                                  <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={guest}>{guest}</div>
+                                  <div className="text-[10px] text-slate-500 font-bold mt-2 bg-stone-200/60 px-2 py-0.5 rounded-full inline-block">
+                                    {guestScores.length} {guestScores.length === 1 ? 'partie' : 'parties'}
+                                  </div>
+                                </button>
+                              );
+                            })
+                          ];
+                        })()}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                         <div>
-                          <div className="font-bold text-slate-800 text-base">{game?.title || 'Jeu supprimé'}</div>
-                          <div className="text-xs text-slate-500 font-medium mt-1">
-                            Joué <span className="font-bold text-purple-700">{data.plays} fois</span> • Dernier essai : {new Date(data.date).toLocaleDateString()}
-                          </div>
+                          <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
+                            Activité de <span className="text-purple-700">{selectedMemberStats === '__GUESTS_ALL__' ? 'Non-Membres & Invités' : selectedMemberStats}</span>
+                          </h3>
+                          {(() => {
+                            if (selectedMemberStats === '__GUESTS_ALL__') {
+                              return (
+                                <p className="text-xs text-slate-500 font-medium mt-1">
+                                  Historique des parties jouées librement par les visiteurs sans compte.
+                                </p>
+                              );
+                            }
+                            const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
+                            if (sub) {
+                              return (
+                                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                  {sub.firstName && (
+                                    <span className="text-xs font-bold text-slate-600 bg-stone-100 px-2 py-0.5 rounded-lg border border-stone-200">
+                                      Prénom : {sub.firstName}
+                                    </span>
+                                  )}
+                                  {((sub as any).role === 'subscriber' || (sub as any).isSubscriber) && (
+                                    <span className="text-xs font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200 inline-flex items-center gap-1 shadow-2xs">
+                                      👑 Accès Abonné Actif (Tous les jeux débloqués)
+                                    </span>
+                                  )}
+                                  {sub.deleteRequested && (
+                                    <span className="text-xs font-black text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-200 animate-pulse">
+                                      🚨 Suppression Demandée
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
-                        <div className="text-left sm:text-right">
-                          <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mb-0.5">Taux de réussite global</div>
-                          <div className={`font-black text-xl ${rate >= 75 ? 'text-purple-700' : rate >= 40 ? 'text-purple-500' : 'text-slate-500'}`}>
-                            {rate}%
-                          </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(() => {
+                            if (selectedMemberStats === '__GUESTS_ALL__') return null;
+                            const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase());
+                            if (!sub) return null;
+                            const isSub = (sub as any).role === 'subscriber' || (sub as any).isSubscriber;
+                            return (
+                              <>
+                                <button
+                                  onClick={() => handleToggleSubscriberAccess(selectedMemberStats)}
+                                  className={`text-xs font-black px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs border ${
+                                    isSub 
+                                      ? 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200 hover:border-transparent' 
+                                      : 'bg-[#FF758F]/10 hover:bg-[#FF758F] text-[#FF758F] hover:text-white border-[#FF758F]/20 hover:border-transparent'
+                                  }`}
+                                >
+                                  {isSub ? "🔓 Retirer l'accès Abonné" : "👑 Activer l'accès Abonné"}
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteSubscriber(selectedMemberStats)}
+                                  className="text-xs font-black text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-transparent px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                                >
+                                  🗑️ Supprimer le compte
+                                </button>
+                              </>
+                            );
+                          })()}
+                          <button 
+                            onClick={() => setSelectedMemberStats(null)} 
+                            className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
+                          >
+                            Retour aux membres
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+                      <div className="space-y-3">
+                        {Object.entries(
+                          activeScores.filter(s => {
+                            if (selectedMemberStats === '__GUESTS_ALL__') {
+                              return s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@')));
+                            }
+                            return s.playerName && s.playerName.trim().toLowerCase() === selectedMemberStats.trim().toLowerCase();
+                          }).reduce((acc, s) => {
+                            if (!acc[s.gameId]) acc[s.gameId] = { plays: 0, score: 0, maxScore: 0, date: 0 };
+                            acc[s.gameId].plays++;
+                            acc[s.gameId].score += s.score;
+                            acc[s.gameId].maxScore += s.maxScore;
+                            acc[s.gameId].date = Math.max(acc[s.gameId].date, s.completedAt);
+                            return acc;
+                          }, {} as Record<string, { plays: number, score: number, maxScore: number, date: number }>)
+                        ).sort((a: any, b: any) => b[1].date - a[1].date).map(([gameId, data]: [string, any]) => {
+                          const game = games.find(g => g.id === gameId || g.shortCode === gameId || g.id === `game-${gameId}`);
+                          if (!game) return null;
+                          const rate = data.maxScore > 0 ? Math.round((data.score / data.maxScore) * 100) : 0;
+                          return (
+                            <div key={gameId} className="p-4 bg-purple-50/40 rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                              <div>
+                                <div className="font-bold text-slate-800 text-base">{game.title}</div>
+                                <div className="text-xs text-slate-500 font-medium mt-1">
+                                  Joué <span className="font-bold text-purple-700">{data.plays} fois</span> • Dernier essai : {new Date(data.date).toLocaleDateString()}
+                                </div>
+                              </div>
+                              <div className="text-left sm:text-right">
+                                <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mb-0.5">Taux de réussite global</div>
+                                <div className={`font-black text-xl ${rate >= 75 ? 'text-purple-700' : rate >= 40 ? 'text-purple-500' : 'text-slate-500'}`}>
+                                  {rate}%
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         ) : (
           <div className="space-y-6 max-w-7xl mx-auto">
-            {/* TOP SUMMARY STATS */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <div className="bg-[#FFF9C4]/60 p-6 rounded-3xl border border-[#FEF08A] shadow-2xs">
-                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Jeux Actifs ({games.length} Modèles)</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
-                  <span className="text-xs text-[#A16207] font-bold">Prêts 🌸</span>
+            {/* TOP SUMMARY STATS - 2 BUTTONS SIDE-BY-SIDE ON MOBILE */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-6">
+              <div className="bg-[#FFF9C4]/60 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#FEF08A] shadow-2xs">
+                <p className="text-[10px] sm:text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">
+                  Jeux Actifs ({games.length})
+                </p>
+                <div className="flex items-baseline gap-1.5 sm:gap-2">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-800">{games.length}</span>
+                  <span className="text-[11px] sm:text-xs text-[#A16207] font-bold">Prêts 🌸</span>
                 </div>
               </div>
-              <div className="bg-[#FFE4E6]/60 p-6 rounded-3xl border border-[#FECDD3] shadow-2xs">
-                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Parties Totales</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold text-[#E11D48]">{scores.length}</span>
-                  <span className="text-xs text-[#E11D48] font-bold">Abonnés ✨</span>
-                </div>
-              </div>
-              <div className="bg-[#D1FAE5]/60 p-6 rounded-3xl border border-[#A7F3D0] shadow-2xs">
-                <p className="text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">Mode d'accès</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xl font-extrabold text-[#047857]">100% en Ligne</span>
-                  <span className="text-xs text-[#047857]/80 font-bold">Liens directs 🎀</span>
+              <div className="bg-[#FFE4E6]/60 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#FECDD3] shadow-2xs">
+                <p className="text-[10px] sm:text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">
+                  Parties Totales
+                </p>
+                <div className="flex items-baseline gap-1.5 sm:gap-2">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-[#E11D48]">{scores.length}</span>
+                  <span className="text-[11px] sm:text-xs text-[#E11D48] font-bold">Jouées ✨</span>
                 </div>
               </div>
             </div>
 
             {/* MAIN GAMES LIST CARD */}
             <div className="bg-white border border-[#FFE3E8] rounded-3xl shadow-2xs overflow-hidden">
-              <div className="px-6 py-5 border-b border-[#FFE3E8] flex flex-wrap items-center justify-between gap-4 bg-[#FFF5F7]/40">
-                <div>
-                  <h2 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                    <span>Studio Créateur • Sticky & Kawaii</span>
-                    <span className="text-xs px-3 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold">
+              <div className="p-4 sm:px-6 sm:py-5 border-b border-[#FFE3E8] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 bg-[#FFF5F7]/40">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold inline-flex items-center gap-1 shadow-2xs">
                       👑 Mode Administrateur
                     </span>
-                    <span className="text-xs px-3 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] font-bold">
-                      {games.length} jeu(x)
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] font-bold">
+                      {games.length} jeu{games.length > 1 ? 'x' : ''}
                     </span>
+                  </div>
+                  <h2 className="font-extrabold text-slate-800 text-base sm:text-lg">
+                    Studio Créateur • Sticky & Kawaii
                   </h2>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  <p className="text-xs text-slate-500 font-medium mt-0.5 leading-relaxed">
                     Gérez vos jeux, modifiez les paramètres, ou copiez les liens publics pour vos publications.
                   </p>
                 </div>
@@ -2288,7 +2468,7 @@ export default function App() {
                     setEditingGame(null);
                     setActiveTab('create');
                   }}
-                  className="bg-[#FF758F] hover:bg-[#FF5277] text-white px-5 py-2.5 rounded-full text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                  className="w-full sm:w-auto bg-[#FF758F] hover:bg-[#FF5277] text-white px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <PlusCircle className="w-4 h-4 text-white" />
                   <span>Créer un nouveau jeu</span>
@@ -2296,47 +2476,126 @@ export default function App() {
               </div>
 
               {/* CATEGORY FILTERING TABS & SEARCH BAR */}
-              <div className="px-6 py-4 border-b border-[#FFE3E8] bg-white">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-                  <div className="flex items-center flex-wrap gap-2">
-                    {[
-                      { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid },
-                      ...(currentUserEmail ? [{ id: 'Favoris', label: 'Favoris', icon: Heart }] : []),
-                      { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen },
-                      { id: 'Mémoire', label: 'Mémoire & Cartes', icon: Brain },
-                      { id: 'Logique', label: 'Logique & Puzzles', icon: Puzzle },
-                      { id: 'Quiz', label: 'Quiz & Culture', icon: HelpCircle },
-                    ].map((cat) => {
-                      const Icon = cat.icon;
-                      const count = cat.id === 'Toutes'
-                        ? games.length
-                        : cat.id === 'Favoris' 
-                          ? favorites.length
-                          : games.filter(g => getGameCategory(g) === cat.id).length;
+              <div className="p-3.5 sm:px-6 sm:py-4 border-b border-[#FFE3E8] bg-white">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  {(() => {
+                    const filterOptions = [
+                      { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid, count: games.length },
+                      { id: 'Club', label: '👑 Jeux du Club', icon: Crown, count: games.filter(g => g.isClubGame || g.accessType === 'members').length },
+                      { id: 'Gratuit', label: '🌸 Gratuits', icon: Sparkles, count: games.filter(g => g.accessType === 'public' || (!g.accessType && !g.isClubGame)).length },
+                      { id: 'Abonnés', label: '⚔️ Exclusif Abonnés', icon: Users, count: games.filter(g => g.accessType === 'subscribers').length },
+                      ...(currentUserEmail ? [{ id: 'Favoris', label: 'Favoris', icon: Heart, count: favorites.length }] : []),
+                      { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen, count: games.filter(g => getGameCategory(g) === 'Mots').length },
+                      { id: 'Mémoire', label: 'Mémoire & Cartes', icon: Brain, count: games.filter(g => getGameCategory(g) === 'Mémoire').length },
+                      { id: 'Logique', label: 'Logique & Puzzles', icon: Puzzle, count: games.filter(g => getGameCategory(g) === 'Logique').length },
+                      { id: 'Quiz', label: 'Quiz & Culture', icon: HelpCircle, count: games.filter(g => getGameCategory(g) === 'Quiz').length },
+                    ];
 
-                      const isSelected = selectedCategoryFilter === cat.id;
+                    const handleToggleFilter = (filterId: string) => {
+                      setSelectedCategoryFilters(prev => {
+                        if (filterId === 'Toutes') return ['Toutes'];
+                        const clean = prev.filter(f => f !== 'Toutes');
+                        const exists = clean.includes(filterId);
+                        const next = exists ? clean.filter(f => f !== filterId) : [...clean, filterId];
+                        return next.length === 0 ? ['Toutes'] : next;
+                      });
+                    };
 
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => setSelectedCategoryFilter(cat.id)}
-                          className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
-                            isSelected
-                              ? 'bg-[#FF758F] text-white shadow-xs scale-[1.02]'
-                              : 'bg-[#FFF8F9] text-slate-600 hover:bg-[#FFEAEF] hover:text-slate-900 border border-[#FFE3E8]'
-                          }`}
-                        >
-                          <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
-                          <span>{cat.label}</span>
-                          <span className={`text-[10px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full font-extrabold ${
-                            isSelected ? 'bg-white text-[#FF758F]' : 'bg-[#FFE4E8] text-[#E11D48]'
-                          }`}>
-                            {count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                    return (
+                      <>
+                        {/* DESKTOP FILTER CHIPS */}
+                        <div className="hidden lg:flex items-center gap-2 flex-wrap">
+                          {filterOptions.map((cat) => {
+                            const Icon = cat.icon;
+                            const isSelected = selectedCategoryFilters.includes(cat.id);
+
+                            return (
+                              <button
+                                key={cat.id}
+                                onClick={() => handleToggleFilter(cat.id)}
+                                className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
+                                  isSelected
+                                    ? 'bg-[#FF758F] text-white shadow-xs scale-[1.02]'
+                                    : 'bg-[#FFF8F9] text-slate-600 hover:bg-[#FFEAEF] hover:text-slate-900 border border-[#FFE3E8]'
+                                }`}
+                              >
+                                <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
+                                <span>{cat.label}</span>
+                                <span className={`text-[10px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full font-extrabold ${
+                                  isSelected ? 'bg-white text-[#FF758F]' : 'bg-[#FFE4E8] text-[#E11D48]'
+                                }`}>
+                                  {cat.count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* MOBILE DROPDOWN WITH CHECKBOXES */}
+                        <div className="lg:hidden relative w-full">
+                          <button
+                            onClick={() => setIsMobileFilterOpen(prev => !prev)}
+                            className="w-full px-4 py-2.5 bg-[#FFF8F9] hover:bg-white border border-[#FFE3E8] rounded-2xl text-xs font-black text-slate-800 flex items-center justify-between shadow-2xs cursor-pointer transition-all"
+                          >
+                            <div className="flex items-center gap-2 truncate">
+                              <Filter className="w-4 h-4 text-[#FF758F] shrink-0" />
+                              <span>
+                                {selectedCategoryFilters.includes('Toutes')
+                                  ? 'Tous les jeux'
+                                  : `Filtres (${selectedCategoryFilters.length} sélectionné${selectedCategoryFilters.length > 1 ? 's' : ''})`}
+                              </span>
+                            </div>
+                            <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isMobileFilterOpen ? 'rotate-180' : ''}`} />
+                          </button>
+
+                          {isMobileFilterOpen && (
+                            <div className="mt-2 p-3 bg-white border-2 border-[#FFE3E8] rounded-2xl shadow-xl space-y-1 animate-fade-in z-30">
+                              <div className="flex items-center justify-between px-2 pb-2 border-b border-[#FFE3E8] mb-1">
+                                <span className="text-[11px] font-black uppercase text-slate-500 tracking-wider">Choix des filtres</span>
+                                <button
+                                  onClick={() => {
+                                    setSelectedCategoryFilters(['Toutes']);
+                                    setIsMobileFilterOpen(false);
+                                  }}
+                                  className="text-[10px] font-black text-[#E11D48] hover:underline cursor-pointer"
+                                >
+                                  Tout effacer
+                                </button>
+                              </div>
+
+                              {filterOptions.map((cat) => {
+                                const Icon = cat.icon;
+                                const isChecked = selectedCategoryFilters.includes(cat.id);
+
+                                return (
+                                  <label
+                                    key={cat.id}
+                                    className={`flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-colors ${
+                                      isChecked ? 'bg-[#FFF0F3] text-[#E11D48] font-black' : 'hover:bg-slate-50 text-slate-700 font-bold'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 text-xs min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => handleToggleFilter(cat.id)}
+                                        className="w-4 h-4 text-[#FF758F] rounded-md focus:ring-[#FF758F] accent-[#FF758F] cursor-pointer"
+                                      />
+                                      <Icon className="w-4 h-4 text-[#FF758F] shrink-0" />
+                                      <span className="truncate">{cat.label}</span>
+                                    </div>
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full font-extrabold bg-[#FFE4E8] text-[#E11D48] shrink-0">
+                                      {cat.count}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {/* SEARCH INPUT */}
                   <div className="relative shrink-0 w-full lg:w-64">
@@ -2364,8 +2623,18 @@ export default function App() {
               {/* GAME CARDS GRID */}
               {(() => {
                 const displayGames = games.filter(game => {
-                  const matchesCategory = selectedCategoryFilter === 'Toutes' || 
-                                          (selectedCategoryFilter === 'Favoris' ? favorites.includes(game.id) : getGameCategory(game) === selectedCategoryFilter);
+                  const matchesCategory = (() => {
+                    if (!selectedCategoryFilters || selectedCategoryFilters.length === 0 || selectedCategoryFilters.includes('Toutes')) {
+                      return true;
+                    }
+                    return selectedCategoryFilters.some(filterId => {
+                      if (filterId === 'Club') return Boolean(game.isClubGame || game.accessType === 'members');
+                      if (filterId === 'Gratuit') return game.accessType === 'public' || (!game.accessType && !game.isClubGame);
+                      if (filterId === 'Abonnés') return game.accessType === 'subscribers';
+                      if (filterId === 'Favoris') return favorites.includes(game.id);
+                      return getGameCategory(game) === filterId;
+                    });
+                  })();
                   const matchesSearch = !searchQuery || 
                     game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                     game.description.toLowerCase().includes(searchQuery.toLowerCase());
@@ -2380,7 +2649,7 @@ export default function App() {
                       </p>
                       <button
                         onClick={() => {
-                          setSelectedCategoryFilter('Toutes');
+                          setSelectedCategoryFilters(['Toutes']);
                           setSearchQuery('');
                         }}
                         className="text-xs font-bold bg-[#FFF0F3] text-[#E11D48] px-4 py-2 rounded-full border border-[#FECDD3]"
@@ -2402,9 +2671,12 @@ export default function App() {
                         onToggleFavorite={toggleFavorite}
                         onEdit={handleEditGame}
                         onToggleDraft={handleToggleDraft}
+                        onToggleClubAccess={handleToggleClubAccess}
+                        onToggleAccessType={handleToggleAccessType}
                         onPlay={(g) => {
                           setPlayingGame(g);
                           window.location.hash = `#g=${g.shortCode || g.id.replace('game-', '')}`;
+                          window.scrollTo({ top: 0, behavior: 'instant' as any });
                         }}
                         onViewStats={g => setSelectedGameForStats(g)}
                         onDelete={handleDeleteGame}

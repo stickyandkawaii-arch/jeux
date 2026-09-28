@@ -112,7 +112,8 @@ export interface GameItem {
   themeColor: string;
   createdAt: number;
   updatedAt?: number;
-  accessType?: 'public' | 'members'; // 'public' = accessible à tous gratuitement, 'members' = réservé au Club des Mousquetaires
+  accessType?: 'public' | 'members' | 'subscribers'; // 'public' = Gratuit, 'subscribers' = Exclusif abonnés
+  isClubGame?: boolean; // Filtre indépendant : jeu faisant partie du Club des Mousquetaires (peut être gratuit ou abonnés)
   releaseDate?: string; // Date de publication planifiée (ex: '2026-09-20' ou format ISO)
   isDraft?: boolean; // Si vrai, le jeu est en mode brouillon
   featuredInHome?: boolean; // Mise en avant à la une sur l'accueil

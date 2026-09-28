@@ -142,7 +142,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" /> Labyrinthe Aventure
           </div>
-          <h2 className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">{title}</h2>
+          <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
           <p className="text-xs text-slate-500">{description || `Guidez le petit escargot ${playerEmoji} à travers les méandres jusqu'à la salade dorée ${goalEmoji} !`}</p>
         </div>
       )}

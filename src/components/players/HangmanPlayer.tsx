@@ -103,8 +103,8 @@ export const HangmanPlayer: React.FC<HangmanPlayerProps> = ({
   return (
     <div className="max-w-xl mx-auto p-6 md:p-8 bg-white rounded-2xl shadow-xl border border-slate-100">
       <div className="text-center mb-6">
-        <h2 className="text-xl font-bold text-slate-800">{title}</h2>
-        <p className="text-sm text-slate-500 mt-1">{description}</p>
+        <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
+        <p className="text-xs sm:text-sm text-slate-500 mt-1">{description}</p>
         <div className="mt-3 flex justify-center items-center gap-4 text-xs font-semibold">
           <span className="px-3 py-1 bg-amber-50 text-amber-800 rounded-full border border-amber-200">
             Mot {currentIndex + 1} / {items.length}

@@ -192,7 +192,7 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                 {gameScores.length} parties au total
               </span>
             </div>
-            <h3 className="font-black text-slate-900 text-lg sm:text-xl truncate">{game.title}</h3>
+            <h3 className="font-black text-slate-900 text-lg sm:text-xl leading-tight break-words">{game.title}</h3>
           </div>
           <button 
             onClick={onClose} 

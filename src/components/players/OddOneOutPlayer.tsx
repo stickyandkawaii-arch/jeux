@@ -165,7 +165,7 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
         <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-xs font-black">
           <HelpCircle className="w-3.5 h-3.5" /> Jeu de l'Intrus
         </div>
-        <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
+        <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
         <p className="text-xs text-slate-500">{description || "Repérez l'élément qui n'a rien à faire dans la liste !"}</p>
       </div>
 

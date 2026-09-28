@@ -44,7 +44,16 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   allSubscribers = []
 }) => {
   const isEditing = Boolean(initialGame);
-  const [gameType, setGameType] = useState<GameType>(initialGame?.gameType || 'quiz');
+  const initialType: GameType = React.useMemo(() => {
+    if (initialGame?.gameType) {
+      if (initialGame.title && (initialGame.title.toLowerCase().includes('mots mêlés') || initialGame.title.toLowerCase().includes('mots meles')) && initialGame.gameType !== 'wordsearch') {
+        return 'wordsearch';
+      }
+      return initialGame.gameType;
+    }
+    return 'quiz';
+  }, [initialGame]);
+  const [gameType, setGameType] = useState<GameType>(initialType);
   const [title, setTitle] = useState(initialGame?.title || '');
   const [description, setDescription] = useState(initialGame?.description || '');
   const [shortCode, setShortCode] = useState(() => {
@@ -52,7 +61,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     if (initialGame?.id) return initialGame.id.replace('game-', '').slice(0, 8);
     return Math.floor(100000 + Math.random() * 900000).toString();
   });
-  const [accessType, setAccessType] = useState<'public' | 'members'>(initialGame?.accessType || 'members');
+  const [accessType, setAccessType] = useState<'public' | 'subscribers'>(() => {
+    if (initialGame?.accessType === 'subscribers') return 'subscribers';
+    return 'public';
+  });
+  const [isClubGame, setIsClubGame] = useState<boolean>(() => {
+    if (initialGame?.isClubGame !== undefined) return initialGame.isClubGame;
+    return initialGame?.accessType === 'members';
+  });
   const [releaseDate, setReleaseDate] = useState<string>(initialGame?.releaseDate || '');
   const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
@@ -517,17 +533,21 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     const finalDraft = overrideDraft !== undefined ? overrideDraft : isDraft;
 
     const cleanCode = shortCode.trim().toUpperCase() || Math.floor(100000 + Math.random() * 900000).toString();
+    const finalGameType = (title.toLowerCase().includes('mots mêlés') || title.toLowerCase().includes('mots meles')) ? 'wordsearch' : gameType;
+    const finalCategory = finalGameType === 'wordsearch' ? 'Mots' : (initialGame?.category);
+
     const savedGame: GameItem = {
       id: initialGame ? initialGame.id : ('game-' + cleanCode),
       shortCode: cleanCode,
       title,
       description: description || "Jeu interactif en ligne pour nos abonnés.",
-      gameType,
-      category: initialGame?.category,
+      gameType: finalGameType,
+      category: finalCategory,
       creatorName: initialGame?.creatorName || "Créateur",
       themeColor: initialGame?.themeColor || "sky",
       createdAt: initialGame?.createdAt || Date.now(),
       accessType,
+      isClubGame,
       ...(releaseDate ? { releaseDate } : {}),
       isDraft: finalDraft,
       featuredInHome,
@@ -752,34 +772,60 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       )}
 
       <form onSubmit={handleSave} className="space-y-6">
-        <div>
-          <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">
-            1. Choisissez un modèle de jeu
-          </label>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-sky-100 rounded-2xl bg-[#F8FBFC]">
-              {interactiveGameTypes.map(item => {
-                const Icon = item.icon;
-                const selected = gameType === item.type;
-                return (
-                  <button
-                    type="button"
-                    key={item.type}
-                    onClick={() => setGameType(item.type as GameType)}
-                    className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-2 cursor-pointer ${
-                      selected 
-                        ? 'bg-sky-200/80 border-sky-400 text-sky-950 shadow-xs scale-[1.02]' 
-                        : 'bg-white border-sky-100 text-slate-700 hover:bg-sky-50'
-                    }`}
-                  >
-                    <Icon className={`w-5 h-5 ${selected ? 'text-sky-800' : 'text-sky-500'}`} />
-                    <span className="font-bold text-xs leading-tight">{item.label}</span>
-                  </button>
-                );
-              })}
+        {isEditing ? (
+          <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-black uppercase text-sky-800 tracking-wider">Modèle de jeu :</span>
+              <span className="px-3 py-1 bg-white border border-sky-300 text-sky-950 font-black text-xs rounded-xl shadow-2xs inline-flex items-center gap-2">
+                {(() => {
+                  const curr = interactiveGameTypes.find(t => t.type === gameType);
+                  if (curr) {
+                    const Icon = curr.icon;
+                    return (
+                      <>
+                        <Icon className="w-4 h-4 text-sky-600" />
+                        <span>{curr.label}</span>
+                      </>
+                    );
+                  }
+                  return <span>{gameType}</span>;
+                })()}
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-sky-700 bg-sky-100/80 px-2.5 py-1 rounded-full border border-sky-200 hidden sm:inline">
+              Édition directe du contenu spécifique
+            </span>
+          </div>
+        ) : (
+          <div>
+            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">
+              1. Choisissez un modèle de jeu
+            </label>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-sky-100 rounded-2xl bg-[#F8FBFC]">
+                {interactiveGameTypes.map(item => {
+                  const Icon = item.icon;
+                  const selected = gameType === item.type;
+                  return (
+                    <button
+                      type="button"
+                      key={item.type}
+                      onClick={() => setGameType(item.type as GameType)}
+                      className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-2 cursor-pointer ${
+                        selected 
+                          ? 'bg-sky-200/80 border-sky-400 text-sky-950 shadow-xs scale-[1.02]' 
+                          : 'bg-white border-sky-100 text-slate-700 hover:bg-sky-50'
+                      }`}
+                    >
+                      <Icon className={`w-5 h-5 ${selected ? 'text-sky-800' : 'text-sky-500'}`} />
+                      <span className="font-bold text-xs leading-tight">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Special Fortune Wheel Generator */}
         {gameType === 'fortune_wheel' && (
@@ -1350,8 +1396,9 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
         {/* General Details & Submit (for non-wheel games) */}
         {gameType !== 'fortune_wheel' && (
           <>
+            {/* LIGNE 1 : TITRE & CODE DU JEU */}
             <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
-              <div>
+              <div className="md:col-span-2">
                 <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
                   Titre du jeu
                 </label>
@@ -1387,137 +1434,144 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">Description pour vos abonnés</label>
-                <textarea
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  rows={1}
-                  placeholder="Consignes et règles..."
-                  className="w-full px-4 py-2.5 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400"
-                />
+            {/* LIGNE 2 : DESCRIPTION MULTI-LIGNES EN PLEINE LARGEUR */}
+            <div>
+              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                Description pour vos abonnés
+              </label>
+              <textarea
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Consignes, astuces, règles et détails pour les abonnés..."
+                className="w-full px-4 py-3 bg-white border-2 border-sky-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-sky-400 text-slate-800 leading-relaxed"
+              />
+            </div>
+
+            {/* LIGNE 3 : TYPE D'ACCÈS & PARAMÈTRES EN PLEINE LARGEUR (W-FULL) */}
+            <div className="p-4 bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl space-y-4 w-full">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {/* Type d'accès : Gratuit vs Abonnés */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-black uppercase text-slate-800 tracking-wider">
+                    Type d'accès :
+                  </span>
+                  <div className="inline-flex rounded-xl p-1 bg-stone-200/70 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAccessType('public')}
+                      className={`px-4 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                        accessType === 'public'
+                          ? 'bg-emerald-100 text-emerald-950 border border-emerald-300 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>🌸 Gratuit & Public</span>
+                      <span className="text-[10px] text-slate-500 font-normal hidden sm:inline">(Sans compte)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setAccessType('subscribers')}
+                      className={`px-4 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                        accessType === 'subscribers'
+                          ? 'bg-amber-100 text-amber-950 border border-amber-300 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>⚔️ Exclusif Abonnés</span>
+                      <span className="text-[10px] text-slate-500 font-normal hidden sm:inline">(Compte requis)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filtre Club des Mousquetaires (Option à part) */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsClubGame(!isClubGame)}
+                    className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer border ${
+                      isClubGame
+                        ? 'bg-rose-100 text-rose-950 border-rose-300 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-rose-50'
+                    }`}
+                  >
+                    <span>👑 Filtre Club des Mousquetaires :</span>
+                    <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-black ${
+                      isClubGame ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {isClubGame ? 'Activé (Visible dans le Club)' : 'Inactif'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
-              {/* NOUVELLE GESTION : TYPE D'ACCÈS & MISE EN AVANT SUR L'ACCUEIL */}
-              <div className="p-4 bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl space-y-3">
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                  Type d'accès & Visibilité sur la page d'accueil
+              {/* DATE DE PUBLICATION PLANIFIEE */}
+              <div className="pt-2 border-t border-slate-200/60">
+                <label className="block text-xs font-black text-slate-700 mb-1.5 uppercase tracking-wider">
+                  📅 Date de publication planifiée (Optionnel)
                 </label>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
-                    accessType === 'public' 
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950' 
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="accessType"
-                      value="public"
-                      checked={accessType === 'public'}
-                      onChange={() => setAccessType('public')}
-                      className="mt-0.5 text-emerald-600 focus:ring-emerald-400"
-                    />
-                    <div>
-                      <div className="font-extrabold text-xs flex items-center gap-1.5">
-                        <span>🌸 Jeu Gratuit & Public</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                        Accessible à tous sur la page d'accueil sans compte, sans code et sans abonnement.
-                      </div>
-                    </div>
-                  </label>
+                <input
+                  type="date"
+                  value={releaseDate}
+                  onChange={(e) => setReleaseDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono"
+                />
+                <p className="text-[10px] text-slate-500 font-medium mt-1">
+                  Laisse vide pour publier immédiatement. Si une date future est définie, le jeu restera masqué pour le public et les membres connectés jusqu'à ce jour. Seuls les admins pourront le voir et le tester.
+                </p>
+              </div>
 
-                  <label className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
-                    accessType === 'members' 
-                      ? 'bg-rose-50 border-rose-400 text-rose-950' 
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="accessType"
-                      value="members"
-                      checked={accessType === 'members'}
-                      onChange={() => setAccessType('members')}
-                      className="mt-0.5 text-[#E11D48] focus:ring-[#FF758F]"
-                    />
-                    <div>
-                      <div className="font-extrabold text-xs flex items-center gap-1.5">
-                        <span>⚔️ Réservé au Club des Mousquetaires</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                        Accessible avec le code secret mensuel ou par connexion au compte abonné.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-
-                 {/* DATE DE PUBLICATION PLANIFIEE */}
-                <div className="pt-2">
-                  <label className="block text-xs font-black text-slate-700 mb-1.5 uppercase tracking-wider">
-                    📅 Date de publication planifiée (Optionnel)
-                  </label>
+              {/* MODE BROUILLON */}
+              <div className="pt-1">
+                <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
                   <input
-                    type="date"
-                    value={releaseDate}
-                    onChange={(e) => setReleaseDate(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono"
+                    type="checkbox"
+                    checked={isDraft}
+                    onChange={(e) => setIsDraft(e.target.checked)}
+                    className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
                   />
-                  <p className="text-[10px] text-slate-500 font-medium mt-1">
-                    Laisse vide pour publier immédiatement. Si une date future est définie, le jeu restera masqué pour le public et les membres connectés jusqu'à ce jour. Seuls les admins pourront le voir et le tester.
-                  </p>
-                </div>
-
-                {/* MODE BROUILLON */}
-                <div className="pt-2">
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={isDraft}
-                      onChange={(e) => setIsDraft(e.target.checked)}
-                      className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
-                    />
-                    <div className="flex flex-col">
-                      <span className="font-black text-slate-800">📝 Enregistrer en tant que brouillon</span>
-                      <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
-                        Si coché, le jeu sera en mode brouillon. Il n'apparaîtra nulle part pour les membres, les abonnés ou les visiteurs. Seuls les administrateurs pourront le voir, le tester et le modifier depuis la console.
-                      </span>
-                    </div>
-                  </label>
-                </div>
-
-                {accessType === 'public' && (
-                  <div className="pt-1">
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 select-none bg-white p-2.5 rounded-xl border border-slate-200">
-                      <input
-                        type="checkbox"
-                        checked={featuredInHome}
-                        onChange={(e) => setFeaturedInHome(e.target.checked)}
-                        className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-400"
-                      />
-                      <span>🌟 Mettre en avant ce jeu à la une sur l'accueil public</span>
-                    </label>
+                  <div className="flex flex-col">
+                    <span className="font-black text-slate-800">📝 Enregistrer en tant que brouillon</span>
+                    <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
+                      Si coché, le jeu sera en mode brouillon. Il n'apparaîtra nulle part pour les membres, les abonnés ou les visiteurs. Seuls les administrateurs pourront le voir, le tester et le modifier depuis la console.
+                    </span>
                   </div>
-                )}
+                </label>
+              </div>
 
-                {/* AUTORISER LE TÉLÉCHARGEMENT PNG */}
-                <div className="pt-2 border-t border-stone-200/60 mt-2">
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
+              {accessType === 'public' && (
+                <div className="pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 select-none bg-white p-2.5 rounded-xl border border-slate-200">
                     <input
                       type="checkbox"
-                      checked={allowPngDownload}
-                      onChange={(e) => setAllowPngDownload(e.target.checked)}
-                      className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
+                      checked={featuredInHome}
+                      onChange={(e) => setFeaturedInHome(e.target.checked)}
+                      className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-400"
                     />
-                    <div className="flex flex-col">
-                      <span className="font-black text-slate-800">🖼️ Autoriser les membres à télécharger le jeu en image PNG</span>
-                      <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
-                        Si coché, les membres pourront télécharger la fiche du jeu (la planche + les mots à chercher) en image PNG haute définition.
-                      </span>
-                    </div>
+                    <span>🌟 Mettre en avant ce jeu à la une sur l'accueil public</span>
                   </label>
                 </div>
+              )}
+
+              {/* AUTORISER LE TÉLÉCHARGEMENT PNG */}
+              <div className="pt-2 border-t border-stone-200/60">
+                <label className="flex items-start gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none bg-stone-50 p-3 rounded-xl border border-stone-200 hover:bg-stone-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={allowPngDownload}
+                    onChange={(e) => setAllowPngDownload(e.target.checked)}
+                    className="w-4 h-4 text-[#FF758F] rounded border-stone-300 focus:ring-[#FF758F] mt-0.5"
+                  />
+                  <div className="flex flex-col">
+                    <span className="font-black text-slate-800">🖼️ Autoriser les membres à télécharger le jeu en image PNG</span>
+                    <span className="text-[10px] text-slate-500 font-medium mt-0.5 leading-relaxed">
+                      Si coché, les membres pourront télécharger la fiche du jeu (la planche + les mots à chercher) en image PNG haute définition.
+                    </span>
+                  </div>
+                </label>
               </div>
             </div>
 

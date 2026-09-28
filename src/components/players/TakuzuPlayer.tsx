@@ -223,7 +223,7 @@ export const TakuzuPlayer: React.FC<TakuzuPlayerProps> = ({
         <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-50 text-sky-700 rounded-full text-xs font-black">
           <Sparkles className="w-3.5 h-3.5" /> Takuzu & Binero
         </div>
-        <h2 className="text-lg sm:text-xl font-black text-slate-800">{title}</h2>
+        <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
         <p className="text-xs text-slate-500">{description || `Remplissez la grille avec autant de 0 que de 1 (ou ☀️ et 🌙), sans 3 identiques consécutifs !`}</p>
       </div>
 

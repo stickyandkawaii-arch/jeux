@@ -227,9 +227,10 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     if (!gridData) return false;
     const placedCount = gridData.placedWords.length;
     if (placedCount === 0) return false;
-    return gridData.placedWords.every(
-      p => foundWords.includes(p.word) || foundWords.includes(p.originalWord)
-    );
+    return gridData.placedWords.every(p => {
+      const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+      return foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm);
+    });
   }, [gridData, foundWords]);
 
   // Scroll to mystery word banner when all words found
@@ -350,78 +351,62 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     const cellCoordKeys = cells.map(c => `${c.r},${c.c}`);
     const cellCoordKeysRev = [...cellCoordKeys].reverse();
 
-    // 1. Direct match: Exact letters or exact coordinates (forward or reverse)
-    let matching = gridData.placedWords.find(p => {
-      if (foundWords.includes(p.word) || foundWords.includes(p.originalWord)) return false;
-
-      const pWord = p.word.toUpperCase();
-      const pOrig = (p.originalWord || '').toUpperCase();
+    // Check against placed words that have NOT been found yet
+    const matching = gridData.placedWords.find(p => {
       const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+      // Has this word already been found?
+      if (foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm)) return false;
 
-      // Letter match (exact or accent-insensitive)
-      if (pWord === clickedLetters || pWord === clickedLettersRev) return true;
-      if (pOrig === clickedLetters || pOrig === clickedLettersRev) return true;
-      if (pNorm === clickedLetters || pNorm === clickedLettersRev) return true;
-      if (pNorm === clickedNorm || pNorm === clickedNormRev) return true;
+      // Word must match in length to prevent accidental substring / partial false positives
+      if (cells.length !== p.cells.length) return false;
 
-      // Coordinate match
+      // 1. Coordinate match (forward or reverse)
       const pKeys = p.cells.map(c => `${c.r},${c.c}`);
-      if (pKeys.length === cellCoordKeys.length) {
-        const matchFwd = pKeys.every((k, idx) => k === cellCoordKeys[idx]);
-        const matchRev = pKeys.every((k, idx) => k === cellCoordKeysRev[idx]);
-        if (matchFwd || matchRev) return true;
+      const matchCoordsFwd = pKeys.every((k, idx) => k === cellCoordKeys[idx]);
+      const matchCoordsRev = pKeys.every((k, idx) => k === cellCoordKeysRev[idx]);
+      if (matchCoordsFwd || matchCoordsRev) return true;
+
+      // 2. Letter match: ONLY if cells form a straight continuous line and spell the word
+      if (pNorm === clickedNorm || pNorm === clickedNormRev) {
+        const dr = cells[cells.length - 1].r - cells[0].r;
+        const dc = cells[cells.length - 1].c - cells[0].c;
+        const absDr = Math.abs(dr);
+        const absDc = Math.abs(dc);
+        const isStraight = (dr === 0 && dc !== 0) || (dc === 0 && dr !== 0) || (absDr === absDc && absDr !== 0);
+        if (isStraight) return true;
       }
 
       return false;
     });
 
-    // 2. Tolerance match: If player selected a line that contains the word
-    // (e.g. clicked the start of the word and accidentally clicked past the end cell)
-    if (!matching && cells.length >= 2) {
-      matching = gridData.placedWords.find(p => {
-        if (foundWords.includes(p.word) || foundWords.includes(p.originalWord)) return false;
-        const pWord = p.word.toUpperCase();
-        const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
-        const pKeys = p.cells.map(c => `${c.r},${c.c}`);
-        const pLen = pKeys.length;
-
-        if (cells.length > pLen) {
-          // Starts from the beginning of selection
-          const prefixKeys = cellCoordKeys.slice(0, pLen);
-          if (pKeys.every((k, idx) => k === prefixKeys[idx]) || pKeys.every((k, idx) => k === [...prefixKeys].reverse()[idx])) {
-            return true;
-          }
-          // Or ends at the end of selection
-          const suffixKeys = cellCoordKeys.slice(cells.length - pLen);
-          if (pKeys.every((k, idx) => k === suffixKeys[idx]) || pKeys.every((k, idx) => k === [...suffixKeys].reverse()[idx])) {
-            return true;
-          }
-          // Or string prefix / suffix match
-          if (clickedLetters.startsWith(pWord) || clickedLetters.endsWith(pWord) ||
-              clickedLettersRev.startsWith(pWord) || clickedLettersRev.endsWith(pWord) ||
-              clickedNorm.startsWith(pNorm) || clickedNorm.endsWith(pNorm) ||
-              clickedNormRev.startsWith(pNorm) || clickedNormRev.endsWith(pNorm)) {
-            return true;
-          }
-        }
-        return false;
-      });
-    }
-
     if (matching) {
-      setFoundWords(prev => Array.from(new Set([...prev, matching.word, matching.originalWord])));
-      setFoundWordDetails(prev => [
-        ...prev,
-        {
-          word: matching.word,
-          cells: matching.cells,
-          color: matching.color
-        }
-      ]);
+      const canonicalWord = normalizeWord(matching.originalWord || matching.word, true).toUpperCase();
+      setFoundWords(prev => {
+        if (prev.some(w => normalizeWord(w, true).toUpperCase() === canonicalWord)) return prev;
+        const next = [...prev, canonicalWord];
+        // Enforce strict upper bound: can never exceed total placed words!
+        return next.slice(0, gridData.placedWords.length);
+      });
+      const actualCells = cells.length === matching.cells.length ? cells : matching.cells;
+      setFoundWordDetails(prev => {
+        if (prev.some(d => normalizeWord(d.word, true).toUpperCase() === canonicalWord)) return prev;
+        return [
+          ...prev,
+          {
+            word: matching.word,
+            cells: actualCells,
+            color: matching.color
+          }
+        ];
+      });
       setSelectedCells([]);
       setInvalidCells([]);
       setHighlightedClueCell(null);
-      setHintedWordInfo(prev => (prev?.word === matching.originalWord || prev?.word === matching.word ? null : prev));
+      setHintedWordInfo(prev => {
+        if (!prev) return null;
+        const prevNorm = normalizeWord(prev.word, true).toUpperCase();
+        return prevNorm === canonicalWord ? null : prev;
+      });
       dragStartRef.current = null;
       setIsDragging(false);
       return true;
@@ -451,8 +436,15 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     // Case 2: Clicked on a cell that is ALREADY part of selectedCells
     const existingIndex = selectedCells.findIndex(cell => cell.r === r && cell.c === c);
     if (existingIndex !== -1) {
+      if (selectedCells.length === 1) {
+        // If it's the only selected cell, keep it active (do not cancel/flicker)
+        dragStartRef.current = clicked;
+        setIsDragging(true);
+        return;
+      }
+
       if (existingIndex === selectedCells.length - 1) {
-        // Clicked the very last cell: undo this last letter!
+        // Clicked the very last cell of a multi-cell selection: undo this last letter!
         const updated = selectedCells.slice(0, -1);
         setSelectedCells(updated);
         dragStartRef.current = updated.length > 0 ? updated[0] : null;
@@ -496,21 +488,16 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           dragStartRef.current = null;
           setIsDragging(false);
           return;
-        } else {
-          // Straight line but doesn't form a word: flash invalid feedback
-          triggerInvalidFeedback(line);
-          dragStartRef.current = null;
-          setIsDragging(false);
-          return;
         }
-      } else {
-        // Not adjacent and not in a straight line: start fresh selection at this new cell
-        setSelectedCells([clicked]);
-        dragStartRef.current = clicked;
-        setIsDragging(true);
-        setInvalidCells([]);
-        return;
       }
+
+      // If the line did NOT match a word, the user simply clicked another letter to start from!
+      // Do NOT trigger invalid flash or cancel their click: switch selection to this new letter!
+      setSelectedCells([clicked]);
+      dragStartRef.current = clicked;
+      setIsDragging(true);
+      setInvalidCells([]);
+      return;
     }
 
     // Case 4: 2 or more cells were already selected (letter-by-letter continuation)
@@ -642,12 +629,19 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   // Dedicated single-word hint helper
   const handleShowWordClue = (specificWordOriginal?: string) => {
     if (!gridData) return;
-    const unfound = gridData.placedWords.filter(p => !foundWords.includes(p.word));
+    const unfound = gridData.placedWords.filter(p => {
+      const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+      return !foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm);
+    });
     if (unfound.length === 0) return;
 
     let pick = unfound[0];
     if (specificWordOriginal) {
-      const match = unfound.find(p => p.originalWord === specificWordOriginal || p.word === specificWordOriginal);
+      const targetNorm = normalizeWord(specificWordOriginal, true).toUpperCase();
+      const match = unfound.find(p => {
+        const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+        return pNorm === targetNorm;
+      });
       if (match) pick = match;
       else pick = unfound[Math.floor(Math.random() * unfound.length)];
     } else {
@@ -735,7 +729,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           </span>
         </h3>
         <span className="text-xs font-mono font-black text-emerald-700">
-          {foundWords.length} / {placedWords.length}
+          {Math.min(foundWords.length, placedWords.length)} / {placedWords.length}
         </span>
       </div>
 
@@ -746,7 +740,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             Trouvez les mots associés à chaque indice dans la grille :
           </p>
           {placedWords.map((p, idx) => {
-            const found = foundWords.includes(p.word) || foundWords.includes(p.originalWord);
+            const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+            const found = foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm);
             const m = wordMedia[p.originalWord] || {};
             const mediaType = m.type || (m.imageUrl ? 'image' : m.audioUrl ? 'audio' : 'text');
             const audioKey = `player_audio_${idx}`;
@@ -848,9 +843,10 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       ) : (
         // MODE CLASSIQUE: WORD TAGS
         <>
-          <ul className={`grid gap-2 pr-1 ${definitionsPosition === 'bottom' ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-1'}`}>
+          <ul className={`grid gap-1.5 sm:gap-2 pr-1 ${definitionsPosition === 'bottom' ? 'grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5' : 'grid-cols-2 sm:grid-cols-2 lg:grid-cols-1'}`}>
             {placedWords.map((p, idx) => {
-              const found = foundWords.includes(p.word) || foundWords.includes(p.originalWord);
+              const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+              const found = foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm);
               const m = wordMedia[p.originalWord];
               const hasClue = m?.definition || m?.hint || m?.imageUrl || m?.audioUrl || m?.text;
 
@@ -865,7 +861,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                       });
                     }
                   }}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-all cursor-pointer select-none ${
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between transition-all cursor-pointer select-none ${
                     found
                       ? 'bg-emerald-100/90 text-emerald-950 line-through opacity-70 border border-emerald-300'
                       : 'bg-white text-slate-800 border border-slate-200 shadow-2xs hover:border-emerald-300 hover:shadow-xs'
@@ -880,11 +876,11 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                     title={found ? 'Mot trouvé !' : 'Cliquer pour obtenir un indice sur ce mot'}
                     className="flex items-center gap-1.5 truncate flex-1 cursor-pointer"
                   >
-                    <span className={`tracking-wide ${letterCase === 'lower' ? 'lowercase' : 'uppercase'}`}>
+                    <span className={`tracking-wide text-xs truncate ${letterCase === 'lower' ? 'lowercase' : 'uppercase'}`}>
                       {p.originalWord}
                     </span>
                     {!found && (
-                      <span className="text-[10px] text-amber-600 font-bold bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200 ml-auto mr-1 flex items-center gap-0.5" title="Indice pour ce mot">
+                      <span className="text-[9px] text-amber-600 font-bold bg-amber-50 hover:bg-amber-100 px-1 py-0.5 rounded border border-amber-200 ml-auto mr-1 flex items-center gap-0.5 shrink-0" title="Indice pour ce mot">
                         <Lightbulb className="w-2.5 h-2.5 text-amber-600" />
                         <span className="hidden sm:inline">Indice</span>
                       </span>
@@ -918,45 +914,50 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   );
 
   return (
-    <div className="max-w-7xl w-full mx-auto p-4 sm:p-6 md:p-8 bg-white rounded-3xl shadow-xl border border-slate-200 space-y-6">
+    <div className="max-w-7xl w-full mx-auto p-2 xs:p-3 sm:p-6 md:p-8 bg-white rounded-2xl sm:rounded-3xl shadow-sm sm:shadow-xl border border-slate-200 space-y-4 sm:space-y-6">
       
       {/* TOP HEADER WITH TITLE, STATS, TIMER & ACTIONS */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{title}</h2>
-          {description && <p className="text-xs sm:text-sm text-slate-500 mt-0.5 font-medium">{description}</p>}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-3">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug truncate">{title}</h2>
+          {description && <p className="text-[11px] sm:text-sm text-slate-500 mt-0.5 font-medium line-clamp-1 sm:line-clamp-none">{description}</p>}
         </div>
 
-        {/* CONTROLS: TIMER, 1-WORD HINT, NEW GRID & EXPORT */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* TIMER */}
-          <div className="flex items-center gap-1.5 bg-[#FAF7F2] px-3.5 py-1.5 rounded-full border border-amber-200/80 text-xs font-mono font-bold text-slate-800 shadow-2xs">
-            <Clock className="w-3.5 h-3.5 text-amber-600" />
+        {/* CONTROLS: COMPTEUR FULL-WIDTH SUR MOBILE, BOUTON AMPOULE, REJOUER & ACTIONS SUR LA MÊME LIGNE */}
+        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto flex-nowrap">
+          {/* COMPTEUR (CHRONOMÈTRE & MOTS TROUVÉS) UTILISANT TOUTE LA LARGEUR RESTANTE SUR MOBILE */}
+          <div className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-[#FAF7F2] px-2.5 sm:px-3.5 py-1.5 rounded-full border border-amber-200/80 text-xs font-mono font-bold text-slate-800 shadow-2xs min-w-0">
+            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span>{Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s</span>
+            <span className="text-amber-300 font-normal shrink-0">•</span>
+            <span className="text-emerald-700 font-black shrink-0">{Math.min(foundWords.length, gridData.placedWords.length)}/{gridData.placedWords.length}</span>
           </div>
 
-          {/* INDICE POUR UN MOT */}
-          {!isFinished && gridData.placedWords.some(p => !foundWords.includes(p.word)) && (
+          {/* INDICE : JUSTE UN BOUTON AMPOULE */}
+          {!isFinished && gridData.placedWords.some(p => {
+            const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
+            return !foundWords.some(fw => normalizeWord(fw, true).toUpperCase() === pNorm);
+          }) && (
             <button
               type="button"
               onClick={() => handleShowWordClue()}
-              title="Mettre en évidence la première lettre d'un mot non trouvé sur la grille"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer transition-all shadow-2xs active:scale-95"
+              title="Indice : révéler la 1ère lettre d'un mot"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer transition-all shadow-2xs active:scale-95 shrink-0 flex items-center justify-center gap-1"
             >
-              <Lightbulb className="w-3.5 h-3.5 text-amber-600 animate-bounce" />
-              <span>Indice (1 mot)</span>
+              <Lightbulb className="w-4 h-4 text-amber-600 animate-bounce" />
+              <span className="hidden md:inline">Indice</span>
             </button>
           )}
 
-          {/* NOUVELLE GRILLE (RANDOMIZED RE-GENERATION) */}
+          {/* REJOUER (RENOMMÉ DEPUIS 'NOUVELLE VERSION' POUR ÊTRE PLUS COURT) */}
           <button
             type="button"
             onClick={initGrid}
-            title="Générer une nouvelle version avec les mots placés ailleurs"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+            title="Générer une nouvelle grille"
+            className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Nouvelle version</span>
+            <RefreshCw className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>Rejouer</span>
           </button>
 
           {/* EXPORT BUTTON */}
@@ -966,7 +967,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               onClick={handleExportPNG}
               disabled={isExporting}
               title="Télécharger la fiche image (Planche + Mots à chercher)"
-              className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs disabled:opacity-50"
+              className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
@@ -977,7 +978,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             type="button"
             onClick={handlePrint}
             title="Imprimer"
-            className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs"
+            className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
           </button>
@@ -1207,10 +1208,10 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       {/* EXPORTABLE MAIN BOARD CONTAINER (Planche + Mots à chercher + Watermark) */}
       <div 
         ref={exportContainerRef}
-        className="p-4 sm:p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-4"
+        className="p-1.5 xs:p-2.5 sm:p-6 bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs space-y-3 sm:space-y-4 w-full"
       >
-        {/* EXPORT HEADER */}
-        <div className="w-full pb-3 border-b border-slate-200/80 flex items-center justify-between">
+        {/* EXPORT HEADER: Only displayed during PNG export or print; hidden on screen to avoid seeing title & description twice */}
+        <div className={`w-full pb-3 border-b border-slate-200/80 ${isExporting ? 'flex' : 'hidden print:flex'} items-center justify-between`}>
           <div>
             <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
               {title || 'Mots Mêlés'}
@@ -1229,7 +1230,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
         </div>
 
         {/* MAIN PLAYSPACE: GRID + WORD LIST POSITIONING */}
-      <div className={`grid gap-6 items-start ${
+      <div className={`grid gap-4 sm:gap-6 items-start ${
         definitionsPosition === 'bottom'
           ? 'grid-cols-1'
           : definitionsPosition === 'hidden'
@@ -1239,7 +1240,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
         {/* LEFT WORD LIST IF POSITION IS 'LEFT' */}
         {definitionsPosition === 'left' && (
-          <div className="lg:col-span-4 order-2 lg:order-1">
+          <div className="lg:col-span-4 order-1 lg:order-1">
             {renderWordList}
           </div>
         )}
@@ -1249,25 +1250,25 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           ref={gridContainerRef}
           onTouchMove={handleTouchMove}
           onTouchEnd={handlePointerUp}
-          className={`flex flex-col items-center justify-center select-none overflow-x-auto p-3 sm:p-5 bg-white rounded-3xl border border-slate-200 shadow-inner space-y-3.5 ${
+          className={`flex flex-col items-center justify-center select-none p-1.5 xs:p-2.5 sm:p-5 bg-white rounded-xl sm:rounded-3xl border border-slate-200 shadow-inner space-y-2.5 sm:space-y-3.5 w-full max-w-full overflow-hidden ${
             definitionsPosition === 'bottom' || definitionsPosition === 'hidden'
-              ? 'w-full'
-              : 'lg:col-span-8 order-1 lg:order-2'
+              ? 'w-full order-2'
+              : 'order-2 lg:order-1 lg:col-span-8'
           }`}
         >
           {/* LIVE SELECTION BANNER & CANCEL BUTTON */}
           {selectedCells.length > 0 && (
-            <div className="w-full max-w-md flex items-center justify-between gap-3 px-3.5 py-2 bg-emerald-50 border-2 border-emerald-300 rounded-2xl animate-fade-in shadow-xs">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-950 truncate">
-                <span className="text-emerald-700 font-medium shrink-0">Mot en cours :</span>
-                <span className="font-mono text-sm tracking-widest bg-white px-2.5 py-0.5 rounded-lg border border-emerald-300 text-emerald-900 font-black shadow-2xs truncate">
+            <div className="w-full max-w-md flex items-center justify-between gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 bg-emerald-50 border-2 border-emerald-300 rounded-xl sm:rounded-2xl animate-fade-in shadow-xs">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-bold text-emerald-950 truncate">
+                <span className="text-emerald-700 font-medium shrink-0 text-[11px] sm:text-xs">Mot :</span>
+                <span className="font-mono text-xs sm:text-sm tracking-widest bg-white px-2 py-0.5 rounded-lg border border-emerald-300 text-emerald-900 font-black shadow-2xs truncate">
                   {selectedCells.map(c => gridData.grid[c.r]?.[c.c] || '').join('')}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium shrink-0">
-                  ({selectedCells.length} lettre{selectedCells.length > 1 ? 's' : ''})
+                <span className="text-[10px] sm:text-[11px] text-slate-500 font-medium shrink-0">
+                  ({selectedCells.length}l)
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 {selectedCells.length > 1 && (
                   <button
                     type="button"
@@ -1277,7 +1278,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                         triggerInvalidFeedback(selectedCells);
                       }
                     }}
-                    className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95 shadow-2xs flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg sm:rounded-xl transition-all active:scale-95 shadow-2xs flex items-center gap-1 cursor-pointer"
                     title="Valider la sélection"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -1290,7 +1291,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                     setSelectedCells([]);
                     dragStartRef.current = null;
                   }}
-                  className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
+                  className="px-2 py-1 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-lg sm:rounded-xl transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
                   title="Annuler la sélection en cours"
                 >
                   <span>✕</span>
@@ -1301,7 +1302,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           )}
 
           <div
-            className="grid gap-1 sm:gap-1.5 p-2 bg-[#FBFBFB] rounded-2xl border border-slate-200 shadow-2xs touch-none"
+            className="grid gap-0.5 xs:gap-1 sm:gap-1.5 p-1 xs:p-1.5 sm:p-2 bg-[#FBFBFB] rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs touch-none w-full max-w-full justify-items-center"
             style={{
               gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`
             }}
@@ -1313,7 +1314,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                   return (
                     <div
                       key={`${r}-${c}`}
-                      className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 opacity-0 pointer-events-none"
+                      className="w-full aspect-square max-w-[34px] xs:max-w-[38px] sm:max-w-[42px] md:max-w-[46px] opacity-0 pointer-events-none"
                     />
                   );
                 }
@@ -1325,7 +1326,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                     <div
                       key={`${r}-${c}`}
                       title={`Case inutile décorative (Ligne ${r + 1}, Col ${c + 1})`}
-                      className={`w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 rounded-xl border ${styleInfo.bgClass} ${styleInfo.borderClass} flex items-center justify-center pointer-events-none select-none shadow-2xs`}
+                      className={`w-full aspect-square max-w-[34px] xs:max-w-[38px] sm:max-w-[42px] md:max-w-[46px] rounded-md xs:rounded-lg sm:rounded-xl border ${styleInfo.bgClass} ${styleInfo.borderClass} flex items-center justify-center pointer-events-none select-none shadow-2xs`}
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-black/15" />
                     </div>
@@ -1367,11 +1368,11 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                     }}
                     onPointerEnter={() => handleCellPointerEnter(r, c)}
                     style={cellStyle}
-                    className={`w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 relative flex items-center justify-center font-bold text-xs sm:text-sm md:text-base rounded-xl cursor-pointer transition-all duration-150 touch-none select-none ${cellClasses} ${
+                    className={`w-full aspect-square max-w-[34px] xs:max-w-[38px] sm:max-w-[42px] md:max-w-[46px] relative flex items-center justify-center font-black text-xs xs:text-sm sm:text-base md:text-lg rounded-md xs:rounded-lg sm:rounded-xl cursor-pointer transition-all duration-150 touch-none select-none ${cellClasses} ${
                       letterCase === 'lower' ? 'lowercase' : 'uppercase'
                     }`}
                   >
-                    {letter}
+                    <span className="leading-none pointer-events-none">{letter}</span>
                     {isHiddenWordCell && (
                       <span className="absolute -top-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 bg-sky-600 text-white rounded-full text-[8px] sm:text-[9px] font-black flex items-center justify-center shadow-xs border border-white">
                         {(hiddenWordItem?.index ?? 0) + 1}
@@ -1383,14 +1384,18 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             )}
           </div>
 
-          <p className="text-[11px] text-slate-500 font-medium text-center">
-            💡 Glissez sur les lettres ou cliquez sur la 1ère puis la dernière lettre d'un mot pour le valider !
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-slate-600 bg-purple-50/70 px-4 py-2 rounded-2xl border border-purple-100 shadow-2xs text-center">
+            <span className="flex items-center gap-1 text-purple-800 font-black">
+              <span>💡</span>
+              <span>Astuce :</span>
+            </span>
+            <span>Glissez pour surligner un mot, ou cliquez sur sa 1ère puis dernière lettre !</span>
+          </div>
         </div>
 
         {/* RIGHT WORD LIST IF POSITION IS 'RIGHT' (DEFAULT) */}
         {definitionsPosition === 'right' && (
-          <div className="lg:col-span-4 order-2">
+          <div className="lg:col-span-4 order-1 lg:order-2">
             {renderWordList}
           </div>
         )}
@@ -1404,11 +1409,14 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
       </div>
 
-        {/* WATERMARK FOOTER AT BOTTOM RIGHT */}
-        <div className="w-full pt-3 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-slate-500">
-          <span className="text-slate-400 font-bold">Salle de Jeux • Club des Mousquetaires</span>
-          <span className="font-extrabold text-slate-800">
-            Tous droits réservés à Sticky and kawaii
+        {/* WATERMARK FOOTER AT BOTTOM */}
+        <div className="w-full pt-4 mt-2 border-t border-[#FFE3E8] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#FF758F] animate-pulse"></span>
+            <span className="font-bold text-slate-700">The Snail's Gazette • Salle des Jeux</span>
+          </div>
+          <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] shadow-2xs">
+            🌸 Créé avec amour • Sticky & Kawaii
           </span>
         </div>
       </div>
