@@ -93,8 +93,9 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
       // 3. If equal time, lower moves (if > 0)
       // 4. If equal, more recent completedAt
       const currentBest = existing.bestScore;
+      const isTimeBasedGame = game.gameType === 'wordsearch' || game.gameType === 'coded_phrase' || game.gameType === 'phrase';
       let isNewBetter = false;
-      if (game.gameType === 'wordsearch') {
+      if (isTimeBasedGame) {
         isNewBetter = (s.timeSpentSeconds > 0 && (currentBest.timeSpentSeconds === 0 || s.timeSpentSeconds < currentBest.timeSpentSeconds)) ||
           (s.timeSpentSeconds === currentBest.timeSpentSeconds && s.score > currentBest.score);
       } else {
@@ -112,8 +113,11 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
   });
 
   // Sort deduplicated subscriber leaderboard by performance
+  const isTimeBasedGame = game.gameType === 'wordsearch' || game.gameType === 'coded_phrase' || game.gameType === 'phrase';
+  const isWordSearch = game.gameType === 'wordsearch';
+
   const subscriberLeaderboard = Array.from(subscriberMap.values()).sort((a, b) => {
-    if (game.gameType === 'wordsearch') {
+    if (isTimeBasedGame) {
       if (a.bestScore.timeSpentSeconds > 0 && b.bestScore.timeSpentSeconds > 0 && a.bestScore.timeSpentSeconds !== b.bestScore.timeSpentSeconds) {
         return a.bestScore.timeSpentSeconds - b.bestScore.timeSpentSeconds;
       }
@@ -398,15 +402,17 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                         </div>
 
                         <div className="text-right shrink-0">
-                          {game.gameType === 'wordsearch' ? (
+                          {isTimeBasedGame ? (
                             <>
                               <div className="font-black text-emerald-700 text-sm sm:text-base flex items-center justify-end gap-1">
                                 <Clock className="w-3.5 h-3.5 text-emerald-600" />
                                 {s.timeSpentSeconds > 0 ? `${Math.floor(s.timeSpentSeconds / 60)}m ${s.timeSpentSeconds % 60}s` : '0s'}
                               </div>
-                              <div className="text-[11px] text-slate-500 font-bold mt-0.5">
-                                {s.score} / {s.maxScore || s.score} mots
-                              </div>
+                              {isWordSearch && (
+                                <div className="text-[11px] text-slate-500 font-bold mt-0.5">
+                                  {s.score} / {s.maxScore || s.score} mots
+                                </div>
+                              )}
                             </>
                           ) : (
                             <>
@@ -502,15 +508,17 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                       </div>
 
                       <div className="text-right shrink-0">
-                        {game.gameType === 'wordsearch' ? (
+                        {isTimeBasedGame ? (
                           <>
                             <div className="font-extrabold text-emerald-800 text-xs sm:text-sm flex items-center justify-end gap-1">
                               <Clock className="w-3 h-3 text-emerald-600" />
                               {scoreItem.timeSpentSeconds > 0 ? `${Math.floor(scoreItem.timeSpentSeconds / 60)}m ${scoreItem.timeSpentSeconds % 60}s` : '0s'}
                             </div>
-                            <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                              {scoreItem.score} / {scoreItem.maxScore || scoreItem.score} mots
-                            </div>
+                            {isWordSearch && (
+                              <div className="text-[10px] text-slate-500 font-medium mt-0.5">
+                                {scoreItem.score} / {scoreItem.maxScore || scoreItem.score} mots
+                              </div>
+                            )}
                           </>
                         ) : (
                           <>

@@ -109,6 +109,48 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     },
     settings: { allowRetry: true, showLeaderboard: true },
     stats: { playsCount: 0, completionsCount: 0 }
+  },
+  {
+    id: 'game-phrase01',
+    shortCode: 'CODE01',
+    title: 'Phrase Codée : Le Secret du Jardin',
+    description: 'Chaque symbole correspond à une lettre. Décodez le message secret de la Gazette !',
+    gameType: 'coded_phrase',
+    category: 'Mots',
+    creatorName: 'Sticky & Kawaii',
+    themeColor: 'amber',
+    createdAt: 1726506000000,
+    updatedAt: 1726506000000,
+    accessType: 'public',
+    isDraft: false,
+    featuredInHome: true,
+    data: {
+      text: "LE PETIT ESCARGOT SE PROMENE TRANQUILLEMENT DANS LE JARDIN FLEURI",
+      author: "The Snail's Gazette",
+      codedLetters: ['E', 'L', 'P', 'T', 'S', 'C', 'A', 'R', 'G', 'O', 'M', 'N', 'D', 'J', 'F', 'U', 'I'],
+      symbolMap: {
+        'A': '🌸',
+        'C': '🍄',
+        'D': '💎',
+        'E': '🐌',
+        'F': '🌿',
+        'G': '🍀',
+        'I': '⭐',
+        'J': '🔑',
+        'L': '☀️',
+        'M': '🧁',
+        'N': '🎀',
+        'O': '🌙',
+        'P': '🍓',
+        'Q': '🎈',
+        'R': '🐱',
+        'S': '🍩',
+        'T': '🥑',
+        'U': '🌼'
+      }
+    },
+    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
+    stats: { playsCount: 0, completionsCount: 0 }
   }
 ];
 

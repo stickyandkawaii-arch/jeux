@@ -15,6 +15,7 @@ export function getGameCategory(game: GameItem): GameCategory {
     hangman: 'Mots',
     scramble: 'Mots',
     cryptogram: 'Mots',
+    coded_phrase: 'Mots',
     typing: 'Mots',
     acrostic: 'Mots',
     phrase: 'Mots',

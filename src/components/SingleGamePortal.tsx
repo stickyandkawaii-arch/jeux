@@ -22,6 +22,7 @@ import { HiddenObjectsPlayer } from './players/HiddenObjectsPlayer';
 import { SudokuPlayer } from './players/SudokuPlayer';
 import { SpotDifferencePlayer } from './players/SpotDifferencePlayer';
 import { CryptogramPlayer } from './players/CryptogramPlayer';
+import { CodedPhrasePlayer } from './players/CodedPhrasePlayer';
 import { LogicSequencePlayer } from './players/LogicSequencePlayer';
 import { TrueFalsePlayer } from './players/TrueFalsePlayer';
 import { WhoAmIPlayer } from './players/WhoAmIPlayer';
@@ -484,8 +485,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     ? (previousBestMoves !== undefined)
     : (historicalScores.length > 0);
 
-  // Time-based calculations (for word search and speed-based games)
+  // Time-based calculations (for word search, coded phrase, and speed-based games)
+  const isTimeBasedGame = game.gameType === 'wordsearch' || game.gameType === 'coded_phrase' || game.gameType === 'phrase';
   const isWordSearch = game.gameType === 'wordsearch';
+  const isCodedPhrase = game.gameType === 'coded_phrase' || game.gameType === 'phrase';
   const historicalTimes = historicalScores
     .filter(s => s.timeSpent !== undefined && s.timeSpent > 0)
     .map(s => s.timeSpent as number);
@@ -498,9 +501,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     ? Math.min(previousBestTime, currentTimeSpent)
     : (currentTimeSpent || previousBestTime);
 
-  const isNewTimeRecord = isWordSearch && previousBestTime !== undefined && currentTimeSpent < previousBestTime;
-  const isTiedTimeRecord = isWordSearch && previousBestTime !== undefined && currentTimeSpent === previousBestTime;
-  const isSlowerThanBest = isWordSearch && previousBestTime !== undefined && currentTimeSpent > previousBestTime;
+  const isNewTimeRecord = isTimeBasedGame && previousBestTime !== undefined && currentTimeSpent < previousBestTime;
+  const isTiedTimeRecord = isTimeBasedGame && previousBestTime !== undefined && currentTimeSpent === previousBestTime;
+  const isSlowerThanBest = isTimeBasedGame && previousBestTime !== undefined && currentTimeSpent > previousBestTime;
 
   const formatGameDuration = (sec: number): string => {
     if (!sec || sec <= 0) return '0s';
@@ -1291,25 +1294,59 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   );
                 })()}
 
-                <div className={`grid ${isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-4 max-w-md mx-auto pt-2`}>
-                  {isWordSearch ? (
+                {/* 4. PHRASE CODÉE / CRYPTOGRAMME FINAL RESULT SHOWCASE */}
+                {(game.gameType === 'coded_phrase' || game.gameType === 'cryptogram' || game.gameType === 'phrase') && (() => {
+                  const phraseText = game.data?.text || game.data?.sentence || game.data?.phrase || "";
+                  const phraseAuthor = game.data?.author || "";
+                  return (
+                    <div className="bg-gradient-to-br from-amber-50 via-orange-50/60 to-amber-50 border-2 border-amber-300 rounded-3xl p-5 sm:p-7 max-w-xl mx-auto text-center space-y-3.5 shadow-sm animate-fade-in">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-amber-600 text-white rounded-full text-xs font-black shadow-2xs">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Phrase Décodée avec Succès
+                        </span>
+                        <span className="text-[11px] font-extrabold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg">
+                          100% résolu 🎯
+                        </span>
+                      </div>
+
+                      <div className="space-y-2 p-4 bg-white/95 rounded-2xl border-2 border-amber-200 shadow-2xs">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-amber-800 block">
+                          📜 Phrase Mystère Reconstituée
+                        </span>
+                        <p className="text-base sm:text-xl font-black text-slate-900 tracking-wide leading-relaxed">
+                          « {phraseText} »
+                        </p>
+                        {phraseAuthor && (
+                          <p className="text-xs font-semibold text-amber-700 italic pt-1">
+                            — {phraseAuthor}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className={`grid ${isTimeBasedGame ? (isWordSearch ? 'grid-cols-2' : 'grid-cols-1') : (isMoveBasedGame ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')} gap-4 max-w-md mx-auto pt-2`}>
+                  {isTimeBasedGame ? (
                     <>
                       <div className="bg-emerald-50/80 border-2 border-emerald-200 p-4 rounded-2xl shadow-xs">
                         <div className="text-[11px] uppercase tracking-wider font-black text-emerald-700">
                           Temps Réalisé ⏱️
                         </div>
-                        <div className="text-2xl font-black text-emerald-950 mt-1">
+                        <div className="text-2xl font-black text-emerald-950 mt-1 font-mono">
                           {formatGameDuration(gameResult.timeSpent)}
                         </div>
                       </div>
-                      <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
-                        <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
-                          Mots Trouvés
+                      {isWordSearch && (
+                        <div className="bg-stone-50 border-2 border-stone-200/80 p-4 rounded-2xl shadow-xs">
+                          <div className="text-[11px] uppercase tracking-wider font-black text-slate-400">
+                            Mots Trouvés
+                          </div>
+                          <div className="text-2xl font-black text-[#E11D48] mt-1">
+                            {gameResult.score} / {gameResult.maxScore}
+                          </div>
                         </div>
-                        <div className="text-2xl font-black text-[#E11D48] mt-1">
-                          {gameResult.score} / {gameResult.maxScore}
-                        </div>
-                      </div>
+                      )}
                     </>
                   ) : (
                     <>
@@ -1350,18 +1387,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2.5 text-left">
                       <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0 shadow-xs">
-                        {isWordSearch ? '⚡' : '👑'}
+                        {isTimeBasedGame ? '⚡' : '👑'}
                       </div>
                       <div>
                         <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-600 leading-none">
-                          {isWordSearch
+                          {isTimeBasedGame
                             ? 'Meilleur chrono de vitesse'
                             : isMoveBasedGame 
                             ? 'Meilleur record de coups' 
                             : 'Meilleur score historique'}
                         </div>
                         <div className="text-base font-black text-slate-800 mt-1">
-                          {isWordSearch
+                          {isTimeBasedGame
                             ? formatGameDuration(bestTimeOfAllTime || gameResult.timeSpent)
                             : isMoveBasedGame 
                             ? `${bestMovesOfAllTime !== undefined ? bestMovesOfAllTime : (gameResult.moves || 1)} ${game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}`
@@ -1372,7 +1409,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     </div>
                     
                     <div className="text-right shrink-0">
-                      {isWordSearch ? (
+                      {isTimeBasedGame ? (
                         isNewTimeRecord ? (
                           <span className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg shadow-2xs">
                             🏆 Nouveau Record !
@@ -1412,7 +1449,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                   {/* Motivations and CTA to decide if they want to improve */}
                   <div className="text-xs text-left border-t border-purple-100 pt-2.5 font-medium text-slate-600">
-                    {isWordSearch ? (
+                    {isTimeBasedGame ? (
                       isNewTimeRecord ? (
                         <p className="text-emerald-700 font-semibold">
                           🎉 Félicitations{userFirstName ? `, ${userFirstName}` : ''} ! Tu viens d'établir ton nouveau record de vitesse avec seulement <strong>{formatGameDuration(currentTimeSpent)}</strong> !
@@ -1424,7 +1461,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       ) : isSlowerThanBest ? (
                         <div className="space-y-1">
                           <p className="text-slate-700">
-                            Grille terminée en <strong>{formatGameDuration(currentTimeSpent)}</strong>. {userFirstName ? `${userFirstName}, ton` : 'Ton'} record de vitesse est de <strong className="text-purple-700 font-extrabold">{formatGameDuration(previousBestTime!)}</strong>.
+                            {isCodedPhrase ? "Phrase décodée" : "Grille terminée"} en <strong>{formatGameDuration(currentTimeSpent)}</strong>. {userFirstName ? `${userFirstName}, ton` : 'Ton'} record de vitesse est de <strong className="text-purple-700 font-extrabold">{formatGameDuration(previousBestTime!)}</strong>.
                           </p>
                           <p className="text-[#E11D48] font-bold text-xs flex items-center gap-1">
                             <span>👉 Rejoue dès maintenant pour essayer d'aller plus vite et battre ton chrono !</span>
@@ -1432,7 +1469,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         </div>
                       ) : (
                         <p className="text-slate-700">
-                          Grille terminée en <strong>{formatGameDuration(currentTimeSpent)}</strong>{userFirstName ? `, bravo ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter d'améliorer ton temps et finir encore plus vite !
+                          {isCodedPhrase ? "Phrase décodée" : "Grille terminée"} en <strong>{formatGameDuration(currentTimeSpent)}</strong>{userFirstName ? `, bravo ${userFirstName}` : ''} ! Rejoue dès maintenant pour tenter d'améliorer ton temps et finir encore plus vite !
                         </p>
                       )
                     ) : isMoveBasedGame ? (
@@ -1488,7 +1525,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <span>Conserver ce score et débloquer ce jeu</span>
                     </div>
                     <p className="text-xs text-slate-600 max-w-md mx-auto font-medium">
-                      Connecte-toi ou crée ton compte gratuit pour enregistrer {isWordSearch ? <>ton temps de <strong>{formatGameDuration(gameResult.timeSpent)}</strong></> : <>ton score de <strong>{gameResult.score}/{gameResult.maxScore}</strong></>} et retrouver ce jeu à tout moment dans ton espace personnel.
+                      Connecte-toi ou crée ton compte gratuit pour enregistrer {isTimeBasedGame ? <>ton temps de <strong>{formatGameDuration(gameResult.timeSpent)}</strong></> : <>ton score de <strong>{gameResult.score}/{gameResult.maxScore}</strong></>} et retrouver ce jeu à tout moment dans ton espace personnel.
                     </p>
                     <button
                       onClick={() => setShowSaveProgressModal(true)}
@@ -1546,7 +1583,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               {/* BEST RECORD BADGE INTEGRATED INTO GAME BLOCK */}
               {!gameResult && !isFullScreen && (
                 <div className={`flex justify-center mb-2 animate-fade-in ${isFullScreen ? 'mt-8' : ''}`}>
-                  {isWordSearch ? (
+                  {isTimeBasedGame ? (
                     previousBestTime !== undefined ? (
                       <div className="flex items-center gap-2 bg-purple-50 border-2 border-purple-100 px-5 py-2.5 rounded-2xl shadow-sm">
                         <span className="text-purple-700 font-black text-xs sm:text-base">⚡ Meilleur temps :</span>
@@ -1556,7 +1593,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 bg-stone-50 border-2 border-stone-150 px-5 py-2.5 rounded-2xl shadow-sm">
-                        <span className="text-slate-600 font-black text-xs sm:text-base">⏱️ Objectif : Trouver tous les mots le plus vite possible !</span>
+                        <span className="text-slate-600 font-black text-xs sm:text-base">
+                          ⏱️ Objectif : {isCodedPhrase ? "Décoder la phrase le plus vite possible !" : "Trouver tous les mots le plus vite possible !"}
+                        </span>
                       </div>
                     )
                   ) : isMoveBasedGame ? (
@@ -1774,6 +1813,17 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                    />
+                  )}
+                  {(game.gameType === 'coded_phrase' || game.gameType === 'phrase') && (
+                    <CodedPhrasePlayer
+                      gameData={game.data}
+                      title={game.title}
+                      description={game.description}
+                      onComplete={handleComplete}
+                      isPaused={isGamePaused}
+                      isFullScreen={isFullScreen}
+                      allowPngDownload={game.settings?.allowPngDownload !== false}
                     />
                   )}
                   {game.gameType === 'logical_sequence' && (

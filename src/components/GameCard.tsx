@@ -337,6 +337,28 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     );
   }
 
+  if (gameType === 'coded_phrase' || gameType === 'phrase') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="flex gap-1 shrink-0">
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded-lg flex flex-col items-center justify-center text-[11px] font-black shadow-2xs">
+            <span>🌸</span><span className="text-[8px] text-amber-600 font-bold">A</span>
+          </div>
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded-lg flex flex-col items-center justify-center text-[11px] font-black shadow-2xs">
+            <span>🐌</span><span className="text-[8px] text-amber-600 font-bold">E</span>
+          </div>
+          <div className="w-6 h-8 bg-white border border-amber-300 rounded-lg flex flex-col items-center justify-center text-[11px] font-black shadow-2xs">
+            <span>⭐</span><span className="text-[8px] text-amber-600 font-bold">S</span>
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-extrabold text-amber-900 truncate">Phrase Codée</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">1 symbole = 1 lettre à décrypter</div>
+        </div>
+      </div>
+    );
+  }
+
   if (gameType === 'cryptogram') {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
@@ -596,6 +618,8 @@ export const GameCard: React.FC<GameCardProps> = ({
       case 'hidden_objects': return { label: 'Cherche & Trouve', color: 'bg-amber-100 text-amber-800 border-amber-200' };
       case 'sudoku': return { label: 'Sudoku', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
       case 'spot_difference': return { label: 'Trouve les Différences', color: 'bg-rose-100 text-rose-800 border-rose-200' };
+      case 'coded_phrase':
+      case 'phrase': return { label: 'Phrase Codée', color: 'bg-amber-100 text-amber-800 border-amber-200' };
       case 'cryptogram': return { label: 'Code Secret Symboles', color: 'bg-amber-100 text-amber-800 border-amber-200' };
       case 'logical_sequence': return { label: 'Suite Logique', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
       case 'true_false': return { label: 'Vrai ou Faux', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };

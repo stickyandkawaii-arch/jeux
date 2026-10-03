@@ -13,6 +13,7 @@ export type GameType =
   | 'sudoku'
   | 'mathpuzzle'
   | 'sorting'
+  | 'coded_phrase'
   | 'cryptogram'
   | 'decomposer'
   | 'bingo'

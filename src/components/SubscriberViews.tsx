@@ -34,8 +34,8 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
   userScores.forEach(score => {
     const currentBest = bestScoresByGame.get(score.gameId);
     const gameObj = games.find(g => g.id === score.gameId);
-    if (gameObj?.gameType === 'wordsearch') {
-      // For word search, the fastest time is the best score!
+    if (gameObj?.gameType === 'wordsearch' || gameObj?.gameType === 'coded_phrase' || gameObj?.gameType === 'phrase') {
+      // For time-based games (word search, coded phrase), the fastest time is the best score!
       if (!currentBest || (score.timeSpentSeconds > 0 && (currentBest.timeSpentSeconds === 0 || score.timeSpentSeconds < currentBest.timeSpentSeconds))) {
         bestScoresByGame.set(score.gameId, score);
       }
@@ -139,7 +139,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                   <p className="text-xs text-slate-500 font-medium mb-6 line-clamp-2">{game.description}</p>
                   
                   {bestScore ? (
-                    game.gameType === 'wordsearch' ? (
+                    (game.gameType === 'wordsearch' || game.gameType === 'coded_phrase' || game.gameType === 'phrase') ? (
                       <div className="mt-auto bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 mb-4">
                         <div className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider mb-2 flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-emerald-600" /> Ton Meilleur Temps
@@ -148,11 +148,13 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                           <div className="text-2xl font-black text-emerald-950 leading-none">
                             {Math.floor(bestScore.timeSpentSeconds / 60)}m {bestScore.timeSpentSeconds % 60}s
                           </div>
-                          <div className="text-right">
-                            <div className="text-xs font-bold text-slate-500">
-                              {bestScore.score} / {bestScore.maxScore} mots
+                          {game.gameType === 'wordsearch' && (
+                            <div className="text-right">
+                              <div className="text-xs font-bold text-slate-500">
+                                {bestScore.score} / {bestScore.maxScore} mots
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
                       </div>
                     ) : (

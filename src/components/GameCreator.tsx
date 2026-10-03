@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
@@ -26,6 +26,7 @@ import { TakuzuEditor } from './editors/TakuzuEditor';
 import { KakuroEditor } from './editors/KakuroEditor';
 import { SecretCodeEditor } from './editors/SecretCodeEditor';
 import { MazeEditor } from './editors/MazeEditor';
+import { CodedPhraseEditor } from './editors/CodedPhraseEditor';
 import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
 
 interface GameCreatorProps {
@@ -517,7 +518,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     else if (gameType === 'nonogram') {
        gameData = nonogramData;
     }
-    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match'].includes(gameType)) {
+    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase'].includes(gameType)) {
        gameData = customGameData || initialGame?.data || {};
     }
     return gameData;
@@ -728,6 +729,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2 },
     { type: 'fortune_wheel', label: 'Roue de la Fortune', icon: Sparkles },
     { type: 'sudoku', label: 'Sudoku Kawaii', icon: Grid },
+    { type: 'coded_phrase', label: 'Phrase Codée (Symboles)', icon: KeyRound },
     { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle },
     { type: 'association', label: 'Association & Paires', icon: Layers },
     { type: 'spot_difference', label: 'Différences', icon: Search },
@@ -1326,6 +1328,9 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   )}
                   {gameType === 'sudoku' && (
                     <SudokuEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'coded_phrase' && (
+                    <CodedPhraseEditor data={customGameData} setData={setCustomGameData} />
                   )}
                   {gameType === 'cryptogram' && (
                     <CryptogramEditor
