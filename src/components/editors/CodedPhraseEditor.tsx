@@ -2,13 +2,63 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { KeyRound, Sparkles, RefreshCw, Download, Check, Eye, EyeOff, Shuffle, HelpCircle, Palette } from 'lucide-react';
 import { toPng } from 'html-to-image';
 
-export const KAWAII_SYMBOLS = [
-  '🌸', '🐌', '☀️', '🍄', '🍀', '🧁', '🍓', '🎀', '🌙', '🎈',
-  '💎', '🐱', '🍩', '🥑', '🌿', '⭐', '🔑', '🍎', '🌼', '☕',
-  '🍉', '🦋', '🍦', '🎨', '🌈', '👑', '🍒', '🍪', '🐝', '🌻',
-  '🍭', '🐼', '🍇', '🔮', '🧸', '🍧', '🥥', '🌷', '🐾', '🍋',
-  '🐸', '🦉', '🥕', '🥨', '🍰', '🕊️', '🌵', '🌺', '🐢', '🌰'
+export const SYMBOL_CATEGORIES = [
+  {
+    id: 'all',
+    label: '✨ Tous',
+    symbols: [] as string[] // filled automatically
+  },
+  {
+    id: 'nature',
+    label: '🌿 Nature & Ciel',
+    symbols: Array.from(new Set([
+      '🌸', '🐌', '☀️', '🍄', '🍀', '🌿', '⭐', '🌼', '🌺', '🌻', '🌷', '🌹', '🌵', '🌴', '🌲',
+      '🍂', '🍁', '🌾', '🌰', '🌙', '☁️', '⚡', '❄️', '💧', '🌊', '🎋', '🍃', '🌱', '⛅', '🌈',
+      '🔥', '✨', '🌋', '🗻', '🏕️', '🏖️', '🌅', '🌄', '🌟', '💫'
+    ]))
+  },
+  {
+    id: 'animals',
+    label: '🐾 Animaux',
+    symbols: Array.from(new Set([
+      '🐱', '🐶', '🐰', '🐻', '🐼', '🐨', '🦊', '🦁', '🐯', '🐸', '🐵', '🦉', '🐢', '🐧', '🐤',
+      '🐝', '🦋', '🐞', '🐙', '🐬', '🐳', '🦄', '🦀', '🐠', '🐿️', '🦔', '🐾', '🕊️', '🦆', '🦢',
+      '🐛', '🐜', '🐎', '🐮', '🐷', '🐔', '🐺', '🐗', '🐘', '🐭'
+    ]))
+  },
+  {
+    id: 'food',
+    label: '🍓 Gourmandises',
+    symbols: Array.from(new Set([
+      '🍓', '🍒', '🍎', '🍉', '🍇', '🍋', '🍌', '🍍', '🍑', '🥝', '🥑', '🥥', '🥕', '🌽', '🥨',
+      '🥐', '🍩', '🧁', '🍰', '🍪', '🍫', '🍬', '🍭', '🍧', '🍨', '🍦', '☕', '🍯', '🥞', '🍕',
+      '🍔', '🌮', '🍿', '🍵', '🍮', '🥧', '🍡', '🍙', '🧀', '🍟'
+    ]))
+  },
+  {
+    id: 'magic',
+    label: '✨ Magie & Fête',
+    symbols: Array.from(new Set([
+      '🎀', '🎈', '💎', '🔑', '🎨', '👑', '🔮', '🧸', '🎁', '🕯️', '🔔', '🪁', '🎯', '🏰', '📜',
+      '💌', '💡', '🧩', '🎸', '🎵', '🎶', '🏷️', '📌', '🎲', '🏆', '🎖️', '🥇', '🎪', '🎭', '🎆',
+      '🎇', '🎉', '🎊', '🎩', '🕹️', '🎺', '🎻', '🥁', '💖', '⭐'
+    ]))
+  },
+  {
+    id: 'adventure',
+    label: '🚀 Aventure & Objets',
+    symbols: Array.from(new Set([
+      '🚀', '🛸', '⚓', '⛵', '⛺', '🎡', '🎠', '🚂', '🚲', '🛴', '🛵', '🚗', '✈️', '🚁', '🛶',
+      '🗿', '🧭', '🗺️', '🔭', '🔬', '📚', '🖊️', '🎬', '📷', '🛡️', '⚔️', '🏹', '🎒', '🚩'
+    ]))
+  }
 ];
+
+// Combine unique symbols from all categories for the master list
+export const KAWAII_SYMBOLS = Array.from(new Set(
+  SYMBOL_CATEGORIES.flatMap(cat => cat.symbols)
+));
+SYMBOL_CATEGORIES[0].symbols = KAWAII_SYMBOLS;
 
 interface CodedPhraseEditorProps {
   data: any;
@@ -61,16 +111,28 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
 
   // Which letters are coded (the rest remain visible in plain text)
   const [codedLetters, setCodedLetters] = useState<string[]>(() => {
-    if (Array.isArray(data?.codedLetters) && data.codedLetters.length > 0) {
-      return data.codedLetters;
+    if (Array.isArray(data?.codedLetters)) {
+      return data.codedLetters.filter((l: string) => cleanUpperText.includes(l));
     }
     // Default: code all unique letters except 2 common ones
     const all = Array.from(new Set(cleanUpperText.replace(/[^A-Z]/g, ''))).sort();
-    return all.slice(0, Math.max(1, all.length - 2));
+    return all.slice(0, Math.max(0, all.length - 2));
+  });
+
+  // When cleanUpperText changes, filter out any letters that are no longer in the text
+  useEffect(() => {
+    const presentLetters = new Set(cleanUpperText.replace(/[^A-Z]/g, '').split(''));
+    setCodedLetters(prev => prev.filter(l => presentLetters.has(l)));
+  }, [cleanUpperText]);
+
+  const [showHiddenLettersClue, setShowHiddenLettersClue] = useState<boolean>(() => {
+    return data?.showHiddenLettersClue ?? true;
   });
 
   const [isExporting, setIsExporting] = useState(false);
   const [activeSymbolPickerLetter, setActiveSymbolPickerLetter] = useState<string | null>(null);
+  const [symbolPickerCategory, setSymbolPickerCategory] = useState<string>('all');
+  const [customEmojiInput, setCustomEmojiInput] = useState<string>('');
   const exportCardRef = useRef<HTMLDivElement>(null);
 
   // Sync to parent data
@@ -80,9 +142,10 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
       cleanText: cleanUpperText,
       author: author.trim(),
       codedLetters,
-      symbolMap
+      symbolMap,
+      showHiddenLettersClue
     });
-  }, [text, cleanUpperText, author, codedLetters, symbolMap, setData]);
+  }, [text, cleanUpperText, author, codedLetters, symbolMap, showHiddenLettersClue, setData]);
 
   // Toggle coded status for a single letter
   const toggleLetterCoded = (letter: string) => {
@@ -225,6 +288,33 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
             className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-amber-400 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-amber-200"
           />
         </div>
+
+        {/* OPTION D'AIDE : LISTE DES LETTRES CACHÉES */}
+        <div className="p-3.5 sm:p-4 bg-amber-50/70 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-200 text-amber-900 flex items-center justify-center font-bold text-lg shrink-0 shadow-2xs">
+              💡
+            </div>
+            <div>
+              <span className="text-xs font-black text-slate-800 block">
+                Aide aux joueurs : Liste des lettres à retrouver
+              </span>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                Affiche la liste alphabétique des lettres codées sous le tableau de correspondance lors de l'export PNG.
+              </p>
+            </div>
+          </div>
+
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={showHiddenLettersClue}
+              onChange={(e) => setShowHiddenLettersClue(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+          </label>
+        </div>
       </div>
 
       {/* 2. CHOIX DES LETTRES À CODER (LE COEUR DE LA DEMANDE UTILISATEUR) */}
@@ -355,30 +445,107 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
 
         {/* MODAL / POPOVER FOR CHOOSING SYMBOL */}
         {activeSymbolPickerLetter && (
-          <div className="p-4 bg-amber-50/90 border-2 border-amber-300 rounded-2xl animate-fade-in space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-amber-900 flex items-center gap-1.5">
-                <Palette className="w-4 h-4" /> Choisir un symbole pour la lettre : <span className="text-lg font-black text-rose-600">{activeSymbolPickerLetter}</span>
-              </span>
+          <div className="p-4 sm:p-5 bg-white border-2 border-amber-400 rounded-3xl shadow-xl animate-fade-in space-y-3.5">
+            {/* MODAL HEADER */}
+            <div className="flex items-center justify-between border-b border-amber-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold text-base shadow-2xs">
+                  <Palette className="w-4 h-4 text-amber-600" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-slate-800 block">
+                    Choisir un symbole pour la lettre : <span className="text-base font-black text-rose-600 font-mono">{activeSymbolPickerLetter}</span>
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Symbole actuel : <strong className="text-base">{symbolMap[activeSymbolPickerLetter] || '⭐'}</strong>
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setActiveSymbolPickerLetter(null)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded-lg"
+                onClick={() => {
+                  setActiveSymbolPickerLetter(null);
+                  setCustomEmojiInput('');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition-colors"
               >
-                Fermer
+                Fermer ✕
               </button>
             </div>
-            <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-1 bg-white rounded-xl border border-amber-200">
-              {KAWAII_SYMBOLS.map(sym => (
-                <button
-                  key={sym}
-                  type="button"
-                  onClick={() => handleSelectSymbol(activeSymbolPickerLetter, sym)}
-                  className="w-9 h-9 rounded-xl hover:bg-amber-100 flex items-center justify-center text-xl transition-transform hover:scale-125 cursor-pointer"
-                >
-                  {sym}
-                </button>
-              ))}
+
+            {/* CATEGORY TABS */}
+            <div className="flex flex-wrap gap-1.5">
+              {SYMBOL_CATEGORIES.map(cat => {
+                const isActive = symbolPickerCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSymbolPickerCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-2xs ${
+                      isActive
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {cat.label} ({cat.symbols.length})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* CUSTOM EMOJI INPUT OPTION */}
+            <div className="flex items-center gap-2 p-2.5 bg-amber-50/70 border border-amber-200 rounded-2xl">
+              <span className="text-xs font-bold text-amber-900 shrink-0">
+                ✍️ Ou saisissez un emoji/symbole personnalisé :
+              </span>
+              <input
+                type="text"
+                value={customEmojiInput}
+                onChange={e => setCustomEmojiInput(e.target.value)}
+                placeholder="Ex: 🐱, 🧩, 🎲, 🏆..."
+                className="w-24 px-3 py-1 bg-white border border-amber-300 rounded-xl text-center text-base focus:ring-2 focus:ring-amber-400 font-bold"
+              />
+              <button
+                type="button"
+                disabled={!customEmojiInput.trim()}
+                onClick={() => {
+                  if (customEmojiInput.trim()) {
+                    handleSelectSymbol(activeSymbolPickerLetter, customEmojiInput.trim());
+                    setCustomEmojiInput('');
+                  }
+                }}
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold text-xs rounded-xl shadow-2xs cursor-pointer transition-colors"
+              >
+                Appliquer
+              </button>
+            </div>
+
+            {/* SYMBOL TILES GRID */}
+            <div className="p-2 bg-slate-50 border border-slate-200 rounded-2xl max-h-60 overflow-y-auto">
+              <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-15 gap-1.5">
+                {(
+                  SYMBOL_CATEGORIES.find(c => c.id === symbolPickerCategory)?.symbols || KAWAII_SYMBOLS
+                ).map((sym, sIdx) => {
+                  const isCurrent = symbolMap[activeSymbolPickerLetter] === sym;
+                  return (
+                    <button
+                      key={`${sym}-${sIdx}`}
+                      type="button"
+                      onClick={() => handleSelectSymbol(activeSymbolPickerLetter, sym)}
+                      className={`h-10 rounded-xl flex items-center justify-center text-xl transition-all hover:scale-125 cursor-pointer border shadow-2xs ${
+                        isCurrent
+                          ? 'bg-amber-200 border-amber-400 ring-2 ring-amber-300 font-bold scale-110'
+                          : 'bg-white hover:bg-amber-50 border-slate-200'
+                      }`}
+                      title={`Choisir ${sym}`}
+                    >
+                      {sym}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -444,8 +611,8 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
         </div>
 
         {/* TABLEAU DE DÉCODAGE DES SYMBOLES CODÉS */}
-        <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-2xl">
-          <span className="text-[11px] font-extrabold uppercase text-amber-400 block mb-2">
+        <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-2xl space-y-2">
+          <span className="text-[11px] font-extrabold uppercase text-amber-400 block">
             Tableau de correspondance pour les joueurs ({codedLetters.length} symboles actifs) :
           </span>
           <div className="flex flex-wrap gap-2">
@@ -460,6 +627,25 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
               </div>
             ))}
           </div>
+
+          {/* APERÇU DE L'AIDE DES LETTRES CACHÉES (SI ACTIVÉE) */}
+          {showHiddenLettersClue && codedLetters.length > 0 && (
+            <div className="mt-2.5 pt-2.5 border-t border-slate-700/80 flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-black uppercase text-amber-300 tracking-wider flex items-center gap-1">
+                <span>💡 Lettres à retrouver :</span>
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {[...codedLetters].sort().map(letter => (
+                  <span
+                    key={letter}
+                    className="w-5 h-5 rounded-md bg-slate-700 border border-slate-600 font-black text-[11px] text-amber-200 flex items-center justify-center"
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -467,7 +653,7 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
       <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
         <div
           ref={exportCardRef}
-          className="w-[800px] p-8 bg-white text-slate-800 font-sans space-y-6 border border-stone-300"
+          className="w-[800px] p-8 bg-white text-slate-800 font-sans space-y-5 border border-stone-300"
           style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
         >
           {/* HEADER FICHE */}
@@ -540,6 +726,30 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
               ))}
             </div>
           </div>
+
+          {/* AIDE : LISTE DES LETTRES CACHÉES SOUS LA LÉGENDE */}
+          {showHiddenLettersClue && codedLetters.length > 0 && (
+            <div className="p-3.5 bg-[#FFF8F9] rounded-2xl border border-[#FFE3E8] space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-black uppercase text-[#E11D48] tracking-wider flex items-center gap-1">
+                  <span>💡 Lettres à retrouver dans la phrase :</span>
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  ({codedLetters.length} lettres secrètes à décoder)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 items-center">
+                {[...codedLetters].sort().map(letter => (
+                  <span
+                    key={letter}
+                    className="w-7 h-7 rounded-lg bg-white border border-[#FFCCD5] font-black text-xs text-slate-800 flex items-center justify-center shadow-2xs"
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* FOOTER */}
           <div className="text-center pt-2 border-t border-stone-200 text-[11px] font-semibold text-slate-500">

@@ -457,12 +457,26 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                         month: 'short'
                       });
                       
+                      const isTimeBased = game?.gameType === 'wordsearch' || game?.gameType === 'coded_phrase' || game?.gameType === 'phrase';
                       const isMoveBased = game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
-                      const percentage = !isMoveBased && score.maxScore > 0 ? Math.round((score.score / score.maxScore) * 100) : null;
+                      const percentage = (!isMoveBased && !isTimeBased && score.maxScore > 0) ? Math.round((score.score / score.maxScore) * 100) : null;
                       
-                      // Handle the "puzzle" and "puzzle coulissant" user request specifically
-                      const scoreValue = isMoveBased ? (score.moves || score.score) : score.score;
-                      const scoreLabel = isMoveBased ? 'Coups' : 'Points';
+                      const formatDuration = (sec?: number) => {
+                        if (!sec || sec <= 0) return '0s';
+                        const m = Math.floor(sec / 60);
+                        const s = sec % 60;
+                        if (m === 0) return `${s}s`;
+                        if (s === 0) return `${m} min`;
+                        return `${m}m ${s < 10 ? '0' : ''}${s}s`;
+                      };
+
+                      // Handle the "puzzle", "secret_code" (moves) and time-based games (coded_phrase, wordsearch)
+                      const scoreValue = isTimeBased 
+                        ? (score.timeSpent ? formatDuration(score.timeSpent) : 'Succès')
+                        : isMoveBased 
+                        ? (score.moves || score.score) 
+                        : score.score;
+                      const scoreLabel = isTimeBased ? 'Temps ⏱️' : isMoveBased ? (game?.gameType === 'secret_code' ? 'Tentatives' : 'Coups') : 'Points';
 
                       return (
                         <div 
@@ -840,9 +854,24 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     year: 'numeric'
                   });
                   
+                  const isTimeBased = game?.gameType === 'wordsearch' || game?.gameType === 'coded_phrase' || game?.gameType === 'phrase';
                   const isMoveBased = game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
-                  const scoreValue = isMoveBased ? (score.moves || score.score) : score.score;
-                  const scoreLabel = isMoveBased ? (game?.gameType === 'secret_code' ? 'Tentatives' : 'Coups') : 'Points';
+                  
+                  const formatDuration = (sec?: number) => {
+                    if (!sec || sec <= 0) return '0s';
+                    const m = Math.floor(sec / 60);
+                    const s = sec % 60;
+                    if (m === 0) return `${s}s`;
+                    if (s === 0) return `${m} min`;
+                    return `${m}m ${s < 10 ? '0' : ''}${s}s`;
+                  };
+
+                  const scoreValue = isTimeBased 
+                    ? (score.timeSpent ? formatDuration(score.timeSpent) : 'Succès')
+                    : isMoveBased 
+                    ? (score.moves || score.score) 
+                    : score.score;
+                  const scoreLabel = isTimeBased ? 'Temps ⏱️' : isMoveBased ? (game?.gameType === 'secret_code' ? 'Tentatives' : 'Coups') : 'Points';
 
                   return (
                     <div 

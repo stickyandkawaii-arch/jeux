@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { RefreshCw, Lightbulb, Download, Printer, KeyRound, Sparkles, X, Delete, CheckCircle2 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 
+import { KAWAII_SYMBOLS } from '../editors/CodedPhraseEditor';
+
 interface CodedPhrasePlayerProps {
   gameData?: any;
   title: string;
@@ -27,6 +29,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 }) => {
   const rawText: string = gameData?.text || DEFAULT_PHRASE;
   const author: string = gameData?.author || DEFAULT_AUTHOR;
+  const showHiddenLettersClue: boolean = gameData?.showHiddenLettersClue ?? true;
 
   // Clean uppercase text
   const cleanText = useMemo(() => {
@@ -40,10 +43,12 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
   // Coded letters configured by creator (or default to all except 2)
   const codedLetters: string[] = useMemo(() => {
-    if (Array.isArray(gameData?.codedLetters) && gameData.codedLetters.length > 0) {
-      return gameData.codedLetters;
+    if (Array.isArray(gameData?.codedLetters)) {
+      // Filter strictly to letters that exist in this phrase!
+      return gameData.codedLetters.filter((l: string) => uniqueLetters.includes(l));
     }
-    return uniqueLetters.slice(0, Math.max(1, uniqueLetters.length - 2));
+    // Default: code all unique letters except 2 common ones
+    return uniqueLetters.slice(0, Math.max(0, uniqueLetters.length - 2));
   }, [gameData?.codedLetters, uniqueLetters]);
 
   // Uncoded (revealed / clue) letters
@@ -56,7 +61,9 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
     if (gameData?.symbolMap && Object.keys(gameData.symbolMap).length > 0) {
       return gameData.symbolMap;
     }
-    const defaultSymbols = ['🌸', '🐌', '☀️', '🍄', '🍀', '🧁', '🍓', '🎀', '🌙', '🎈', '💎', '🐱', '🍩', '🥑', '🌿', '⭐', '🔑', '🍎', '🌼', '☕', '🍉', '🦋', '🍦', '🎨', '🌈', '👑'];
+    const defaultSymbols = KAWAII_SYMBOLS && KAWAII_SYMBOLS.length > 0
+      ? KAWAII_SYMBOLS
+      : ['🌸', '🐌', '☀️', '🍄', '🍀', '🧁', '🍓', '🎀', '🌙', '🎈', '💎', '🐱', '🍩', '🥑', '🌿', '⭐', '🔑', '🍎', '🌼', '☕', '🍉', '🦋', '🍦', '🎨', '🌈', '👑'];
     const map: Record<string, string> = {};
     uniqueLetters.forEach((l, idx) => {
       map[l] = defaultSymbols[idx % defaultSymbols.length];
@@ -109,7 +116,14 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
   // Check victory condition
   useEffect(() => {
-    if (codedLetters.length === 0 || isCompleted) return;
+    if (isCompleted) return;
+
+    if (codedLetters.length === 0) {
+      setIsCompleted(true);
+      setSelectedLetter(null);
+      onComplete(100, 100, elapsedSeconds);
+      return;
+    }
 
     const allSolved = codedLetters.every(letter => userGuesses[letter] === letter);
 
@@ -672,6 +686,30 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
               ))}
             </div>
           </div>
+
+          {/* AIDE : LISTE DES LETTRES CACHÉES SOUS LA LÉGENDE */}
+          {showHiddenLettersClue && codedLetters.length > 0 && (
+            <div className="p-3.5 bg-[#FFF8F9] rounded-2xl border border-[#FFE3E8] space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-black uppercase text-[#E11D48] tracking-wider flex items-center gap-1">
+                  <span>💡 Lettres à retrouver dans la phrase :</span>
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  ({codedLetters.length} lettres secrètes à décoder)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 items-center">
+                {[...codedLetters].sort().map(letter => (
+                  <span
+                    key={letter}
+                    className="w-7 h-7 rounded-lg bg-white border border-[#FFCCD5] font-black text-xs text-slate-800 flex items-center justify-center shadow-2xs"
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* FOOTER */}
           <div className="text-center pt-2 border-t border-stone-200 text-[11px] font-semibold text-slate-500">

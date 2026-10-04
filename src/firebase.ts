@@ -27,27 +27,59 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 /**
- * Recursively removes any keys with `undefined` values from an object or array,
- * preventing Firestore errors ("Unsupported field value: undefined").
+ * Recursively removes any keys with `undefined` values and serializes nested arrays,
+ * preventing Firestore errors ("Unsupported field value: undefined", "Nested arrays are not supported").
  */
-export function sanitizeForFirestore<T>(obj: T): T {
+export function sanitizeForFirestore<T>(obj: T, inArray: boolean = false): T {
   if (obj === null || obj === undefined) {
     return obj;
   }
   if (Array.isArray(obj)) {
-    return obj.map(item => sanitizeForFirestore(item)) as unknown as T;
+    const hasInnerArray = obj.some(item => Array.isArray(item));
+    if (inArray || hasInnerArray) {
+      return { _fs_nested_array_: JSON.stringify(obj) } as unknown as T;
+    }
+    return obj.map(item => sanitizeForFirestore(item, true)) as unknown as T;
   }
   if (typeof obj === 'object' && !(obj instanceof Date)) {
     const cleaned: any = {};
     for (const key of Object.keys(obj)) {
       const val = (obj as any)[key];
       if (val !== undefined) {
-        cleaned[key] = sanitizeForFirestore(val);
+        cleaned[key] = sanitizeForFirestore(val, false);
       }
     }
     return cleaned as T;
   }
   return obj;
+}
+
+/**
+ * Recursively unpacks any Firestore-serialized nested arrays back to normal JavaScript arrays.
+ */
+export function deserializeFromFirestore<T>(obj: T): T {
+  if (obj === null || obj === undefined || typeof obj !== 'object') {
+    return obj;
+  }
+
+  if (typeof (obj as any)._fs_nested_array_ === 'string') {
+    try {
+      const parsed = JSON.parse((obj as any)._fs_nested_array_);
+      return deserializeFromFirestore(parsed);
+    } catch (e) {
+      return (obj as any)._fs_nested_array_;
+    }
+  }
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => deserializeFromFirestore(item)) as unknown as T;
+  }
+
+  const cleaned: any = {};
+  for (const [key, val] of Object.entries(obj)) {
+    cleaned[key] = deserializeFromFirestore(val);
+  }
+  return cleaned as T;
 }
 
 // Wrapped setDoc to automatically sanitize data before sending to Firestore

@@ -1,4 +1,4 @@
-import { db, collection, doc, setDoc, deleteDoc, getDocs } from '../firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDocs, deserializeFromFirestore } from '../firebase';
 import { GameItem, PlayerScore } from '../types';
 
 export const LAST_SYNC_KEY = 'gamecraft_last_cloud_sync';
@@ -209,7 +209,7 @@ export async function restoreFromCloud(): Promise<{
         const serverIds = hasServerGames ? new Set(cloudGames.map(g => g.id)) : null;
 
         for (const d of gamesSnap.docs) {
-          const gData = d.data() as GameItem;
+          const gData = deserializeFromFirestore(d.data()) as GameItem;
           // If server list is available and Firestore has a game doc that was deleted from server, delete from Firestore
           if (serverIds && !serverIds.has(d.id)) {
             try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}

@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
@@ -74,6 +74,10 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
   const [allowPngDownload, setAllowPngDownload] = useState<boolean>(initialGame?.settings?.allowPngDownload ?? true);
+
+  // Filter & Search states for Game Model selection
+  const [templateCategoryFilter, setTemplateCategoryFilter] = useState<'all' | 'mots' | 'logique' | 'visuel' | 'reflexion' | 'aventure'>('all');
+  const [templateSearchQuery, setTemplateSearchQuery] = useState('');
 
   // Email notification to registered subscribers on edit only
   const [notifySubscribers, setNotifySubscribers] = useState(false);
@@ -712,39 +716,69 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   };
 
   const interactiveGameTypes = [
-    { type: 'wordsearch', label: 'Mots Mêlés', icon: BookOpen },
-    { type: 'nonogram', label: 'Nonogramme', icon: Grid },
-    { type: 'takuzu', label: 'Takuzu / Binero', icon: Grid },
-    { type: 'kakuro', label: 'Kakuro', icon: Calculator },
-    { type: 'secret_code', label: 'Code Secret', icon: Lock },
-    { type: 'maze', label: 'Labyrinthe', icon: Compass },
-    { type: 'odd_one_out', label: 'Trouver l’Intrus', icon: HelpCircle },
-    { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles },
-    { type: 'hidden_objects', label: 'Cherche & Trouve', icon: Search },
-    { type: 'slidingpuzzle', label: 'Puzzle Coulissant', icon: Grid },
-    { type: 'quiz', label: 'Quiz Interactif', icon: Brain },
-    { type: 'hangman', label: 'Le Pendu', icon: HelpCircle },
-    { type: 'scramble', label: 'Brouillage de mots', icon: Shuffle },
-    { type: 'flashcards', label: 'Cartes Éclair', icon: Layers },
-    { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2 },
-    { type: 'fortune_wheel', label: 'Roue de la Fortune', icon: Sparkles },
-    { type: 'sudoku', label: 'Sudoku Kawaii', icon: Grid },
-    { type: 'coded_phrase', label: 'Phrase Codée (Symboles)', icon: KeyRound },
-    { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle },
-    { type: 'association', label: 'Association & Paires', icon: Layers },
-    { type: 'spot_difference', label: 'Différences', icon: Search },
-    { type: 'logical_sequence', label: 'Suite Logique', icon: Shuffle },
-    { type: 'true_false', label: 'Vrai ou Faux', icon: HelpCircle },
-    { type: 'who_am_i', label: 'Qui suis-je ?', icon: HelpCircle },
-    { type: 'battleship', label: 'Bataille Navale', icon: Compass },
-    { type: 'magic_square', label: 'Carré Magique', icon: Calculator },
-    { type: 'hitori', label: 'Hitori', icon: Grid },
-    { type: 'futoshiki', label: 'Futoshiki', icon: Grid },
-    { type: 'hashi', label: 'Hashi (Ponts)', icon: Layers },
-    { type: 'slitherlink', label: 'Slitherlink', icon: Grid },
-    { type: 'shadow_match', label: 'Jeu des Ombres', icon: Sparkles },
-    { type: 'logigramme', label: 'Logigramme (Tableau)', icon: Table }
+    // Mots & Lettres
+    { type: 'wordsearch', label: 'Mots Mêlés', icon: BookOpen, category: 'mots', tag: 'Grille de lettres' },
+    { type: 'coded_phrase', label: 'Phrase Codée (Symboles)', icon: KeyRound, category: 'mots', tag: '1 symbole = 1 lettre' },
+    { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle, category: 'mots', tag: 'Chiffre secret' },
+    { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2, category: 'mots', tag: 'Définitions' },
+    { type: 'hangman', label: 'Le Pendu', icon: HelpCircle, category: 'mots', tag: 'Lettre par lettre' },
+    { type: 'scramble', label: 'Brouillage de mots', icon: Shuffle, category: 'mots', tag: 'Anagrammes' },
+
+    // Logique & Chiffres
+    { type: 'sudoku', label: 'Sudoku Kawaii', icon: Grid, category: 'logique', tag: '1 à 9' },
+    { type: 'nonogram', label: 'Nonogramme', icon: Grid, category: 'logique', tag: 'Pixel art' },
+    { type: 'takuzu', label: 'Takuzu / Binero', icon: Grid, category: 'logique', tag: '0 et 1' },
+    { type: 'kakuro', label: 'Kakuro', icon: Calculator, category: 'logique', tag: 'Sommes croisées' },
+    { type: 'magic_square', label: 'Carré Magique', icon: Calculator, category: 'logique', tag: 'Calcul mental' },
+    { type: 'hitori', label: 'Hitori', icon: Grid, category: 'logique', tag: 'Élimination' },
+    { type: 'futoshiki', label: 'Futoshiki', icon: Grid, category: 'logique', tag: 'Inégalités < >' },
+    { type: 'hashi', label: 'Hashi (Ponts)', icon: Layers, category: 'logique', tag: 'Lier les îles' },
+    { type: 'slitherlink', label: 'Slitherlink', icon: Grid, category: 'logique', tag: 'Boucle fermée' },
+    { type: 'logigramme', label: 'Logigramme (Tableau)', icon: Table, category: 'logique', tag: 'Déductions logiques' },
+    { type: 'logical_sequence', label: 'Suite Logique', icon: Shuffle, category: 'logique', tag: 'Continuer la suite' },
+
+    // Observation & Image
+    { type: 'hidden_objects', label: 'Cherche & Trouve', icon: Search, category: 'visuel', tag: 'Objets cachés' },
+    { type: 'spot_difference', label: 'Différences', icon: Search, category: 'visuel', tag: 'Trouver 7 erreurs' },
+    { type: 'shadow_match', label: 'Jeu des Ombres', icon: Sparkles, category: 'visuel', tag: 'Associer silhouette' },
+    { type: 'slidingpuzzle', label: 'Puzzle Coulissant', icon: Grid, category: 'visuel', tag: 'Glisser les cases' },
+
+    // Quiz & Réflexion
+    { type: 'quiz', label: 'Quiz Interactif', icon: Brain, category: 'reflexion', tag: 'QCM 4 choix' },
+    { type: 'true_false', label: 'Vrai ou Faux', icon: HelpCircle, category: 'reflexion', tag: 'Affirmations' },
+    { type: 'who_am_i', label: 'Qui suis-je ?', icon: HelpCircle, category: 'reflexion', tag: 'Indices progressifs' },
+    { type: 'flashcards', label: 'Cartes Éclair', icon: Layers, category: 'reflexion', tag: 'Recto / Verso' },
+    { type: 'odd_one_out', label: 'Trouver l’Intrus', icon: HelpCircle, category: 'reflexion', tag: 'Élément différent' },
+    { type: 'association', label: 'Association & Paires', icon: Layers, category: 'reflexion', tag: 'Relier les paires' },
+    { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles, category: 'reflexion', tag: 'Cartes mémoires' },
+
+    // Mystère & Mini-jeux
+    { type: 'secret_code', label: 'Code Secret', icon: Lock, category: 'aventure', tag: 'Mastermind' },
+    { type: 'maze', label: 'Labyrinthe', icon: Compass, category: 'aventure', tag: 'Trouver la sortie' },
+    { type: 'battleship', label: 'Bataille Navale', icon: Compass, category: 'aventure', tag: 'Touché Coulé' },
+    { type: 'fortune_wheel', label: 'Roue de la Fortune', icon: Sparkles, category: 'aventure', tag: 'Tourner la roue' }
   ];
+
+  const categoryFilterOptions = [
+    { id: 'all', label: 'Tous les modèles', icon: Grid, count: interactiveGameTypes.length },
+    { id: 'mots', label: 'Mots & Lettres', icon: BookOpen, count: interactiveGameTypes.filter(t => t.category === 'mots').length },
+    { id: 'logique', label: 'Logique & Grilles', icon: Calculator, count: interactiveGameTypes.filter(t => t.category === 'logique').length },
+    { id: 'visuel', label: 'Observation & Image', icon: Search, count: interactiveGameTypes.filter(t => t.category === 'visuel').length },
+    { id: 'reflexion', label: 'Quiz & Réflexion', icon: Brain, count: interactiveGameTypes.filter(t => t.category === 'reflexion').length },
+    { id: 'aventure', label: 'Mystère & Jeux', icon: Lock, count: interactiveGameTypes.filter(t => t.category === 'aventure').length },
+  ];
+
+  const filteredGameTypes = React.useMemo(() => {
+    return interactiveGameTypes.filter(item => {
+      const matchesCategory = templateCategoryFilter === 'all' || item.category === templateCategoryFilter;
+      const query = templateSearchQuery.trim().toLowerCase();
+      const matchesSearch = !query || 
+        item.label.toLowerCase().includes(query) || 
+        item.type.toLowerCase().includes(query) ||
+        (item.tag && item.tag.toLowerCase().includes(query));
+      return matchesCategory && matchesSearch;
+    });
+  }, [interactiveGameTypes, templateCategoryFilter, templateSearchQuery]);
 
   return (
     <div className="w-full mx-auto p-4 sm:p-6 md:p-8 lg:p-10 bg-white rounded-3xl shadow-sm border-2 border-sky-100 mb-12">
@@ -799,32 +833,126 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </span>
           </div>
         ) : (
-          <div>
-            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">
-              1. Choisissez un modèle de jeu
-            </label>
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-3 p-3 border-2 border-sky-100 rounded-2xl bg-[#F8FBFC]">
-                {interactiveGameTypes.map(item => {
-                  const Icon = item.icon;
-                  const selected = gameType === item.type;
-                  return (
+          <div className="space-y-3">
+            {/* STEP 1 HEADER & CONTROLS */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  1. Choisissez un modèle de jeu
+                </label>
+                <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                  {filteredGameTypes.length} disponible{filteredGameTypes.length > 1 ? 's' : ''}
+                </span>
+              </div>
+            </div>
+
+            {/* CATEGORY FILTER TABS & SEARCH BAR */}
+            <div className="p-3 sm:p-4 bg-[#F8FBFC] border-2 border-sky-100 rounded-2xl space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                {/* CATEGORY CHIPS */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {categoryFilterOptions.map(cat => {
+                    const Icon = cat.icon;
+                    const isSelected = templateCategoryFilter === cat.id;
+                    return (
+                      <button
+                        type="button"
+                        key={cat.id}
+                        onClick={() => setTemplateCategoryFilter(cat.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs ${
+                          isSelected
+                            ? 'bg-sky-500 text-white shadow-xs font-black scale-102'
+                            : 'bg-white text-slate-700 hover:bg-sky-100/70 border border-sky-200/80'
+                        }`}
+                      >
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-sky-600'}`} />
+                        <span>{cat.label}</span>
+                        <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                          isSelected ? 'bg-white text-sky-600' : 'bg-sky-100 text-sky-800'
+                        }`}>
+                          {cat.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* SEARCH INPUT */}
+                <div className="relative shrink-0 min-w-[220px]">
+                  <Search className="w-4 h-4 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={templateSearchQuery}
+                    onChange={(e) => setTemplateSearchQuery(e.target.value)}
+                    placeholder="Rechercher un modèle..."
+                    className="w-full pl-9 pr-8 py-1.5 bg-white border border-sky-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400 placeholder:text-slate-400"
+                  />
+                  {templateSearchQuery && (
                     <button
                       type="button"
-                      key={item.type}
-                      onClick={() => setGameType(item.type as GameType)}
-                      className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-2 cursor-pointer ${
-                        selected 
-                          ? 'bg-sky-200/80 border-sky-400 text-sky-950 shadow-xs scale-[1.02]' 
-                          : 'bg-white border-sky-100 text-slate-700 hover:bg-sky-50'
-                      }`}
+                      onClick={() => setTemplateSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
-                      <Icon className={`w-5 h-5 ${selected ? 'text-sky-800' : 'text-sky-500'}`} />
-                      <span className="font-bold text-xs leading-tight">{item.label}</span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
+                  )}
+                </div>
               </div>
+
+              {/* GRID OF FILTERED TEMPLATES */}
+              {filteredGameTypes.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-2.5 pt-1">
+                  {filteredGameTypes.map(item => {
+                    const Icon = item.icon;
+                    const selected = gameType === item.type;
+                    return (
+                      <button
+                        type="button"
+                        key={item.type}
+                        onClick={() => setGameType(item.type as GameType)}
+                        className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer relative group ${
+                          selected 
+                            ? 'bg-sky-200/90 border-sky-500 text-sky-950 shadow-xs ring-2 ring-sky-300 scale-[1.02]' 
+                            : 'bg-white border-sky-100 text-slate-700 hover:bg-sky-50/80 hover:border-sky-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <Icon className={`w-5 h-5 ${selected ? 'text-sky-900' : 'text-sky-500 group-hover:scale-110 transition-transform'}`} />
+                          {selected && (
+                            <span className="w-4 h-4 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] font-black shadow-2xs">
+                              ✓
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="font-extrabold text-xs leading-tight block text-slate-900">
+                            {item.label}
+                          </span>
+                          {item.tag && (
+                            <span className="text-[10px] font-medium text-slate-400 line-clamp-1 mt-0.5">
+                              {item.tag}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-8 text-center bg-white rounded-xl border border-sky-100 space-y-2">
+                  <p className="text-xs font-bold text-slate-600">Aucun modèle de jeu ne correspond à votre recherche "{templateSearchQuery}".</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTemplateCategoryFilter('all');
+                      setTemplateSearchQuery('');
+                    }}
+                    className="text-xs font-black text-sky-600 hover:underline cursor-pointer"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

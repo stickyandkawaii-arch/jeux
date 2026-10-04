@@ -14,7 +14,7 @@ import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
@@ -338,6 +338,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
   const [selectedCategoryFilters, setSelectedCategoryFilters] = useState<string[]>(['Toutes']);
+  const [selectedGameTypeFilter, setSelectedGameTypeFilter] = useState<string>('all');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sharedImageViewing, setSharedImageViewing] = useState<UploadedImage | null>(null);
@@ -543,12 +544,12 @@ export default function App() {
       const directId = clean.startsWith('game-') ? clean : `game-${clean}`;
       const docSnap = await getDoc(doc(db, 'games', directId));
       if (docSnap.exists()) {
-        latestGame = { id: docSnap.id, ...docSnap.data() } as GameItem;
+        latestGame = { id: docSnap.id, ...deserializeFromFirestore(docSnap.data()) } as GameItem;
       } else {
         const q = query(collection(db, 'games'), where('shortCode', '==', clean));
         const querySnap = await getDocs(q);
         if (!querySnap.empty) {
-          latestGame = { id: querySnap.docs[0].id, ...querySnap.docs[0].data() } as GameItem;
+          latestGame = { id: querySnap.docs[0].id, ...deserializeFromFirestore(querySnap.docs[0].data()) } as GameItem;
         }
       }
       if (latestGame) {
@@ -735,7 +736,7 @@ export default function App() {
             cloudGamesList.forEach(g => existingMap.set(g.id, g));
 
             gamesSnap.docs.forEach(d => {
-              const gData = d.data() as GameItem;
+              const gData = deserializeFromFirestore(d.data()) as GameItem;
               if (gData && gData.id && !isSampleGame(gData)) {
                 const existing = existingMap.get(gData.id);
                 if (!existing) {
@@ -1219,14 +1220,14 @@ export default function App() {
           // First try by ID
           const docSnap = await getDoc(doc(db, 'games', directId));
           if (docSnap.exists()) {
-            latestGame = { id: docSnap.id, ...docSnap.data() } as GameItem;
+            latestGame = { id: docSnap.id, ...deserializeFromFirestore(docSnap.data()) } as GameItem;
           } else {
             // Then try by shortCode
             const q = query(collection(db, 'games'), where('shortCode', '==', code));
             const querySnap = await getDocs(q);
             if (!querySnap.empty) {
               const d = querySnap.docs[0];
-              latestGame = { id: d.id, ...d.data() } as GameItem;
+              latestGame = { id: d.id, ...deserializeFromFirestore(d.data()) } as GameItem;
             }
           }
           
@@ -2475,137 +2476,104 @@ export default function App() {
                 </button>
               </div>
 
-              {/* CATEGORY FILTERING TABS & SEARCH BAR */}
+              {/* GAME TYPE FILTER & SEARCH BAR (CLEAN DROPDOWN ONLY) */}
               <div className="p-3.5 sm:px-6 sm:py-4 border-b border-[#FFE3E8] bg-white">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  {(() => {
-                    const filterOptions = [
-                      { id: 'Toutes', label: 'Tous les Jeux', icon: LayoutGrid, count: games.length },
-                      { id: 'Club', label: '👑 Jeux du Club', icon: Crown, count: games.filter(g => g.isClubGame || g.accessType === 'members').length },
-                      { id: 'Gratuit', label: '🌸 Gratuits', icon: Sparkles, count: games.filter(g => g.accessType === 'public' || (!g.accessType && !g.isClubGame)).length },
-                      { id: 'Abonnés', label: '⚔️ Exclusif Abonnés', icon: Users, count: games.filter(g => g.accessType === 'subscribers').length },
-                      ...(currentUserEmail ? [{ id: 'Favoris', label: 'Favoris', icon: Heart, count: favorites.length }] : []),
-                      { id: 'Mots', label: 'Mots & Lettres', icon: BookOpen, count: games.filter(g => getGameCategory(g) === 'Mots').length },
-                      { id: 'Mémoire', label: 'Mémoire & Cartes', icon: Brain, count: games.filter(g => getGameCategory(g) === 'Mémoire').length },
-                      { id: 'Logique', label: 'Logique & Puzzles', icon: Puzzle, count: games.filter(g => getGameCategory(g) === 'Logique').length },
-                      { id: 'Quiz', label: 'Quiz & Culture', icon: HelpCircle, count: games.filter(g => getGameCategory(g) === 'Quiz').length },
-                    ];
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  {/* LEFT: DROPDOWN SELECT FOR GAME TYPE */}
+                  <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                    {(() => {
+                      const GAME_TYPE_NAMES: Record<string, { label: string; icon: string }> = {
+                        wordsearch: { label: 'Mots Mêlés', icon: '🔍' },
+                        coded_phrase: { label: 'Phrase Codée', icon: '🔤' },
+                        fortune_wheel: { label: 'Roue de la Fortune', icon: '🎡' },
+                        slidingpuzzle: { label: 'Puzzle Coulissant', icon: '🧩' },
+                        nonogram: { label: 'Nonogramme', icon: '⬛' },
+                        logigramme: { label: 'Logigramme', icon: '📊' },
+                        sudoku: { label: 'Sudoku', icon: '🔢' },
+                        crossword: { label: 'Mots Croisés', icon: '✏️' },
+                        hangman: { label: 'Le Pendu', icon: '🪢' },
+                        scramble: { label: 'Brouillage de mots', icon: '🔀' },
+                        quiz: { label: 'Quiz Interactif', icon: '🧠' },
+                        memory: { label: 'Jeu de Mémoire', icon: '🃏' },
+                        flashcards: { label: 'Cartes Éclair', icon: '💡' },
+                        secret_code: { label: 'Code Secret', icon: '🔐' },
+                        maze: { label: 'Labyrinthe', icon: '🌀' },
+                        hidden_objects: { label: 'Cherche & Trouve', icon: '🔎' },
+                        spot_difference: { label: 'Trouve les Différences', icon: '🎯' },
+                        odd_one_out: { label: 'Trouver l’Intrus', icon: '❓' },
+                        cryptogram: { label: 'Cryptogramme', icon: '📜' },
+                        takuzu: { label: 'Takuzu', icon: '⚪' },
+                        kakuro: { label: 'Kakuro', icon: '📐' },
+                        battleship: { label: 'Bataille Navale', icon: '🚢' },
+                        magic_square: { label: 'Carré Magique', icon: '🧮' },
+                        hitori: { label: 'Hitori', icon: '⬛' },
+                        futoshiki: { label: 'Futoshiki', icon: '↔️' },
+                        hashi: { label: 'Hashi (Ponts)', icon: '🌉' },
+                        slitherlink: { label: 'Slitherlink', icon: '➰' },
+                        shadow_match: { label: 'Jeu des Ombres', icon: '👥' },
+                        association: { label: 'Association', icon: '🔗' },
+                        true_false: { label: 'Vrai ou Faux', icon: '✅' },
+                        who_am_i: { label: 'Qui suis-je ?', icon: '🎭' },
+                        logical_sequence: { label: 'Suite Logique', icon: '➡️' }
+                      };
 
-                    const handleToggleFilter = (filterId: string) => {
-                      setSelectedCategoryFilters(prev => {
-                        if (filterId === 'Toutes') return ['Toutes'];
-                        const clean = prev.filter(f => f !== 'Toutes');
-                        const exists = clean.includes(filterId);
-                        const next = exists ? clean.filter(f => f !== filterId) : [...clean, filterId];
-                        return next.length === 0 ? ['Toutes'] : next;
+                      const typeCounts: Record<string, number> = {};
+                      games.forEach(g => {
+                        const t = (g.gameType === 'phrase') ? 'coded_phrase' : g.gameType;
+                        typeCounts[t] = (typeCounts[t] || 0) + 1;
                       });
-                    };
 
-                    return (
-                      <>
-                        {/* DESKTOP FILTER CHIPS */}
-                        <div className="hidden lg:flex items-center gap-2 flex-wrap">
-                          {filterOptions.map((cat) => {
-                            const Icon = cat.icon;
-                            const isSelected = selectedCategoryFilters.includes(cat.id);
+                      const existingTypes = Object.keys(typeCounts).map(t => ({
+                        type: t,
+                        label: GAME_TYPE_NAMES[t]?.label || t,
+                        icon: GAME_TYPE_NAMES[t]?.icon || '🎮',
+                        count: typeCounts[t] || 0
+                      })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
-                            return (
-                              <button
-                                key={cat.id}
-                                onClick={() => handleToggleFilter(cat.id)}
-                                className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
-                                  isSelected
-                                    ? 'bg-[#FF758F] text-white shadow-xs scale-[1.02]'
-                                    : 'bg-[#FFF8F9] text-slate-600 hover:bg-[#FFEAEF] hover:text-slate-900 border border-[#FFE3E8]'
-                                }`}
-                              >
-                                <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#FF758F]'}`} />
-                                <span>{cat.label}</span>
-                                <span className={`text-[10px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full font-extrabold ${
-                                  isSelected ? 'bg-white text-[#FF758F]' : 'bg-[#FFE4E8] text-[#E11D48]'
-                                }`}>
-                                  {cat.count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* MOBILE DROPDOWN WITH CHECKBOXES */}
-                        <div className="lg:hidden relative w-full">
-                          <button
-                            onClick={() => setIsMobileFilterOpen(prev => !prev)}
-                            className="w-full px-4 py-2.5 bg-[#FFF8F9] hover:bg-white border border-[#FFE3E8] rounded-2xl text-xs font-black text-slate-800 flex items-center justify-between shadow-2xs cursor-pointer transition-all"
+                      return (
+                        <div className="relative w-full sm:w-72">
+                          <Gamepad2 className="w-4 h-4 text-[#FF758F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <select
+                            value={selectedGameTypeFilter}
+                            onChange={(e) => setSelectedGameTypeFilter(e.target.value)}
+                            className={`w-full appearance-none pl-9.5 pr-8 py-2.5 text-xs font-extrabold rounded-2xl border transition-all cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#FF758F]/20 ${
+                              selectedGameTypeFilter !== 'all'
+                                ? 'bg-[#FFE4E8] text-[#E11D48] border-[#FF758F]'
+                                : 'bg-[#FFF8F9] hover:bg-white text-slate-700 border-[#FFE3E8]'
+                            }`}
                           >
-                            <div className="flex items-center gap-2 truncate">
-                              <Filter className="w-4 h-4 text-[#FF758F] shrink-0" />
-                              <span>
-                                {selectedCategoryFilters.includes('Toutes')
-                                  ? 'Tous les jeux'
-                                  : `Filtres (${selectedCategoryFilters.length} sélectionné${selectedCategoryFilters.length > 1 ? 's' : ''})`}
-                              </span>
-                            </div>
-                            <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isMobileFilterOpen ? 'rotate-180' : ''}`} />
-                          </button>
-
-                          {isMobileFilterOpen && (
-                            <div className="mt-2 p-3 bg-white border-2 border-[#FFE3E8] rounded-2xl shadow-xl space-y-1 animate-fade-in z-30">
-                              <div className="flex items-center justify-between px-2 pb-2 border-b border-[#FFE3E8] mb-1">
-                                <span className="text-[11px] font-black uppercase text-slate-500 tracking-wider">Choix des filtres</span>
-                                <button
-                                  onClick={() => {
-                                    setSelectedCategoryFilters(['Toutes']);
-                                    setIsMobileFilterOpen(false);
-                                  }}
-                                  className="text-[10px] font-black text-[#E11D48] hover:underline cursor-pointer"
-                                >
-                                  Tout effacer
-                                </button>
-                              </div>
-
-                              {filterOptions.map((cat) => {
-                                const Icon = cat.icon;
-                                const isChecked = selectedCategoryFilters.includes(cat.id);
-
-                                return (
-                                  <label
-                                    key={cat.id}
-                                    className={`flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-colors ${
-                                      isChecked ? 'bg-[#FFF0F3] text-[#E11D48] font-black' : 'hover:bg-slate-50 text-slate-700 font-bold'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2.5 text-xs min-w-0">
-                                      <input
-                                        type="checkbox"
-                                        checked={isChecked}
-                                        onChange={() => handleToggleFilter(cat.id)}
-                                        className="w-4 h-4 text-[#FF758F] rounded-md focus:ring-[#FF758F] accent-[#FF758F] cursor-pointer"
-                                      />
-                                      <Icon className="w-4 h-4 text-[#FF758F] shrink-0" />
-                                      <span className="truncate">{cat.label}</span>
-                                    </div>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full font-extrabold bg-[#FFE4E8] text-[#E11D48] shrink-0">
-                                      {cat.count}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            </div>
+                            <option value="all">🎮 Tous les types ({games.length})</option>
+                            {existingTypes.map((gt) => (
+                              <option key={gt.type} value={gt.type}>
+                                {gt.icon} {gt.label} ({gt.count})
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          {selectedGameTypeFilter !== 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedGameTypeFilter('all')}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#E11D48] text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-xs hover:bg-[#BE123C] cursor-pointer"
+                              title="Réinitialiser le filtre type"
+                            >
+                              ✕
+                            </button>
                           )}
                         </div>
-                      </>
-                    );
-                  })()}
+                      );
+                    })()}
+                  </div>
 
-                  {/* SEARCH INPUT */}
-                  <div className="relative shrink-0 w-full lg:w-64">
+                  {/* RIGHT: SEARCH INPUT */}
+                  <div className="relative shrink-0 w-full sm:w-64">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Rechercher par titre..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full bg-[#FFF8F9] hover:bg-white focus:bg-white border border-[#FFE3E8] rounded-full pl-9.5 pr-8 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F] focus:ring-2 focus:ring-[#FF758F]/20 shadow-2xs transition-all"
+                      className="w-full bg-[#FFF8F9] hover:bg-white focus:bg-white border border-[#FFE3E8] rounded-2xl pl-9.5 pr-8 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F] focus:ring-2 focus:ring-[#FF758F]/20 shadow-2xs transition-all"
                     />
                     {searchQuery && (
                       <button
@@ -2635,10 +2603,19 @@ export default function App() {
                       return getGameCategory(game) === filterId;
                     });
                   })();
+
+                  const matchesGameType = (() => {
+                    if (!selectedGameTypeFilter || selectedGameTypeFilter === 'all') return true;
+                    if (selectedGameTypeFilter === 'coded_phrase') return game.gameType === 'coded_phrase' || game.gameType === 'phrase';
+                    if (selectedGameTypeFilter === 'phrase') return game.gameType === 'coded_phrase' || game.gameType === 'phrase';
+                    return game.gameType === selectedGameTypeFilter;
+                  })();
+
                   const matchesSearch = !searchQuery || 
                     game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                     game.description.toLowerCase().includes(searchQuery.toLowerCase());
-                  return matchesCategory && matchesSearch;
+
+                  return matchesCategory && matchesGameType && matchesSearch;
                 });
 
                 if (displayGames.length === 0) {
@@ -2647,14 +2624,18 @@ export default function App() {
                       <p className="text-sm font-extrabold text-slate-700 mb-2">
                         Aucun jeu trouvé
                       </p>
+                      <p className="text-xs text-slate-500 mb-4">
+                        Modifiez ou réinitialisez vos critères de filtrage pour afficher vos jeux.
+                      </p>
                       <button
                         onClick={() => {
                           setSelectedCategoryFilters(['Toutes']);
+                          setSelectedGameTypeFilter('all');
                           setSearchQuery('');
                         }}
-                        className="text-xs font-bold bg-[#FFF0F3] text-[#E11D48] px-4 py-2 rounded-full border border-[#FECDD3]"
+                        className="text-xs font-bold bg-[#FFF0F3] hover:bg-[#FFE4E8] text-[#E11D48] px-5 py-2.5 rounded-full border border-[#FECDD3] transition-colors cursor-pointer"
                       >
-                        Réinitialiser les filtres
+                        Réinitialiser tous les filtres
                       </button>
                     </div>
                   );
