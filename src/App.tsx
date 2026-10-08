@@ -153,6 +153,19 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
     }
   } catch (e) {}
 
+  // 3.5 Search in DEFAULT_GAMES
+  const defaultFound = DEFAULT_GAMES.find(g => 
+    g.id === codeOrId || 
+    (g.shortCode && g.shortCode.toLowerCase() === codeOrId.toLowerCase()) ||
+    g.id.replace('game-', '').toLowerCase() === codeOrId.toLowerCase() ||
+    g.id.toLowerCase() === codeOrId.toLowerCase() ||
+    (codeOrId.toUpperCase() === 'VALBRU' && g.id === 'game-valbrume01') ||
+    (codeOrId.toLowerCase().includes('valbrume') && g.id === 'game-valbrume01') ||
+    (codeOrId.toUpperCase() === 'CODE01' && g.id === 'game-phrase01') ||
+    (codeOrId.toLowerCase().includes('phrase') && g.gameType === 'coded_phrase')
+  );
+  if (defaultFound) return defaultFound;
+
   // 4. Default fallback for Gazette 178868
   if (codeOrId === '178868' || codeOrId.includes('178868')) {
     return GAZETTE_178868_GAME;
@@ -252,6 +265,12 @@ export default function App() {
     const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
     if (!has178868) {
       list.push(GAZETTE_178868_GAME);
+    }
+    // Also guarantee all canonical DEFAULT_GAMES (like game-phrase01) are never absent
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !list.some(g => g.id === def.id)) {
+        list.push(sanitizeGameItem(def));
+      }
     }
 
     const finalList = list.filter(g => !isSampleGame(g)).map(g => ({
@@ -672,7 +691,7 @@ export default function App() {
         }
       }
 
-      // Merge local edits ONLY for games that exist in Cloud or were newly created
+      // Merge local edits for games that exist in Cloud OR were newly created locally
       for (const localGame of currentList) {
         if (!isSampleGame(localGame)) {
           const existing = map.get(localGame.id);
@@ -686,7 +705,17 @@ export default function App() {
             } else {
               map.set(localGame.id, { ...localGame, ...existing, isDraft: isDraftResolved });
             }
+          } else {
+            // CRITICAL FIX: Keep newly created/saved local games that aren't yet in Cloud!
+            map.set(localGame.id, localGame);
           }
+        }
+      }
+
+      // Ensure all canonical DEFAULT_GAMES (including game-phrase01) are always present
+      for (const def of DEFAULT_GAMES) {
+        if (!isSampleGame(def) && !map.has(def.id)) {
+          map.set(def.id, sanitizeGameItem(def));
         }
       }
     } else {
@@ -2613,7 +2642,9 @@ export default function App() {
 
                   const matchesSearch = !searchQuery || 
                     game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                    game.description.toLowerCase().includes(searchQuery.toLowerCase());
+                    game.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    (game.shortCode && game.shortCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                    (game.data?.text && String(game.data.text).toLowerCase().includes(searchQuery.toLowerCase()));
 
                   return matchesCategory && matchesGameType && matchesSearch;
                 });

@@ -44,8 +44,8 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
   // Coded letters configured by creator (or default to all except 2)
   const codedLetters: string[] = useMemo(() => {
     if (Array.isArray(gameData?.codedLetters)) {
-      // Filter strictly to letters that exist in this phrase!
-      return gameData.codedLetters.filter((l: string) => uniqueLetters.includes(l));
+      // Filter strictly to letters that exist in this phrase and ensure unique!
+      return Array.from(new Set(gameData.codedLetters.filter((l: string) => uniqueLetters.includes(l))));
     }
     // Default: code all unique letters except 2 common ones
     return uniqueLetters.slice(0, Math.max(0, uniqueLetters.length - 2));
@@ -58,15 +58,21 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
   // Symbol map
   const symbolMap: Record<string, string> = useMemo(() => {
-    if (gameData?.symbolMap && Object.keys(gameData.symbolMap).length > 0) {
-      return gameData.symbolMap;
-    }
-    const defaultSymbols = KAWAII_SYMBOLS && KAWAII_SYMBOLS.length > 0
+    const rawMap = (gameData?.symbolMap && Object.keys(gameData.symbolMap).length > 0)
+      ? gameData.symbolMap
+      : {};
+    const defaultSymbols = (KAWAII_SYMBOLS && KAWAII_SYMBOLS.length > 0
       ? KAWAII_SYMBOLS
-      : ['🌸', '🐌', '☀️', '🍄', '🍀', '🧁', '🍓', '🎀', '🌙', '🎈', '💎', '🐱', '🍩', '🥑', '🌿', '⭐', '🔑', '🍎', '🌼', '☕', '🍉', '🦋', '🍦', '🎨', '🌈', '👑'];
+      : ['🌸', '🐌', '☀️', '🍄', '🍀', '🧁', '🍓', '🎀', '🌙', '🎈', '💎', '🐱', '🍩', '🥑', '🌿', '⭐', '🔑', '🍎', '🌼', '☕', '🍉', '🦋', '🍦', '🎨', '🌈', '👑'])
+      .filter(s => typeof s === 'string' && s.trim().length > 0);
     const map: Record<string, string> = {};
     uniqueLetters.forEach((l, idx) => {
-      map[l] = defaultSymbols[idx % defaultSymbols.length];
+      const existing = rawMap[l];
+      if (existing && typeof existing === 'string' && existing.trim().length > 0) {
+        map[l] = existing.trim();
+      } else {
+        map[l] = defaultSymbols[idx % defaultSymbols.length] || '⭐';
+      }
     });
     return map;
   }, [gameData?.symbolMap, uniqueLetters]);
@@ -94,7 +100,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
   // Letters of the mystery phrase that are NOT yet placed anywhere
   const remainingPhraseLetters = useMemo(() => {
-    return codedLetters.filter(l => !placedLettersSet.has(l));
+    return Array.from(new Set(codedLetters.filter(l => !placedLettersSet.has(l))));
   }, [codedLetters, placedLettersSet]);
 
   // Auto-select the first unsolved letter on load if none selected
@@ -334,12 +340,12 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
       <div className="p-3 sm:p-6 bg-[#FAF9F5] border-2 border-amber-100/90 rounded-3xl shadow-xs overflow-x-hidden">
         <div className="flex flex-wrap gap-x-3 sm:gap-x-5 gap-y-4 sm:gap-y-6 justify-center items-end">
           {words.map((word, wIdx) => (
-            <div key={wIdx} className="flex flex-wrap sm:flex-nowrap gap-1 sm:gap-1.5 items-end justify-center">
+            <div key={`play-w-${wIdx}`} className="flex flex-wrap sm:flex-nowrap gap-1 sm:gap-1.5 items-end justify-center">
               {word.split('').map((char, cIdx) => {
                 const isLetter = /[A-Z]/.test(char);
                 if (!isLetter) {
                   return (
-                    <div key={cIdx} className="flex flex-col items-center justify-end pb-1.5 font-black text-slate-500 text-base sm:text-xl">
+                    <div key={`play-punct-${wIdx}-${cIdx}`} className="flex flex-col items-center justify-end pb-1.5 font-black text-slate-500 text-base sm:text-xl">
                       {char}
                     </div>
                   );
@@ -354,7 +360,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                 if (!isCoded) {
                   // Pre-revealed letter given as clue: NO text above, clean spacer + letter!
                   return (
-                    <div key={cIdx} className="flex flex-col items-center gap-1">
+                    <div key={`play-rev-${wIdx}-${cIdx}`} className="flex flex-col items-center gap-1">
                       <div className="h-5 sm:h-6" aria-hidden="true" />
                       <div className="w-7 h-8.5 sm:w-9 sm:h-11 md:w-10 md:h-12 rounded-xl bg-emerald-50 border-2 border-emerald-300 flex items-center justify-center font-black text-xs sm:text-base md:text-lg text-emerald-950 shadow-2xs">
                         {char}
@@ -367,7 +373,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                 return (
                   <button
                     type="button"
-                    key={cIdx}
+                    key={`play-slot-${wIdx}-${cIdx}`}
                     onClick={() => handleSelectCell(char)}
                     className={`flex flex-col items-center gap-1 transition-all cursor-pointer group active:scale-95 ${
                       isSelected ? 'scale-105' : ''
@@ -419,8 +425,8 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
-          {codedLetters.map(letter => {
-            const sym = symbolMap[letter] || '⭐';
+          {Array.from(new Set(codedLetters)).map((letter, lIdx) => {
+            const sym = (symbolMap[letter] && symbolMap[letter].trim()) ? symbolMap[letter].trim() : '⭐';
             const guess = userGuesses[letter] || '';
             const isSelected = selectedLetter === letter;
             const isSolved = guess === letter;
@@ -428,7 +434,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
             return (
               <button
                 type="button"
-                key={letter}
+                key={`leg-btn-${letter}-${lIdx}`}
                 onClick={() => handleSelectCell(letter)}
                 className={`px-2 py-1 rounded-xl border flex items-center gap-1.5 text-xs font-black transition-all cursor-pointer shadow-2xs ${
                   isSelected
@@ -510,9 +516,9 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
               {remainingPhraseLetters.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                  {remainingPhraseLetters.map(char => (
+                  {remainingPhraseLetters.map((char, cIdx) => (
                     <button
-                      key={char}
+                      key={`rem-phrase-${char}-${cIdx}`}
                       type="button"
                       onClick={() => handleAssignLetter(char)}
                       className="w-9 h-10 sm:w-11 sm:h-12 bg-white hover:bg-amber-400 hover:text-amber-950 text-slate-900 border-2 border-amber-300 rounded-xl font-black text-sm sm:text-base shadow-2xs transition-all active:scale-95 cursor-pointer flex items-center justify-center hover:scale-105"
@@ -538,13 +544,13 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
               </div>
 
               <div className="grid grid-cols-9 sm:grid-cols-13 gap-1">
-                {ALPHABET.map(char => {
+                {ALPHABET.map((char, aIdx) => {
                   const isPlaced = placedLettersSet.has(char);
                   const isCurrentGuess = userGuesses[selectedLetter] === char;
 
                   return (
                     <button
-                      key={char}
+                      key={`alpha-${char}-${aIdx}`}
                       type="button"
                       onClick={() => handleAssignLetter(char)}
                       className={`h-8 sm:h-10 rounded-xl font-black text-xs sm:text-sm transition-all active:scale-95 cursor-pointer flex items-center justify-center border shadow-2xs ${
@@ -641,22 +647,22 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
           {/* PHRASE A DECODER */}
           <div className="p-6 bg-white rounded-2xl border-2 border-stone-300 flex flex-wrap gap-x-5 gap-y-6 justify-center items-end min-h-[180px]">
             {words.map((word, wIdx) => (
-              <div key={wIdx} className="flex gap-1.5">
+              <div key={`play-exp-w-${wIdx}`} className="flex gap-1.5">
                 {word.split('').map((char, cIdx) => {
                   const isLetter = /[A-Z]/.test(char);
                   if (!isLetter) {
                     return (
-                      <div key={cIdx} className="flex flex-col items-center justify-end pb-2 font-black text-slate-600 text-xl">
+                      <div key={`play-exp-punct-${wIdx}-${cIdx}`} className="flex flex-col items-center justify-end pb-2 font-black text-slate-600 text-xl">
                         {char}
                       </div>
                     );
                   }
 
                   const isCoded = codedLetters.includes(char);
-                  const symbol = symbolMap[char] || '⭐';
+                  const symbol = (symbolMap[char] && symbolMap[char].trim()) ? symbolMap[char].trim() : '⭐';
 
                   return (
-                    <div key={cIdx} className="flex flex-col items-center gap-1">
+                    <div key={`play-exp-cell-${wIdx}-${cIdx}`} className="flex flex-col items-center gap-1">
                       <span className="text-xl h-7 flex items-center justify-center">{isCoded ? symbol : ' '}</span>
                       <div className="w-8 h-9 border-b-2 border-slate-800 flex items-center justify-center font-black text-base text-slate-900">
                         {isCoded ? '' : char}
@@ -674,12 +680,12 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
               Tableau de correspondance :
             </span>
             <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
-              {codedLetters.map(letter => (
+              {Array.from(new Set(codedLetters)).map((letter, lIdx) => (
                 <div
-                  key={letter}
+                  key={`play-exp-leg-${letter}-${lIdx}`}
                   className="p-2 bg-white rounded-xl border border-stone-300 flex items-center justify-between gap-1 shadow-2xs"
                 >
-                  <span className="text-xl">{symbolMap[letter] || '⭐'}</span>
+                  <span className="text-xl">{(symbolMap[letter] && symbolMap[letter].trim()) ? symbolMap[letter].trim() : '⭐'}</span>
                   <span className="text-xs font-black text-stone-400">=</span>
                   <div className="w-6 h-6 border-b-2 border-stone-800 text-center font-black text-xs"></div>
                 </div>
@@ -695,13 +701,13 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                   <span>💡 Lettres à retrouver dans la phrase :</span>
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  ({codedLetters.length} lettres secrètes à décoder)
+                  ({Array.from(new Set(codedLetters)).length} lettres secrètes à décoder)
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 items-center">
-                {[...codedLetters].sort().map(letter => (
+                {Array.from(new Set(codedLetters)).sort().map((letter, lIdx) => (
                   <span
-                    key={letter}
+                    key={`play-exp-clue-${letter}-${lIdx}`}
                     className="w-7 h-7 rounded-lg bg-white border border-[#FFCCD5] font-black text-xs text-slate-800 flex items-center justify-center shadow-2xs"
                   >
                     {letter}

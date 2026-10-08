@@ -9,13 +9,20 @@ export const SYMBOL_CATEGORIES = [
     symbols: [] as string[] // filled automatically
   },
   {
+    id: 'places',
+    label: '🏡 Village & Lieux',
+    symbols: Array.from(new Set([
+      '🏡', '🏘️', '🏠', '⛰️', '🗻', '🌲', '🌳', '🌴', '🪵', '🏰', '⛺', '🛖', '🌉', '🛤️', '⛲', '🏛️', '⛪', '🎡', '🌫️'
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
+  },
+  {
     id: 'nature',
     label: '🌿 Nature & Ciel',
     symbols: Array.from(new Set([
       '🌸', '🐌', '☀️', '🍄', '🍀', '🌿', '⭐', '🌼', '🌺', '🌻', '🌷', '🌹', '🌵', '🌴', '🌲',
       '🍂', '🍁', '🌾', '🌰', '🌙', '☁️', '⚡', '❄️', '💧', '🌊', '🎋', '🍃', '🌱', '⛅', '🌈',
-      '🔥', '✨', '🌋', '🗻', '🏕️', '🏖️', '🌅', '🌄', '🌟', '💫'
-    ]))
+      '🔥', '✨', '🌋', '🗻', '🏕️', '🏖️', '🌅', '🌄', '🌟', '💫', '🌫️'
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
   },
   {
     id: 'animals',
@@ -24,7 +31,7 @@ export const SYMBOL_CATEGORIES = [
       '🐱', '🐶', '🐰', '🐻', '🐼', '🐨', '🦊', '🦁', '🐯', '🐸', '🐵', '🦉', '🐢', '🐧', '🐤',
       '🐝', '🦋', '🐞', '🐙', '🐬', '🐳', '🦄', '🦀', '🐠', '🐿️', '🦔', '🐾', '🕊️', '🦆', '🦢',
       '🐛', '🐜', '🐎', '🐮', '🐷', '🐔', '🐺', '🐗', '🐘', '🐭'
-    ]))
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
   },
   {
     id: 'food',
@@ -33,7 +40,7 @@ export const SYMBOL_CATEGORIES = [
       '🍓', '🍒', '🍎', '🍉', '🍇', '🍋', '🍌', '🍍', '🍑', '🥝', '🥑', '🥥', '🥕', '🌽', '🥨',
       '🥐', '🍩', '🧁', '🍰', '🍪', '🍫', '🍬', '🍭', '🍧', '🍨', '🍦', '☕', '🍯', '🥞', '🍕',
       '🍔', '🌮', '🍿', '🍵', '🍮', '🥧', '🍡', '🍙', '🧀', '🍟'
-    ]))
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
   },
   {
     id: 'magic',
@@ -42,7 +49,7 @@ export const SYMBOL_CATEGORIES = [
       '🎀', '🎈', '💎', '🔑', '🎨', '👑', '🔮', '🧸', '🎁', '🕯️', '🔔', '🪁', '🎯', '🏰', '📜',
       '💌', '💡', '🧩', '🎸', '🎵', '🎶', '🏷️', '📌', '🎲', '🏆', '🎖️', '🥇', '🎪', '🎭', '🎆',
       '🎇', '🎉', '🎊', '🎩', '🕹️', '🎺', '🎻', '🥁', '💖', '⭐'
-    ]))
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
   },
   {
     id: 'adventure',
@@ -50,13 +57,13 @@ export const SYMBOL_CATEGORIES = [
     symbols: Array.from(new Set([
       '🚀', '🛸', '⚓', '⛵', '⛺', '🎡', '🎠', '🚂', '🚲', '🛴', '🛵', '🚗', '✈️', '🚁', '🛶',
       '🗿', '🧭', '🗺️', '🔭', '🔬', '📚', '🖊️', '🎬', '📷', '🛡️', '⚔️', '🏹', '🎒', '🚩'
-    ]))
+    ].filter(s => typeof s === 'string' && s.trim().length > 0)))
   }
 ];
 
 // Combine unique symbols from all categories for the master list
 export const KAWAII_SYMBOLS = Array.from(new Set(
-  SYMBOL_CATEGORIES.flatMap(cat => cat.symbols)
+  SYMBOL_CATEGORIES.flatMap(cat => cat.symbols).filter(s => typeof s === 'string' && s.trim().length > 0)
 ));
 SYMBOL_CATEGORIES[0].symbols = KAWAII_SYMBOLS;
 
@@ -68,10 +75,11 @@ interface CodedPhraseEditorProps {
 // Generate unique symbols for alphabet
 export function generateSymbolMap(seed?: number): Record<string, string> {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-  const shuffled = [...KAWAII_SYMBOLS].sort(() => 0.5 - Math.random());
+  const validSymbols = KAWAII_SYMBOLS.filter(s => typeof s === 'string' && s.trim().length > 0);
+  const shuffled = [...validSymbols].sort(() => 0.5 - Math.random());
   const map: Record<string, string> = {};
   alphabet.forEach((letter, idx) => {
-    map[letter] = shuffled[idx % shuffled.length];
+    map[letter] = shuffled[idx % shuffled.length] || '⭐';
   });
   return map;
 }
@@ -198,9 +206,11 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
 
   // Select a specific symbol for a letter
   const handleSelectSymbol = (letter: string, symbol: string) => {
+    const cleanSym = symbol ? symbol.trim() : '';
+    if (!cleanSym) return;
     setSymbolMap(prev => ({
       ...prev,
-      [letter]: symbol
+      [letter]: cleanSym
     }));
     setActiveSymbolPickerLetter(null);
   };
@@ -388,13 +398,13 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 lg:grid-cols-12 gap-2">
-            {uniqueLettersInText.map(({ char, count }) => {
+            {uniqueLettersInText.map(({ char, count }, cIdx) => {
               const isCoded = codedLetters.includes(char);
-              const symbol = symbolMap[char] || '⭐';
+              const symbol = (symbolMap[char] && symbolMap[char].trim()) ? symbolMap[char].trim() : '⭐';
 
               return (
                 <div
-                  key={char}
+                  key={`edit-char-${char}-${cIdx}`}
                   className={`p-2 rounded-2xl border-2 flex flex-col items-center justify-between gap-1 transition-all ${
                     isCoded
                       ? 'bg-amber-50/90 border-amber-300 shadow-2xs'
@@ -527,11 +537,11 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
               <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-15 gap-1.5">
                 {(
                   SYMBOL_CATEGORIES.find(c => c.id === symbolPickerCategory)?.symbols || KAWAII_SYMBOLS
-                ).map((sym, sIdx) => {
+                ).filter(sym => sym && typeof sym === 'string' && sym.trim().length > 0).map((sym, sIdx) => {
                   const isCurrent = symbolMap[activeSymbolPickerLetter] === sym;
                   return (
                     <button
-                      key={`${sym}-${sIdx}`}
+                      key={`picker-${sym}-${sIdx}`}
                       type="button"
                       onClick={() => handleSelectSymbol(activeSymbolPickerLetter, sym)}
                       className={`h-10 rounded-xl flex items-center justify-center text-xl transition-all hover:scale-125 cursor-pointer border shadow-2xs ${
@@ -568,24 +578,24 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
         {/* SENTENCE VISUALIZATION */}
         <div className="flex flex-wrap gap-x-4 gap-y-4 p-4 sm:p-6 bg-slate-800/80 rounded-2xl border border-slate-700 justify-center items-end select-none">
           {words.map((word, wIdx) => (
-            <div key={wIdx} className="flex gap-1">
+            <div key={`prev-word-${wIdx}`} className="flex gap-1">
               {word.split('').map((char, cIdx) => {
                 const isLetter = /[A-Z]/.test(char);
                 if (!isLetter) {
                   return (
-                    <div key={cIdx} className="flex flex-col items-center justify-end pb-2 font-black text-slate-400 text-lg">
+                    <div key={`prev-punct-${wIdx}-${cIdx}`} className="flex flex-col items-center justify-end pb-2 font-black text-slate-400 text-lg">
                       {char}
                     </div>
                   );
                 }
 
                 const isCoded = codedLetters.includes(char);
-                const symbol = symbolMap[char] || '⭐';
+                const symbol = (symbolMap[char] && symbolMap[char].trim()) ? symbolMap[char].trim() : '⭐';
 
                 return (
                   <button
                     type="button"
-                    key={cIdx}
+                    key={`prev-cell-${wIdx}-${cIdx}`}
                     onClick={() => toggleLetterCoded(char)}
                     title={`Lettre "${char}" (${isCoded ? 'Codée avec symbole' : 'Donnée en clair'}). Cliquer pour basculer.`}
                     className="flex flex-col items-center group cursor-pointer"
@@ -681,22 +691,22 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
           {/* PHRASE A DECODER */}
           <div className="p-6 bg-white rounded-2xl border-2 border-stone-300 flex flex-wrap gap-x-5 gap-y-6 justify-center items-end min-h-[180px]">
             {words.map((word, wIdx) => (
-              <div key={wIdx} className="flex gap-1.5">
+              <div key={`exp-w-${wIdx}`} className="flex gap-1.5">
                 {word.split('').map((char, cIdx) => {
                   const isLetter = /[A-Z]/.test(char);
                   if (!isLetter) {
                     return (
-                      <div key={cIdx} className="flex flex-col items-center justify-end pb-2 font-black text-slate-600 text-xl">
+                      <div key={`exp-punct-${wIdx}-${cIdx}`} className="flex flex-col items-center justify-end pb-2 font-black text-slate-600 text-xl">
                         {char}
                       </div>
                     );
                   }
 
                   const isCoded = codedLetters.includes(char);
-                  const symbol = symbolMap[char] || '⭐';
+                  const symbol = (symbolMap[char] && symbolMap[char].trim()) ? symbolMap[char].trim() : '⭐';
 
                   return (
-                    <div key={cIdx} className="flex flex-col items-center gap-1">
+                    <div key={`exp-cell-${wIdx}-${cIdx}`} className="flex flex-col items-center gap-1">
                       <span className="text-xl h-7 flex items-center justify-center">{isCoded ? symbol : ' '}</span>
                       <div className="w-8 h-9 border-b-2 border-slate-800 flex items-center justify-center font-black text-base text-slate-900">
                         {isCoded ? '' : char}
@@ -714,12 +724,12 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
               Tableau de correspondance :
             </span>
             <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
-              {codedLetters.map(letter => (
+              {Array.from(new Set(codedLetters)).map((letter, lIdx) => (
                 <div
-                  key={letter}
+                  key={`exp-leg-${letter}-${lIdx}`}
                   className="p-2 bg-white rounded-xl border border-stone-300 flex items-center justify-between gap-1 shadow-2xs"
                 >
-                  <span className="text-xl">{symbolMap[letter] || '⭐'}</span>
+                  <span className="text-xl">{(symbolMap[letter] && symbolMap[letter].trim()) ? symbolMap[letter].trim() : '⭐'}</span>
                   <span className="text-xs font-black text-stone-400">=</span>
                   <div className="w-6 h-6 border-b-2 border-stone-800 text-center font-black text-xs"></div>
                 </div>
@@ -735,13 +745,13 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
                   <span>💡 Lettres à retrouver dans la phrase :</span>
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  ({codedLetters.length} lettres secrètes à décoder)
+                  ({Array.from(new Set(codedLetters)).length} lettres secrètes à décoder)
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 items-center">
-                {[...codedLetters].sort().map(letter => (
+                {Array.from(new Set(codedLetters)).sort().map((letter, lIdx) => (
                   <span
-                    key={letter}
+                    key={`exp-clue-${letter}-${lIdx}`}
                     className="w-7 h-7 rounded-lg bg-white border border-[#FFCCD5] font-black text-xs text-slate-800 flex items-center justify-center shadow-2xs"
                   >
                     {letter}

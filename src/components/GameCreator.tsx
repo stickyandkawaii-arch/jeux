@@ -28,6 +28,7 @@ import { SecretCodeEditor } from './editors/SecretCodeEditor';
 import { MazeEditor } from './editors/MazeEditor';
 import { CodedPhraseEditor } from './editors/CodedPhraseEditor';
 import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
+import { getGameCategory } from '../utils/categoriesAndUrls';
 
 interface GameCreatorProps {
   initialGame?: GameItem | null;
@@ -539,7 +540,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
     const cleanCode = shortCode.trim().toUpperCase() || Math.floor(100000 + Math.random() * 900000).toString();
     const finalGameType = (title.toLowerCase().includes('mots mêlés') || title.toLowerCase().includes('mots meles')) ? 'wordsearch' : gameType;
-    const finalCategory = finalGameType === 'wordsearch' ? 'Mots' : (initialGame?.category);
+    const finalCategory = initialGame?.category || getGameCategory({ gameType: finalGameType } as any) || 'Mots';
 
     const savedGame: GameItem = {
       id: initialGame ? initialGame.id : ('game-' + cleanCode),

@@ -1,5 +1,6 @@
 import { db, collection, doc, setDoc, deleteDoc, getDocs, deserializeFromFirestore } from '../firebase';
 import { GameItem, PlayerScore } from '../types';
+import { DEFAULT_GAMES } from '../data/defaultGames';
 
 export const LAST_SYNC_KEY = 'gamecraft_last_cloud_sync';
 export const LAST_SYNC_SLOT_KEY = 'gamecraft_last_sync_slot';
@@ -47,8 +48,12 @@ export const isSampleGame = (g: any): boolean => {
   const id = String(g.id || '').toLowerCase();
   const shortCode = String(g.shortCode || '').toLowerCase();
 
-  // Keep Gazette 178868 safe
+  // Keep Gazette 178868, Phrase Codée, Valbrume, Récolte, and Labyrinthe safe
   if (id === 'game-178868' || shortCode === '178868') return false;
+  if (id === 'game-phrase01' || shortCode === 'code01') return false;
+  if (id === 'game-valbrume01' || shortCode === 'valbru' || shortCode === 'valbrume') return false;
+  if (id === 'game-344015' || shortCode === '344015') return false;
+  if (id === 'game-maze01' || shortCode === 'laby01') return false;
 
   // ID and ShortCode check only for true samples
   if (id === 'sample' || id.startsWith('sample-')) return true;
@@ -293,6 +298,13 @@ export async function restoreFromCloud(): Promise<{
       }
     }
   } catch (e) {}
+
+  // Ensure canonical games like game-phrase01 are never lost on restore
+  for (const def of DEFAULT_GAMES) {
+    if (!isSampleGame(def) && !cloudGames.some(g => g.id === def.id)) {
+      cloudGames.push(def);
+    }
+  }
 
   // 3. Save to LocalStorage
   if (cloudGames.length > 0) {

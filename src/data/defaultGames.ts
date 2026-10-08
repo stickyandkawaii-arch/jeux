@@ -151,6 +151,47 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     },
     settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
     stats: { playsCount: 0, completionsCount: 0 }
+  },
+  {
+    id: 'game-valbrume01',
+    shortCode: 'VALBRU',
+    title: 'Phrase Codée : Valbrume, le village caché',
+    description: 'Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !',
+    gameType: 'coded_phrase',
+    category: 'Mots',
+    creatorName: 'Sticky & Kawaii',
+    themeColor: 'emerald',
+    createdAt: 1726507000000,
+    updatedAt: 1726507000000,
+    accessType: 'public',
+    isDraft: false,
+    featuredInHome: true,
+    data: {
+      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
+      author: "Les Chroniques de Valbrume",
+      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
+      symbolMap: {
+        'A': '🌸',
+        'B': '🌫️',
+        'C': '🌰',
+        'E': '🍄',
+        'F': '🌲',
+        'G': '🍀',
+        'H': '🌿',
+        'I': '⭐',
+        'L': '🍃',
+        'M': '⛰️',
+        'N': '🌙',
+        'O': '💎',
+        'R': '🦊',
+        'T': '🏕️',
+        'U': '🦉',
+        'V': '🏡'
+      },
+      showHiddenLettersClue: true
+    },
+    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
+    stats: { playsCount: 0, completionsCount: 0 }
   }
 ];
 
