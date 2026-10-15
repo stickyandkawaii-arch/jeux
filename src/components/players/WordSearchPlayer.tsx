@@ -695,7 +695,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     return (
       <div className="p-12 text-center text-slate-500 font-bold space-y-3">
         <RefreshCw className="w-8 h-8 mx-auto text-emerald-600 animate-spin" />
-        <p>Génération de votre grille unique de mots mêlés...</p>
+        <p>Génération de ta grille unique de mots mêlés...</p>
       </div>
     );
   }
@@ -827,7 +827,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
                 {/* 3. TEXT OR CAPTION */}
                 <div className={`text-slate-800 leading-snug font-medium ${found ? 'text-slate-500 text-[11px]' : 'text-xs'}`}>
-                  {m.text || m.definition || m.hint || (mediaType === 'image' ? "Identifiez ce que représente cette image" : mediaType === 'audio' ? "Identifiez ce que vous entendez" : "Définition mystère")}
+                  {m.text || m.definition || m.hint || (mediaType === 'image' ? "Identifiez ce que représente cette image" : mediaType === 'audio' ? "Identifiez ce que tu entends" : "Définition mystère")}
                 </div>
 
                 {/* REVEALED WORD WHEN FOUND */}
@@ -1076,7 +1076,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                   </span>
                 ) : (
                   <span className="text-[10px] font-black uppercase px-2.5 py-1 bg-purple-100 text-purple-800 rounded-lg border border-purple-200">
-                    À Vous de Deviner !
+                    À toi de deviner !
                   </span>
                 )}
               </div>

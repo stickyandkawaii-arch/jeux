@@ -11,7 +11,35 @@ dotenv.config();
 const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
 const SCORES_FILE = path.join(process.cwd(), "shared_scores.json");
 const SUBSCRIBERS_FILE = path.join(process.cwd(), "shared_subscribers.json");
+const DELETED_GAMES_FILE = path.join(process.cwd(), "deleted_games.json");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
+
+function loadDeletedGameIds(): string[] {
+  try {
+    if (fs.existsSync(DELETED_GAMES_FILE)) {
+      const content = fs.readFileSync(DELETED_GAMES_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed.map(s => String(s).toLowerCase().trim());
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveDeletedGameIds(ids: string[]) {
+  try {
+    fs.writeFileSync(DELETED_GAMES_FILE, JSON.stringify(Array.from(new Set(ids)), null, 2), "utf-8");
+  } catch (e) {}
+}
+
+function isDeletedGameServer(g: any): boolean {
+  if (!g) return false;
+  const deletedIds = loadDeletedGameIds();
+  if (deletedIds.length === 0) return false;
+  const id = String(g.id || '').toLowerCase().trim();
+  const shortCode = String(g.shortCode || '').toLowerCase().trim();
+  const rawId = id.replace('game-', '');
+  return deletedIds.includes(id) || deletedIds.includes(shortCode) || deletedIds.includes(rawId) || deletedIds.includes(`game-${rawId}`);
+}
 
 if (!fs.existsSync(BACKUPS_DIR)) {
   try { fs.mkdirSync(BACKUPS_DIR, { recursive: true }); } catch (e) {}
@@ -166,32 +194,45 @@ const DEFAULT_CANONICAL_GAMES = [
 
 function loadSharedGames(): any[] {
   let games: any[] = [];
+  let fileMatches = true;
   try {
     if (fs.existsSync(GAMES_FILE)) {
       const content = fs.readFileSync(GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
-        games = parsed.filter(g => !isSampleGameServer(g));
+        games = parsed.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g));
+        if (games.length !== parsed.length) {
+          fileMatches = false;
+        }
       }
+    } else {
+      fileMatches = false;
     }
   } catch (e) {
     console.error("Error reading shared_games.json:", e);
+    fileMatches = false;
   }
 
-  // Ensure default canonical games are always available
-  let dirty = false;
+  // Ensure default canonical games are always available IF NOT DELETED
+  let dirty = !fileMatches;
   for (const def of DEFAULT_CANONICAL_GAMES) {
+    if (isDeletedGameServer(def)) continue;
     const existing = games.find(g => g.id === def.id || (g.shortCode && g.shortCode === def.shortCode));
     if (!existing) {
       games.push(def);
       dirty = true;
     }
   }
-  if (dirty) {
-    saveSharedGames(games);
+
+  const finalGames = games
+    .filter(g => !isDeletedGameServer(g))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  if (dirty || !fs.existsSync(GAMES_FILE)) {
+    saveSharedGames(finalGames);
   }
 
-  return games;
+  return finalGames;
 }
 
 function saveSharedGames(games: any[]) {
@@ -629,8 +670,15 @@ async function startServer() {
   app.delete("/api/games/:id", (req, res) => {
     try {
       const { id } = req.params;
+      const cleanId = decodeURIComponent(id).trim();
+      const shortCode = cleanId.replace('game-', '');
+
+      let deletedIds = loadDeletedGameIds();
+      deletedIds.push(cleanId.toLowerCase(), shortCode.toLowerCase(), `game-${shortCode.toLowerCase()}`);
+      saveDeletedGameIds(deletedIds);
+
       let games = loadSharedGames();
-      games = games.filter(g => g.id !== id);
+      games = games.filter(g => !isDeletedGameServer(g) && g.id !== cleanId && g.id !== `game-${cleanId}` && g.shortCode !== cleanId && g.shortCode !== shortCode);
       saveSharedGames(games);
       res.json({ success: true });
     } catch (err: any) {
@@ -810,7 +858,7 @@ async function startServer() {
   app.post("/api/backup/save", (req, res) => {
     try {
       const { games, scores, subscribers } = req.body;
-      const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g)) : loadSharedGames();
+      const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g)) : loadSharedGames();
       const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
       const cleanSubscribers = Array.isArray(subscribers) ? subscribers : loadSharedSubscribers();
 

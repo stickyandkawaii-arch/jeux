@@ -43,8 +43,42 @@ export function formatLastSyncTime(timestamp: number | null): string {
   return `${date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${timeStr}`;
 }
 
+export const DELETED_GAMES_STORAGE_KEY = 'gamecraft_deleted_game_ids';
+
+export function getDeletedGameIds(): string[] {
+  try {
+    const raw = localStorage.getItem(DELETED_GAMES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(s => String(s).toLowerCase().trim()) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function addDeletedGameId(id: string) {
+  try {
+    const ids = getDeletedGameIds();
+    const cleanId = String(id || '').trim().toLowerCase();
+    const shortCode = cleanId.replace('game-', '');
+    const set = new Set([...ids, cleanId, shortCode, `game-${shortCode}`]);
+    localStorage.setItem(DELETED_GAMES_STORAGE_KEY, JSON.stringify(Array.from(set)));
+  } catch (e) {}
+}
+
+export function isGameDeleted(g: any): boolean {
+  if (!g) return false;
+  const deletedIds = getDeletedGameIds();
+  if (deletedIds.length === 0) return false;
+  const id = String(g.id || '').toLowerCase().trim();
+  const shortCode = String(g.shortCode || '').toLowerCase().trim();
+  const rawId = id.replace('game-', '');
+  return deletedIds.includes(id) || deletedIds.includes(shortCode) || deletedIds.includes(rawId) || deletedIds.includes(`game-${rawId}`);
+}
+
 export const isSampleGame = (g: any): boolean => {
   if (!g) return false;
+  if (isGameDeleted(g)) return true;
   const id = String(g.id || '').toLowerCase();
   const shortCode = String(g.shortCode || '').toLowerCase();
 
@@ -90,7 +124,7 @@ export async function performCloudSync(
   timestamp: number;
 }> {
   const now = Date.now();
-  const cleanGames = currentGames.filter(g => !isSampleGame(g));
+  const cleanGames = currentGames.filter(g => !isSampleGame(g) && !isGameDeleted(g));
   const cleanScores = currentScores || [];
   const cleanSubscribers = currentSubscribers || [];
 
@@ -189,7 +223,7 @@ export async function restoreFromCloud(): Promise<{
     if (resGames && resGames.ok) {
       const data = await resGames.json();
       if (data && data.games && Array.isArray(data.games)) {
-        cloudGames = data.games.filter((g: GameItem) => !isSampleGame(g));
+        cloudGames = data.games.filter((g: GameItem) => !isSampleGame(g) && !isGameDeleted(g));
         hasServerGames = true;
       }
     }
@@ -215,9 +249,10 @@ export async function restoreFromCloud(): Promise<{
 
         for (const d of gamesSnap.docs) {
           const gData = deserializeFromFirestore(d.data()) as GameItem;
-          // If server list is available and Firestore has a game doc that was deleted from server, delete from Firestore
-          if (serverIds && !serverIds.has(d.id)) {
+          // If server list is available and Firestore has a game doc that was deleted from server or marked deleted locally, delete from Firestore
+          if ((serverIds && !serverIds.has(d.id)) || isGameDeleted(gData)) {
             try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+            continue;
           } else if (gData && gData.id && !d.id.includes('sample') && !isSampleGame(gData)) {
             const existing = gameMap.get(gData.id);
             if (!existing) {
@@ -242,7 +277,7 @@ export async function restoreFromCloud(): Promise<{
             }
           }
         }
-        cloudGames = Array.from(gameMap.values());
+        cloudGames = Array.from(gameMap.values()).filter(g => !isGameDeleted(g)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       }
 
       const playsSnap = await getDocs(collection(db, 'plays'));
