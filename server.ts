@@ -226,7 +226,7 @@ function loadSharedGames(): any[] {
 
   const finalGames = games
     .filter(g => !isDeletedGameServer(g))
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   if (dirty || !fs.existsSync(GAMES_FILE)) {
     saveSharedGames(finalGames);

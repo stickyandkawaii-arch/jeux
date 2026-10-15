@@ -149,11 +149,11 @@ export async function performCloudSync(
         cleanGames.map(game => setDoc(doc(db, 'games', game.id), game))
       );
 
-      // Clean up deleted games in Firestore that are no longer in cleanGames
+      // Clean up deleted games in Firestore that are no longer in cleanGames or are marked deleted
       const gamesSnap = await getDocs(collection(db, 'games'));
       if (!gamesSnap.empty) {
         for (const d of gamesSnap.docs) {
-          if (!cleanIds.has(d.id)) {
+          if (!cleanIds.has(d.id) || isGameDeleted({ id: d.id })) {
             try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
           }
         }
@@ -277,7 +277,7 @@ export async function restoreFromCloud(): Promise<{
             }
           }
         }
-        cloudGames = Array.from(gameMap.values()).filter(g => !isGameDeleted(g)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        cloudGames = Array.from(gameMap.values()).filter(g => !isGameDeleted(g)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       }
 
       const playsSnap = await getDocs(collection(db, 'plays'));

@@ -15,7 +15,7 @@ import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore } from './firebase';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -280,7 +280,7 @@ export default function App() {
         completionsCount: 0,
         averageScore: 0
       }
-    })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
     // Update localStorage cache with sanitized games
     try {
@@ -687,14 +687,14 @@ export default function App() {
       // Cloud list is authoritative
       const cloudIds = new Set(cloudList.map(g => g.id));
       for (const cloudGame of cloudList) {
-        if (!isSampleGame(cloudGame)) {
+        if (!isSampleGame(cloudGame) && !isGameDeleted(cloudGame)) {
           map.set(cloudGame.id, cloudGame);
         }
       }
 
       // Merge local edits only for games present in Cloud or newly created locally by admin
       for (const localGame of currentList) {
-        if (!isSampleGame(localGame)) {
+        if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
           const existing = map.get(localGame.id);
           if (existing) {
             const localTime = localGame.updatedAt || localGame.createdAt || 0;
@@ -716,25 +716,28 @@ export default function App() {
 
       // Ensure all canonical DEFAULT_GAMES are always present
       for (const def of DEFAULT_GAMES) {
-        if (!isSampleGame(def) && !map.has(def.id)) {
+        if (!isSampleGame(def) && !isGameDeleted(def) && !map.has(def.id)) {
           map.set(def.id, sanitizeGameItem(def));
         }
       }
     } else {
       // Fallback only if no cloud list is returned
       for (const g of DEFAULT_GAMES) {
-        if (!isSampleGame(g)) {
+        if (!isSampleGame(g) && !isGameDeleted(g)) {
           map.set(g.id, g);
         }
       }
       for (const localGame of currentList) {
-        if (!isSampleGame(localGame)) {
+        if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
           map.set(localGame.id, localGame);
         }
       }
     }
 
-    return Array.from(map.values()).map(sanitizeGameItem).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    return Array.from(map.values())
+      .map(sanitizeGameItem)
+      .filter(g => !isSampleGame(g) && !isGameDeleted(g))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [currentUserEmail, isFirebaseAuthed]);
 
   // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
@@ -1079,7 +1082,7 @@ export default function App() {
     try {
       const result = await restoreFromCloud();
       if (result.games && result.games.length > 0) {
-        const sortedGames = [...result.games].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        const sortedGames = [...result.games].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         setGames(sortedGames);
         try {
           localStorage.setItem('gamecraft_games', JSON.stringify(sortedGames));
@@ -1334,7 +1337,7 @@ export default function App() {
       } else {
         updatedList = [gameWithTimestamp, ...prev];
       }
-      const sorted = updatedList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const sorted = updatedList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       try {
         localStorage.setItem('gamecraft_games', JSON.stringify(sorted));
       } catch (e) {}
