@@ -194,12 +194,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     return true;
   });
 
-  // Sort games by date: newest first
-  const gamesListToDisplay = [...filteredGames].sort((a, b) => {
-    const timeA = a.updatedAt || a.createdAt || 0;
-    const timeB = b.updatedAt || b.createdAt || 0;
-    return timeB - timeA;
-  });
+  // Sort games by date: newest first (chronological order)
+  const gamesListToDisplay = [...filteredGames].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   return (
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col select-none">

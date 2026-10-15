@@ -51,11 +51,11 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const isFeaturedGame = (g: GameItem) => 
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
-  // Only published games are visible to visitors, sorted newest first
+  // Only published games are visible to visitors, sorted newest first (chronological order)
   const publishedGames = React.useMemo(() => {
     return games
       .filter(g => !g.isDraft)
-      .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [games]);
 
   // Filter public games safely

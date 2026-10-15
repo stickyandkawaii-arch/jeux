@@ -63,6 +63,34 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     stats: { playsCount: 0, completionsCount: 0 }
   },
   {
+    id: "game-valbrume01",
+    shortCode: "VALBRU",
+    title: "Phrase Codée : Valbrume, le village caché",
+    description: "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
+    gameType: "coded_phrase",
+    category: "Mots",
+    creatorName: "Sticky & Kawaii",
+    themeColor: "emerald",
+    createdAt: 1726507000000,
+    updatedAt: 1726507000000,
+    accessType: "public",
+    isDraft: false,
+    featuredInHome: true,
+    data: {
+      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
+      author: "Les Chroniques de Valbrume",
+      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
+      symbolMap: {
+        'A': '🌸', 'B': '🌫️', 'C': '🌰', 'E': '🍄', 'F': '🌲', 'G': '🍀',
+        'H': '🌿', 'I': '⭐', 'L': '🍃', 'M': '⛰️', 'N': '🌙', 'O': '💎',
+        'R': '🦊', 'T': '🏕️', 'U': '🦉', 'V': '🏡'
+      },
+      showHiddenLettersClue: true
+    },
+    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
+    stats: { playsCount: 0, completionsCount: 0 }
+  },
+  {
     id: 'game-178868',
     shortCode: '178868',
     title: 'Gazette Septembre 2026',
@@ -88,110 +116,6 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
       playsCount: 0,
       completionsCount: 0
     }
-  },
-  {
-    id: 'game-maze01',
-    shortCode: 'LABY01',
-    title: 'Labyrinthe : La Course de l’Escargot',
-    description: 'Guide le petit escargot 🐌 à travers le dédale végétal jusqu’à la savoureuse feuille de salade dorée 🥬 !',
-    gameType: 'maze',
-    category: 'Logique',
-    creatorName: 'Sticky & Kawaii',
-    themeColor: 'emerald',
-    createdAt: 1726505000000,
-    updatedAt: 1726505000000,
-    accessType: 'public',
-    isDraft: false,
-    featuredInHome: false,
-    data: {
-      playerEmoji: "🐌",
-      goalEmoji: "🥬"
-    },
-    settings: { allowRetry: true, showLeaderboard: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: 'game-phrase01',
-    shortCode: 'CODE01',
-    title: 'Phrase Codée : Le Secret du Jardin',
-    description: 'Chaque symbole correspond à une lettre. Décodez le message secret de la Gazette !',
-    gameType: 'coded_phrase',
-    category: 'Mots',
-    creatorName: 'Sticky & Kawaii',
-    themeColor: 'amber',
-    createdAt: 1726506000000,
-    updatedAt: 1726506000000,
-    accessType: 'public',
-    isDraft: false,
-    featuredInHome: true,
-    data: {
-      text: "LE PETIT ESCARGOT SE PROMENE TRANQUILLEMENT DANS LE JARDIN FLEURI",
-      author: "The Snail's Gazette",
-      codedLetters: ['E', 'L', 'P', 'T', 'S', 'C', 'A', 'R', 'G', 'O', 'M', 'N', 'D', 'J', 'F', 'U', 'I'],
-      symbolMap: {
-        'A': '🌸',
-        'C': '🍄',
-        'D': '💎',
-        'E': '🐌',
-        'F': '🌿',
-        'G': '🍀',
-        'I': '⭐',
-        'J': '🔑',
-        'L': '☀️',
-        'M': '🧁',
-        'N': '🎀',
-        'O': '🌙',
-        'P': '🍓',
-        'Q': '🎈',
-        'R': '🐱',
-        'S': '🍩',
-        'T': '🥑',
-        'U': '🌼'
-      }
-    },
-    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: 'game-valbrume01',
-    shortCode: 'VALBRU',
-    title: 'Phrase Codée : Valbrume, le village caché',
-    description: 'Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !',
-    gameType: 'coded_phrase',
-    category: 'Mots',
-    creatorName: 'Sticky & Kawaii',
-    themeColor: 'emerald',
-    createdAt: 1726507000000,
-    updatedAt: 1726507000000,
-    accessType: 'public',
-    isDraft: false,
-    featuredInHome: true,
-    data: {
-      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
-      author: "Les Chroniques de Valbrume",
-      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
-      symbolMap: {
-        'A': '🌸',
-        'B': '🌫️',
-        'C': '🌰',
-        'E': '🍄',
-        'F': '🌲',
-        'G': '🍀',
-        'H': '🌿',
-        'I': '⭐',
-        'L': '🍃',
-        'M': '⛰️',
-        'N': '🌙',
-        'O': '💎',
-        'R': '🦊',
-        'T': '🏕️',
-        'U': '🦉',
-        'V': '🏡'
-      },
-      showHiddenLettersClue: true
-    },
-    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
-    stats: { playsCount: 0, completionsCount: 0 }
   }
 ];
 
@@ -200,6 +124,6 @@ export const DEFAULT_GAMES: GameItem[] = RAW_DEFAULT_GAMES.map(g => {
     ...g,
     isDraft: g.isDraft ?? false
   };
-});
+}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-export const GAZETTE_178868_GAME = DEFAULT_GAMES.find(g => g.id === 'game-178868') || DEFAULT_GAMES[1];
+export const GAZETTE_178868_GAME = DEFAULT_GAMES.find(g => g.id === 'game-178868') || DEFAULT_GAMES[2];

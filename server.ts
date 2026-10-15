@@ -97,72 +97,6 @@ const DEFAULT_CANONICAL_GAMES = [
     stats: { playsCount: 0, completionsCount: 0 }
   },
   {
-    id: "game-178868",
-    shortCode: "178868",
-    title: "Gazette Septembre 2026",
-    description: "Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.",
-    gameType: "slidingpuzzle",
-    category: "Logique",
-    creatorName: "Sticky & Kawaii",
-    themeColor: "rose",
-    createdAt: 1726488000000,
-    updatedAt: 1726488000000,
-    accessType: "members",
-    isDraft: false,
-    data: {
-      gridSize: 3,
-      imageUrl: "/assets/logo.png",
-      items: ["1", "2", "3", "4", "5", "6", "7", "8"]
-    },
-    settings: { allowRetry: true, showLeaderboard: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: "game-maze01",
-    shortCode: "LABY01",
-    title: "Labyrinthe : La Course de l’Escargot",
-    description: "Guide le petit escargot 🐌 à travers le dédale végétal jusqu’à la savoureuse feuille de salade dorée 🥬 !",
-    gameType: "maze",
-    category: "Logique",
-    creatorName: "Sticky & Kawaii",
-    themeColor: "emerald",
-    createdAt: 1726505000000,
-    updatedAt: 1726505000000,
-    accessType: "public",
-    isDraft: false,
-    featuredInHome: false,
-    data: { playerEmoji: "🐌", goalEmoji: "🥬" },
-    settings: { allowRetry: true, showLeaderboard: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: "game-phrase01",
-    shortCode: "CODE01",
-    title: "Phrase Codée : Le Secret du Jardin",
-    description: "Chaque symbole correspond à une lettre. Décodez le message secret de la Gazette !",
-    gameType: "coded_phrase",
-    category: "Mots",
-    creatorName: "Sticky & Kawaii",
-    themeColor: "amber",
-    createdAt: 1726506000000,
-    updatedAt: 1726506000000,
-    accessType: "public",
-    isDraft: false,
-    featuredInHome: true,
-    data: {
-      text: "LE PETIT ESCARGOT SE PROMENE TRANQUILLEMENT DANS LE JARDIN FLEURI",
-      author: "The Snail's Gazette",
-      codedLetters: ['E', 'L', 'P', 'T', 'S', 'C', 'A', 'R', 'G', 'O', 'M', 'N', 'D', 'J', 'F', 'U', 'I'],
-      symbolMap: {
-        'A': '🌸', 'C': '🍄', 'D': '💎', 'E': '🐌', 'F': '🌿', 'G': '🍀',
-        'I': '⭐', 'J': '🔑', 'L': '☀️', 'M': '🧁', 'N': '🎀', 'O': '🌙',
-        'P': '🍓', 'Q': '🎈', 'R': '🐱', 'S': '🍩', 'T': '🥑', 'U': '🌼'
-      }
-    },
-    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
     id: "game-valbrume01",
     shortCode: "VALBRU",
     title: "Phrase Codée : Valbrume, le village caché",
@@ -189,48 +123,55 @@ const DEFAULT_CANONICAL_GAMES = [
     },
     settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
     stats: { playsCount: 0, completionsCount: 0 }
+  },
+  {
+    id: "game-178868",
+    shortCode: "178868",
+    title: "Gazette Septembre 2026",
+    description: "Édition spéciale de la Gazette de Septembre 2026 ! Reconstitue le puzzle coulissant interactif en déplaçant les pièces.",
+    gameType: "slidingpuzzle",
+    category: "Logique",
+    creatorName: "Sticky & Kawaii",
+    themeColor: "rose",
+    createdAt: 1726488000000,
+    updatedAt: 1726488000000,
+    accessType: "members",
+    isDraft: false,
+    data: {
+      gridSize: 3,
+      imageUrl: "/assets/logo.png",
+      items: ["1", "2", "3", "4", "5", "6", "7", "8"]
+    },
+    settings: { allowRetry: true, showLeaderboard: true },
+    stats: { playsCount: 0, completionsCount: 0 }
   }
 ];
 
 function loadSharedGames(): any[] {
   let games: any[] = [];
-  let fileMatches = true;
+  let fileLoaded = false;
   try {
     if (fs.existsSync(GAMES_FILE)) {
       const content = fs.readFileSync(GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
         games = parsed.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g));
-        if (games.length !== parsed.length) {
-          fileMatches = false;
-        }
+        fileLoaded = true;
       }
-    } else {
-      fileMatches = false;
     }
   } catch (e) {
     console.error("Error reading shared_games.json:", e);
-    fileMatches = false;
   }
 
-  // Ensure default canonical games are always available IF NOT DELETED
-  let dirty = !fileMatches;
-  for (const def of DEFAULT_CANONICAL_GAMES) {
-    if (isDeletedGameServer(def)) continue;
-    const existing = games.find(g => g.id === def.id || (g.shortCode && g.shortCode === def.shortCode));
-    if (!existing) {
-      games.push(def);
-      dirty = true;
-    }
+  // Only fallback to canonical defaults if no games file exists or it was empty
+  if (!fileLoaded || games.length === 0) {
+    games = DEFAULT_CANONICAL_GAMES.filter(g => !isDeletedGameServer(g));
+    saveSharedGames(games);
   }
 
   const finalGames = games
     .filter(g => !isDeletedGameServer(g))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-  if (dirty || !fs.existsSync(GAMES_FILE)) {
-    saveSharedGames(finalGames);
-  }
 
   return finalGames;
 }
@@ -858,9 +799,32 @@ async function startServer() {
   app.post("/api/backup/save", (req, res) => {
     try {
       const { games, scores, subscribers } = req.body;
-      const cleanGames = Array.isArray(games) ? games.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g)) : loadSharedGames();
+      const cleanGames = (Array.isArray(games) ? games.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g)) : loadSharedGames())
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
       const cleanSubscribers = Array.isArray(subscribers) ? subscribers : loadSharedSubscribers();
+
+      if (Array.isArray(games)) {
+        // Any game previously known on the server that is NOT in cleanGames is marked as deleted
+        const previousGames = loadSharedGames();
+        const incomingIds = new Set(cleanGames.map(g => String(g.id || '').toLowerCase().trim()));
+        let deletedIds = loadDeletedGameIds();
+        let changed = false;
+
+        for (const prev of previousGames) {
+          const prevId = String(prev.id || '').toLowerCase().trim();
+          const prevShort = String(prev.shortCode || '').toLowerCase().trim();
+          const rawId = prevId.replace('game-', '');
+          if (prevId && !incomingIds.has(prevId) && !incomingIds.has(prevShort) && !incomingIds.has(rawId)) {
+            deletedIds.push(prevId, prevShort, rawId, `game-${rawId}`);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          saveDeletedGameIds(deletedIds);
+        }
+      }
 
       saveSharedGames(cleanGames);
       saveSharedScores(cleanScores);

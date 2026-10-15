@@ -225,69 +225,25 @@ function sanitizeGameItem(g: GameItem): GameItem {
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     const saved = localStorage.getItem('gamecraft_games');
-    const gameMap = new Map<string, GameItem>();
-
-    // 1. Load DEFAULT_GAMES first (which includes published games like Gazette and Récolte)
-    for (const defGame of DEFAULT_GAMES) {
-      if (!isSampleGame(defGame)) {
-        gameMap.set(defGame.id, sanitizeGameItem(defGame));
-      }
-    }
-
-    // 2. Merge saved games from localStorage
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          for (const rawItem of parsed) {
-            const item = sanitizeGameItem(rawItem);
-            if (item && item.id && !isSampleGame(item)) {
-              const def = gameMap.get(item.id);
-              if (!def) {
-                gameMap.set(item.id, item);
-              } else {
-                const itemTime = item.updatedAt || item.createdAt || 0;
-                const defTime = def.updatedAt || def.createdAt || 0;
-                const isDraftResolved = (def.isDraft === false || item.isDraft === false) ? false : (item.isDraft ?? def.isDraft);
-                if (itemTime > defTime) {
-                  gameMap.set(item.id, { ...def, ...item, isDraft: isDraftResolved });
-                } else {
-                  gameMap.set(item.id, { ...item, ...def, isDraft: isDraftResolved });
-                }
-              }
-            }
+          const valid = parsed
+            .map(sanitizeGameItem)
+            .filter(item => item && item.id && !isSampleGame(item) && !isGameDeleted(item))
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          if (valid.length > 0) {
+            return valid;
           }
         }
-      } catch (e) { /* ignore */ }
+      } catch (e) {}
     }
 
-    const list = Array.from(gameMap.values()).map(sanitizeGameItem);
-    const has178868 = list.some(g => g.id === 'game-178868' || g.shortCode === '178868');
-    if (!has178868) {
-      list.push(GAZETTE_178868_GAME);
-    }
-    // Also guarantee all canonical DEFAULT_GAMES (like game-phrase01) are never absent
-    for (const def of DEFAULT_GAMES) {
-      if (!isSampleGame(def) && !list.some(g => g.id === def.id)) {
-        list.push(sanitizeGameItem(def));
-      }
-    }
-
-    const finalList = list.filter(g => !isSampleGame(g)).map(g => ({
-      ...g,
-      stats: {
-        playsCount: 0,
-        completionsCount: 0,
-        averageScore: 0
-      }
-    })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-    // Update localStorage cache with sanitized games
-    try {
-      localStorage.setItem('gamecraft_games', JSON.stringify(finalList));
-    } catch (e) {}
-
-    return finalList;
+    // Default canonical games sorted chronologically (newest first)
+    return DEFAULT_GAMES
+      .filter(g => !isSampleGame(g) && !isGameDeleted(g))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   });
 
   const [isFirebaseAuthed, setIsFirebaseAuthed] = useState(false);
@@ -710,14 +666,6 @@ export default function App() {
             // Keep local un-synced games only if created by current admin
             map.set(localGame.id, localGame);
           }
-          // If not in cloud and not created by current admin, it was deleted in cloud - do not resurrect!
-        }
-      }
-
-      // Ensure all canonical DEFAULT_GAMES are always present
-      for (const def of DEFAULT_GAMES) {
-        if (!isSampleGame(def) && !isGameDeleted(def) && !map.has(def.id)) {
-          map.set(def.id, sanitizeGameItem(def));
         }
       }
     } else {
@@ -1323,12 +1271,69 @@ export default function App() {
     };
   }, [currentUserEmail]);
 
+  const triggerImmediateCloudSync = async (
+    targetGames: GameItem[],
+    deletedGameId?: string
+  ) => {
+    const cleanGames = targetGames
+      .filter(g => !isSampleGame(g) && !isGameDeleted(g))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    // Immediate visual notification
+    setSyncToast({
+      message: '☁️ Synchronisation immédiate avec le Cloud...',
+      type: 'success'
+    });
+
+    // 1. If a game was deleted, notify server DELETE endpoint
+    if (deletedGameId) {
+      try {
+        await fetch(`/api/games/${encodeURIComponent(deletedGameId)}`, { method: 'DELETE' });
+      } catch (e) {}
+    }
+
+    // 2. Direct server save (so any new or private browsing visitors immediately get the fresh list)
+    try {
+      await fetch('/api/backup/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          games: cleanGames,
+          scores,
+          subscribers: allSubscribers
+        })
+      });
+    } catch (e) {
+      console.warn("Immediate server save error:", e);
+    }
+
+    // 3. Full Cloud Sync (including Firestore with deleted game cleanup)
+    try {
+      const result = await performCloudSync(cleanGames, scores, allSubscribers);
+      setLastSyncTime(result.timestamp);
+      setSyncToast({
+        message: `☁️ Sauvegardé dans le Cloud (${cleanGames.length} jeux synchronisés) !`,
+        type: 'success'
+      });
+      setTimeout(() => setSyncToast(null), 3000);
+    } catch (e) {
+      console.warn("performCloudSync error:", e);
+      setSyncToast({
+        message: '☁️ Données sauvegardées sur le serveur.',
+        type: 'success'
+      });
+      setTimeout(() => setSyncToast(null), 3000);
+    }
+  };
+
   const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
     const gameWithTimestamp: GameItem = {
       ...savedGame,
+      createdAt: savedGame.createdAt || Date.now(),
       updatedAt: Date.now()
     } as any;
 
+    let updatedSortedList: GameItem[] = [];
     setGames(prev => {
       const exists = prev.some(g => g.id === gameWithTimestamp.id);
       let updatedList: GameItem[];
@@ -1338,6 +1343,7 @@ export default function App() {
         updatedList = [gameWithTimestamp, ...prev];
       }
       const sorted = updatedList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      updatedSortedList = sorted;
       try {
         localStorage.setItem('gamecraft_games', JSON.stringify(sorted));
       } catch (e) {}
@@ -1357,7 +1363,7 @@ export default function App() {
       }
     }
 
-    // Fallback sync to local server API
+    // Direct sync to local server API
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1367,6 +1373,9 @@ export default function App() {
     } catch (e) {
       console.warn("Could not sync game to server:", e);
     }
+
+    // Trigger immediate cloud sync
+    triggerImmediateCloudSync(updatedSortedList.length > 0 ? updatedSortedList : [gameWithTimestamp, ...games]);
   };
 
   const handleEditGame = (game: GameItem) => {
@@ -1381,12 +1390,14 @@ export default function App() {
     addDeletedGameId(gameId);
     const deletedShortCode = gameId.replace('game-', '');
 
+    let remainingGames: GameItem[] = [];
     setGames(prev => {
-      const updated = prev.filter(g => g.id !== gameId && g.shortCode !== deletedShortCode);
+      const updated = prev.filter(g => g.id !== gameId && g.shortCode !== deletedShortCode && g.id !== `game-${deletedShortCode}`);
+      remainingGames = updated.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       try {
-        localStorage.setItem('gamecraft_games', JSON.stringify(updated));
+        localStorage.setItem('gamecraft_games', JSON.stringify(remainingGames));
       } catch (e) {}
-      return updated;
+      return remainingGames;
     });
 
     setScores(prev => {
@@ -1401,18 +1412,22 @@ export default function App() {
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
         await deleteDoc(doc(db, 'games', gameId));
+        await deleteDoc(doc(db, 'games', deletedShortCode)).catch(() => {});
       } catch (e: any) {
         handleFirestoreError(e, OperationType.DELETE, `games/${gameId}`);
         console.warn("Could not delete game from Firestore:", e);
       }
     }
 
-    // Fallback delete on server API
+    // Direct delete on server API
     try {
       await fetch(`/api/games/${encodeURIComponent(gameId)}`, { method: 'DELETE' });
     } catch (e) {
       console.warn("Could not delete game on server:", e);
     }
+
+    // Trigger immediate cloud sync on deletion
+    triggerImmediateCloudSync(remainingGames, gameId);
   };
 
   const handleToggleDraft = async (gameToToggle: GameItem) => {
@@ -1420,13 +1435,13 @@ export default function App() {
     const updatedGame = { ...gameToToggle, isDraft: newDraftStatus, updatedAt: Date.now() };
     const updatedGames = games.map(g => 
       g.id === gameToToggle.id ? updatedGame : g
-    );
+    ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     setGames(updatedGames);
     try {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
-    // Fallback sync to local server API
+    // Direct sync to local server API
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1445,6 +1460,9 @@ export default function App() {
         console.warn("Could not update draft status in Firestore:", e);
       }
     }
+
+    // Immediate Cloud Sync
+    triggerImmediateCloudSync(updatedGames);
   };
 
   const handleToggleClubAccess = async (gameToToggle: GameItem) => {
@@ -1457,7 +1475,7 @@ export default function App() {
     };
     const updatedGames = games.map(g => 
       g.id === gameToToggle.id ? updatedGame : g
-    );
+    ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     setGames(updatedGames);
     if (playingGame && playingGame.id === gameToToggle.id) {
       setPlayingGame(updatedGame);
@@ -1483,6 +1501,9 @@ export default function App() {
         console.warn("Could not update access type in Firestore:", e);
       }
     }
+
+    // Immediate Cloud Sync
+    triggerImmediateCloudSync(updatedGames);
   };
 
   const handleToggleAccessType = async (gameToToggle: GameItem) => {
@@ -1495,7 +1516,7 @@ export default function App() {
     };
     const updatedGames = games.map(g => 
       g.id === gameToToggle.id ? updatedGame : g
-    );
+    ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     setGames(updatedGames);
     if (playingGame && playingGame.id === gameToToggle.id) {
       setPlayingGame(updatedGame);
@@ -1521,6 +1542,9 @@ export default function App() {
         console.warn("Could not update access type in Firestore:", e);
       }
     }
+
+    // Immediate Cloud Sync
+    triggerImmediateCloudSync(updatedGames);
   };
 
   const handleBulkDraft = async () => {
@@ -1545,7 +1569,7 @@ export default function App() {
           };
         }
         return { ...game, isDraft: true, updatedAt: Date.now() };
-      });
+      }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
       // Update in local state & localStorage
       setGames(updatedGames);
@@ -1567,6 +1591,10 @@ export default function App() {
         });
         await Promise.all(promises);
       }
+
+      // Immediate Cloud Sync
+      triggerImmediateCloudSync(updatedGames);
+
       alert("Opération terminée avec succès ! Tous les jeux sont désormais en brouillon, sauf 'Gazette Septembre 2026'.");
     } catch (err: any) {
       alert("Erreur lors de l'opération : " + err.message);
@@ -2662,7 +2690,7 @@ export default function App() {
                     (game.data?.text && String(game.data.text).toLowerCase().includes(searchQuery.toLowerCase()));
 
                   return matchesCategory && matchesGameType && matchesSearch;
-                });
+                }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
                 if (displayGames.length === 0) {
                   return (

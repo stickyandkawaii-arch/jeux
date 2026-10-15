@@ -124,7 +124,9 @@ export async function performCloudSync(
   timestamp: number;
 }> {
   const now = Date.now();
-  const cleanGames = currentGames.filter(g => !isSampleGame(g) && !isGameDeleted(g));
+  const cleanGames = currentGames
+    .filter(g => !isSampleGame(g) && !isGameDeleted(g))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const cleanScores = currentScores || [];
   const cleanSubscribers = currentSubscribers || [];
 
