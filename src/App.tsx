@@ -685,13 +685,14 @@ export default function App() {
 
     if (cloudList && cloudList.length > 0) {
       // Cloud list is authoritative
+      const cloudIds = new Set(cloudList.map(g => g.id));
       for (const cloudGame of cloudList) {
         if (!isSampleGame(cloudGame)) {
           map.set(cloudGame.id, cloudGame);
         }
       }
 
-      // Merge local edits for games that exist in Cloud OR were newly created locally
+      // Merge local edits only for games present in Cloud or newly created locally by admin
       for (const localGame of currentList) {
         if (!isSampleGame(localGame)) {
           const existing = map.get(localGame.id);
@@ -705,14 +706,15 @@ export default function App() {
             } else {
               map.set(localGame.id, { ...localGame, ...existing, isDraft: isDraftResolved });
             }
-          } else {
-            // CRITICAL FIX: Keep newly created/saved local games that aren't yet in Cloud!
+          } else if (!cloudIds.has(localGame.id) && currentUserEmail && isAdminEmail(currentUserEmail)) {
+            // Keep local un-synced games only if created by current admin
             map.set(localGame.id, localGame);
           }
+          // If not in cloud and not created by current admin, it was deleted in cloud - do not resurrect!
         }
       }
 
-      // Ensure all canonical DEFAULT_GAMES (including game-phrase01) are always present
+      // Ensure all canonical DEFAULT_GAMES are always present
       for (const def of DEFAULT_GAMES) {
         if (!isSampleGame(def) && !map.has(def.id)) {
           map.set(def.id, sanitizeGameItem(def));
@@ -743,13 +745,15 @@ export default function App() {
       try {
         // 1. Fetch games from both Server API and Firestore for complete cloud synchronization
         const cloudGamesList: GameItem[] = [];
+        let hasServerGames = false;
 
-        // 1a. Server API games
+        // 1a. Server API games (authoritative)
         try {
           const res = await fetch('/api/games');
           if (res.ok) {
             const data = await res.json();
             if (data && Array.isArray(data.games)) {
+              hasServerGames = true;
               data.games.forEach((g: GameItem) => {
                 if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
               });
@@ -763,10 +767,16 @@ export default function App() {
           if (!gamesSnap.empty) {
             const existingMap = new Map<string, GameItem>();
             cloudGamesList.forEach(g => existingMap.set(g.id, g));
+            const serverIds = hasServerGames ? new Set(cloudGamesList.map(g => g.id)) : null;
 
             gamesSnap.docs.forEach(d => {
               const gData = deserializeFromFirestore(d.data()) as GameItem;
               if (gData && gData.id && !isSampleGame(gData)) {
+                // If server has a backup list, ignore any Firestore game not present on server (deleted games)
+                if (serverIds && !serverIds.has(d.id)) {
+                  try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+                  return;
+                }
                 const existing = existingMap.get(gData.id);
                 if (!existing) {
                   existingMap.set(gData.id, gData);
