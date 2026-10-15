@@ -429,7 +429,7 @@ export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setDat
                 <span>Combinaison fixe prédéfinie</span>
               </div>
               <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Tous les joueurs tentent de percer le même code secret précis que vous déterminez.
+                Tous les joueurs tentent de percer le même code secret précis que tu détermines.
               </div>
             </div>
           </label>

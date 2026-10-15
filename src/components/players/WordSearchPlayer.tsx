@@ -154,9 +154,11 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const [isFinished, setIsFinished] = useState(false);
   const [versionCounter, setVersionCounter] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
 
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const exportContainerRef = useRef<HTMLDivElement>(null);
+  const offscreenExportRef = useRef<HTMLDivElement>(null);
 
   // Initialize grid: regenerate on each visit if requested, or load savedGrid
   const initGrid = () => {
@@ -661,19 +663,20 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     }, 8000);
   };
 
-  // Export grid to PNG (La planche + Les mots à chercher + Watermark "Tous droits réservés à Sticky and kawaii")
-  const handleExportPNG = async () => {
-    const targetEl = exportContainerRef.current || gridContainerRef.current;
+  // Export grid to PNG (Supporte formats A4 et A5 avec container haute définition)
+  const handleExportPNG = async (selectedFormat: 'a4' | 'a5' = exportFormat) => {
+    const targetEl = offscreenExportRef.current || exportContainerRef.current || gridContainerRef.current;
     if (!targetEl) return;
     setIsExporting(true);
     try {
       await new Promise(r => setTimeout(r, 200));
       const dataUrl = await toPng(targetEl, {
         backgroundColor: '#ffffff',
-        pixelRatio: 2
+        pixelRatio: selectedFormat === 'a5' ? 3 : 2.5
       });
       const link = document.createElement('a');
-      link.download = `${title || 'mots_meles'}_fiche.png`;
+      const safeTitle = (title || 'mots_meles').toLowerCase().replace(/[^a-z0-9]/g, '_');
+      link.download = `${safeTitle}_fiche_${selectedFormat.toUpperCase()}.png`;
       link.href = dataUrl;
       link.click();
     } catch (err) {
@@ -960,17 +963,46 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             <span>Rejouer</span>
           </button>
 
-          {/* EXPORT BUTTON */}
+          {/* EXPORT BUTTON AVEC CHOIX FORMAT A4 / A5 */}
           {allowPngDownload !== false && (
-            <button
-              type="button"
-              onClick={handleExportPNG}
-              disabled={isExporting}
-              title="Télécharger la fiche image (Planche + Mots à chercher)"
-              className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1 bg-stone-100 p-0.5 rounded-full border border-stone-200">
+              <div className="flex items-center text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a4')}
+                  className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                    exportFormat === 'a4'
+                      ? 'bg-white text-slate-900 shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A4 (Standard 210×297 mm)"
+                >
+                  A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a5')}
+                  className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                    exportFormat === 'a5'
+                      ? 'bg-sky-600 text-white shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A5 (Carnet / Demi-page 148×210 mm)"
+                >
+                  A5
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleExportPNG(exportFormat)}
+                disabled={isExporting}
+                title={`Télécharger la fiche PNG (${exportFormat.toUpperCase()})`}
+                className="p-1.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 shrink-0 flex items-center gap-1 text-[11px] font-black"
+              >
+                <Download className="w-3.5 h-3.5 text-sky-600" />
+                <span className="hidden md:inline">{isExporting ? '...' : `PNG ${exportFormat.toUpperCase()}`}</span>
+              </button>
+            </div>
           )}
 
           {/* PRINT BUTTON */}
@@ -1051,7 +1083,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               
               <h3 className="text-base sm:text-lg font-black text-purple-950">
                 {isWordFoundState 
-                  ? "🎉 Félicitations ! Vous avez découvert le mot secret !" 
+                  ? "🎉 Félicitations ! Tu as découvert le mot secret !" 
                   : revealHiddenWord 
                   ? "Voici le mot mystère qu'il fallait découvrir :"
                   : "Tous les mots sont trouvés ! Quel est le mot secret ?"}
@@ -1138,7 +1170,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs font-semibold text-purple-900">
                   {isWordFoundState 
-                    ? "🎉 Bravo ! Vous avez découvert le mot secret ! Prenez le temps d'observer la grille terminée." 
+                    ? "🎉 Bravo ! Tu as découvert le mot secret ! Prends le temps d'observer la grille terminée." 
                     : "Partie terminée. La solution a été révélée."}
                 </p>
                 {isWordFoundState && (
@@ -1433,7 +1465,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           <p className="text-sm font-medium text-emerald-800 max-w-md mx-auto">
             {hiddenWord ? (
               <>
-                Bravo ! Vous avez trouvé tous les mots de la grille et résolu la solution cachée{' '}
+                Bravo ! Tu as trouvé tous les mots de la grille et résolu la solution cachée{' '}
                 <span className="font-extrabold text-purple-700 underline decoration-wavy">
                   {hiddenWord}
                 </span>{' '}
@@ -1441,7 +1473,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               </>
             ) : (
               <>
-                Félicitations ! Vous avez déniché tous les mots de la grille en {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s.
+                Félicitations ! Tu as déniché tous les mots de la grille en {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s.
               </>
             )}
           </p>
@@ -1498,6 +1530,98 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
           </div>
         </div>
       )}
+
+      {/* OFFSCREEN PRINTABLE / PNG EXPORT CONTAINER (FORMAT A4 / A5) */}
+      <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
+        <div
+          ref={offscreenExportRef}
+          className={`${
+            exportFormat === 'a5'
+              ? 'w-[595px] p-5 space-y-4 bg-white text-slate-900 font-sans border border-stone-300'
+              : 'w-[800px] p-8 space-y-6 bg-white text-slate-900 font-sans border border-stone-300'
+          }`}
+          style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
+        >
+          {/* HEADER FICHE */}
+          <div className="flex items-center justify-between border-b-2 border-sky-400 pb-3">
+            <div className="flex items-center gap-3">
+              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center font-bold shadow-xs`}>
+                🔍
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-sky-600 uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    exportFormat === 'a5'
+                      ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                      : 'bg-stone-100 text-stone-700 border border-stone-200'
+                  }`}>
+                    {exportFormat === 'a5' ? 'Format A5 (Carnet)' : 'Format A4'}
+                  </span>
+                </div>
+                <h1 className={`${exportFormat === 'a5' ? 'text-xl' : 'text-2xl'} font-black text-slate-900 tracking-tight leading-tight`}>
+                  {title || 'Mots Mêlés'}
+                </h1>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-xs font-bold text-slate-500">
+                {gridData?.placedWords.length} mots à retrouver
+              </span>
+              {description && (
+                <p className="text-xs font-medium text-slate-600 max-w-[220px] truncate mt-0.5">
+                  {description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* GRID DISPLAY */}
+          <div className="flex justify-center p-3 bg-stone-50 rounded-2xl border border-stone-200">
+            <div
+              className="grid gap-1"
+              style={{
+                gridTemplateColumns: `repeat(${gridData?.size || 10}, ${exportFormat === 'a5' ? '24px' : '30px'})`
+              }}
+            >
+              {gridData?.grid.map((row, rIdx) =>
+                row.map((letter, cIdx) => (
+                  <div
+                    key={`ws-print-${rIdx}-${cIdx}`}
+                    className={`${
+                      exportFormat === 'a5' ? 'w-6 h-6 text-xs' : 'w-7.5 h-7.5 text-sm'
+                    } flex items-center justify-center font-bold bg-white text-slate-900 rounded-md border border-stone-200 shadow-2xs select-none`}
+                  >
+                    {letter || ''}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* PLACED WORDS LIST */}
+          <div className={`${exportFormat === 'a5' ? 'p-3' : 'p-4'} bg-white rounded-2xl border border-stone-200 space-y-2`}>
+            <span className="text-xs font-black uppercase text-slate-800 tracking-wider block">
+              Mots à chercher :
+            </span>
+            <div className={`grid ${exportFormat === 'a5' ? 'grid-cols-3 gap-1.5' : 'grid-cols-4 gap-2'} text-center`}>
+              {gridData?.placedWords.map((p, idx) => (
+                <div
+                  key={`ws-word-${idx}`}
+                  className={`${exportFormat === 'a5' ? 'py-1 px-2 text-[11px]' : 'py-1.5 px-2.5 text-xs'} bg-slate-50 rounded-lg border border-slate-200 font-extrabold text-slate-800`}
+                >
+                  {p.originalWord}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* WATERMARK FOOTER */}
+          <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
+            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
+          </div>
+        </div>
+      </div>
 
     </div>
   );

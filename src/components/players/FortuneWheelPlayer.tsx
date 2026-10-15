@@ -163,7 +163,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     if (singleAttemptOnly) {
       try {
         if (localStorage.getItem(`wheel_attempt_completed_${gameId}`)) {
-          setCooldownMessage("Vous avez déjà effectué votre tentative unique pour cette roue.");
+          setCooldownMessage("Tu as déjà effectué ta tentative unique pour cette roue.");
           return;
         }
       } catch (e) {}
@@ -183,7 +183,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
 
           if (now - lastSpin < cooldownPeriod) {
             const nextDate = new Date(lastSpin + cooldownPeriod);
-            setCooldownMessage(`Vous avez déjà tourné la roue récemment ! Prochain tour le ${nextDate.toLocaleDateString('fr-FR')} à ${nextDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`);
+            setCooldownMessage(`Tu as déjà tourné la roue récemment ! Prochain tour le ${nextDate.toLocaleDateString('fr-FR')} à ${nextDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`);
             return;
           }
         }
@@ -213,8 +213,8 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
           if (now - lastSpin < cooldownPeriod) {
             const nextDate = new Date(lastSpin + cooldownPeriod);
             const formatted = frequencyLimit === 'once_per_account' 
-              ? "Vous avez déjà participé à cette roue de la fortune avec cette adresse e-mail."
-              : `Vous avez déjà tourné la roue récemment ! Prochain tour disponible le ${nextDate.toLocaleDateString('fr-FR')} à ${nextDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`;
+              ? "Tu as déjà participé à cette roue de la fortune avec cette adresse e-mail."
+              : `Tu as déjà tourné la roue récemment ! Prochain tour disponible le ${nextDate.toLocaleDateString('fr-FR')} à ${nextDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`;
             setCooldownMessage(formatted);
             return;
           }
@@ -841,7 +841,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
               /* EXCLUSIVEMENT PAR EMAIL : LE LOT NE S'AFFICHE PAS SUR L'ÉCRAN */
               <div className="space-y-3">
                 <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  🎁 Vous venez de remporter un Lot Surprise !
+                  🎁 Tu viens de remporter un Lot Surprise !
                 </h2>
                 
                 <div className="p-6 rounded-3xl border-2 border-dashed border-[#F59E0B] bg-gradient-to-br from-amber-50 to-orange-50 text-slate-800 space-y-2 shadow-xs">
@@ -850,7 +850,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                   </div>
                   <h3 className="text-lg font-black text-amber-950">Lot Secret Expédié par E-mail</h3>
                   <p className="text-xs text-amber-900 leading-relaxed font-medium">
-                    Ce lot exclusif est envoyé directement par e-mail afin de vous réserver une surprise magique lors de l'ouverture de votre boîte de réception !
+                    Ce lot exclusif est envoyé directement par e-mail afin de te réserver une surprise magique lors de l'ouverture de ta boîte de réception !
                   </p>
                 </div>
               </div>
@@ -858,7 +858,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
               /* AFFICHAGE CLASSIQUE SUR ÉCRAN */
               <div className="space-y-2">
                 <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  {winningSegment?.isWin ? '🎉 Vous venez de remporter :' : '🥺 Pas de chance cette fois !'}
+                  {winningSegment?.isWin ? '🎉 Tu viens de remporter :' : '🥺 Pas de chance cette fois !'}
                 </h2>
                 
                 <div 
@@ -877,7 +877,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
             {!isEmailOnlyLot && winningSegment?.isWin && winningSegment?.prizeCode && (
               <div className="p-5 bg-gradient-to-br from-[#FFF5F7] to-white border-2 border-dashed border-[#FF758F] rounded-3xl space-y-3">
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#E11D48] block">
-                  Votre Code Promo Immédiat :
+                  Ton Code Promo Immédiat :
                 </span>
 
                 <div className="flex items-center justify-center gap-3">
@@ -907,7 +907,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
               <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-medium space-y-1">
                 <div className="flex items-center justify-center gap-2 font-bold text-emerald-800">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Votre lot et votre code ont été envoyés avec succès à :</span>
+                  <span>Ton lot et ton code ont été envoyés avec succès à :</span>
                 </div>
                 <div className="font-mono font-bold text-slate-800">{email}</div>
               </div>
@@ -962,7 +962,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
             ) : postSpinSubmitted ? (
               <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 animate-fade-in">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Merci ! Votre lot a été expédié avec succès à {postSpinEmail}. Consultez votre boîte de réception !</span>
+                <span>Merci ! Ton lot a été expédié avec succès à {postSpinEmail}. Consulte ta boîte de réception !</span>
               </div>
             ) : null}
 

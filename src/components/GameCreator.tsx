@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle, Scissors } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
@@ -27,6 +27,7 @@ import { KakuroEditor } from './editors/KakuroEditor';
 import { SecretCodeEditor } from './editors/SecretCodeEditor';
 import { MazeEditor } from './editors/MazeEditor';
 import { CodedPhraseEditor } from './editors/CodedPhraseEditor';
+import { TextAjoureEditor } from './editors/TextAjoureEditor';
 import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
 import { getGameCategory } from '../utils/categoriesAndUrls';
 
@@ -75,6 +76,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
   const [allowPngDownload, setAllowPngDownload] = useState<boolean>(initialGame?.settings?.allowPngDownload ?? true);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
 
   // Filter & Search states for Game Model selection
   const [templateCategoryFilter, setTemplateCategoryFilter] = useState<'all' | 'mots' | 'logique' | 'visuel' | 'reflexion' | 'aventure'>('all');
@@ -523,7 +525,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     else if (gameType === 'nonogram') {
        gameData = nonogramData;
     }
-    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase'].includes(gameType)) {
+    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase', 'text_ajoure'].includes(gameType)) {
        gameData = customGameData || initialGame?.data || {};
     }
     return gameData;
@@ -582,12 +584,13 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     handleSaveWithDraftStatus();
   };
 
-  const handleExportPNG = async () => {
+  const handleExportPNG = async (selectedFormat: 'a4' | 'a5' = exportFormat) => {
     if (gridRef.current) {
       try {
-        const dataUrl = await toPng(gridRef.current, { backgroundColor: '#ffffff', pixelRatio: 2 });
+        const dataUrl = await toPng(gridRef.current, { backgroundColor: '#ffffff', pixelRatio: selectedFormat === 'a5' ? 2.5 : 2 });
         const link = document.createElement('a');
-        link.download = `logigramme-${title || 'grille'}.png`;
+        const safeTitle = (title || 'grille').toLowerCase().replace(/[^a-z0-9]/g, '_');
+        link.download = `logigramme-${safeTitle}_${selectedFormat.toUpperCase()}.png`;
         link.href = dataUrl;
         link.click();
       } catch (err) {
@@ -720,6 +723,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     // Mots & Lettres
     { type: 'wordsearch', label: 'Mots Mêlés', icon: BookOpen, category: 'mots', tag: 'Grille de lettres' },
     { type: 'coded_phrase', label: 'Phrase Codée (Symboles)', icon: KeyRound, category: 'mots', tag: '1 symbole = 1 lettre' },
+    { type: 'text_ajoure', label: 'Texte Ajouré & Pochoir', icon: Scissors, category: 'mots', tag: 'Grille cachée & pochoir' },
     { type: 'cryptogram', label: 'Cryptogramme', icon: HelpCircle, category: 'mots', tag: 'Chiffre secret' },
     { type: 'crossword', label: 'Mots Croisés', icon: Gamepad2, category: 'mots', tag: 'Définitions' },
     { type: 'hangman', label: 'Le Pendu', icon: HelpCircle, category: 'mots', tag: 'Lettre par lettre' },
@@ -1461,6 +1465,9 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   {gameType === 'coded_phrase' && (
                     <CodedPhraseEditor data={customGameData} setData={setCustomGameData} />
                   )}
+                  {gameType === 'text_ajoure' && (
+                    <TextAjoureEditor data={customGameData} setData={setCustomGameData} />
+                  )}
                   {gameType === 'cryptogram' && (
                     <CryptogramEditor
                       data={customGameData || cryptogramData}
@@ -1743,15 +1750,39 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                 </button>
 
                 {gameType === 'logigramme' && (
-                  <button
-                    type="button"
-                    onClick={handleExportPNG}
-                    className="px-4 py-3 bg-purple-100 hover:bg-purple-200 text-purple-700 font-extrabold rounded-2xl text-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                    title="Télécharger une version image PNG pour impression"
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                    <span>Exporter PNG</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 bg-purple-50 p-1 rounded-2xl border border-purple-200">
+                    <div className="flex bg-white px-1 py-0.5 rounded-lg border border-purple-200 text-xs font-black">
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat('a4')}
+                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                          exportFormat === 'a4' ? 'bg-purple-600 text-white font-black' : 'text-purple-700'
+                        }`}
+                        title="Format A4 (210×297 mm)"
+                      >
+                        A4
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat('a5')}
+                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                          exportFormat === 'a5' ? 'bg-purple-600 text-white font-black' : 'text-purple-700'
+                        }`}
+                        title="Format A5 (Carnet 148×210 mm)"
+                      >
+                        A5
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleExportPNG(exportFormat)}
+                      className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+                      title={`Télécharger une version image PNG (${exportFormat.toUpperCase()}) pour impression`}
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Exporter PNG ({exportFormat.toUpperCase()})</span>
+                    </button>
+                  </div>
                 )}
 
                 <div className="flex gap-2">

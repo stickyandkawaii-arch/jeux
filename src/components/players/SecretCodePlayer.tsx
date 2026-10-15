@@ -483,7 +483,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
                 Félicitations, Code Secret Découvert !
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 font-medium">
-                Vous avez percé le mystère en <strong className="text-slate-900 font-black">{history.length} tentative(s)</strong> et <strong className="text-slate-900 font-black">{Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s</strong> !
+                Tu as percé le mystère en <strong className="text-slate-900 font-black">{history.length} tentative(s)</strong> et <strong className="text-slate-900 font-black">{Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s</strong> !
               </p>
             </div>
 
@@ -520,7 +520,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
             <div className="text-3xl">🔒</div>
             <div className="space-y-1">
               <h3 className="text-base font-black text-rose-800">Le coffre reste verrouillé !</h3>
-              <p className="text-xs text-rose-600">Vous avez épuisé vos {maxAttempts} tentatives.</p>
+              <p className="text-xs text-rose-600">Tu as épuisé tes {maxAttempts} tentatives.</p>
             </div>
             
             <div className="p-3 bg-white rounded-2xl border border-rose-200 inline-block shadow-2xs">

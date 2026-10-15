@@ -427,17 +427,18 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
     }
   };
 
-  // Export Nonogram Grid as PNG Image (Download ready for print or sharing)
-  const handleExportPNG = (isSolution: boolean) => {
+  // Export Nonogram Grid as PNG Image (Download ready for print or sharing, supporte A4 et A5)
+  const handleExportPNG = (isSolution: boolean, chosenFormat: 'a4' | 'a5' = (preset === 'a5' ? 'a5' : 'a4')) => {
+    const isA5 = chosenFormat === 'a5';
     const canvas = document.createElement('canvas');
-    const cellSize = 28;
+    const cellSize = isA5 ? 24 : 28;
     const maxCluesCol = Math.max(...colClues.map(c => c.length), 1);
     const maxCluesRow = Math.max(...rowClues.map(r => r.length), 1);
-    const topCluesHeight = Math.max(maxCluesCol * 18 + 15, 60);
-    const leftCluesWidth = Math.max(maxCluesRow * 18 + 15, 70);
+    const topCluesHeight = Math.max(maxCluesCol * (isA5 ? 16 : 18) + 15, isA5 ? 55 : 60);
+    const leftCluesWidth = Math.max(maxCluesRow * (isA5 ? 16 : 18) + 15, isA5 ? 60 : 70);
 
-    const canvasWidth = leftCluesWidth + gridSize * cellSize + 40;
-    const canvasHeight = topCluesHeight + gridSize * cellSize + 100;
+    const canvasWidth = leftCluesWidth + gridSize * cellSize + (isA5 ? 30 : 40);
+    const canvasHeight = topCluesHeight + gridSize * cellSize + (isA5 ? 85 : 100);
 
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
@@ -448,18 +449,26 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-    // Title
+    // Title & Badge
     ctx.fillStyle = '#0F172A';
-    ctx.font = 'bold 18px sans-serif';
+    ctx.font = isA5 ? 'bold 16px sans-serif' : 'bold 18px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       isSolution ? `${puzzleTitle} (Solution)` : puzzleTitle,
       canvasWidth / 2,
-      35
+      28
     );
 
-    const startX = leftCluesWidth + 20;
-    const startY = topCluesHeight + 50;
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(
+      isA5 ? 'Format A5 (Carnet 148×210 mm) • The Snail\'s Gazette' : 'Format A4 (210×297 mm) • The Snail\'s Gazette',
+      canvasWidth / 2,
+      44
+    );
+
+    const startX = leftCluesWidth + (isA5 ? 15 : 20);
+    const startY = topCluesHeight + (isA5 ? 40 : 50);
 
     // Draw Column Clues
     ctx.font = 'bold 11px sans-serif';
@@ -533,7 +542,7 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
 
     const dataUrl = canvas.toDataURL('image/png');
     const link = document.createElement('a');
-    link.download = `${puzzleTitle.replace(/\s+/g, '_')}_${isSolution ? 'solution' : 'grille'}.png`;
+    link.download = `${puzzleTitle.replace(/\s+/g, '_')}_${isSolution ? 'solution' : 'grille'}_${chosenFormat.toUpperCase()}.png`;
     link.href = dataUrl;
     link.click();
   };
@@ -932,22 +941,45 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
           <div className="text-xs text-slate-500 font-medium">
             💡 Vous pouvez aussi exporter des versions images haute résolution prêtes pour l'impression papier.
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+              <span className="text-[10px] text-slate-500 px-1 uppercase font-black">Format :</span>
+              <button
+                type="button"
+                onClick={() => setPreset('a4')}
+                className={`px-2 py-0.5 rounded-lg transition-all cursor-pointer ${
+                  preset !== 'a5' ? 'bg-white text-slate-900 shadow-2xs font-black' : 'text-slate-500'
+                }`}
+                title="Format A4 (Standard 210×297 mm)"
+              >
+                A4
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreset('a5')}
+                className={`px-2 py-0.5 rounded-lg transition-all cursor-pointer ${
+                  preset === 'a5' ? 'bg-purple-600 text-white shadow-2xs font-black' : 'text-slate-500'
+                }`}
+                title="Format A5 (Carnet 148×210 mm)"
+              >
+                A5
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => handleExportPNG(false)}
+              onClick={() => handleExportPNG(false, preset === 'a5' ? 'a5' : 'a4')}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Download className="w-3.5 h-3.5 text-sky-600" />
-              <span>Télécharger Grille Vierge (PNG)</span>
+              <span>Grille Vierge ({preset === 'a5' ? 'A5' : 'A4'})</span>
             </button>
             <button
               type="button"
-              onClick={() => handleExportPNG(true)}
+              onClick={() => handleExportPNG(true, preset === 'a5' ? 'a5' : 'a4')}
               className="px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Download className="w-3.5 h-3.5 text-purple-600" />
-              <span>Télécharger Solution (PNG)</span>
+              <span>Solution ({preset === 'a5' ? 'A5' : 'A4'})</span>
             </button>
           </div>
         </div>

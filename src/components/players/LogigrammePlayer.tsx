@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { RotateCcw, Clock, Check, HelpCircle, Sparkles, CheckCircle2, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { RotateCcw, Clock, Check, HelpCircle, Sparkles, CheckCircle2, X, Download } from 'lucide-react';
+import { toPng } from 'html-to-image';
 
 interface Category {
   name: string;
@@ -15,6 +16,7 @@ interface LogigrammePlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => void;
   isPaused?: boolean;
+  allowPngDownload?: boolean;
 }
 
 const DEFAULT_CATEGORIES: Category[] = [
@@ -35,7 +37,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  allowPngDownload = true
 }) => {
   const categories = useMemo<Category[]>(() => {
     if (gameData?.categories && Array.isArray(gameData.categories) && gameData.categories.length >= 2) {
@@ -58,6 +61,31 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   const [seconds, setSeconds] = useState(0);
   const [isCompleted, setIsCompleted] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
+  const [isExporting, setIsExporting] = useState(false);
+
+  const printableRef = useRef<HTMLDivElement>(null);
+
+  const handleExportPNG = async (selectedFormat: 'a4' | 'a5' = exportFormat) => {
+    if (!printableRef.current) return;
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 200));
+      const dataUrl = await toPng(printableRef.current, {
+        backgroundColor: '#ffffff',
+        pixelRatio: selectedFormat === 'a5' ? 2.5 : 2
+      });
+      const link = document.createElement('a');
+      const safeTitle = (title || 'logigramme').toLowerCase().replace(/[^a-z0-9]/g, '_');
+      link.download = `logigramme_${safeTitle}_${selectedFormat.toUpperCase()}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.error('Erreur export PNG logigramme:', err);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
@@ -111,7 +139,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
       setIsCompleted(true);
       onComplete(0, 0, seconds, { moves });
     } else {
-      setFeedback("Continuez vos déductions ! Placez des coches vertes (O) pour chaque paire confirmée.");
+      setFeedback("Continue tes déductions ! Place des coches vertes (O) pour chaque paire confirmée.");
       setTimeout(() => setFeedback(null), 4000);
     }
   };
@@ -139,10 +167,51 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
             {moves} coups
           </div>
 
+          {allowPngDownload && (
+            <div className="flex items-center gap-1 bg-stone-100 p-0.5 rounded-full border border-stone-200">
+              <div className="flex items-center text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a4')}
+                  className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                    exportFormat === 'a4'
+                      ? 'bg-white text-slate-900 shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A4 (Standard 210×297 mm)"
+                >
+                  A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a5')}
+                  className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                    exportFormat === 'a5'
+                      ? 'bg-purple-600 text-white shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A5 (Carnet / Demi-page 148×210 mm)"
+                >
+                  A5
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleExportPNG(exportFormat)}
+                disabled={isExporting}
+                title={`Télécharger la fiche PNG (${exportFormat.toUpperCase()})`}
+                className="p-1.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 shrink-0 flex items-center gap-1 text-[11px] font-black"
+              >
+                <Download className="w-3.5 h-3.5 text-purple-600" />
+                <span className="hidden sm:inline">{isExporting ? '...' : `PNG ${exportFormat.toUpperCase()}`}</span>
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleReset}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             title="Réinitialiser"
           >
             <RotateCcw className="w-4 h-4" />
@@ -162,7 +231,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-800 flex items-center gap-2">
           <span>📜</span> Indices et Énigmes ({clues.length})
         </h3>
-        <p className="text-[11px] text-slate-500">Cochez les indices au fur et à mesure de vos déductions pour vous repérer.</p>
+        <p className="text-[11px] text-slate-500">Coche les indices au fur et à mesure de tes déductions pour te repérer.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
           {clues.map((clue, idx) => {
             const isChecked = !!checkedClues[idx];
@@ -294,11 +363,78 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
           <div>
             <h3 className="text-xl font-black text-slate-800">Félicitations ! Énigme Résolue !</h3>
             <p className="text-xs text-slate-600 mt-1">
-              Vous avez complété ce logigramme avec brio en <strong className="text-emerald-700">{moves} coups</strong> et en <strong className="text-emerald-700">{seconds} secondes</strong>.
+              Tu as complété ce logigramme avec brio en <strong className="text-emerald-700">{moves} coups</strong> et en <strong className="text-emerald-700">{seconds} secondes</strong>.
             </p>
           </div>
         </div>
       )}
+
+      {/* OFFSCREEN PRINTABLE / PNG EXPORT CONTAINER (FORMAT A4 / A5) */}
+      <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
+        <div
+          ref={printableRef}
+          className={`${
+            exportFormat === 'a5'
+              ? 'w-[595px] p-5 space-y-4 bg-white text-slate-900 font-sans border border-stone-300'
+              : 'w-[800px] p-8 space-y-6 bg-white text-slate-900 font-sans border border-stone-300'
+          }`}
+          style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
+        >
+          {/* HEADER */}
+          <div className="flex items-center justify-between border-b-2 border-purple-300 pb-3">
+            <div className="flex items-center gap-3">
+              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold shadow-xs`}>
+                🧩
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-purple-700 uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    exportFormat === 'a5'
+                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                      : 'bg-stone-100 text-stone-700 border border-stone-200'
+                  }`}>
+                    {exportFormat === 'a5' ? 'Format A5 (Carnet)' : 'Format A4'}
+                  </span>
+                </div>
+                <h1 className={`${exportFormat === 'a5' ? 'text-xl' : 'text-2xl'} font-black text-slate-900 tracking-tight leading-tight`}>
+                  {title || "Logigramme"}
+                </h1>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-xs font-bold text-slate-500">
+                {categories.length} catégories à déduire
+              </span>
+              {description && (
+                <p className="text-xs font-medium text-slate-600 max-w-[220px] truncate mt-0.5">
+                  {description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* INDICES */}
+          <div className={`${exportFormat === 'a5' ? 'p-3 text-[11px]' : 'p-4 text-xs'} bg-stone-50 rounded-2xl border border-stone-200 space-y-2`}>
+            <span className="font-black uppercase tracking-wider text-slate-800 block">
+              📜 Indices ({clues.length}) :
+            </span>
+            <div className="space-y-1">
+              {clues.map((clue, idx) => (
+                <div key={idx} className="flex items-start gap-2">
+                  <span className="w-3.5 h-3.5 mt-0.5 border border-slate-400 rounded-sm shrink-0 inline-block"></span>
+                  <span className="text-slate-700 font-medium">{clue}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* WATERMARK FOOTER */}
+          <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
+            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

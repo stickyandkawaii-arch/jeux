@@ -104,9 +104,9 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
   });
 
   const [senderEmail, setSenderEmail] = useState('contact@stickyandkawaii.eu');
-  const [emailSubject, setEmailSubject] = useState('Félicitations {prenom} ! Voici votre gain à la Roue de la Fortune Sticky & Kawaii');
+  const [emailSubject, setEmailSubject] = useState('Félicitations {prenom} ! Voici ton gain à la Roue de la Fortune Sticky & Kawaii');
   const [emailTemplate, setEmailTemplate] = useState(
-    'Bonjour {prenom},\n\nFélicitations ! Vous venez de remporter le lot suivant :\n👉 {lot}\n\nCode promo : {code}\nInstructions : {instructions}\n\nÀ très vite sur notre boutique Sticky & Kawaii !\nhttps://stickyandkawaii.eu'
+    'Bonjour {prenom},\n\nFélicitations ! Tu viens de remporter le lot suivant :\n👉 {lot}\n\nCode promo : {code}\nInstructions : {instructions}\n\nÀ très vite sur notre boutique Sticky & Kawaii !\nhttps://stickyandkawaii.eu'
   );
 
   // Tabs: editor, history (mes roues), sumup (export), spins (stats), email
@@ -501,10 +501,10 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
       <div class="badge">🎉 Félicitations !</div>
       
       <div id="standard-prize-block">
-        <h2 style="font-size:22px; font-weight:900;">Vous venez de remporter :</h2>
+        <h2 style="font-size:22px; font-weight:900;">Tu viens de remporter :</h2>
         <div id="prize-name" class="prize-box"></div>
         <div id="promo-container" class="promo-box" style="display:none;">
-          <div style="font-size:11px; font-weight:800; color:#E11D48; text-transform:uppercase;">Votre Code Promo :</div>
+          <div style="font-size:11px; font-weight:800; color:#E11D48; text-transform:uppercase;">Ton Code Promo :</div>
           <div id="promo-code" class="promo-code"></div>
           <div id="promo-desc" style="font-size:12px; color:#64748B; margin-top:4px;"></div>
         </div>
@@ -512,7 +512,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
 
       <div id="secret-prize-block" class="secret-box" style="display:none;">
         <h3 style="font-size:18px; font-weight:900; margin-bottom:6px;">🎁 Lot Secret Expédié par E-mail !</h3>
-        <p style="font-size:12px; line-height:1.5;">Ce lot exclusif vous est envoyé directement par e-mail afin de vous réserver une surprise magique lors de l'ouverture de votre boîte de réception !</p>
+        <p style="font-size:12px; line-height:1.5;">Ce lot exclusif t'est envoyé directement par e-mail afin de te réserver une surprise magique lors de l'ouverture de ta boîte de réception !</p>
       </div>
 
       <a href="https://stickyandkawaii.eu" target="_blank" class="cta-btn">Utiliser sur la Boutique Sticky & Kawaii →</a>

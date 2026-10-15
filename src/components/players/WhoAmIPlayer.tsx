@@ -186,7 +186,7 @@ export const WhoAmIPlayer: React.FC<WhoAmIPlayerProps> = ({
           {/* Options choices */}
           <div className="w-full pt-2">
             <div className="text-xs font-black text-slate-700 text-center mb-3">
-              Avez-vous deviné qui je suis ?
+              As-tu deviné qui je suis ?
             </div>
             <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
               {currentRound.options.map((opt, idx) => {

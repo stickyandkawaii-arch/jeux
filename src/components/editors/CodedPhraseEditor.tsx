@@ -138,6 +138,7 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
   });
 
   const [isExporting, setIsExporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
   const [activeSymbolPickerLetter, setActiveSymbolPickerLetter] = useState<string | null>(null);
   const [symbolPickerCategory, setSymbolPickerCategory] = useState<string>('all');
   const [customEmojiInput, setCustomEmojiInput] = useState<string>('');
@@ -215,18 +216,19 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
     setActiveSymbolPickerLetter(null);
   };
 
-  // Export printable PNG worksheet
-  const handleExportPNG = async () => {
+  // Export printable PNG worksheet (Supporte formats A4 et A5)
+  const handleExportPNG = async (selectedFormat: 'a4' | 'a5' = exportFormat) => {
     if (!exportCardRef.current) return;
     setIsExporting(true);
     try {
       await new Promise(r => setTimeout(r, 250));
       const dataUrl = await toPng(exportCardRef.current, {
         backgroundColor: '#ffffff',
-        pixelRatio: 2.5
+        pixelRatio: selectedFormat === 'a5' ? 3 : 2.5
       });
       const link = document.createElement('a');
-      link.download = `phrase_codee_${text.slice(0, 15).toLowerCase().replace(/[^a-z0-9]/g, '_')}.png`;
+      const safeTitle = (text.slice(0, 15).toLowerCase().replace(/[^a-z0-9]/g, '_') || 'phrase');
+      link.download = `phrase_codee_${safeTitle}_${selectedFormat.toUpperCase()}.png`;
       link.href = dataUrl;
       link.click();
     } catch (err) {
@@ -258,15 +260,45 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleExportPNG}
-            disabled={isExporting}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            <span>{isExporting ? 'Exportation...' : 'Exporter en Fiche PNG'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-white p-1 rounded-2xl border border-amber-300 shadow-2xs text-xs font-bold">
+              <span className="text-[10px] text-amber-800 px-1.5 uppercase font-black">Format :</span>
+              <button
+                type="button"
+                onClick={() => setExportFormat('a4')}
+                className={`px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
+                  exportFormat === 'a4'
+                    ? 'bg-amber-500 text-white shadow-2xs font-black'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Format A4 (Standard 210×297 mm)"
+              >
+                A4
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportFormat('a5')}
+                className={`px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
+                  exportFormat === 'a5'
+                    ? 'bg-[#E11D48] text-white shadow-2xs font-black'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Format A5 (Carnet / Demi-page 148×210 mm)"
+              >
+                A5
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleExportPNG(exportFormat)}
+              disabled={isExporting}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              <span>{isExporting ? 'Exportation...' : `Exporter en PNG (${exportFormat.toUpperCase()})`}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -659,22 +691,37 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
         </div>
       </div>
 
-      {/* 4. FICHE PRINTABLE / EXPORTABLE PNG (OFFSCREEN / RENDERED CLEANLY) */}
+      {/* 4. FICHE PRINTABLE / EXPORTABLE PNG (OFFSCREEN / RENDERED CLEANLY EN A4 OU A5) */}
       <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
         <div
           ref={exportCardRef}
-          className="w-[800px] p-8 bg-white text-slate-800 font-sans space-y-5 border border-stone-300"
+          className={`${
+            exportFormat === 'a5'
+              ? 'w-[595px] p-5 space-y-4 text-slate-800 bg-white font-sans border border-stone-300'
+              : 'w-[800px] p-8 space-y-5 text-slate-800 bg-white font-sans border border-stone-300'
+          }`}
           style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
         >
           {/* HEADER FICHE */}
-          <div className="flex items-center justify-between border-b-2 border-[#FF758F] pb-4">
+          <div className="flex items-center justify-between border-b-2 border-[#FF758F] pb-3">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center text-2xl font-bold shadow-xs">
+              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center font-bold shadow-xs`}>
                 🐌
               </div>
               <div>
-                <span className="text-xs font-black text-[#FF758F] uppercase tracking-wider block">The Snail's Gazette</span>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">Jeu de la Phrase Codée</h1>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-[#FF758F] uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    exportFormat === 'a5'
+                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                      : 'bg-stone-100 text-stone-700 border border-stone-200'
+                  }`}>
+                    {exportFormat === 'a5' ? 'Format A5 (Carnet)' : 'Format A4'}
+                  </span>
+                </div>
+                <h1 className={`${exportFormat === 'a5' ? 'text-xl' : 'text-2xl'} font-black text-slate-900 tracking-tight leading-tight`}>
+                  Jeu de la Phrase Codée
+                </h1>
               </div>
             </div>
             <div className="text-right">
@@ -684,19 +731,23 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
           </div>
 
           {/* INSTRUCTIONS */}
-          <div className="p-3 bg-[#FAF8F5] rounded-xl border border-stone-200 text-xs font-medium text-slate-700">
+          <div className={`${exportFormat === 'a5' ? 'p-2.5 text-[11px]' : 'p-3 text-xs'} bg-[#FAF8F5] rounded-xl border border-stone-200 font-medium text-slate-700`}>
             <strong>Consigne :</strong> Remplacez chaque symbole par la bonne lettre pour reconstituer la phrase secrète ! Utilisez les lettres déjà données et le tableau ci-dessous.
           </div>
 
           {/* PHRASE A DECODER */}
-          <div className="p-6 bg-white rounded-2xl border-2 border-stone-300 flex flex-wrap gap-x-5 gap-y-6 justify-center items-end min-h-[180px]">
+          <div className={`${
+            exportFormat === 'a5'
+              ? 'p-4 gap-x-3 gap-y-4 min-h-[140px]'
+              : 'p-6 gap-x-5 gap-y-6 min-h-[180px]'
+          } bg-white rounded-2xl border-2 border-stone-300 flex flex-wrap justify-center items-end`}>
             {words.map((word, wIdx) => (
-              <div key={`exp-w-${wIdx}`} className="flex gap-1.5">
+              <div key={`exp-w-${wIdx}`} className="flex gap-1">
                 {word.split('').map((char, cIdx) => {
                   const isLetter = /[A-Z]/.test(char);
                   if (!isLetter) {
                     return (
-                      <div key={`exp-punct-${wIdx}-${cIdx}`} className="flex flex-col items-center justify-end pb-2 font-black text-slate-600 text-xl">
+                      <div key={`exp-punct-${wIdx}-${cIdx}`} className={`flex flex-col items-center justify-end pb-1.5 font-black text-slate-600 ${exportFormat === 'a5' ? 'text-lg' : 'text-xl'}`}>
                         {char}
                       </div>
                     );
@@ -706,9 +757,13 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
                   const symbol = (symbolMap[char] && symbolMap[char].trim()) ? symbolMap[char].trim() : '⭐';
 
                   return (
-                    <div key={`exp-cell-${wIdx}-${cIdx}`} className="flex flex-col items-center gap-1">
-                      <span className="text-xl h-7 flex items-center justify-center">{isCoded ? symbol : ' '}</span>
-                      <div className="w-8 h-9 border-b-2 border-slate-800 flex items-center justify-center font-black text-base text-slate-900">
+                    <div key={`exp-cell-${wIdx}-${cIdx}`} className="flex flex-col items-center gap-0.5">
+                      <span className={`${exportFormat === 'a5' ? 'text-lg h-6' : 'text-xl h-7'} flex items-center justify-center`}>
+                        {isCoded ? symbol : ' '}
+                      </span>
+                      <div className={`${
+                        exportFormat === 'a5' ? 'w-7 h-8 text-sm' : 'w-8 h-9 text-base'
+                      } border-b-2 border-slate-800 flex items-center justify-center font-black text-slate-900`}>
                         {isCoded ? '' : char}
                       </div>
                     </div>
@@ -719,19 +774,19 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
           </div>
 
           {/* TABLEAU DE DÉCODAGE */}
-          <div className="p-4 bg-[#FAF8F5] rounded-2xl border border-stone-200 space-y-2">
+          <div className={`${exportFormat === 'a5' ? 'p-3 space-y-1.5' : 'p-4 space-y-2'} bg-[#FAF8F5] rounded-2xl border border-stone-200`}>
             <span className="text-xs font-black uppercase text-slate-800 tracking-wider block">
               Tableau de correspondance :
             </span>
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
+            <div className={`grid ${exportFormat === 'a5' ? 'grid-cols-5 sm:grid-cols-6 gap-1.5' : 'grid-cols-6 sm:grid-cols-8 gap-2'}`}>
               {Array.from(new Set(codedLetters)).map((letter, lIdx) => (
                 <div
                   key={`exp-leg-${letter}-${lIdx}`}
-                  className="p-2 bg-white rounded-xl border border-stone-300 flex items-center justify-between gap-1 shadow-2xs"
+                  className={`${exportFormat === 'a5' ? 'p-1.5' : 'p-2'} bg-white rounded-xl border border-stone-300 flex items-center justify-between gap-1 shadow-2xs`}
                 >
-                  <span className="text-xl">{(symbolMap[letter] && symbolMap[letter].trim()) ? symbolMap[letter].trim() : '⭐'}</span>
+                  <span className={exportFormat === 'a5' ? 'text-lg' : 'text-xl'}>{(symbolMap[letter] && symbolMap[letter].trim()) ? symbolMap[letter].trim() : '⭐'}</span>
                   <span className="text-xs font-black text-stone-400">=</span>
-                  <div className="w-6 h-6 border-b-2 border-stone-800 text-center font-black text-xs"></div>
+                  <div className={`${exportFormat === 'a5' ? 'w-5 h-5 text-[11px]' : 'w-6 h-6 text-xs'} border-b-2 border-stone-800 text-center font-black`}></div>
                 </div>
               ))}
             </div>
@@ -739,7 +794,7 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
 
           {/* AIDE : LISTE DES LETTRES CACHÉES SOUS LA LÉGENDE */}
           {showHiddenLettersClue && codedLetters.length > 0 && (
-            <div className="p-3.5 bg-[#FFF8F9] rounded-2xl border border-[#FFE3E8] space-y-1.5">
+            <div className={`${exportFormat === 'a5' ? 'p-2.5 space-y-1' : 'p-3.5 space-y-1.5'} bg-[#FFF8F9] rounded-2xl border border-[#FFE3E8]`}>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-black uppercase text-[#E11D48] tracking-wider flex items-center gap-1">
                   <span>💡 Lettres à retrouver dans la phrase :</span>
@@ -752,7 +807,7 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
                 {Array.from(new Set(codedLetters)).sort().map((letter, lIdx) => (
                   <span
                     key={`exp-clue-${letter}-${lIdx}`}
-                    className="w-7 h-7 rounded-lg bg-white border border-[#FFCCD5] font-black text-xs text-slate-800 flex items-center justify-center shadow-2xs"
+                    className={`${exportFormat === 'a5' ? 'w-6 h-6 text-[11px]' : 'w-7 h-7 text-xs'} rounded-lg bg-white border border-[#FFCCD5] font-black text-slate-800 flex items-center justify-center shadow-2xs`}
                   >
                     {letter}
                   </span>
@@ -762,8 +817,8 @@ export const CodedPhraseEditor: React.FC<CodedPhraseEditorProps> = ({ data, setD
           )}
 
           {/* FOOTER */}
-          <div className="text-center pt-2 border-t border-stone-200 text-[11px] font-semibold text-slate-500">
-            The Snail's Gazette • Gazette interactive & jeux à imprimer • Tous droits réservés à Sticky and Kawaii
+          <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
+            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
           </div>
         </div>
       </div>

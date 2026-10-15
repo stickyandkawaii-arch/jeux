@@ -44,7 +44,8 @@ export type GameType =
   | 'futoshiki'
   | 'hashi'
   | 'slitherlink'
-  | 'shadow_match';
+  | 'shadow_match'
+  | 'text_ajoure';
 
 export interface WheelSegment {
   id: string;

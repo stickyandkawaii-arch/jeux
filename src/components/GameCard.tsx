@@ -620,6 +620,7 @@ export const GameCard: React.FC<GameCardProps> = ({
       case 'spot_difference': return { label: 'Trouve les Différences', color: 'bg-rose-100 text-rose-800 border-rose-200' };
       case 'coded_phrase':
       case 'phrase': return { label: 'Phrase Codée', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'text_ajoure': return { label: 'Texte Ajouré & Pochoir', color: 'bg-sky-100 text-sky-800 border-sky-200' };
       case 'cryptogram': return { label: 'Code Secret Symboles', color: 'bg-amber-100 text-amber-800 border-amber-200' };
       case 'logical_sequence': return { label: 'Suite Logique', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' };
       case 'true_false': return { label: 'Vrai ou Faux', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };

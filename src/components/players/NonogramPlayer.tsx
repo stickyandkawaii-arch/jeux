@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Trophy, RotateCcw, Clock, Sparkles, Check, Lightbulb, PenTool, X, Undo2 } from 'lucide-react';
+import { Trophy, RotateCcw, Clock, Sparkles, Check, Lightbulb, PenTool, X, Undo2, Download } from 'lucide-react';
 
 interface NonogramPlayerProps {
   gameData: {
@@ -15,6 +15,7 @@ interface NonogramPlayerProps {
   description: string;
   isPaused?: boolean;
   isFullScreen?: boolean;
+  allowPngDownload?: boolean;
 }
 
 // Default Kawaii Snail 5x5
@@ -71,7 +72,8 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
   title,
   description,
   isPaused = false,
-  isFullScreen = false
+  isFullScreen = false,
+  allowPngDownload = true
 }) => {
   const solution = useMemo<(number | boolean)[][]>(() => {
     if (gameData?.solution && Array.isArray(gameData.solution) && gameData.solution.length > 0) {
@@ -107,6 +109,98 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
   const [isCompleted, setIsCompleted] = useState(false);
   const [history, setHistory] = useState<CellState[][][]>([]);
   const [hintsRemaining, setHintsRemaining] = useState(3);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
+
+  const handleExportPNG = (isSolution: boolean, chosenFormat: 'a4' | 'a5' = exportFormat) => {
+    const isA5 = chosenFormat === 'a5';
+    const canvas = document.createElement('canvas');
+    const cellSize = isA5 ? 24 : 28;
+    const maxCluesCol = Math.max(...colClues.map(c => c.length), 1);
+    const maxCluesRow = Math.max(...rowClues.map(r => r.length), 1);
+    const topCluesHeight = Math.max(maxCluesCol * (isA5 ? 16 : 18) + 15, isA5 ? 55 : 60);
+    const leftCluesWidth = Math.max(maxCluesRow * (isA5 ? 16 : 18) + 15, isA5 ? 60 : 70);
+
+    const canvasWidth = leftCluesWidth + numCols * cellSize + (isA5 ? 30 : 40);
+    const canvasHeight = topCluesHeight + numRows * cellSize + (isA5 ? 85 : 100);
+
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    ctx.fillStyle = '#0F172A';
+    ctx.font = isA5 ? 'bold 16px sans-serif' : 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isSolution ? `${title || 'Logimage'} (Solution)` : (title || 'Logimage'), canvasWidth / 2, 28);
+
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(
+      isA5 ? 'Format A5 (Carnet 148×210 mm) • The Snail\'s Gazette' : 'Format A4 (210×297 mm) • The Snail\'s Gazette',
+      canvasWidth / 2,
+      44
+    );
+
+    const startX = leftCluesWidth + (isA5 ? 15 : 20);
+    const startY = topCluesHeight + (isA5 ? 40 : 50);
+
+    // Draw Column Clues
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#334155';
+    ctx.textAlign = 'center';
+    for (let c = 0; c < numCols; c++) {
+      const clues = colClues[c] || [0];
+      const cx = startX + c * cellSize + cellSize / 2;
+      clues.forEach((num, nIdx) => {
+        const clueY = startY - (clues.length - nIdx) * 16 - 4;
+        ctx.fillText(num.toString(), cx, clueY);
+      });
+    }
+
+    // Draw Row Clues
+    ctx.textAlign = 'right';
+    for (let r = 0; r < numRows; r++) {
+      const clues = rowClues[r] || [0];
+      const cy = startY + r * cellSize + cellSize / 2 + 4;
+      const clueStr = clues.join('   ');
+      ctx.fillText(clueStr, startX - 8, cy);
+    }
+
+    // Draw Grid Cells
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < numCols; c++) {
+        const x = startX + c * cellSize;
+        const y = startY + r * cellSize;
+
+        if (isSolution && solution[r][c]) {
+          ctx.fillStyle = '#8B5CF6';
+          ctx.fillRect(x, y, cellSize, cellSize);
+        } else {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(x, y, cellSize, cellSize);
+        }
+
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, cellSize, cellSize);
+      }
+    }
+
+    // Outer border
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(startX, startY, numCols * cellSize, numRows * cellSize);
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    const safeTitle = (title || 'logimage').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    link.download = `${safeTitle}_${isSolution ? 'solution' : 'grille'}_${chosenFormat.toUpperCase()}.png`;
+    link.href = dataUrl;
+    link.click();
+  };
 
   // Timer
   useEffect(() => {
@@ -368,32 +462,76 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
       </p>
 
       {/* ACTION CONTROLS */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-        <button
-          type="button"
-          onClick={handleUndo}
-          disabled={history.length === 0 || isCompleted}
-          className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer"
-        >
-          <Undo2 className="w-3.5 h-3.5" /> Annuler
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={history.length === 0 || isCompleted}
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" /> Annuler
+          </button>
 
-        <button
-          type="button"
-          onClick={handleHint}
-          disabled={hintsRemaining <= 0 || isCompleted}
-          className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer"
-        >
-          <Lightbulb className="w-3.5 h-3.5" /> Indice ({hintsRemaining})
-        </button>
+          <button
+            type="button"
+            onClick={handleHint}
+            disabled={hintsRemaining <= 0 || isCompleted}
+            className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer"
+          >
+            <Lightbulb className="w-3.5 h-3.5" /> Indice ({hintsRemaining})
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={handleReset}
-          className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Réinitialiser
-        </button>
+        <div className="flex items-center gap-2">
+          {allowPngDownload !== false && (
+            <div className="flex items-center gap-1 bg-stone-100 p-0.5 rounded-xl border border-stone-200">
+              <div className="flex items-center text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a4')}
+                  className={`px-2 py-0.5 rounded-lg transition-all cursor-pointer ${
+                    exportFormat === 'a4'
+                      ? 'bg-white text-slate-900 shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A4 (Standard 210×297 mm)"
+                >
+                  A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('a5')}
+                  className={`px-2 py-0.5 rounded-lg transition-all cursor-pointer ${
+                    exportFormat === 'a5'
+                      ? 'bg-purple-600 text-white shadow-2xs font-black'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Format A5 (Carnet / Demi-page 148×210 mm)"
+                >
+                  A5
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleExportPNG(false, exportFormat)}
+                title={`Télécharger la grille vierge PNG (${exportFormat.toUpperCase()})`}
+                className="p-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors shadow-2xs flex items-center gap-1 text-[11px] font-black"
+              >
+                <Download className="w-3.5 h-3.5 text-purple-600" />
+                <span className="hidden sm:inline">PNG {exportFormat.toUpperCase()}</span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Réinitialiser
+          </button>
+        </div>
       </div>
 
       {/* VICTORY MODAL OVERLAY */}

@@ -23,6 +23,7 @@ import { SudokuPlayer } from './players/SudokuPlayer';
 import { SpotDifferencePlayer } from './players/SpotDifferencePlayer';
 import { CryptogramPlayer } from './players/CryptogramPlayer';
 import { CodedPhrasePlayer } from './players/CodedPhrasePlayer';
+import { TextAjoureEditor } from './editors/TextAjoureEditor';
 import { LogicSequencePlayer } from './players/LogicSequencePlayer';
 import { TrueFalsePlayer } from './players/TrueFalsePlayer';
 import { WhoAmIPlayer } from './players/WhoAmIPlayer';
@@ -1720,6 +1721,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
                       isFullScreen={isFullScreen}
+                      allowPngDownload={game.settings?.allowPngDownload !== false}
                     />
                   )}
                   {game.gameType === 'logigramme' && (
@@ -1729,6 +1731,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       description={game.description}
                       onComplete={handleComplete}
                       isPaused={isGamePaused}
+                      allowPngDownload={game.settings?.allowPngDownload !== false}
                     />
                   )}
                   {game.gameType === 'takuzu' && (
@@ -1824,6 +1827,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       isPaused={isGamePaused}
                       isFullScreen={isFullScreen}
                       allowPngDownload={game.settings?.allowPngDownload !== false}
+                    />
+                  )}
+                  {game.gameType === 'text_ajoure' && (
+                    <TextAjoureEditor
+                      data={game.data}
+                      setData={() => {}}
                     />
                   )}
                   {game.gameType === 'logical_sequence' && (

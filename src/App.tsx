@@ -2514,6 +2514,7 @@ export default function App() {
                       const GAME_TYPE_NAMES: Record<string, { label: string; icon: string }> = {
                         wordsearch: { label: 'Mots Mêlés', icon: '🔍' },
                         coded_phrase: { label: 'Phrase Codée', icon: '🔤' },
+                        text_ajoure: { label: 'Texte Ajouré & Pochoir', icon: '✂️' },
                         fortune_wheel: { label: 'Roue de la Fortune', icon: '🎡' },
                         slidingpuzzle: { label: 'Puzzle Coulissant', icon: '🧩' },
                         nonogram: { label: 'Nonogramme', icon: '⬛' },

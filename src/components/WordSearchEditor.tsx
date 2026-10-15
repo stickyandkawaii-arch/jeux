@@ -291,9 +291,11 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
   const [showWordsListInPreview, setShowWordsListInPreview] = useState(true);
   const [regenSeed, setRegenSeed] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
 
   // Reference for PNG export
   const previewContainerRef = useRef<HTMLDivElement>(null);
+  const offscreenExportRef = useRef<HTMLDivElement>(null);
 
   // Direction toggle
   const toggleDirection = (dir: WordSearchDirection) => {
@@ -450,17 +452,20 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
     return new Set(gridResult.placedWords.map(p => p.originalWord.toUpperCase()));
   }, [gridResult]);
 
-  // Export as PNG
-  const handleExportPNG = async () => {
-    if (!previewContainerRef.current) return;
+  // Export as PNG (Supporte formats A4 et A5)
+  const handleExportPNG = async (selectedFormat: 'a4' | 'a5' = exportFormat) => {
+    const targetEl = offscreenExportRef.current || previewContainerRef.current;
+    if (!targetEl) return;
     setIsExporting(true);
     try {
-      const dataUrl = await toPng(previewContainerRef.current, {
+      await new Promise(r => setTimeout(r, 200));
+      const dataUrl = await toPng(targetEl, {
         backgroundColor: '#ffffff',
-        pixelRatio: 2
+        pixelRatio: selectedFormat === 'a5' ? 3 : 2
       });
       const link = document.createElement('a');
-      link.download = `${gameTitle || 'mots_meles'}_grille.png`;
+      const safeTitle = (gameTitle || 'mots_meles').toLowerCase().replace(/[^a-z0-9]/g, '_');
+      link.download = `${safeTitle}_grille_${selectedFormat.toUpperCase()}.png`;
       link.href = dataUrl;
       link.click();
     } catch (e) {
@@ -1850,18 +1855,43 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
                   <div className="text-[11px] text-slate-500">Avec réponses surlignées</div>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleExportPNG}
-                  disabled={isExporting}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50/40 text-center space-y-1.5 cursor-pointer transition-all shadow-2xs disabled:opacity-50"
-                >
-                  <Download className="w-6 h-6 mx-auto text-sky-600" />
-                  <div className="text-xs font-extrabold text-slate-900">
-                    {isExporting ? 'Exportation...' : 'Télécharger PNG'}
+                <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2 flex flex-col justify-between shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase text-slate-500">Format :</span>
+                    <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-black">
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat('a4')}
+                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
+                          exportFormat === 'a4' ? 'bg-white text-slate-900 shadow-2xs font-black' : 'text-slate-500'
+                        }`}
+                      >
+                        A4
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat('a5')}
+                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
+                          exportFormat === 'a5' ? 'bg-sky-600 text-white shadow-2xs font-black' : 'text-slate-500'
+                        }`}
+                      >
+                        A5
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500">Image haute définition</div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportPNG(exportFormat)}
+                    disabled={isExporting}
+                    className="w-full py-2.5 px-3 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-center space-y-0.5 cursor-pointer transition-all shadow-xs disabled:opacity-50"
+                  >
+                    <div className="flex items-center justify-center gap-1.5 text-xs font-black">
+                      <Download className="w-4 h-4" />
+                      <span>{isExporting ? 'Export...' : `Télécharger PNG (${exportFormat.toUpperCase()})`}</span>
+                    </div>
+                    <div className="text-[10px] text-sky-100">Format {exportFormat === 'a5' ? 'A5 (Carnet)' : 'A4 (Standard)'}</div>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1914,14 +1944,37 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
                 <Printer className="w-3.5 h-3.5" />
                 <span>IMPRIMER VIERGE</span>
               </button>
-              <button
-                type="button"
-                onClick={handleExportPNG}
-                className="flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>EXPORTER PNG</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="flex bg-white px-1 py-0.5 rounded-lg border border-slate-300 text-[10px] font-black">
+                  <button
+                    type="button"
+                    onClick={() => setExportFormat('a4')}
+                    className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                      exportFormat === 'a4' ? 'bg-amber-500 text-white font-black' : 'text-slate-600'
+                    }`}
+                  >
+                    A4
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExportFormat('a5')}
+                    className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                      exportFormat === 'a5' ? 'bg-sky-600 text-white font-black' : 'text-slate-600'
+                    }`}
+                  >
+                    A5
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExportPNG(exportFormat)}
+                  disabled={isExporting}
+                  className="flex items-center gap-1 hover:text-slate-900 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-600" />
+                  <span>EXPORTER PNG ({exportFormat.toUpperCase()})</span>
+                </button>
+              </div>
             </div>
 
             <span className="text-[11px] font-mono text-emerald-700 font-extrabold">
@@ -2171,6 +2224,93 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
 
         </div>
 
+      </div>
+
+      {/* OFFSCREEN PRINTABLE / PNG EXPORT CONTAINER (FORMAT A4 / A5) */}
+      <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
+        <div
+          ref={offscreenExportRef}
+          className={`${
+            exportFormat === 'a5'
+              ? 'w-[595px] p-5 space-y-4 bg-white text-slate-900 font-sans border border-stone-300'
+              : 'w-[800px] p-8 space-y-6 bg-white text-slate-900 font-sans border border-stone-300'
+          }`}
+          style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
+        >
+          {/* HEADER FICHE */}
+          <div className="flex items-center justify-between border-b-2 border-amber-300 pb-3">
+            <div className="flex items-center gap-3">
+              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold shadow-xs`}>
+                🐌
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-amber-700 uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    exportFormat === 'a5'
+                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                      : 'bg-stone-100 text-stone-700 border border-stone-200'
+                  }`}>
+                    {exportFormat === 'a5' ? 'Format A5 (Carnet)' : 'Format A4'}
+                  </span>
+                </div>
+                <h1 className={`${exportFormat === 'a5' ? 'text-xl' : 'text-2xl'} font-black text-slate-900 tracking-tight leading-tight`}>
+                  {gameTitle || 'Mots Mêlés'}
+                </h1>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-xs font-bold text-slate-500">
+                {gridResult.placedWords.length} mots à retrouver
+              </span>
+            </div>
+          </div>
+
+          {/* GRID DISPLAY */}
+          <div className="flex justify-center p-3 bg-stone-50 rounded-2xl border border-stone-200">
+            <div
+              className="grid gap-1"
+              style={{
+                gridTemplateColumns: `repeat(${gridResult.size}, ${exportFormat === 'a5' ? '24px' : '30px'})`
+              }}
+            >
+              {gridResult.grid.map((row, rIdx) =>
+                row.map((letter, cIdx) => (
+                  <div
+                    key={`ws-ed-print-${rIdx}-${cIdx}`}
+                    className={`${
+                      exportFormat === 'a5' ? 'w-6 h-6 text-xs' : 'w-7.5 h-7.5 text-sm'
+                    } flex items-center justify-center font-bold bg-white text-slate-900 rounded-md border border-stone-200 shadow-2xs select-none`}
+                  >
+                    {letter || ''}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* PLACED WORDS LIST */}
+          <div className={`${exportFormat === 'a5' ? 'p-3' : 'p-4'} bg-white rounded-2xl border border-stone-200 space-y-2`}>
+            <span className="text-xs font-black uppercase text-slate-800 tracking-wider block">
+              Mots à chercher :
+            </span>
+            <div className={`grid ${exportFormat === 'a5' ? 'grid-cols-3 gap-1.5' : 'grid-cols-4 gap-2'} text-center`}>
+              {gridResult.placedWords.map((p, idx) => (
+                <div
+                  key={`ws-ed-w-${idx}`}
+                  className={`${exportFormat === 'a5' ? 'py-1 px-2 text-[11px]' : 'py-1.5 px-2.5 text-xs'} bg-amber-50/70 rounded-lg border border-amber-200/80 font-extrabold text-slate-800`}
+                >
+                  {p.originalWord}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* WATERMARK FOOTER */}
+          <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
+            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
+          </div>
+        </div>
       </div>
 
     </div>

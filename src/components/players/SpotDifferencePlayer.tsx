@@ -243,7 +243,7 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
           </div>
           <h3 className="text-xl font-black text-emerald-800">Toutes les différences ont été trouvées !</h3>
           <p className="text-xs sm:text-sm text-emerald-700 font-medium">
-            Bravo pour votre œil de lynx ! Résolu en {seconds} secondes.
+            Bravo pour ton œil de lynx ! Résolu en {seconds} secondes.
           </p>
         </div>
       )}

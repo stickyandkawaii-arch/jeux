@@ -20,6 +20,7 @@ export function getGameCategory(game: GameItem): GameCategory {
     acrostic: 'Mots',
     phrase: 'Mots',
     strands: 'Mots',
+    text_ajoure: 'Mots',
 
     memory: 'Mémoire',
     flashcards: 'Mémoire',

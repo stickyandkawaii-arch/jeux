@@ -315,7 +315,7 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
         <div className="p-5 bg-gradient-to-br from-amber-50 via-emerald-50 to-pink-50 border-2 border-emerald-300 rounded-3xl text-center space-y-3 animate-fade-in shadow-md">
           <Trophy className="w-10 h-10 text-emerald-600 mx-auto animate-bounce" />
           <h3 className="text-lg font-black text-emerald-900">Incroyable ! Tous les trésors découverts !</h3>
-          <p className="text-xs font-bold text-emerald-700">Vous avez un œil de lynx ! Les {initialItems.length} objets ont tous été dénichés.</p>
+          <p className="text-xs font-bold text-emerald-700">Tu as un œil de lynx ! Les {initialItems.length} objets ont tous été dénichés.</p>
           <p className="text-[11px] text-slate-600">
             Temps de recherche : {elapsedSeconds} secondes en {moves} clics.
           </p>
