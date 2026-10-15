@@ -149,30 +149,44 @@ const DEFAULT_CANONICAL_GAMES = [
 
 function loadSharedGames(): any[] {
   let games: any[] = [];
-  let fileLoaded = false;
   try {
     if (fs.existsSync(GAMES_FILE)) {
       const content = fs.readFileSync(GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
         games = parsed.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g));
-        fileLoaded = true;
       }
     }
   } catch (e) {
     console.error("Error reading shared_games.json:", e);
   }
 
-  // Only fallback to canonical defaults if no games file exists or it was empty
-  if (!fileLoaded || games.length === 0) {
-    games = DEFAULT_CANONICAL_GAMES.filter(g => !isDeletedGameServer(g));
-    saveSharedGames(games);
+  const map = new Map<string, any>();
+  for (const def of DEFAULT_CANONICAL_GAMES) {
+    if (!isDeletedGameServer(def)) {
+      map.set(def.id, def);
+    }
+  }
+  for (const g of games) {
+    if (g && g.id && !isDeletedGameServer(g)) {
+      const existing = map.get(g.id);
+      if (existing) {
+        const timeG = g.updatedAt || g.createdAt || 0;
+        const timeDef = existing.updatedAt || existing.createdAt || 0;
+        if (timeG >= timeDef) {
+          map.set(g.id, { ...existing, ...g });
+        }
+      } else {
+        map.set(g.id, g);
+      }
+    }
   }
 
-  const finalGames = games
-    .filter(g => !isDeletedGameServer(g))
+  const finalGames = Array.from(map.values())
+    .filter(g => !isDeletedGameServer(g) && !isSampleGameServer(g))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
+  saveSharedGames(finalGames);
   return finalGames;
 }
 
