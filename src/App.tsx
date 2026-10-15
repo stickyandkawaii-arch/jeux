@@ -224,24 +224,43 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
+    const map = new Map<string, GameItem>();
+
+    // 1. Always include DEFAULT_GAMES first (unless deleted)
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !isGameDeleted(def)) {
+        map.set(def.id, def);
+      }
+    }
+
+    // 2. Load saved local games
     const saved = localStorage.getItem('gamecraft_games');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const valid = parsed
+        if (Array.isArray(parsed)) {
+          parsed
             .map(sanitizeGameItem)
-            .filter(item => item && item.id && !isSampleGame(item) && !isGameDeleted(item))
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          if (valid.length > 0) {
-            return valid;
-          }
+            .forEach(item => {
+              if (item && item.id && !isSampleGame(item) && !isGameDeleted(item)) {
+                const existing = map.get(item.id);
+                if (existing) {
+                  const localTime = item.updatedAt || item.createdAt || 0;
+                  const existingTime = existing.updatedAt || existing.createdAt || 0;
+                  if (localTime >= existingTime) {
+                    map.set(item.id, { ...existing, ...item });
+                  }
+                } else {
+                  map.set(item.id, item);
+                }
+              }
+            });
         }
       } catch (e) {}
     }
 
-    // Default canonical games sorted chronologically (newest first)
-    return DEFAULT_GAMES
+    return Array.from(map.values())
+      .map(sanitizeGameItem)
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   });
@@ -639,45 +658,45 @@ export default function App() {
   const mergeCloudGamesWithLocal = useCallback((cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
     const map = new Map<string, GameItem>();
 
+    // 1. Always include DEFAULT_GAMES first (unless deleted)
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !isGameDeleted(def)) {
+        map.set(def.id, def);
+      }
+    }
+
+    // 2. Add cloud list
     if (cloudList && cloudList.length > 0) {
-      // Cloud list is authoritative
-      const cloudIds = new Set(cloudList.map(g => g.id));
       for (const cloudGame of cloudList) {
         if (!isSampleGame(cloudGame) && !isGameDeleted(cloudGame)) {
-          map.set(cloudGame.id, cloudGame);
+          const existing = map.get(cloudGame.id);
+          if (existing) {
+            const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
+            const existingTime = existing.updatedAt || existing.createdAt || 0;
+            if (cloudTime >= existingTime) {
+              map.set(cloudGame.id, { ...existing, ...cloudGame });
+            }
+          } else {
+            map.set(cloudGame.id, cloudGame);
+          }
         }
       }
+    }
 
-      // Merge local edits only for games present in Cloud or newly created locally by admin
+    // 3. Add current local list
+    if (currentList && currentList.length > 0) {
       for (const localGame of currentList) {
         if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
           const existing = map.get(localGame.id);
           if (existing) {
             const localTime = localGame.updatedAt || localGame.createdAt || 0;
-            const cloudTime = existing.updatedAt || existing.createdAt || 0;
-            const isDraftResolved = (existing.isDraft === false || localGame.isDraft === false) ? false : existing.isDraft;
-
-            if (localTime > cloudTime) {
-              map.set(localGame.id, { ...existing, ...localGame, isDraft: isDraftResolved });
-            } else {
-              map.set(localGame.id, { ...localGame, ...existing, isDraft: isDraftResolved });
+            const existingTime = existing.updatedAt || existing.createdAt || 0;
+            if (localTime > existingTime) {
+              map.set(localGame.id, { ...existing, ...localGame });
             }
-          } else if (!cloudIds.has(localGame.id) && currentUserEmail && isAdminEmail(currentUserEmail)) {
-            // Keep local un-synced games only if created by current admin
+          } else {
             map.set(localGame.id, localGame);
           }
-        }
-      }
-    } else {
-      // Fallback only if no cloud list is returned
-      for (const g of DEFAULT_GAMES) {
-        if (!isSampleGame(g) && !isGameDeleted(g)) {
-          map.set(g.id, g);
-        }
-      }
-      for (const localGame of currentList) {
-        if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
-          map.set(localGame.id, localGame);
         }
       }
     }
