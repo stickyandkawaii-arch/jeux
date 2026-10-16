@@ -170,7 +170,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className={homeDisplayGames.length <= 2 ? "grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl mx-auto w-full" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"}>
               {homeDisplayGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
