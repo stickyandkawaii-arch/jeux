@@ -2,8 +2,8 @@ import { signInWithPopup, UserCredential } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 
 /**
- * Executes Google Sign-In with Firebase popup.
- * Avoids FedCM iframe restriction errors (identity-credentials-get).
+ * Exécute la connexion Google avec la popup native Firebase / Google.
+ * Ouvre la fenêtre officielle de sélection de compte Google.
  */
 export async function signInWithGoogleSecure(): Promise<UserCredential> {
   return signInWithPopup(auth, googleProvider);

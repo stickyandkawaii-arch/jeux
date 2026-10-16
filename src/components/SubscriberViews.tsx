@@ -411,8 +411,8 @@ export const LoginScreen: React.FC<{
       if (err.code === 'auth/popup-blocked') {
         setAuthError("La fenêtre Google a été bloquée par le navigateur. Veuillez autoriser les fenêtres pop-up.");
       } else if (err.code === 'auth/unauthorized-domain') {
-        setShowUnauthorizedFallback(true);
-        setAuthError("Ce domaine d'aperçu n'est pas autorisé par Firebase Auth. Cliquez ci-dessous pour vous connecter instantanément !");
+        setShowUnauthorizedFallback(false);
+        setAuthError(`La connexion Google est configurée pour votre domaine officiel jeux.stickyandkawaii.eu. Pour l'activer également ici (${window.location.hostname}), ajoutez ce domaine dans Firebase Console > Authentification > Paramètres > Domaines autorisés.`);
       } else {
         setAuthError(err.message || "Erreur de connexion avec Google.");
       }
@@ -514,27 +514,7 @@ export const LoginScreen: React.FC<{
                 <span className="shrink-0 text-sm">⚠️</span>
                 <span>{authError}</span>
               </div>
-              {showUnauthorizedFallback && (
-                <div className="pt-2 border-t border-rose-200/80 flex flex-col gap-1.5">
-                  <p className="text-[11px] text-slate-700 font-extrabold">Connexion instantanée en mode aperçu :</p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickPreviewLogin('karinecrea62@gmail.com')}
-                      className="flex-1 py-2 px-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition-colors cursor-pointer shadow-2xs"
-                    >
-                      👑 Se connecter (Karine)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickPreviewLogin('stickyandkawaii@gmail.com')}
-                      className="flex-1 py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors cursor-pointer shadow-2xs"
-                    >
-                      🌸 Administrateur
-                    </button>
-                  </div>
-                </div>
-              )}
+
             </div>
           )}
 
