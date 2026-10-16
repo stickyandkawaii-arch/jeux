@@ -43,16 +43,34 @@ export function formatLastSyncTime(timestamp: number | null): string {
   return `${date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${timeStr}`;
 }
 
+const BUILTIN_DELETED_GAME_IDS = [
+  'game-valbrume01',
+  'valbru',
+  'valbrume01',
+  'valbrume',
+  'game-phrase01',
+  'code01',
+  'phrase01',
+  'game-maze01',
+  'laby01',
+  'maze01'
+];
+
 export const DELETED_GAMES_STORAGE_KEY = 'gamecraft_deleted_game_ids';
 
 export function getDeletedGameIds(): string[] {
   try {
     const raw = localStorage.getItem(DELETED_GAMES_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(s => String(s).toLowerCase().trim()) : [];
+    const set = new Set<string>(BUILTIN_DELETED_GAME_IDS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsed.forEach(s => set.add(String(s).toLowerCase().trim()));
+      }
+    }
+    return Array.from(set);
   } catch (e) {
-    return [];
+    return [...BUILTIN_DELETED_GAME_IDS];
   }
 }
 
@@ -76,18 +94,40 @@ export function isGameDeleted(g: any): boolean {
   return deletedIds.includes(id) || deletedIds.includes(shortCode) || deletedIds.includes(rawId) || deletedIds.includes(`game-${rawId}`);
 }
 
+export function syncDeletedGameIds(serverDeletedIds: string[]) {
+  if (!Array.isArray(serverDeletedIds)) return;
+  try {
+    const cleanList = serverDeletedIds.map(s => String(s).toLowerCase().trim());
+    const merged = new Set([...BUILTIN_DELETED_GAME_IDS, ...cleanList]);
+    localStorage.setItem(DELETED_GAMES_STORAGE_KEY, JSON.stringify(Array.from(merged)));
+  } catch (e) {}
+}
+
+export function unmarkDeletedGameId(id: string) {
+  try {
+    const cleanId = String(id || '').trim().toLowerCase();
+    const shortCode = cleanId.replace('game-', '');
+    const existing = getDeletedGameIds();
+    const filtered = existing.filter(x => x !== cleanId && x !== shortCode && x !== `game-${shortCode}`);
+    localStorage.setItem(DELETED_GAMES_STORAGE_KEY, JSON.stringify(filtered));
+  } catch (e) {}
+}
+
 export const isSampleGame = (g: any): boolean => {
   if (!g) return false;
   if (isGameDeleted(g)) return true;
   const id = String(g.id || '').toLowerCase();
   const shortCode = String(g.shortCode || '').toLowerCase();
 
-  // Keep Gazette 178868, Phrase Codée, Valbrume, Récolte, and Labyrinthe safe
+  // If explicitly marked as deleted or matches old deleted games, it is removed
+  if (isGameDeleted({ id, shortCode })) return true;
+  if (id.includes('valbrume') || shortCode.includes('valbru')) return true;
+  if (id.includes('phrase01') || shortCode.includes('code01')) return true;
+  if (id.includes('maze01') || shortCode.includes('laby01')) return true;
+
+  // Keep Gazette 178868 and Mots mêlés 344015 safe unless explicitly deleted
   if (id === 'game-178868' || shortCode === '178868') return false;
-  if (id === 'game-phrase01' || shortCode === 'code01') return false;
-  if (id === 'game-valbrume01' || shortCode === 'valbru' || shortCode === 'valbrume') return false;
   if (id === 'game-344015' || shortCode === '344015') return false;
-  if (id === 'game-maze01' || shortCode === 'laby01') return false;
 
   // ID and ShortCode check only for true samples
   if (id === 'sample' || id.startsWith('sample-')) return true;
@@ -336,10 +376,12 @@ export async function restoreFromCloud(): Promise<{
     }
   } catch (e) {}
 
-  // Ensure canonical games like game-phrase01 are never lost on restore
-  for (const def of DEFAULT_GAMES) {
-    if (!isSampleGame(def) && !cloudGames.some(g => g.id === def.id)) {
-      cloudGames.push(def);
+  // Only if no games exist at all, add non-deleted default games
+  if (cloudGames.length === 0) {
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !isGameDeleted(def)) {
+        cloudGames.push(def);
+      }
     }
   }
 

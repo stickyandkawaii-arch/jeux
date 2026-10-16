@@ -1,4 +1,5 @@
 import { GameItem } from '../types';
+import { isGameDeleted } from '../services/cloudSync';
 
 const RAW_DEFAULT_GAMES: GameItem[] = [
   {
@@ -11,7 +12,7 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     creatorName: "Créateur",
     themeColor: "sky",
     createdAt: 1790411131612,
-    updatedAt: 1790411131612,
+    updatedAt: 1792134700000,
     accessType: "public",
     isDraft: false,
     featuredInHome: true,
@@ -33,7 +34,15 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
       hiddenWord: "MILADY",
       hiddenWordClue: "",
       minGridSize: 12,
-      allowedDirections: ["NW", "N", "NE", "E", "SW", "S", "SE"],
+      allowedDirections: [
+        "NW",
+        "N",
+        "NE",
+        "E",
+        "SW",
+        "S",
+        "SE"
+      ],
       shape: "circle",
       definitionsPosition: "right",
       showFirstLetterClue: false,
@@ -59,36 +68,14 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
         ]
       }
     },
-    settings: { allowRetry: true, showLeaderboard: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: "game-valbrume01",
-    shortCode: "VALBRU",
-    title: "Phrase Codée : Valbrume, le village caché",
-    description: "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
-    gameType: "coded_phrase",
-    category: "Mots",
-    creatorName: "Sticky & Kawaii",
-    themeColor: "emerald",
-    createdAt: 1726507000000,
-    updatedAt: 1726507000000,
-    accessType: "public",
-    isDraft: false,
-    featuredInHome: true,
-    data: {
-      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
-      author: "Les Chroniques de Valbrume",
-      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
-      symbolMap: {
-        'A': '🌸', 'B': '🌫️', 'C': '🌰', 'E': '🍄', 'F': '🌲', 'G': '🍀',
-        'H': '🌿', 'I': '⭐', 'L': '🍃', 'M': '⛰️', 'N': '🌙', 'O': '💎',
-        'R': '🦊', 'T': '🏕️', 'U': '🦉', 'V': '🏡'
-      },
-      showHiddenLettersClue: true
+    settings: {
+      allowRetry: true,
+      showLeaderboard: true
     },
-    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
-    stats: { playsCount: 0, completionsCount: 0 }
+    stats: {
+      playsCount: 0,
+      completionsCount: 0
+    }
   },
   {
     id: 'game-178868',
@@ -119,11 +106,12 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
   }
 ];
 
-export const DEFAULT_GAMES: GameItem[] = RAW_DEFAULT_GAMES.map(g => {
-  return {
+export const DEFAULT_GAMES: GameItem[] = RAW_DEFAULT_GAMES
+  .map(g => ({
     ...g,
     isDraft: g.isDraft ?? false
-  };
-}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }))
+  .filter(g => !isGameDeleted(g))
+  .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-export const GAZETTE_178868_GAME = DEFAULT_GAMES.find(g => g.id === 'game-178868') || DEFAULT_GAMES[2];
+export const GAZETTE_178868_GAME = DEFAULT_GAMES.find(g => g.id === 'game-178868') || RAW_DEFAULT_GAMES[1];

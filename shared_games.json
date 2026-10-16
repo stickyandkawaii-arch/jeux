@@ -9,7 +9,7 @@
     "creatorName": "Créateur",
     "themeColor": "sky",
     "createdAt": 1790411131612,
-    "updatedAt": 1791475435337,
+    "updatedAt": 1792134700000,
     "accessType": "public",
     "isDraft": false,
     "featuredInHome": true,
@@ -51,17 +51,149 @@
       "emptyCellColor": "amber",
       "savedGrid": {
         "grid": [
-          [null, null, null, null, "N", "", "", null, null, null, null],
-          [null, null, "S", "N", "O", "A", "M", "I", "", null, null],
-          [null, "", "E", "O", "N", "U", "P", "", "", "", null],
-          [null, "R", "P", "S", "G", "T", "O", "E", "R", "S", null],
-          ["L", "E", "T", "S", "I", "O", "M", "L", "E", "A", ""],
-          ["", "I", "E", "O", "S", "C", "P", "A", "H", "B", "R"],
-          ["E", "S", "S", "A", "I", "A", "H", "I", "O", "L", "E"],
-          [null, "I", "S", "U", "S", "I", "N", "L", "S", "E", null],
-          [null, "", "O", "C", "S", "N", "O", "L", "I", "", null],
-          [null, null, "N", "R", "E", "E", "N", "E", "", null, null],
-          [null, null, null, null, "S", "", "", null, null, null, null]
+          [
+            null,
+            null,
+            null,
+            null,
+            "N",
+            "",
+            "",
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            "S",
+            "N",
+            "O",
+            "A",
+            "M",
+            "I",
+            "",
+            null,
+            null
+          ],
+          [
+            null,
+            "",
+            "E",
+            "O",
+            "N",
+            "U",
+            "P",
+            "",
+            "",
+            "",
+            null
+          ],
+          [
+            null,
+            "R",
+            "P",
+            "S",
+            "G",
+            "T",
+            "O",
+            "E",
+            "R",
+            "S",
+            null
+          ],
+          [
+            "L",
+            "E",
+            "T",
+            "S",
+            "I",
+            "O",
+            "M",
+            "L",
+            "E",
+            "A",
+            ""
+          ],
+          [
+            "",
+            "I",
+            "E",
+            "O",
+            "S",
+            "C",
+            "P",
+            "A",
+            "H",
+            "B",
+            "R"
+          ],
+          [
+            "E",
+            "S",
+            "S",
+            "A",
+            "I",
+            "A",
+            "H",
+            "I",
+            "O",
+            "L",
+            "E"
+          ],
+          [
+            null,
+            "I",
+            "S",
+            "U",
+            "S",
+            "I",
+            "N",
+            "L",
+            "S",
+            "E",
+            null
+          ],
+          [
+            null,
+            "",
+            "O",
+            "C",
+            "S",
+            "N",
+            "O",
+            "L",
+            "I",
+            "",
+            null
+          ],
+          [
+            null,
+            null,
+            "N",
+            "R",
+            "E",
+            "E",
+            "N",
+            "E",
+            "",
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            "S",
+            "",
+            "",
+            null,
+            null,
+            null,
+            null
+          ]
         ]
       }
     },
@@ -71,74 +203,7 @@
     },
     "stats": {
       "playsCount": 0,
-      "completionsCount": 0,
-      "averageScore": 0
-    }
-  },
-  {
-    "id": "game-valbrume01",
-    "shortCode": "VALBRU",
-    "title": "Phrase Codée : Valbrume, le village caché",
-    "description": "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
-    "gameType": "coded_phrase",
-    "category": "Mots",
-    "creatorName": "Sticky & Kawaii",
-    "themeColor": "emerald",
-    "createdAt": 1726507000000,
-    "updatedAt": 1791475435337,
-    "accessType": "public",
-    "isDraft": false,
-    "featuredInHome": true,
-    "data": {
-      "text": "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
-      "author": "Les Chroniques de Valbrume",
-      "codedLetters": [
-        "A",
-        "B",
-        "C",
-        "E",
-        "F",
-        "G",
-        "H",
-        "I",
-        "L",
-        "M",
-        "N",
-        "O",
-        "R",
-        "T",
-        "U",
-        "V"
-      ],
-      "symbolMap": {
-        "A": "🌸",
-        "B": "🌫️",
-        "C": "🌰",
-        "E": "🍄",
-        "F": "🌲",
-        "G": "🍀",
-        "H": "🌿",
-        "I": "⭐",
-        "L": "🍃",
-        "M": "⛰️",
-        "N": "🌙",
-        "O": "💎",
-        "R": "🦊",
-        "T": "🏕️",
-        "U": "🦉",
-        "V": "🏡"
-      },
-      "showHiddenLettersClue": true
-    },
-    "settings": {
-      "allowRetry": true,
-      "showLeaderboard": true,
-      "allowPngDownload": true
-    },
-    "stats": {
-      "playsCount": 0,
-      "completionsCount": 0,
-      "averageScore": 0
+      "completionsCount": 0
     }
   },
   {
@@ -151,7 +216,7 @@
     "creatorName": "Sticky & Kawaii",
     "themeColor": "rose",
     "createdAt": 1726488000000,
-    "updatedAt": 1791475435337,
+    "updatedAt": 1792072990888,
     "accessType": "members",
     "isDraft": false,
     "data": {
@@ -174,8 +239,7 @@
     },
     "stats": {
       "playsCount": 0,
-      "completionsCount": 0,
-      "averageScore": 0
+      "completionsCount": 0
     }
   }
 ]

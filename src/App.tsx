@@ -15,7 +15,7 @@ import { VisitorPortalView } from './components/VisitorPortalView';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore } from './firebase';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, unmarkDeletedGameId, syncDeletedGameIds, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -224,43 +224,32 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
-    const map = new Map<string, GameItem>();
+    unmarkDeletedGameId('game-344015');
+    unmarkDeletedGameId('344015');
 
-    // 1. Always include DEFAULT_GAMES first (unless deleted)
-    for (const def of DEFAULT_GAMES) {
-      if (!isSampleGame(def) && !isGameDeleted(def)) {
-        map.set(def.id, def);
-      }
-    }
-
-    // 2. Load saved local games
+    // 1. Load saved local games if present
     const saved = localStorage.getItem('gamecraft_games');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const list = parsed
             .map(sanitizeGameItem)
-            .forEach(item => {
-              if (item && item.id && !isSampleGame(item) && !isGameDeleted(item)) {
-                const existing = map.get(item.id);
-                if (existing) {
-                  const localTime = item.updatedAt || item.createdAt || 0;
-                  const existingTime = existing.updatedAt || existing.createdAt || 0;
-                  if (localTime >= existingTime) {
-                    map.set(item.id, { ...existing, ...item });
-                  }
-                } else {
-                  map.set(item.id, item);
-                }
-              }
-            });
+            .filter(item => item && item.id && !isSampleGame(item) && !isGameDeleted(item))
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          
+          for (const def of DEFAULT_GAMES) {
+            if (!list.some(g => g.id === def.id || (def.shortCode && g.shortCode === def.shortCode))) {
+              list.push(def);
+            }
+          }
+          if (list.length > 0) return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         }
       } catch (e) {}
     }
 
-    return Array.from(map.values())
-      .map(sanitizeGameItem)
+    // 2. Fallback to DEFAULT_GAMES
+    return DEFAULT_GAMES
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   });
@@ -656,80 +645,80 @@ export default function App() {
   }, []);
 
   const mergeCloudGamesWithLocal = useCallback((cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
-    const map = new Map<string, GameItem>();
-
-    // 1. Always include DEFAULT_GAMES first (unless deleted)
-    for (const def of DEFAULT_GAMES) {
-      if (!isSampleGame(def) && !isGameDeleted(def)) {
-        map.set(def.id, def);
-      }
-    }
-
-    // 2. Add cloud list
+    // CLOUD BACKUP TAKES ABSOLUTE PRECEDENCE OVER LOCAL STORAGE / COOKIES
     if (cloudList && cloudList.length > 0) {
-      for (const cloudGame of cloudList) {
-        if (!isSampleGame(cloudGame) && !isGameDeleted(cloudGame)) {
-          const existing = map.get(cloudGame.id);
-          if (existing) {
-            const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
-            const existingTime = existing.updatedAt || existing.createdAt || 0;
-            if (cloudTime >= existingTime) {
-              map.set(cloudGame.id, { ...existing, ...cloudGame });
-            }
-          } else {
-            map.set(cloudGame.id, cloudGame);
-          }
-        }
-      }
+      const cleanCloudGames = cloudList
+        .filter(g => g && g.id && !isSampleGame(g) && !isGameDeleted(g))
+        .map(sanitizeGameItem);
+
+      const cloudMap = new Map<string, GameItem>();
+      cleanCloudGames.forEach(g => cloudMap.set(g.id, g));
+
+      const finalGames = Array.from(cloudMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      // Overwrite local storage immediately so stale cookies/localStorage never override cloud backup
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(finalGames));
+      } catch (e) {}
+
+      return finalGames;
     }
 
-    // 3. Add current local list
-    if (currentList && currentList.length > 0) {
-      for (const localGame of currentList) {
-        if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
-          const existing = map.get(localGame.id);
-          if (existing) {
-            const localTime = localGame.updatedAt || localGame.createdAt || 0;
-            const existingTime = existing.updatedAt || existing.createdAt || 0;
-            if (localTime > existingTime) {
-              map.set(localGame.id, { ...existing, ...localGame });
-            }
-          } else {
-            map.set(localGame.id, localGame);
-          }
-        }
-      }
-    }
-
-    return Array.from(map.values())
+    // Fallback if cloudList is empty: return currentList (filtered)
+    return (currentList || [])
       .map(sanitizeGameItem)
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [currentUserEmail, isFirebaseAuthed]);
+  }, []);
 
-  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
+  // CLOUD FETCH ON STARTUP: Fetch current Cloud backup games, scores, and subscribers on load so the cloud backup always takes precedence over local storage/cookies
   useEffect(() => {
     let isMounted = true;
 
     const loadCloudData = async () => {
       try {
-        // 1. Fetch games from both Server API and Firestore for complete cloud synchronization
+        // 1. Fetch games from both Server API/Backup and Firestore for complete cloud synchronization
         const cloudGamesList: GameItem[] = [];
         let hasServerGames = false;
 
-        // 1a. Server API games (authoritative)
+        // 1a. Server API games (authoritative cloud backup)
         try {
           const res = await fetch('/api/games');
           if (res.ok) {
             const data = await res.json();
-            if (data && Array.isArray(data.games)) {
-              hasServerGames = true;
-              data.games.forEach((g: GameItem) => {
-                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
-              });
+            if (data) {
+              if (Array.isArray(data.deletedGameIds)) {
+                syncDeletedGameIds(data.deletedGameIds);
+              }
+              if (Array.isArray(data.games)) {
+                hasServerGames = true;
+                data.games.forEach((g: GameItem) => {
+                  if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
+                    cloudGamesList.push(g);
+                  }
+                });
+              }
             }
           }
         } catch (e) {}
+
+        // If /api/games was empty or failed, attempt /api/backup/latest
+        if (cloudGamesList.length === 0) {
+          try {
+            const resBackup = await fetch('/api/backup/latest');
+            if (resBackup.ok) {
+              const dataBackup = await resBackup.json();
+              if (dataBackup && dataBackup.backup && Array.isArray(dataBackup.backup.games)) {
+                hasServerGames = true;
+                dataBackup.backup.games.forEach((g: GameItem) => {
+                  if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
+                    cloudGamesList.push(g);
+                  }
+                });
+              }
+            }
+          } catch (e) {}
+        }
 
         // 1b. Firestore games
         try {
@@ -741,9 +730,9 @@ export default function App() {
 
             gamesSnap.docs.forEach(d => {
               const gData = deserializeFromFirestore(d.data()) as GameItem;
-              if (gData && gData.id && !isSampleGame(gData)) {
-                // If server has a backup list, ignore any Firestore game not present on server (deleted games)
-                if (serverIds && !serverIds.has(d.id)) {
+              if (gData && gData.id) {
+                // If game was deleted on server or marked deleted, purge from Firestore
+                if ((serverIds && !serverIds.has(d.id)) || isSampleGame(gData) || isGameDeleted(gData)) {
                   try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
                   return;
                 }
@@ -871,6 +860,134 @@ export default function App() {
 
     return () => { isMounted = false; };
   }, [isFirebaseAuthed, currentUserEmail]);
+
+  const broadcastGameChange = useCallback((payload: any) => {
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const ch = new BroadcastChannel('sticky_games_sync');
+        ch.postMessage(payload);
+        ch.close();
+      }
+    } catch (e) {}
+  }, []);
+
+  // REAL-TIME AUTOMATIC SYNCHRONIZATION: Polls server every 3.5s and listens to cross-tab & Firestore events
+  useEffect(() => {
+    let isCancelled = false;
+
+    // 1. Cross-tab real-time sync via BroadcastChannel
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        channel = new BroadcastChannel('sticky_games_sync');
+        channel.onmessage = (event) => {
+          const data = event.data;
+          if (!data || !data.type) return;
+
+          if (data.type === 'GAME_DELETED' && data.gameId) {
+            const targetId = data.gameId;
+            const targetShort = data.deletedShortCode || targetId.replace('game-', '');
+            addDeletedGameId(targetId);
+            setGames(prev => prev.filter(g => g.id !== targetId && g.shortCode !== targetShort && g.id !== `game-${targetShort}`));
+            setPlayingGame(curr => (curr && (curr.id === targetId || curr.shortCode === targetShort)) ? null : curr);
+          } else if ((data.type === 'GAME_SAVED' || data.type === 'GAME_UPDATED') && data.game) {
+            const gameItem = data.game as GameItem;
+            if (isGameDeleted(gameItem)) return;
+            setGames(prev => {
+              const idx = prev.findIndex(g => g.id === gameItem.id);
+              let updated: GameItem[];
+              if (idx >= 0) {
+                updated = [...prev];
+                updated[idx] = gameItem;
+              } else {
+                updated = [gameItem, ...prev];
+              }
+              const sorted = updated.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              try { localStorage.setItem('gamecraft_games', JSON.stringify(sorted)); } catch (e) {}
+              return sorted;
+            });
+            setPlayingGame(curr => curr && curr.id === gameItem.id ? gameItem : curr);
+          }
+        };
+      }
+    } catch (e) {}
+
+    // 2. Periodic background poll to server /api/games (every 3.5 seconds)
+    const autoSyncWithServer = async () => {
+      try {
+        const res = await fetch('/api/games?t=' + Date.now());
+        if (!res.ok) return;
+        const result = await res.json();
+        if (isCancelled || !result.success || !Array.isArray(result.games)) return;
+
+        // Sync server deleted game IDs
+        if (Array.isArray(result.deletedGameIds) && result.deletedGameIds.length > 0) {
+          syncDeletedGameIds(result.deletedGameIds);
+        }
+
+        setGames(prevGames => {
+          const merged = mergeCloudGamesWithLocal(result.games, prevGames);
+          
+          // Check for differences
+          const isDifferent = merged.length !== prevGames.length || 
+            merged.some((g, i) => {
+              const prev = prevGames[i];
+              if (!prev) return true;
+              return g.id !== prev.id || 
+                     g.updatedAt !== prev.updatedAt || 
+                     g.isDraft !== prev.isDraft || 
+                     g.accessType !== prev.accessType ||
+                     g.title !== prev.title;
+            });
+
+          if (isDifferent) {
+            try {
+              localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+            } catch (e) {}
+            return merged;
+          }
+          return prevGames;
+        });
+      } catch (e) {}
+    };
+
+    const interval = setInterval(autoSyncWithServer, 3500);
+    const handleFocus = () => autoSyncWithServer();
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') autoSyncWithServer();
+    });
+
+    // 3. Firestore Real-Time onSnapshot listener (when Firebase is available)
+    let unsubscribeFirestore: (() => void) | null = null;
+    try {
+      unsubscribeFirestore = onSnapshot(collection(db, 'games'), (snapshot) => {
+        if (isCancelled || snapshot.empty) return;
+        const fsGames: GameItem[] = [];
+        snapshot.docs.forEach(docSnap => {
+          const g = deserializeFromFirestore(docSnap.data()) as GameItem;
+          if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
+            fsGames.push(g);
+          }
+        });
+        if (fsGames.length > 0) {
+          setGames(prevGames => {
+            const merged = mergeCloudGamesWithLocal(fsGames, prevGames);
+            try { localStorage.setItem('gamecraft_games', JSON.stringify(merged)); } catch (e) {}
+            return merged;
+          });
+        }
+      }, () => {});
+    } catch (e) {}
+
+    return () => {
+      isCancelled = true;
+      clearInterval(interval);
+      channel?.close();
+      if (unsubscribeFirestore) unsubscribeFirestore();
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [mergeCloudGamesWithLocal]);
 
   useEffect(() => {
     const cleanGames = games.filter(g => !isSampleGame(g));
@@ -1372,6 +1489,9 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
+    // Cross-tab broadcast
+    broadcastGameChange({ type: 'GAME_SAVED', game: gameWithTimestamp });
+
     // Immediate sync to Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
@@ -1419,6 +1539,11 @@ export default function App() {
       return remainingGames;
     });
 
+    if (playingGame && (playingGame.id === gameId || playingGame.shortCode === deletedShortCode || playingGame.id === `game-${deletedShortCode}`)) {
+      setPlayingGame(null);
+      window.location.hash = '';
+    }
+
     setScores(prev => {
       const updated = prev.filter(s => s.gameId !== gameId && s.gameId !== deletedShortCode && s.gameId !== `game-${deletedShortCode}`);
       try {
@@ -1426,6 +1551,9 @@ export default function App() {
       } catch (e) {}
       return updated;
     });
+
+    // Cross-tab broadcast
+    broadcastGameChange({ type: 'GAME_DELETED', gameId, deletedShortCode });
 
     // Immediate delete in Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
@@ -1459,6 +1587,8 @@ export default function App() {
     try {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
+
+    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
 
     // Direct sync to local server API
     try {
@@ -1503,6 +1633,8 @@ export default function App() {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
+    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
+
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1544,6 +1676,8 @@ export default function App() {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
+    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
+
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1563,7 +1697,6 @@ export default function App() {
     }
 
     // Immediate Cloud Sync
-    triggerImmediateCloudSync(updatedGames);
   };
 
   const handleBulkDraft = async () => {

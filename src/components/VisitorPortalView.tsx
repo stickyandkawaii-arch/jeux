@@ -7,7 +7,7 @@ import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { getGameCategory } from '../utils/categoriesAndUrls';
-import { DEFAULT_GAMES } from '../data/defaultGames';
+import { isGameDeleted } from '../services/cloudSync';
 
 interface VisitorPortalViewProps {
   games?: GameItem[];
@@ -54,14 +54,9 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
   // Only published games are visible to visitors, sorted newest first (chronological order)
   const publishedGames = React.useMemo(() => {
-    const combined = [...(games || []), ...DEFAULT_GAMES];
-    const map = new Map<string, GameItem>();
-    combined.forEach(g => {
-      if (g && g.id && !g.isDraft) {
-        map.set(g.id, g);
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return (games || [])
+      .filter(g => g && g.id && !g.isDraft && !isGameDeleted(g))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [games]);
 
   // Filter public games safely

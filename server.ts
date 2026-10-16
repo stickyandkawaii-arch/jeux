@@ -14,20 +14,37 @@ const SUBSCRIBERS_FILE = path.join(process.cwd(), "shared_subscribers.json");
 const DELETED_GAMES_FILE = path.join(process.cwd(), "deleted_games.json");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
+const BUILTIN_DELETED_GAME_IDS = [
+  'game-valbrume01',
+  'valbru',
+  'valbrume01',
+  'valbrume',
+  'game-phrase01',
+  'code01',
+  'phrase01',
+  'game-maze01',
+  'laby01',
+  'maze01'
+];
+
 function loadDeletedGameIds(): string[] {
+  const set = new Set<string>(BUILTIN_DELETED_GAME_IDS);
   try {
     if (fs.existsSync(DELETED_GAMES_FILE)) {
       const content = fs.readFileSync(DELETED_GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
-      if (Array.isArray(parsed)) return parsed.map(s => String(s).toLowerCase().trim());
+      if (Array.isArray(parsed)) {
+        parsed.forEach(s => set.add(String(s).toLowerCase().trim()));
+      }
     }
   } catch (e) {}
-  return [];
+  return Array.from(set);
 }
 
 function saveDeletedGameIds(ids: string[]) {
   try {
-    fs.writeFileSync(DELETED_GAMES_FILE, JSON.stringify(Array.from(new Set(ids)), null, 2), "utf-8");
+    const set = new Set<string>([...BUILTIN_DELETED_GAME_IDS, ...ids]);
+    fs.writeFileSync(DELETED_GAMES_FILE, JSON.stringify(Array.from(set), null, 2), "utf-8");
   } catch (e) {}
 }
 
@@ -50,15 +67,21 @@ function isSampleGameServer(g: any): boolean {
   const id = String(g.id || '').toLowerCase();
   const code = String(g.shortCode || '').toLowerCase();
 
+  // If deleted, mark as sample/ignored
+  if (isDeletedGameServer(g)) return true;
+  if (id.includes('valbrume') || code.includes('valbru')) return true;
+  if (id.includes('phrase01') || code.includes('code01')) return true;
+  if (id.includes('maze01') || code.includes('laby01')) return true;
+
+  // Active games
   if (id === 'game-178868' || code === '178868') return false;
-  if (id === 'game-phrase01' || code === 'code01') return false;
-  if (id === 'game-valbrume01' || code === 'valbru' || code === 'valbrume') return false;
   if (id === 'game-344015' || code === '344015') return false;
-  if (id === 'game-maze01' || code === 'laby01') return false;
   if (id === 'sample' || id.startsWith('sample-') || code === 'sample') return true;
 
   return false;
 }
+
+let lastDataModified = Date.now();
 
 const DEFAULT_CANONICAL_GAMES = [
   {
@@ -71,7 +94,7 @@ const DEFAULT_CANONICAL_GAMES = [
     creatorName: "Créateur",
     themeColor: "sky",
     createdAt: 1790411131612,
-    updatedAt: 1790411131612,
+    updatedAt: 1792134700000,
     accessType: "public",
     isDraft: false,
     featuredInHome: true,
@@ -91,37 +114,24 @@ const DEFAULT_CANONICAL_GAMES = [
       highlightTheme: "pastel",
       regenerateOnEachVisit: true,
       emptyCellsMode: "colored_empty",
-      emptyCellColor: "amber"
+      emptyCellColor: "amber",
+      savedGrid: {
+        grid: [
+          [null, null, null, null, "N", "", "", null, null, null, null],
+          [null, null, "S", "N", "O", "A", "M", "I", "", null, null],
+          [null, "", "E", "O", "N", "U", "P", "", "", "", null],
+          [null, "R", "P", "S", "G", "T", "O", "E", "R", "S", null],
+          ["L", "E", "T", "S", "I", "O", "M", "L", "E", "A", ""],
+          ["", "I", "E", "O", "S", "C", "P", "A", "H", "B", "R"],
+          ["E", "S", "S", "A", "I", "A", "H", "I", "O", "L", "E"],
+          [null, "I", "S", "U", "S", "I", "N", "L", "S", "E", null],
+          [null, "", "O", "C", "S", "N", "O", "L", "I", "", null],
+          [null, null, "N", "R", "E", "E", "N", "E", "", null, null],
+          [null, null, null, null, "S", "", "", null, null, null, null]
+        ]
+      }
     },
     settings: { allowRetry: true, showLeaderboard: true },
-    stats: { playsCount: 0, completionsCount: 0 }
-  },
-  {
-    id: "game-valbrume01",
-    shortCode: "VALBRU",
-    title: "Phrase Codée : Valbrume, le village caché",
-    description: "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
-    gameType: "coded_phrase",
-    category: "Mots",
-    creatorName: "Sticky & Kawaii",
-    themeColor: "emerald",
-    createdAt: 1726507000000,
-    updatedAt: 1726507000000,
-    accessType: "public",
-    isDraft: false,
-    featuredInHome: true,
-    data: {
-      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
-      author: "Les Chroniques de Valbrume",
-      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
-      symbolMap: {
-        'A': '🌸', 'B': '🌫️', 'C': '🌰', 'E': '🍄', 'F': '🌲', 'G': '🍀',
-        'H': '🌿', 'I': '⭐', 'L': '🍃', 'M': '⛰️', 'N': '🌙', 'O': '💎',
-        'R': '🦊', 'T': '🏕️', 'U': '🦉', 'V': '🏡'
-      },
-      showHiddenLettersClue: true
-    },
-    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
     stats: { playsCount: 0, completionsCount: 0 }
   },
   {
@@ -155,44 +165,23 @@ function loadSharedGames(): any[] {
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
         games = parsed.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g));
+        return games.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       }
     }
   } catch (e) {
     console.error("Error reading shared_games.json:", e);
   }
 
-  const map = new Map<string, any>();
-  for (const def of DEFAULT_CANONICAL_GAMES) {
-    if (!isDeletedGameServer(def)) {
-      map.set(def.id, def);
-    }
-  }
-  for (const g of games) {
-    if (g && g.id && !isDeletedGameServer(g)) {
-      const existing = map.get(g.id);
-      if (existing) {
-        const timeG = g.updatedAt || g.createdAt || 0;
-        const timeDef = existing.updatedAt || existing.createdAt || 0;
-        if (timeG >= timeDef) {
-          map.set(g.id, { ...existing, ...g });
-        }
-      } else {
-        map.set(g.id, g);
-      }
-    }
-  }
-
-  const finalGames = Array.from(map.values())
-    .filter(g => !isDeletedGameServer(g) && !isSampleGameServer(g))
-    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-  saveSharedGames(finalGames);
-  return finalGames;
+  // Only if GAMES_FILE does not exist, seed initial games
+  const initial = DEFAULT_CANONICAL_GAMES.filter(g => !isDeletedGameServer(g));
+  saveSharedGames(initial);
+  return initial;
 }
 
 function saveSharedGames(games: any[]) {
   try {
     fs.writeFileSync(GAMES_FILE, JSON.stringify(games, null, 2), "utf-8");
+    lastDataModified = Date.now();
   } catch (e) {
     console.error("Error writing shared_games.json:", e);
   }
@@ -517,10 +506,16 @@ async function startServer() {
   });
 
 
-  // GET all shared games
+  // GET all shared games (includes deletedGameIds and lastModified for instant automatic synchronization)
   app.get("/api/games", (req, res) => {
     const games = loadSharedGames();
-    res.json({ success: true, games });
+    const deletedGameIds = loadDeletedGameIds();
+    res.json({
+      success: true,
+      games,
+      deletedGameIds,
+      lastModified: lastDataModified
+    });
   });
 
   // Verify access before launching a reserved game
@@ -613,8 +608,16 @@ async function startServer() {
         games.unshift(incomingGame);
       }
 
+      if (incomingGame.id) {
+        const raw = String(incomingGame.id).toLowerCase().trim();
+        const short = String(incomingGame.shortCode || '').toLowerCase().trim();
+        let deleted = loadDeletedGameIds().filter(d => d !== raw && d !== short && d !== `game-${short}`);
+        saveDeletedGameIds(deleted);
+      }
+
       saveSharedGames(games);
-      res.json({ success: true, game: incomingGame });
+      lastDataModified = Date.now();
+      res.json({ success: true, game: incomingGame, lastModified: lastDataModified });
     } catch (err: any) {
       console.error("Error saving game:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde jeu" });
@@ -635,7 +638,8 @@ async function startServer() {
       let games = loadSharedGames();
       games = games.filter(g => !isDeletedGameServer(g) && g.id !== cleanId && g.id !== `game-${cleanId}` && g.shortCode !== cleanId && g.shortCode !== shortCode);
       saveSharedGames(games);
-      res.json({ success: true });
+      lastDataModified = Date.now();
+      res.json({ success: true, deletedId: cleanId, lastModified: lastDataModified });
     } catch (err: any) {
       console.error("Error deleting game:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur suppression jeu" });
@@ -856,6 +860,37 @@ async function startServer() {
     } catch (err: any) {
       console.error("Error in /api/backup/save:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde serveur" });
+    }
+  });
+
+  // GET latest cloud backup
+  app.get("/api/backup/latest", (req, res) => {
+    try {
+      const latestBackupPath = path.join(BACKUPS_DIR, "backup_latest.json");
+      if (fs.existsSync(latestBackupPath)) {
+        const raw = fs.readFileSync(latestBackupPath, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.games)) {
+          parsed.games = parsed.games.filter((g: any) => !isSampleGameServer(g) && !isDeletedGameServer(g));
+        }
+        return res.json({ success: true, backup: parsed });
+      }
+      const games = loadSharedGames();
+      const scores = loadSharedScores();
+      const subscribers = loadSharedSubscribers();
+      return res.json({
+        success: true,
+        backup: {
+          version: 2,
+          createdAt: Date.now(),
+          games,
+          scores,
+          subscribers
+        }
+      });
+    } catch (err: any) {
+      console.error("Error in /api/backup/latest:", err);
+      res.status(500).json({ success: false, error: err.message });
     }
   });
 
