@@ -226,6 +226,8 @@ export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
     unmarkDeletedGameId('game-344015');
     unmarkDeletedGameId('344015');
+    unmarkDeletedGameId('game-178868');
+    unmarkDeletedGameId('178868');
 
     // 1. Load saved local games if present
     const saved = localStorage.getItem('gamecraft_games');
@@ -695,6 +697,8 @@ export default function App() {
                 data.games.forEach((g: GameItem) => {
                   if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
                     cloudGamesList.push(g);
+                  } else {
+                    console.log('Game filtered out:', g?.id, isSampleGame(g), isGameDeleted(g));
                   }
                 });
               }
