@@ -6,11 +6,39 @@ export interface OfficialShopHeaderProps {
   isSubscriber?: boolean;
 }
 
+export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
+  const monthIndex = date.getMonth(); // 0 to 11
+  const year = date.getFullYear();
+
+  const monthConfigs = [
+    { prefix: 'de Janvier', num: '01' },
+    { prefix: 'de Février', num: '02' },
+    { prefix: 'de Mars', num: '03' },
+    { prefix: "d'Avril", num: '04' },
+    { prefix: 'de Mai', num: '05' },
+    { prefix: 'de Juin', num: '06' },
+    { prefix: 'de Juillet', num: '07' },
+    { prefix: "d'Août", num: '08' },
+    { prefix: 'de Septembre', num: '09' },
+    { prefix: "d'Octobre", num: '10' },
+    { prefix: 'de Novembre', num: '11' },
+    { prefix: 'de Décembre', num: '12' },
+  ];
+
+  const currentConfig = monthConfigs[monthIndex];
+  // Last day of the current month
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+  const lastDayStr = String(lastDay).padStart(2, '0');
+
+  return `Abonne-toi pour la gazette ${currentConfig.prefix} jusqu'au ${lastDayStr}-${currentConfig.num}`;
+}
+
 export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentUserEmail, isSubscriber }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
   const [mobileGazetteOpen, setMobileGazetteOpen] = useState(false);
   const isMemberConnected = Boolean(currentUserEmail) || Boolean(isSubscriber);
+  const bannerText = getMonthlyGazetteBannerText();
 
   return (
     <header className="w-full bg-white border-b border-stone-200/80 font-sans shrink-0 z-40 select-none">
@@ -26,7 +54,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
           rel="noopener noreferrer"
           className="block w-full bg-[#F7ECE3] text-[#4A3B32] py-2 px-4 text-center text-xs sm:text-sm font-normal tracking-wide transition-colors cursor-pointer"
         >
-          Abonne-toi pour la gazette de Septembre jusqu'au 30-09
+          {bannerText}
         </a>
       )}
 
