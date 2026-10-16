@@ -62,11 +62,11 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   // Filter public games safely
   const publicGames = publishedGames.filter(isPublicGame);
   
-  // Spotlight game is the top featured public game or the latest public game
+  // Spotlight game is the top featured game or the latest published game
   const spotlightGame = React.useMemo(() => {
-    const featured = publicGames.find(isFeaturedGame);
-    return featured || publicGames[0] || null;
-  }, [publicGames]);
+    const featured = publishedGames.find(isFeaturedGame);
+    return featured || publishedGames[0] || null;
+  }, [publishedGames]);
 
   // Display all published games in the selection grid (newest first)
   const homeDisplayGames = React.useMemo(() => {
