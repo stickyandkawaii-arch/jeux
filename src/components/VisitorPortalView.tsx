@@ -62,7 +62,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   // Filter public games safely
   const publicGames = publishedGames.filter(isPublicGame);
   
-  // Spotlight game is the top featured game or the latest published game
+  // Spotlight game is strictly the game chosen by admin (featuredInHome), or fallback to the first published game
   const spotlightGame = React.useMemo(() => {
     const featured = publishedGames.find(isFeaturedGame);
     return featured || publishedGames[0] || null;
@@ -140,10 +140,23 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleLaunchGame(spotlightGame)}
-                    className="inline-flex items-center justify-center gap-2 py-3 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
+                    className={`inline-flex items-center justify-center gap-2 py-3 px-6 font-black rounded-2xl text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
+                      isPublicGame(spotlightGame)
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
+                    }`}
                   >
-                    <Play className="w-4 h-4 fill-white" />
-                    <span>Jouer gratuitement à ce jeu</span>
+                    {isPublicGame(spotlightGame) ? (
+                      <>
+                        <Play className="w-4 h-4 fill-white" />
+                        <span>Jouer gratuitement à ce jeu</span>
+                      </>
+                    ) : (
+                      <>
+                        <Heart className="w-4 h-4 fill-white" />
+                        <span>S'abonner au Club</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
