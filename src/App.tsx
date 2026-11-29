@@ -1033,6 +1033,20 @@ export default function App() {
             const resPost = await fetch('/api/post-interactions');
             if (resPost.ok) {
               const dataPost = await resPost.json();
+              if (dataPost && Array.isArray(dataPost.deletedIds) && dataPost.deletedIds.length > 0) {
+                addDeletedPostIds(dataPost.deletedIds);
+                dataPost.deletedIds.forEach((dId: string) => {
+                  const clean = String(dId || '').toLowerCase().trim();
+                  if (clean) {
+                    deletedSet.add(clean);
+                    for (const [k, v] of postMap.entries()) {
+                      if (v.id.toLowerCase() === clean || String(v.shortCode || '').toLowerCase() === clean) {
+                        postMap.delete(k);
+                      }
+                    }
+                  }
+                });
+              }
               if (dataPost && Array.isArray(dataPost.interactions)) {
                 hasServerPosts = true;
                 dataPost.interactions.forEach((item: PostInteraction) => {
@@ -1055,10 +1069,10 @@ export default function App() {
                 if (!pData || !pData.id) return;
                 if (deletedSet.has(pData.id.toLowerCase()) || deletedSet.has(String(pData.shortCode || '').toLowerCase())) return;
                 const existing = postMap.get(pData.id);
-                if (!existing && !hasServerPosts) {
+                if (!existing) {
                   postMap.set(pData.id, pData);
-                } else if (existing && (pData.updatedAt || pData.createdAt || 0) > (existing.updatedAt || existing.createdAt || 0)) {
-                  postMap.set(pData.id, { ...existing, ...pData });
+                } else if ((pData.updatedAt || pData.createdAt || 0) > (existing.updatedAt || existing.createdAt || 0)) {
+                  postMap.set(pData.id, { ...pData, stats: pData.stats || existing.stats });
                 }
               });
             }
@@ -2010,17 +2024,64 @@ export default function App() {
 
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
-        await setDoc(doc(db, 'post_interactions', withTs.id), withTs, { merge: true });
-      } catch (e) {}
+        await setDoc(doc(db, 'post_interactions', withTs.id), withTs);
+      } catch (e) {
+        console.warn('Firestore post_interaction save error:', e);
+      }
     }
   };
 
   const migratedRewardIdsRef = useRef<Set<string>>(new Set());
+  const syncedPostVersionsRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
     if (!isFirebaseAuthed || !currentUserEmail || !isAdminEmail(currentUserEmail)) return;
     let cancelled = false;
 
-    const migrateExistingRewardFiles = async () => {
+    const migrateAndSyncPostInteractions = async () => {
+      try {
+        const fsSnap = await getDocs(collection(db, 'post_interactions'));
+        if (cancelled) return;
+        const fsMap = new Map<string, PostInteraction>();
+        const deletedSet = new Set(getDeletedPostIds());
+        for (const d of fsSnap.docs) {
+          const data = deserializeFromFirestore(d.data()) as PostInteraction;
+          if (
+            deletedSet.has(d.id.toLowerCase()) ||
+            (data?.shortCode && deletedSet.has(String(data.shortCode).toLowerCase()))
+          ) {
+            try {
+              await deleteDoc(doc(db, 'post_interactions', d.id));
+            } catch {}
+            continue;
+          }
+          fsMap.set(d.id, data);
+        }
+
+        for (const interaction of postInteractions) {
+          if (cancelled) return;
+          const version = interaction.updatedAt || interaction.createdAt || 0;
+          if (syncedPostVersionsRef.current.get(interaction.id) === version) continue;
+
+          const fsExisting = fsMap.get(interaction.id);
+          const fsTime = fsExisting ? (fsExisting.updatedAt || fsExisting.createdAt || 0) : -1;
+          const hasStaleRewardCode = Boolean(fsExisting?.resultPage?.rewardCode && !interaction.resultPage?.rewardCode);
+          const hasStaleRewardLabel = Boolean(fsExisting?.resultPage?.rewardLabel && !interaction.resultPage?.rewardLabel);
+
+          if (!fsExisting || version > fsTime || hasStaleRewardCode || hasStaleRewardLabel) {
+            syncedPostVersionsRef.current.set(interaction.id, version);
+            try {
+              await setDoc(doc(db, 'post_interactions', interaction.id), interaction);
+            } catch (syncErr) {
+              console.warn('Firestore post_interaction sync deferred:', syncErr);
+            }
+          } else {
+            syncedPostVersionsRef.current.set(interaction.id, version);
+          }
+        }
+      } catch (e) {
+        console.warn('Firestore post_interactions reconciliation error:', e);
+      }
+
       for (const interaction of postInteractions) {
         if (cancelled) return;
         const rp = interaction.resultPage;
@@ -2065,7 +2126,7 @@ export default function App() {
       }
     };
 
-    migrateExistingRewardFiles();
+    migrateAndSyncPostInteractions();
     return () => {
       cancelled = true;
     };
