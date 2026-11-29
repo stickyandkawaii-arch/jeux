@@ -1,11 +1,12 @@
 {
-  "projectId": "jeux-4ec9e",
-  "appId": "1:603651596710:web:3ae7da6b2fedd1e3d8ef67",
-  "apiKey": "AIzaSyD8GaiSHLl-hNvQdVJg7bOtaSySDShsghU",
-  "authDomain": "auth.stickyandkawaii.eu",
-  "storageBucket": "jeux-4ec9e.firebasestorage.app",
-  "messagingSenderId": "603651596710",
+  "projectId": "gen-lang-client-0395852773",
+  "appId": "1:594961498998:web:808e0bddad047830f5b057",
+  "apiKey": "AIzaSyACtFC3t9mS5f8IoxxSzchVcUZzQpjC_hg",
+  "authDomain": "gen-lang-client-0395852773.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-jeux-caf087c0-bd21-4faf-8979-962a62722239",
+  "storageBucket": "gen-lang-client-0395852773.firebasestorage.app",
+  "messagingSenderId": "594961498998",
   "measurementId": "",
-  "oAuthClientId": "603651596710-ndnpcsa8m5tabft5usjr4som6350ol2q.apps.googleusercontent.com",
+  "oAuthClientId": "594961498998-tvsn2bprekbums3da5361n7k0s39irc6.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

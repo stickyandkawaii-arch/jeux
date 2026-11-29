@@ -11,7 +11,7 @@
     "createdAt": 1790411131612,
     "updatedAt": 1792134700000,
     "accessType": "public",
-    "isDraft": false,
+    "isDraft": true,
     "featuredInHome": true,
     "data": {
       "words": [

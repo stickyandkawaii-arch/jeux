@@ -12,39 +12,204 @@ const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
 const SCORES_FILE = path.join(process.cwd(), "shared_scores.json");
 const SUBSCRIBERS_FILE = path.join(process.cwd(), "shared_subscribers.json");
 const DELETED_GAMES_FILE = path.join(process.cwd(), "deleted_games.json");
+const POST_INTERACTIONS_FILE = path.join(process.cwd(), "shared_post_interactions.json");
+const POST_LOGS_FILE = path.join(process.cwd(), "shared_post_logs.json");
+const POST_SETTINGS_FILE = path.join(process.cwd(), "shared_post_settings.json");
+const DELETED_POST_FILE = path.join(process.cwd(), "deleted_post_interactions.json");
+const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
-const BUILTIN_DELETED_GAME_IDS = [
-  'game-valbrume01',
-  'valbru',
-  'valbrume01',
-  'valbrume',
-  'game-phrase01',
-  'code01',
-  'phrase01',
-  'game-maze01',
-  'laby01',
-  'maze01'
+const DEFAULT_POST_SETTINGS = {
+  eyebrow: "Mail Club · Sticky & Kawaii",
+  heroTitle: "Le Bureau de Poste Virtuel du Mail Club",
+  heroSubtitle:
+    "Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.",
+  heroImageUrl: "",
+};
+
+function loadSharedPostSettings() {
+  try {
+    if (fs.existsSync(POST_SETTINGS_FILE)) {
+      const content = fs.readFileSync(POST_SETTINGS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === "object") {
+        return { ...DEFAULT_POST_SETTINGS, ...parsed };
+      }
+    }
+  } catch (e) {}
+  return { ...DEFAULT_POST_SETTINGS };
+}
+
+function saveSharedPostSettings(settings: any) {
+  try {
+    const merged = { ...DEFAULT_POST_SETTINGS, ...(settings || {}), updatedAt: Date.now() };
+    fs.writeFileSync(POST_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    return merged;
+  } catch (e) {
+    console.error("Error writing shared_post_settings.json:", e);
+    return settings;
+  }
+}
+
+const DEFAULT_CANONICAL_POST_INTERACTIONS = [
+  {
+    id: "post-janvier-coffre",
+    shortCode: "JANVIER",
+    title: "Le Coffre de Janvier",
+    monthLabel: "Janvier",
+    description:
+      "Saisissez le code secret à 4 chiffres décrypté dans votre courrier de Janvier pour déverrouiller le coffre et vérifier votre résultat.",
+    interactionType: "vault_code",
+    accessType: "public",
+    isDraft: false,
+    createdAt: 1767225600000,
+    updatedAt: 1767225600000,
+    config: {
+      codeLength: 4,
+      secretCode: "2026",
+      maxAttempts: 0,
+      wrongCodeMessage: "Ce code ne correspond pas au coffre de Janvier. Vérifiez votre décryptage et réessayez.",
+      soundEnabled: true,
+    },
+    resultPage: {
+      headline: "Le coffre de Janvier est ouvert !",
+      subtitle: "Courrier du Mail Club · Édition de Janvier",
+      body: "Félicitations ! Vous avez trouvé la bonne combinaison du coffre postal.\n\nVoici votre contenu exclusif réservé aux lecteurs attentifs du Mail Club : gardez précieusement ce code souvenir pour la suite de vos aventures postales.",
+      rewardLabel: "Code privilège découvert",
+      rewardCode: "MAILCLUB-JAN26",
+      ctaLabel: "Visiter la boutique Sticky & Kawaii",
+      ctaUrl: "https://stickyandkawaii.eu",
+      stampTitle: "Bureau de Poste Sticky & Kawaii · Janvier",
+    },
+    stats: {
+      visitsCount: 0,
+      unlocksCount: 0,
+    },
+  },
+  {
+    id: "post-fevrier-enveloppe",
+    shortCode: "FEVRIER",
+    title: "La Lettre Cachetée de Février",
+    monthLabel: "Février",
+    description:
+      "Brisez le sceau de cire pour ouvrir l’enveloppe confidentielle déposée au guichet de Février.",
+    interactionType: "envelope_reveal",
+    accessType: "subscribers",
+    isDraft: true,
+    createdAt: 1769904000000,
+    updatedAt: 1769904000000,
+    config: {
+      sealColor: "crimson",
+      envelopePrompt: "Cliquez sur le cachet de cire rouge pour décacheter votre lettre du mois.",
+      requireCodeForEnvelope: false,
+      secretCode: "",
+      soundEnabled: true,
+    },
+    resultPage: {
+      headline: "Votre pli confidentiel est décacheté",
+      subtitle: "Courrier du Mail Club · Édition de Février",
+      body: "Bienvenue dans les coulisses du mois de Février ! Vous pouvez personnaliser ce message, ajouter une illustration ou un lien de téléchargement depuis votre espace créateur.",
+      stampTitle: "Cachet Officiel · Février",
+    },
+    stats: {
+      visitsCount: 0,
+      unlocksCount: 0,
+    },
+  },
 ];
 
+function loadDeletedPostIds(): string[] {
+  try {
+    if (fs.existsSync(DELETED_POST_FILE)) {
+      const content = fs.readFileSync(DELETED_POST_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed.map((s) => String(s).toLowerCase().trim());
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveDeletedPostIds(ids: string[]) {
+  try {
+    fs.writeFileSync(DELETED_POST_FILE, JSON.stringify(Array.from(new Set(ids)), null, 2), "utf-8");
+  } catch (e) {}
+}
+
+function loadSharedPostInteractions(): any[] {
+  const deletedIds = new Set(loadDeletedPostIds());
+  const map = new Map<string, any>();
+
+  for (const def of DEFAULT_CANONICAL_POST_INTERACTIONS) {
+    if (!deletedIds.has(def.id.toLowerCase()) && !deletedIds.has(def.shortCode.toLowerCase())) {
+      map.set(def.id, def);
+    }
+  }
+
+  try {
+    if (fs.existsSync(POST_INTERACTIONS_FILE)) {
+      const content = fs.readFileSync(POST_INTERACTIONS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (!item || !item.id) continue;
+          const idLow = String(item.id).toLowerCase().trim();
+          const codeLow = String(item.shortCode || "").toLowerCase().trim();
+          if (deletedIds.has(idLow) || (codeLow && deletedIds.has(codeLow))) continue;
+          const existing = map.get(item.id);
+          if (!existing || (item.updatedAt || item.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+            map.set(item.id, item);
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+function saveSharedPostInteractions(items: any[]) {
+  try {
+    const clean = Array.isArray(items) ? items : [];
+    fs.writeFileSync(POST_INTERACTIONS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+  } catch (e) {
+    console.error("Error writing shared_post_interactions.json:", e);
+  }
+}
+
+function loadSharedPostLogs(): any[] {
+  try {
+    if (fs.existsSync(POST_LOGS_FILE)) {
+      const content = fs.readFileSync(POST_LOGS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveSharedPostLogs(logs: any[]) {
+  try {
+    const clean = Array.isArray(logs) ? logs.slice(0, 1000) : [];
+    fs.writeFileSync(POST_LOGS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+  } catch (e) {
+    console.error("Error writing shared_post_logs.json:", e);
+  }
+}
+
 function loadDeletedGameIds(): string[] {
-  const set = new Set<string>(BUILTIN_DELETED_GAME_IDS);
   try {
     if (fs.existsSync(DELETED_GAMES_FILE)) {
       const content = fs.readFileSync(DELETED_GAMES_FILE, "utf-8");
       const parsed = JSON.parse(content);
-      if (Array.isArray(parsed)) {
-        parsed.forEach(s => set.add(String(s).toLowerCase().trim()));
-      }
+      if (Array.isArray(parsed)) return parsed.map(s => String(s).toLowerCase().trim());
     }
   } catch (e) {}
-  return Array.from(set);
+  return [];
 }
 
 function saveDeletedGameIds(ids: string[]) {
   try {
-    const set = new Set<string>([...BUILTIN_DELETED_GAME_IDS, ...ids]);
-    fs.writeFileSync(DELETED_GAMES_FILE, JSON.stringify(Array.from(set), null, 2), "utf-8");
+    fs.writeFileSync(DELETED_GAMES_FILE, JSON.stringify(Array.from(new Set(ids)), null, 2), "utf-8");
   } catch (e) {}
 }
 
@@ -67,21 +232,15 @@ function isSampleGameServer(g: any): boolean {
   const id = String(g.id || '').toLowerCase();
   const code = String(g.shortCode || '').toLowerCase();
 
-  // If deleted, mark as sample/ignored
-  if (isDeletedGameServer(g)) return true;
-  if (id.includes('valbrume') || code.includes('valbru')) return true;
-  if (id.includes('phrase01') || code.includes('code01')) return true;
-  if (id.includes('maze01') || code.includes('laby01')) return true;
-
-  // Active games
   if (id === 'game-178868' || code === '178868') return false;
+  if (id === 'game-phrase01' || code === 'code01') return false;
+  if (id === 'game-valbrume01' || code === 'valbru' || code === 'valbrume') return false;
   if (id === 'game-344015' || code === '344015') return false;
+  if (id === 'game-maze01' || code === 'laby01') return false;
   if (id === 'sample' || id.startsWith('sample-') || code === 'sample') return true;
 
   return false;
 }
-
-let lastDataModified = Date.now();
 
 const DEFAULT_CANONICAL_GAMES = [
   {
@@ -94,9 +253,9 @@ const DEFAULT_CANONICAL_GAMES = [
     creatorName: "Créateur",
     themeColor: "sky",
     createdAt: 1790411131612,
-    updatedAt: 1792134700000,
+    updatedAt: 1791475435337,
     accessType: "public",
-    isDraft: false,
+    isDraft: true,
     featuredInHome: true,
     data: {
       words: ["SEPTEMBRE", "RÉCOLTE", "MAËLLE", "HÉRISSON", "CHAMPIGNON", "AUTOMNE", "POMME", "PANIER", "FEUILLE", "SABLÉS"],
@@ -114,24 +273,37 @@ const DEFAULT_CANONICAL_GAMES = [
       highlightTheme: "pastel",
       regenerateOnEachVisit: true,
       emptyCellsMode: "colored_empty",
-      emptyCellColor: "amber",
-      savedGrid: {
-        grid: [
-          [null, null, null, null, "N", "", "", null, null, null, null],
-          [null, null, "S", "N", "O", "A", "M", "I", "", null, null],
-          [null, "", "E", "O", "N", "U", "P", "", "", "", null],
-          [null, "R", "P", "S", "G", "T", "O", "E", "R", "S", null],
-          ["L", "E", "T", "S", "I", "O", "M", "L", "E", "A", ""],
-          ["", "I", "E", "O", "S", "C", "P", "A", "H", "B", "R"],
-          ["E", "S", "S", "A", "I", "A", "H", "I", "O", "L", "E"],
-          [null, "I", "S", "U", "S", "I", "N", "L", "S", "E", null],
-          [null, "", "O", "C", "S", "N", "O", "L", "I", "", null],
-          [null, null, "N", "R", "E", "E", "N", "E", "", null, null],
-          [null, null, null, null, "S", "", "", null, null, null, null]
-        ]
-      }
+      emptyCellColor: "amber"
     },
     settings: { allowRetry: true, showLeaderboard: true },
+    stats: { playsCount: 0, completionsCount: 0 }
+  },
+  {
+    id: "game-valbrume01",
+    shortCode: "VALBRU",
+    title: "Phrase Codée : Valbrume, le village caché",
+    description: "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
+    gameType: "coded_phrase",
+    category: "Mots",
+    creatorName: "Sticky & Kawaii",
+    themeColor: "emerald",
+    createdAt: 1726507000000,
+    updatedAt: 1726507000000,
+    accessType: "public",
+    isDraft: false,
+    featuredInHome: true,
+    data: {
+      text: "VALBRUME, LE VILLAGE CACHÉ ENTRE MONTAGNE ET FORÊT",
+      author: "Les Chroniques de Valbrume",
+      codedLetters: ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'T', 'U', 'V'],
+      symbolMap: {
+        'A': '🌸', 'B': '🌫️', 'C': '🌰', 'E': '🍄', 'F': '🌲', 'G': '🍀',
+        'H': '🌿', 'I': '⭐', 'L': '🍃', 'M': '⛰️', 'N': '🌙', 'O': '💎',
+        'R': '🦊', 'T': '🏕️', 'U': '🦉', 'V': '🏡'
+      },
+      showHiddenLettersClue: true
+    },
+    settings: { allowRetry: true, showLeaderboard: true, allowPngDownload: true },
     stats: { playsCount: 0, completionsCount: 0 }
   },
   {
@@ -165,23 +337,40 @@ function loadSharedGames(): any[] {
       const parsed = JSON.parse(content);
       if (Array.isArray(parsed)) {
         games = parsed.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g));
-        return games.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       }
     }
   } catch (e) {
     console.error("Error reading shared_games.json:", e);
   }
 
-  // Only if GAMES_FILE does not exist, seed initial games
-  const initial = DEFAULT_CANONICAL_GAMES.filter(g => !isDeletedGameServer(g));
-  saveSharedGames(initial);
-  return initial;
+  const map = new Map<string, any>();
+  for (const def of DEFAULT_CANONICAL_GAMES) {
+    if (!isDeletedGameServer(def)) {
+      map.set(def.id, { ...def });
+    }
+  }
+  for (const g of games) {
+    if (g && g.id && !isDeletedGameServer(g)) {
+      const existing = map.get(g.id);
+      if (existing) {
+        map.set(g.id, { ...existing, ...g });
+      } else {
+        map.set(g.id, g);
+      }
+    }
+  }
+
+  const finalGames = Array.from(map.values())
+    .filter(g => !isDeletedGameServer(g) && !isSampleGameServer(g))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  saveSharedGames(finalGames);
+  return finalGames;
 }
 
 function saveSharedGames(games: any[]) {
   try {
     fs.writeFileSync(GAMES_FILE, JSON.stringify(games, null, 2), "utf-8");
-    lastDataModified = Date.now();
   } catch (e) {
     console.error("Error writing shared_games.json:", e);
   }
@@ -222,7 +411,8 @@ function loadSharedSubscribers(): any[] {
   const defaultAccounts = [
     { email: "talaetleschats07@gmail.com", firstName: "Tala", role: "subscriber", isSubscriber: true, unlockedGameIds: ["game-178868"] },
     { email: "stickyandkawaii@gmail.com", firstName: "Sticky & Kawaii", role: "admin", isSubscriber: true, unlockedGameIds: ["game-178868"] },
-    { email: "karinecrea@gmail.com", firstName: "Karine", role: "admin", isSubscriber: true, unlockedGameIds: [] }
+    { email: "karinecrea@gmail.com", firstName: "Karine", role: "admin", isSubscriber: true, unlockedGameIds: [] },
+    { email: "karinecrea62@gmail.com", firstName: "Karine Créa", role: "admin", isSubscriber: true, unlockedGameIds: [] }
   ];
 
   for (const acc of defaultAccounts) {
@@ -315,16 +505,25 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Reverse proxy for Firebase Auth handlers so Google OAuth uses and displays the custom domain (jeux.stickyandkawaii.eu)
+  // Reverse proxy for Firebase Auth handlers
   app.use("/__/auth", (req, res) => {
-    const targetUrl = new URL(`https://jeux-4ec9e.firebaseapp.com/__/auth${req.url}`);
+    let authDomainHost = "jeux-4ec9e.firebaseapp.com";
+    try {
+      const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+        if (cfg?.authDomain) authDomainHost = cfg.authDomain;
+      }
+    } catch (e) {}
+
+    const targetUrl = new URL(`https://${authDomainHost}/__/auth${req.url}`);
     const proxyReq = https.request(
       targetUrl,
       {
         method: req.method,
         headers: {
           ...req.headers,
-          host: "jeux-4ec9e.firebaseapp.com",
+          host: authDomainHost,
         },
       },
       (proxyRes) => {
@@ -390,7 +589,7 @@ async function startServer() {
   function isAuthorizedAdminEmail(email?: string): boolean {
     if (!email) return false;
     const clean = email.toLowerCase().trim();
-    return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com';
+    return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com' || clean === 'karinecrea62@gmail.com';
   }
 
   app.post("/api/admin/login", (req, res) => {
@@ -506,16 +705,10 @@ async function startServer() {
   });
 
 
-  // GET all shared games (includes deletedGameIds and lastModified for instant automatic synchronization)
+  // GET all shared games
   app.get("/api/games", (req, res) => {
     const games = loadSharedGames();
-    const deletedGameIds = loadDeletedGameIds();
-    res.json({
-      success: true,
-      games,
-      deletedGameIds,
-      lastModified: lastDataModified
-    });
+    res.json({ success: true, games });
   });
 
   // Verify access before launching a reserved game
@@ -523,7 +716,7 @@ async function startServer() {
     try {
       const { gameId, shortCode, userEmail, code, unlockedGameIds, isSubscriber } = req.body;
       const cleanEmail = (userEmail || '').trim().toLowerCase();
-      const isAdmin = cleanEmail === 'stickyandkawaii@gmail.com' || cleanEmail === 'karinecrea@gmail.com';
+      const isAdmin = cleanEmail === 'stickyandkawaii@gmail.com' || cleanEmail === 'karinecrea@gmail.com' || cleanEmail === 'karinecrea62@gmail.com';
 
       const games = loadSharedGames();
       const game = games.find(g => 
@@ -608,16 +801,8 @@ async function startServer() {
         games.unshift(incomingGame);
       }
 
-      if (incomingGame.id) {
-        const raw = String(incomingGame.id).toLowerCase().trim();
-        const short = String(incomingGame.shortCode || '').toLowerCase().trim();
-        let deleted = loadDeletedGameIds().filter(d => d !== raw && d !== short && d !== `game-${short}`);
-        saveDeletedGameIds(deleted);
-      }
-
       saveSharedGames(games);
-      lastDataModified = Date.now();
-      res.json({ success: true, game: incomingGame, lastModified: lastDataModified });
+      res.json({ success: true, game: incomingGame });
     } catch (err: any) {
       console.error("Error saving game:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde jeu" });
@@ -638,11 +823,254 @@ async function startServer() {
       let games = loadSharedGames();
       games = games.filter(g => !isDeletedGameServer(g) && g.id !== cleanId && g.id !== `game-${cleanId}` && g.shortCode !== cleanId && g.shortCode !== shortCode);
       saveSharedGames(games);
-      lastDataModified = Date.now();
-      res.json({ success: true, deletedId: cleanId, lastModified: lastDataModified });
+      res.json({ success: true });
     } catch (err: any) {
       console.error("Error deleting game:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur suppression jeu" });
+    }
+  });
+
+  // =========================================================================
+  // BUREAU DE POSTE VIRTUEL (MAIL CLUB INTERACTIONS & LOGS) ENDPOINTS
+  // =========================================================================
+
+  app.get("/api/post-interactions", (req, res) => {
+    try {
+      const interactions = loadSharedPostInteractions();
+      res.json({ success: true, interactions });
+    } catch (err: any) {
+      console.error("Error in GET /api/post-interactions:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/post-interactions", (req, res) => {
+    try {
+      const incoming = req.body?.interaction || req.body;
+      if (!incoming || !incoming.id || !incoming.title) {
+        return res.status(400).json({ success: false, error: "Interaction postale invalide." });
+      }
+
+      // Remove from deleted list if re-created with same id/shortCode
+      const cleanIdLow = String(incoming.id).toLowerCase().trim();
+      const cleanCodeLow = String(incoming.shortCode || "").toLowerCase().trim();
+      const filteredDeleted = loadDeletedPostIds().filter((d) => d !== cleanIdLow && d !== cleanCodeLow);
+      saveDeletedPostIds(filteredDeleted);
+
+      const list = loadSharedPostInteractions();
+      const idx = list.findIndex((i) => i.id === incoming.id);
+      const savedItem = {
+        ...incoming,
+        updatedAt: incoming.updatedAt || Date.now(),
+        createdAt: incoming.createdAt || Date.now(),
+      };
+
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...savedItem };
+      } else {
+        list.unshift(savedItem);
+      }
+
+      saveSharedPostInteractions(list);
+      res.json({ success: true, interaction: savedItem });
+    } catch (err: any) {
+      console.error("Error in POST /api/post-interactions:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde interaction" });
+    }
+  });
+
+  app.delete("/api/post-interactions/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const existingList = loadSharedPostInteractions();
+      const target = existingList.find((i) => i.id === cleanId || String(i.shortCode || "").toUpperCase() === cleanId.toUpperCase());
+
+      const deletedIds = loadDeletedPostIds();
+      deletedIds.push(cleanId.toLowerCase());
+      if (target?.shortCode) {
+        deletedIds.push(String(target.shortCode).toLowerCase().trim());
+      }
+      saveDeletedPostIds(deletedIds);
+
+      const nextList = existingList.filter((i) => i.id !== cleanId && String(i.shortCode || "").toLowerCase() !== cleanId.toLowerCase());
+      saveSharedPostInteractions(nextList);
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("Error in DELETE /api/post-interactions/:id:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur suppression interaction" });
+    }
+  });
+
+  app.get("/api/post-logs", (req, res) => {
+    try {
+      const logs = loadSharedPostLogs();
+      res.json({ success: true, logs });
+    } catch (err: any) {
+      console.error("Error in GET /api/post-logs:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/post-logs", (req, res) => {
+    try {
+      const incoming = req.body?.log || req.body;
+      if (!incoming || !incoming.interactionId) {
+        return res.status(400).json({ success: false, error: "Log postal invalide." });
+      }
+
+      const logRecord = {
+        id: incoming.id || `plog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        interactionId: incoming.interactionId,
+        interactionTitle: incoming.interactionTitle || "Interaction Mail Club",
+        visitorEmail: incoming.visitorEmail || incoming.playerEmail || "Visiteur anonyme",
+        enteredCode: incoming.enteredCode || "",
+        completedAt: incoming.completedAt || incoming.unlockedAt || Date.now(),
+      };
+
+      const logs = loadSharedPostLogs();
+      logs.unshift(logRecord);
+      saveSharedPostLogs(logs);
+
+      // Increment unlocksCount on the matching interaction
+      const list = loadSharedPostInteractions();
+      const idx = list.findIndex((i) => i.id === incoming.interactionId);
+      if (idx >= 0) {
+        const currentStats = list[idx].stats || { visitsCount: 0, unlocksCount: 0 };
+        list[idx] = {
+          ...list[idx],
+          stats: {
+            ...currentStats,
+            unlocksCount: (currentStats.unlocksCount || 0) + 1,
+          },
+        };
+        saveSharedPostInteractions(list);
+      }
+
+      res.json({ success: true, log: logRecord });
+    } catch (err: any) {
+      console.error("Error in POST /api/post-logs:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/post-settings", (req, res) => {
+    try {
+      const settings = loadSharedPostSettings();
+      res.json({ success: true, settings });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/post-settings", (req, res) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres invalides." });
+      }
+      const saved = saveSharedPostSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      console.error("Error in POST /api/post-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  const MIME_BY_EXT: Record<string, string> = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".zip": "application/zip",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".txt": "text/plain; charset=utf-8",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  };
+
+  function resolveRewardMimeType(fileName: string, fallbackMime?: string): string {
+    const ext = path.extname(fileName || "").toLowerCase();
+    if (ext && MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
+    if (fallbackMime && fallbackMime !== "application/octet-stream") return fallbackMime;
+    return "application/octet-stream";
+  }
+
+  // Upload downloadable reward file (PDF, image, ZIP, etc.) for Mail Club result pages
+  app.post("/api/upload-reward-file", (req, res) => {
+    try {
+      const { fileName, dataUrl } = req.body || {};
+      if (!fileName || !dataUrl || typeof dataUrl !== "string") {
+        return res.status(400).json({ success: false, error: "Fichier manquant ou invalide." });
+      }
+
+      if (!fs.existsSync(REWARD_FILES_DIR)) {
+        fs.mkdirSync(REWARD_FILES_DIR, { recursive: true });
+      }
+
+      const match = dataUrl.match(/^data:([^;]*);base64,(.+)$/);
+      const detectedMime = match?.[1] || "";
+      const base64Data = match ? match[2] : dataUrl;
+      const buffer = Buffer.from(base64Data, "base64");
+
+      const originalName = path.basename(String(fileName));
+      const originalBase = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storedName = `${Date.now()}_${originalBase}`;
+      const baseDir = path.resolve(REWARD_FILES_DIR);
+      const targetPath = path.resolve(baseDir, storedName);
+      if (!targetPath.startsWith(baseDir + path.sep)) {
+        return res.status(403).json({ success: false, error: "Nom de fichier non autorisé." });
+      }
+
+      fs.writeFileSync(targetPath, buffer);
+
+      const url = `/api/reward-files/${encodeURIComponent(storedName)}?name=${encodeURIComponent(originalName)}`;
+      res.json({
+        success: true,
+        url,
+        fileName: originalName,
+        mimeType: resolveRewardMimeType(originalName, detectedMime),
+        sizeBytes: buffer.length,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/upload-reward-file:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur lors de l'enregistrement du fichier." });
+    }
+  });
+
+  app.get("/api/reward-files/:filename", (req, res) => {
+    try {
+      const safeFile = path.basename(decodeURIComponent(req.params.filename));
+      const baseDir = path.resolve(REWARD_FILES_DIR);
+      const fullPath = path.resolve(baseDir, safeFile);
+      if (!fullPath.startsWith(baseDir + path.sep)) {
+        return res.status(403).type("text/plain").send("Accès refusé.");
+      }
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).type("text/plain").send("Fichier introuvable.");
+      }
+      const downloadName = typeof req.query.name === "string" && req.query.name.trim()
+        ? path.basename(req.query.name.trim())
+        : safeFile;
+
+      const mimeType = resolveRewardMimeType(downloadName || safeFile);
+      const isInline = req.query.inline === "1" || req.query.inline === "true";
+      const asciiName = downloadName.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "");
+      const utf8Name = encodeURIComponent(downloadName);
+
+      res.setHeader("Content-Type", mimeType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader(
+        "Content-Disposition",
+        `${isInline ? "inline" : "attachment"}; filename="${asciiName}"; filename*=UTF-8''${utf8Name}`
+      );
+      res.sendFile(fullPath);
+    } catch (err: any) {
+      console.error("Error in GET /api/reward-files:", err);
+      res.status(500).type("text/plain").send("Erreur lors du téléchargement.");
     }
   });
 
@@ -860,37 +1288,6 @@ async function startServer() {
     } catch (err: any) {
       console.error("Error in /api/backup/save:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur sauvegarde serveur" });
-    }
-  });
-
-  // GET latest cloud backup
-  app.get("/api/backup/latest", (req, res) => {
-    try {
-      const latestBackupPath = path.join(BACKUPS_DIR, "backup_latest.json");
-      if (fs.existsSync(latestBackupPath)) {
-        const raw = fs.readFileSync(latestBackupPath, "utf-8");
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.games)) {
-          parsed.games = parsed.games.filter((g: any) => !isSampleGameServer(g) && !isDeletedGameServer(g));
-        }
-        return res.json({ success: true, backup: parsed });
-      }
-      const games = loadSharedGames();
-      const scores = loadSharedScores();
-      const subscribers = loadSharedSubscribers();
-      return res.json({
-        success: true,
-        backup: {
-          version: 2,
-          createdAt: Date.now(),
-          games,
-          scores,
-          subscribers
-        }
-      });
-    } catch (err: any) {
-      console.error("Error in /api/backup/latest:", err);
-      res.status(500).json({ success: false, error: err.message });
     }
   });
 
@@ -1260,7 +1657,7 @@ async function startServer() {
 
       console.log(`[Account Deletion] Demande de suppression reçue pour: ${firstName || 'Anonyme'} <${email}>`);
 
-      const adminEmails = ["stickyandkawaii@gmail.com", "karinecrea@gmail.com"];
+      const adminEmails = ["stickyandkawaii@gmail.com", "karinecrea@gmail.com", "karinecrea62@gmail.com"];
       const smtpHost = process.env.SMTP_HOST;
       const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
       const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";

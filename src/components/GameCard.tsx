@@ -679,12 +679,29 @@ export const GameCard: React.FC<GameCardProps> = ({
       <div className="p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5 flex-wrap">
-            {game.isDraft && (
+            {canEdit && onToggleDraft ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleDraft(game);
+                }}
+                className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:scale-105 ${
+                  game.isDraft
+                    ? 'bg-slate-200 text-slate-800 border-slate-400 hover:bg-slate-300'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+                title={game.isDraft ? "Jeu actuellement en BROUILLON (masqué aux visiteurs). Cliquer pour publier." : "Jeu actuellement EN LIGNE. Cliquer pour passer en brouillon (masquer aux visiteurs)."}
+              >
+                <FileText className="w-3 h-3" />
+                {game.isDraft ? '📝 Brouillon' : '✅ En ligne'}
+              </button>
+            ) : game.isDraft ? (
               <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 flex items-center gap-1">
                 <FileText className="w-3 h-3" />
                 Brouillon
               </span>
-            )}
+            ) : null}
             <span className={`text-xs font-bold px-3 py-0.5 rounded-full border ${typeInfo.color}`}>
               {typeInfo.label}
             </span>

@@ -173,3 +173,87 @@ export interface UserAccount {
   deleteRequestedAt?: number;
 }
 
+// ======================================================
+// BUREAU DE POSTE VIRTUEL (MAIL CLUB SUB-APPLICATION)
+// ======================================================
+
+export type PostInteractionType =
+  | 'vault_code'      // Coffre à code (ex: 4 chiffres -> ouvre une page résultat)
+  | 'envelope_reveal' // Enveloppe cachetée à ouvrir (clic ou mot/code secret)
+  | 'secret_letter'   // Lettre confidentielle à déverrouiller par mot/phrase secrète
+  | 'postal_stamp';   // Tampon postal du mois / carte collector à valider
+
+export interface PostResultPage {
+  headline: string;
+  subtitle?: string;
+  body: string;
+  imageUrl?: string;
+  rewardFileUrl?: string;
+  rewardFileName?: string;
+  rewardFileLabel?: string;
+  rewardFileId?: string;
+  rewardFileMimeType?: string;
+  rewardCode?: string;
+  rewardLabel?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  stampTitle?: string;
+}
+
+export interface PostAlternateResult {
+  code: string;
+  resultPage: PostResultPage;
+}
+
+export interface PostInteraction {
+  id: string;
+  shortCode: string;
+  title: string;
+  monthLabel: string;
+  description: string;
+  interactionType: PostInteractionType;
+  accessType: 'public' | 'subscribers';
+  isDraft: boolean;
+  createdAt: number;
+  updatedAt?: number;
+  config: {
+    codeLength?: number;
+    secretCode?: string;
+    caseSensitive?: boolean;
+    hint?: string;
+    maxAttempts?: number; // 0 = illimité
+    wrongCodeMessage?: string;
+    vaultImageUrl?: string;
+    lockLabel?: string;
+    submitLabel?: string;
+    sealColor?: 'crimson' | 'gold' | 'navy' | 'emerald';
+    envelopePrompt?: string;
+    requireCodeForEnvelope?: boolean;
+    soundEnabled?: boolean;
+  };
+  resultPage: PostResultPage;
+  alternateResults?: PostAlternateResult[];
+  stats?: {
+    visitsCount: number;
+    unlocksCount: number;
+  };
+}
+
+export interface PostOfficeSettings {
+  eyebrow?: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImageUrl?: string;
+  updatedAt?: number;
+}
+
+export interface PostInteractionLog {
+  id: string;
+  interactionId: string;
+  interactionTitle?: string;
+  visitorEmail: string;
+  enteredCode?: string;
+  completedAt: number;
+}
+
+

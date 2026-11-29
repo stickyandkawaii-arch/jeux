@@ -1,4 +1,5 @@
-import { auth, signInWithPopup, googleProvider, firebaseSignOut } from '../firebase';
+import { auth, firebaseSignOut } from '../firebase';
+import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { isAdminEmail } from './categoriesAndUrls';
 
 const ADMIN_TOKEN_KEY = 'gazette_admin_session_token';
@@ -98,7 +99,7 @@ export async function loginAdminWithPassword(email: string, password: string): P
  */
 export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?: string; error?: string }> {
   try {
-    const result = await signInWithPopup(auth, googleProvider);
+    const result = await signInWithGoogleSecure();
     const user = result.user;
     if (!user || !user.email) {
       return { success: false, error: "Aucun e-mail Google retourné." };
@@ -110,7 +111,7 @@ export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?
       await firebaseSignOut(auth);
       return { 
         success: false, 
-        error: `Le compte Google (${cleanEmail}) n'est pas un compte administrateur autorisé. Utilisez l'adresse du propriétaire.` 
+        error: `Le compte Google (${cleanEmail}) n'est pas un compte administrateur autorisé. Utilisez l'adresse du propriétaire (${['karinecrea62@gmail.com', 'karinecrea@gmail.com', 'stickyandkawaii@gmail.com'].join(', ')}).` 
       };
     }
 
@@ -136,11 +137,11 @@ export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?
       return { success: false }; // Silent cancellation
     }
     
-    console.error("Google Auth error:", err);
+    console.warn("Admin Google Auth notice:", err);
     if (err.code === 'auth/popup-blocked') {
       return { success: false, error: "La fenêtre de connexion Google a été bloquée par le navigateur. Veuillez autoriser les popups." };
     } else if (err.code === 'auth/unauthorized-domain') {
-      return { success: false, error: "Domaine non autorisé dans Firebase Auth. Utilisez la connexion par mot de passe administrateur." };
+      return { success: false, error: "Domaine non autorisé dans Firebase Auth. Veuillez choisir votre compte dans la liste ou utiliser la connexion par mot de passe." };
     }
     return { success: false, error: err.message || "Échec de la connexion Google." };
   }

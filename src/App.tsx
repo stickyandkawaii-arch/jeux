@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory } from './types';
+import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
+import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { Header } from './components/Header';
 import { GameCard } from './components/GameCard';
 import { GameCreator } from './components/GameCreator';
@@ -12,13 +13,21 @@ import { SubscriberStatsModal } from './components/SubscriberStatsModal';
 import { SingleGamePortal } from './components/SingleGamePortal';
 import { MemberDashboardView } from './components/MemberDashboardView';
 import { VisitorPortalView } from './components/VisitorPortalView';
+import { LoginScreen } from './components/SubscriberViews';
+import { PostOfficePortal } from './components/postoffice/PostOfficePortal';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore } from './firebase';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, unmarkDeletedGameId, syncDeletedGameIds, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import {
+  arrayBufferToBase64,
+  inferMimeType,
+  isUnexpectedHtmlResponse,
+  saveRewardFileToFirestore,
+} from './utils/rewardFiles';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users } from 'lucide-react';
 
@@ -44,13 +53,120 @@ const GAZETTE_178868_GAME: GameItem = {
   stats: { playsCount: 0, completionsCount: 0 }
 };
 
+function extractPostRouteFromUrl(): { isPostOffice: boolean; code: string | null } {
+  if (typeof window === 'undefined') return { isPostOffice: false, code: null };
+  const hash = window.location.hash || '';
+  const search = window.location.search || '';
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+
+  if (rawHash) {
+    const low = rawHash.toLowerCase();
+    if (low === 'poste') {
+      return { isPostOffice: true, code: null };
+    }
+    if (low.startsWith('poste/')) {
+      const code = decodeURIComponent(rawHash.slice(6)).trim();
+      return { isPostOffice: true, code: code || null };
+    }
+    if (rawHash.includes('=')) {
+      const p = new URLSearchParams(rawHash);
+      const hasGameParam = p.has('g') || p.has('play') || p.has('game') || p.has('id') || p.has('i') || p.has('img');
+      if (!hasGameParam) {
+        const postCode = p.get('p') || p.get('poste');
+        if (postCode !== null) {
+          return { isPostOffice: true, code: postCode.trim() || null };
+        }
+      }
+    }
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
+    if (!hasGameParam) {
+      const postCode = s.get('poste') || s.get('p');
+      if (postCode !== null) {
+        return { isPostOffice: true, code: postCode.trim() || null };
+      }
+    }
+  }
+
+  return { isPostOffice: false, code: null };
+}
+
+function getDeletedPostIds(): string[] {
+  try {
+    const raw = localStorage.getItem('mailclub_deleted_post_ids');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map((s) => String(s).toLowerCase().trim());
+    }
+  } catch (e) {}
+  return [];
+}
+
+function addDeletedPostIds(ids: string[]) {
+  try {
+    const existing = getDeletedPostIds();
+    const merged = Array.from(new Set([...existing, ...ids.map((s) => String(s).toLowerCase().trim())]));
+    localStorage.setItem('mailclub_deleted_post_ids', JSON.stringify(merged));
+  } catch (e) {}
+}
+
+function loadInitialPostInteractions(): PostInteraction[] {
+  const deleted = new Set(getDeletedPostIds());
+  const map = new Map<string, PostInteraction>();
+
+  for (const def of DEFAULT_POST_INTERACTIONS) {
+    if (!deleted.has(def.id.toLowerCase()) && !deleted.has(def.shortCode.toLowerCase())) {
+      map.set(def.id, def);
+    }
+  }
+
+  try {
+    const saved = localStorage.getItem('mailclub_post_interactions');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (!item || !item.id) continue;
+          const idLow = String(item.id).toLowerCase().trim();
+          const codeLow = String(item.shortCode || '').toLowerCase().trim();
+          if (deleted.has(idLow) || (codeLow && deleted.has(codeLow))) continue;
+          const existing = map.get(item.id);
+          if (!existing || (item.updatedAt || item.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+            map.set(item.id, item);
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+function resolvePostInteractionSynchronously(codeOrId: string, list: PostInteraction[]): PostInteraction | null {
+  if (!codeOrId) return null;
+  const clean = codeOrId.trim().toLowerCase();
+  return (
+    list.find(
+      (i) =>
+        i.id.toLowerCase() === clean ||
+        (i.shortCode && i.shortCode.toLowerCase() === clean)
+    ) || null
+  );
+}
+
 function extractGameCodeFromUrl(): { code: string; payload: string } | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash || '';
   const search = window.location.search || '';
 
-  // If this is an image link, don't treat it as a game
+  // If this is an image link or a Post Office link, don't treat it as a game
   if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+    return null;
+  }
+  if (extractPostRouteFromUrl().isPostOffice) {
     return null;
   }
 
@@ -71,7 +187,7 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
       else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
       else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
       else if (rawHash.startsWith('game-')) code = rawHash;
-      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', ''].includes(rawHash.toLowerCase())) {
+      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', ''].includes(rawHash.toLowerCase())) {
         code = rawHash;
       }
     }
@@ -224,34 +340,45 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [games, setGames] = useState<GameItem[]>(() => {
-    unmarkDeletedGameId('game-344015');
-    unmarkDeletedGameId('344015');
-    unmarkDeletedGameId('game-178868');
-    unmarkDeletedGameId('178868');
+    const map = new Map<string, GameItem>();
 
-    // 1. Load saved local games if present
+    // 1. Always include DEFAULT_GAMES first (unless deleted)
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !isGameDeleted(def)) {
+        map.set(def.id, def);
+      }
+    }
+
+    // 2. Load saved local games (overriding default games so user edits like isDraft take precedence)
     const saved = localStorage.getItem('gamecraft_games');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const list = parsed
+        if (Array.isArray(parsed)) {
+          parsed
             .map(sanitizeGameItem)
-            .filter(item => item && item.id && !isSampleGame(item) && !isGameDeleted(item))
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          
-          for (const def of DEFAULT_GAMES) {
-            if (!list.some(g => g.id === def.id || (def.shortCode && g.shortCode === def.shortCode))) {
-              list.push(def);
-            }
-          }
-          if (list.length > 0) return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            .forEach(item => {
+              if (item && item.id && !isSampleGame(item) && !isGameDeleted(item)) {
+                const existing = map.get(item.id);
+                if (!existing) {
+                  map.set(item.id, item);
+                } else {
+                  const localTime = item.updatedAt || item.createdAt || 0;
+                  const defTime = existing.updatedAt || existing.createdAt || 0;
+                  if (localTime >= defTime) {
+                    map.set(item.id, { ...existing, ...item });
+                  } else {
+                    map.set(item.id, { ...item, ...existing });
+                  }
+                }
+              }
+            });
         }
       } catch (e) {}
     }
 
-    // 2. Fallback to DEFAULT_GAMES
-    return DEFAULT_GAMES
+    return Array.from(map.values())
+      .map(sanitizeGameItem)
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   });
@@ -431,6 +558,49 @@ export default function App() {
     }
     return null;
   });
+
+  // BUREAU DE POSTE VIRTUEL (MAIL CLUB SUB-APPLICATION) STATE
+  const [subApp, setSubApp] = useState<'games' | 'poste'>(() =>
+    extractPostRouteFromUrl().isPostOffice ? 'poste' : 'games'
+  );
+  const [postInteractions, setPostInteractions] = useState<PostInteraction[]>(() =>
+    loadInitialPostInteractions()
+  );
+  const [postLogs, setPostLogs] = useState<PostInteractionLog[]>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_post_logs');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+  const [activePostInteraction, setActivePostInteraction] = useState<PostInteraction | null>(() => {
+    const route = extractPostRouteFromUrl();
+    if (route.isPostOffice && route.code) {
+      return resolvePostInteractionSynchronously(route.code, loadInitialPostInteractions());
+    }
+    return null;
+  });
+  const [showPostLoginModal, setShowPostLoginModal] = useState(false);
+  const [postSettings, setPostSettings] = useState<PostOfficeSettings>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_post_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_POST_OFFICE_SETTINGS, ...parsed };
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_POST_OFFICE_SETTINGS;
+  });
+
+  const postInteractionsRef = useRef<PostInteraction[]>(postInteractions);
+  useEffect(() => {
+    postInteractionsRef.current = postInteractions;
+  }, [postInteractions]);
 
   useEffect(() => {
     try {
@@ -647,82 +817,73 @@ export default function App() {
   }, []);
 
   const mergeCloudGamesWithLocal = useCallback((cloudList: GameItem[], currentList: GameItem[]): GameItem[] => {
-    // CLOUD BACKUP TAKES ABSOLUTE PRECEDENCE OVER LOCAL STORAGE / COOKIES
-    if (cloudList && cloudList.length > 0) {
-      const cleanCloudGames = cloudList
-        .filter(g => g && g.id && !isSampleGame(g) && !isGameDeleted(g))
-        .map(sanitizeGameItem);
+    const map = new Map<string, GameItem>();
 
-      const cloudMap = new Map<string, GameItem>();
-      cleanCloudGames.forEach(g => cloudMap.set(g.id, g));
-
-      const finalGames = Array.from(cloudMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-      // Overwrite local storage immediately so stale cookies/localStorage never override cloud backup
-      try {
-        localStorage.setItem('gamecraft_games', JSON.stringify(finalGames));
-      } catch (e) {}
-
-      return finalGames;
+    // 1. Always include DEFAULT_GAMES first (unless deleted)
+    for (const def of DEFAULT_GAMES) {
+      if (!isSampleGame(def) && !isGameDeleted(def)) {
+        map.set(def.id, def);
+      }
     }
 
-    // Fallback if cloudList is empty: return currentList (filtered)
-    return (currentList || [])
+    // 2. Add current local list
+    if (currentList && currentList.length > 0) {
+      for (const localGame of currentList) {
+        if (!isSampleGame(localGame) && !isGameDeleted(localGame)) {
+          map.set(localGame.id, localGame);
+        }
+      }
+    }
+
+    // 3. Add cloud list: cloud list is authoritative from the server, unless local has a strictly newer edit timestamp
+    if (cloudList && cloudList.length > 0) {
+      for (const cloudGame of cloudList) {
+        if (!isSampleGame(cloudGame) && !isGameDeleted(cloudGame)) {
+          const existing = map.get(cloudGame.id);
+          if (!existing) {
+            map.set(cloudGame.id, cloudGame);
+          } else {
+            const cloudTime = cloudGame.updatedAt || cloudGame.createdAt || 0;
+            const localTime = existing.updatedAt || existing.createdAt || 0;
+            if (cloudTime >= localTime) {
+              map.set(cloudGame.id, { ...existing, ...cloudGame });
+            } else {
+              map.set(cloudGame.id, { ...cloudGame, ...existing });
+            }
+          }
+        }
+      }
+    }
+
+    return Array.from(map.values())
       .map(sanitizeGameItem)
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, []);
+  }, [currentUserEmail, isFirebaseAuthed]);
 
-  // CLOUD FETCH ON STARTUP: Fetch current Cloud backup games, scores, and subscribers on load so the cloud backup always takes precedence over local storage/cookies
+  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
   useEffect(() => {
     let isMounted = true;
 
     const loadCloudData = async () => {
       try {
-        // 1. Fetch games from both Server API/Backup and Firestore for complete cloud synchronization
+        // 1. Fetch games from both Server API and Firestore for complete cloud synchronization
         const cloudGamesList: GameItem[] = [];
         let hasServerGames = false;
 
-        // 1a. Server API games (authoritative cloud backup)
+        // 1a. Server API games (authoritative)
         try {
           const res = await fetch('/api/games');
           if (res.ok) {
             const data = await res.json();
-            if (data) {
-              if (Array.isArray(data.deletedGameIds)) {
-                syncDeletedGameIds(data.deletedGameIds);
-              }
-              if (Array.isArray(data.games)) {
-                hasServerGames = true;
-                data.games.forEach((g: GameItem) => {
-                  if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
-                    cloudGamesList.push(g);
-                  } else {
-                    console.log('Game filtered out:', g?.id, isSampleGame(g), isGameDeleted(g));
-                  }
-                });
-              }
+            if (data && Array.isArray(data.games)) {
+              hasServerGames = true;
+              data.games.forEach((g: GameItem) => {
+                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
+              });
             }
           }
         } catch (e) {}
-
-        // If /api/games was empty or failed, attempt /api/backup/latest
-        if (cloudGamesList.length === 0) {
-          try {
-            const resBackup = await fetch('/api/backup/latest');
-            if (resBackup.ok) {
-              const dataBackup = await resBackup.json();
-              if (dataBackup && dataBackup.backup && Array.isArray(dataBackup.backup.games)) {
-                hasServerGames = true;
-                dataBackup.backup.games.forEach((g: GameItem) => {
-                  if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
-                    cloudGamesList.push(g);
-                  }
-                });
-              }
-            }
-          } catch (e) {}
-        }
 
         // 1b. Firestore games
         try {
@@ -734,9 +895,9 @@ export default function App() {
 
             gamesSnap.docs.forEach(d => {
               const gData = deserializeFromFirestore(d.data()) as GameItem;
-              if (gData && gData.id) {
-                // If game was deleted on server or marked deleted, purge from Firestore
-                if ((serverIds && !serverIds.has(d.id)) || isSampleGame(gData) || isGameDeleted(gData)) {
+              if (gData && gData.id && !isSampleGame(gData)) {
+                // If server has a backup list, ignore any Firestore game not present on server (deleted games)
+                if (serverIds && !serverIds.has(d.id)) {
                   try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
                   return;
                 }
@@ -746,8 +907,10 @@ export default function App() {
                 } else {
                   const fsTime = gData.updatedAt || gData.createdAt || 0;
                   const serverTime = existing.updatedAt || existing.createdAt || 0;
-                  const isDraftResolved = (existing.isDraft === false || gData.isDraft === false) ? false : (fsTime >= serverTime ? (gData.isDraft ?? existing.isDraft) : (existing.isDraft ?? gData.isDraft));
-                  if (fsTime >= serverTime) {
+                  const isDraftResolved = fsTime > serverTime 
+                    ? (gData.isDraft !== undefined ? gData.isDraft : existing.isDraft) 
+                    : (existing.isDraft !== undefined ? existing.isDraft : gData.isDraft);
+                  if (fsTime > serverTime) {
                     existingMap.set(gData.id, { ...existing, ...gData, isDraft: isDraftResolved });
                   } else {
                     existingMap.set(gData.id, { ...gData, ...existing, isDraft: isDraftResolved });
@@ -855,6 +1018,116 @@ export default function App() {
             });
           }
         }
+        // 6. Fetch Bureau de Poste interactions and logs from Server API & Firestore
+        try {
+          const deletedSet = new Set(getDeletedPostIds());
+          const postMap = new Map<string, PostInteraction>();
+          DEFAULT_POST_INTERACTIONS.forEach((def) => {
+            if (!deletedSet.has(def.id.toLowerCase()) && !deletedSet.has(def.shortCode.toLowerCase())) {
+              postMap.set(def.id, def);
+            }
+          });
+
+          let hasServerPosts = false;
+          try {
+            const resPost = await fetch('/api/post-interactions');
+            if (resPost.ok) {
+              const dataPost = await resPost.json();
+              if (dataPost && Array.isArray(dataPost.interactions)) {
+                hasServerPosts = true;
+                dataPost.interactions.forEach((item: PostInteraction) => {
+                  if (!item || !item.id) return;
+                  if (deletedSet.has(item.id.toLowerCase()) || deletedSet.has(String(item.shortCode || '').toLowerCase())) return;
+                  const existing = postMap.get(item.id);
+                  if (!existing || (item.updatedAt || item.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+                    postMap.set(item.id, item);
+                  }
+                });
+              }
+            }
+          } catch (e) {}
+
+          try {
+            const fsPostSnap = await getDocs(collection(db, 'post_interactions'));
+            if (!fsPostSnap.empty) {
+              fsPostSnap.docs.forEach((d) => {
+                const pData = deserializeFromFirestore(d.data()) as PostInteraction;
+                if (!pData || !pData.id) return;
+                if (deletedSet.has(pData.id.toLowerCase()) || deletedSet.has(String(pData.shortCode || '').toLowerCase())) return;
+                const existing = postMap.get(pData.id);
+                if (!existing && !hasServerPosts) {
+                  postMap.set(pData.id, pData);
+                } else if (existing && (pData.updatedAt || pData.createdAt || 0) > (existing.updatedAt || existing.createdAt || 0)) {
+                  postMap.set(pData.id, { ...existing, ...pData });
+                }
+              });
+            }
+          } catch (e) {}
+
+          if (isMounted && (postMap.size > 0 || hasServerPosts || deletedSet.size > 0)) {
+            setPostInteractions((prev) => {
+              const mergedMap = new Map<string, PostInteraction>();
+              postMap.forEach((v, k) => mergedMap.set(k, v));
+              prev.forEach((localItem) => {
+                if (deletedSet.has(localItem.id.toLowerCase())) return;
+                if (hasServerPosts && !mergedMap.has(localItem.id)) return;
+                const existing = mergedMap.get(localItem.id);
+                if (!existing || (localItem.updatedAt || 0) > (existing.updatedAt || 0)) {
+                  mergedMap.set(localItem.id, localItem);
+                }
+              });
+              const mergedList = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              try {
+                localStorage.setItem('mailclub_post_interactions', JSON.stringify(mergedList));
+              } catch (e) {}
+              const postRoute = extractPostRouteFromUrl();
+              if (postRoute.isPostOffice && postRoute.code) {
+                const foundActive = resolvePostInteractionSynchronously(postRoute.code, mergedList);
+                if (foundActive) setActivePostInteraction(foundActive);
+              }
+              return mergedList;
+            });
+          }
+
+          try {
+            const resLogs = await fetch('/api/post-logs');
+            if (resLogs.ok && isMounted) {
+              const dataLogs = await resLogs.json();
+              if (dataLogs && Array.isArray(dataLogs.logs)) {
+                setPostLogs((prev) => {
+                  const logMap = new Map<string, PostInteractionLog>();
+                  prev.forEach((l) => { if (l && l.id) logMap.set(l.id, l); });
+                  dataLogs.logs.forEach((l: PostInteractionLog) => { if (l && l.id) logMap.set(l.id, l); });
+                  const sortedLogs = Array.from(logMap.values()).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+                  try {
+                    localStorage.setItem('mailclub_post_logs', JSON.stringify(sortedLogs));
+                  } catch (e) {}
+                  return sortedLogs;
+                });
+              }
+            }
+          } catch (e) {}
+          try {
+            const resSettings = await fetch('/api/post-settings');
+            if (resSettings.ok && isMounted) {
+              const dataSettings = await resSettings.json();
+              if (dataSettings?.settings) {
+                setPostSettings((prev) => {
+                  const serverTime = dataSettings.settings.updatedAt || 0;
+                  const localTime = prev.updatedAt || 0;
+                  const chosen =
+                    serverTime >= localTime
+                      ? { ...DEFAULT_POST_OFFICE_SETTINGS, ...dataSettings.settings }
+                      : prev;
+                  try {
+                    localStorage.setItem('mailclub_post_settings', JSON.stringify(chosen));
+                  } catch (e) {}
+                  return chosen;
+                });
+              }
+            }
+          } catch (e) {}
+        } catch (e) {}
       } catch (e) {
         console.warn("Error loading cloud data on startup:", e);
       }
@@ -864,134 +1137,6 @@ export default function App() {
 
     return () => { isMounted = false; };
   }, [isFirebaseAuthed, currentUserEmail]);
-
-  const broadcastGameChange = useCallback((payload: any) => {
-    try {
-      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-        const ch = new BroadcastChannel('sticky_games_sync');
-        ch.postMessage(payload);
-        ch.close();
-      }
-    } catch (e) {}
-  }, []);
-
-  // REAL-TIME AUTOMATIC SYNCHRONIZATION: Polls server every 3.5s and listens to cross-tab & Firestore events
-  useEffect(() => {
-    let isCancelled = false;
-
-    // 1. Cross-tab real-time sync via BroadcastChannel
-    let channel: BroadcastChannel | null = null;
-    try {
-      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-        channel = new BroadcastChannel('sticky_games_sync');
-        channel.onmessage = (event) => {
-          const data = event.data;
-          if (!data || !data.type) return;
-
-          if (data.type === 'GAME_DELETED' && data.gameId) {
-            const targetId = data.gameId;
-            const targetShort = data.deletedShortCode || targetId.replace('game-', '');
-            addDeletedGameId(targetId);
-            setGames(prev => prev.filter(g => g.id !== targetId && g.shortCode !== targetShort && g.id !== `game-${targetShort}`));
-            setPlayingGame(curr => (curr && (curr.id === targetId || curr.shortCode === targetShort)) ? null : curr);
-          } else if ((data.type === 'GAME_SAVED' || data.type === 'GAME_UPDATED') && data.game) {
-            const gameItem = data.game as GameItem;
-            if (isGameDeleted(gameItem)) return;
-            setGames(prev => {
-              const idx = prev.findIndex(g => g.id === gameItem.id);
-              let updated: GameItem[];
-              if (idx >= 0) {
-                updated = [...prev];
-                updated[idx] = gameItem;
-              } else {
-                updated = [gameItem, ...prev];
-              }
-              const sorted = updated.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-              try { localStorage.setItem('gamecraft_games', JSON.stringify(sorted)); } catch (e) {}
-              return sorted;
-            });
-            setPlayingGame(curr => curr && curr.id === gameItem.id ? gameItem : curr);
-          }
-        };
-      }
-    } catch (e) {}
-
-    // 2. Periodic background poll to server /api/games (every 3.5 seconds)
-    const autoSyncWithServer = async () => {
-      try {
-        const res = await fetch('/api/games?t=' + Date.now());
-        if (!res.ok) return;
-        const result = await res.json();
-        if (isCancelled || !result.success || !Array.isArray(result.games)) return;
-
-        // Sync server deleted game IDs
-        if (Array.isArray(result.deletedGameIds) && result.deletedGameIds.length > 0) {
-          syncDeletedGameIds(result.deletedGameIds);
-        }
-
-        setGames(prevGames => {
-          const merged = mergeCloudGamesWithLocal(result.games, prevGames);
-          
-          // Check for differences
-          const isDifferent = merged.length !== prevGames.length || 
-            merged.some((g, i) => {
-              const prev = prevGames[i];
-              if (!prev) return true;
-              return g.id !== prev.id || 
-                     g.updatedAt !== prev.updatedAt || 
-                     g.isDraft !== prev.isDraft || 
-                     g.accessType !== prev.accessType ||
-                     g.title !== prev.title;
-            });
-
-          if (isDifferent) {
-            try {
-              localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-            } catch (e) {}
-            return merged;
-          }
-          return prevGames;
-        });
-      } catch (e) {}
-    };
-
-    const interval = setInterval(autoSyncWithServer, 3500);
-    const handleFocus = () => autoSyncWithServer();
-    window.addEventListener('focus', handleFocus);
-    window.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') autoSyncWithServer();
-    });
-
-    // 3. Firestore Real-Time onSnapshot listener (when Firebase is available)
-    let unsubscribeFirestore: (() => void) | null = null;
-    try {
-      unsubscribeFirestore = onSnapshot(collection(db, 'games'), (snapshot) => {
-        if (isCancelled || snapshot.empty) return;
-        const fsGames: GameItem[] = [];
-        snapshot.docs.forEach(docSnap => {
-          const g = deserializeFromFirestore(docSnap.data()) as GameItem;
-          if (g && g.id && !isSampleGame(g) && !isGameDeleted(g)) {
-            fsGames.push(g);
-          }
-        });
-        if (fsGames.length > 0) {
-          setGames(prevGames => {
-            const merged = mergeCloudGamesWithLocal(fsGames, prevGames);
-            try { localStorage.setItem('gamecraft_games', JSON.stringify(merged)); } catch (e) {}
-            return merged;
-          });
-        }
-      }, () => {});
-    } catch (e) {}
-
-    return () => {
-      isCancelled = true;
-      clearInterval(interval);
-      channel?.close();
-      if (unsubscribeFirestore) unsubscribeFirestore();
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [mergeCloudGamesWithLocal]);
 
   useEffect(() => {
     const cleanGames = games.filter(g => !isSampleGame(g));
@@ -1304,6 +1449,36 @@ export default function App() {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
 
+      // 0. Handle Bureau de Poste Virtuel URLs (#poste, #p=JANVIER, #poste/JANVIER)
+      const postRoute = extractPostRouteFromUrl();
+      if (postRoute.isPostOffice) {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setSubApp('poste');
+        if (postRoute.code) {
+          const foundLocal = resolvePostInteractionSynchronously(postRoute.code, postInteractionsRef.current);
+          setActivePostInteraction(foundLocal);
+          if (!foundLocal) {
+            try {
+              const res = await fetch('/api/post-interactions');
+              if (res.ok) {
+                const data = await res.json();
+                if (data && Array.isArray(data.interactions)) {
+                  const foundRemote = resolvePostInteractionSynchronously(postRoute.code, data.interactions);
+                  if (foundRemote) setActivePostInteraction(foundRemote);
+                }
+              }
+            } catch (e) {}
+          }
+        } else {
+          setActivePostInteraction(null);
+        }
+        return;
+      } else {
+        setSubApp('games');
+        setActivePostInteraction(null);
+      }
+
       // 1. Handle Shortened Image URL
       if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
         const shortId = hash.replace('#i=', '').replace('#img=', '').replace('#i_', '') || new URLSearchParams(search).get('i') || '';
@@ -1493,9 +1668,6 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
-    // Cross-tab broadcast
-    broadcastGameChange({ type: 'GAME_SAVED', game: gameWithTimestamp });
-
     // Immediate sync to Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
@@ -1543,11 +1715,6 @@ export default function App() {
       return remainingGames;
     });
 
-    if (playingGame && (playingGame.id === gameId || playingGame.shortCode === deletedShortCode || playingGame.id === `game-${deletedShortCode}`)) {
-      setPlayingGame(null);
-      window.location.hash = '';
-    }
-
     setScores(prev => {
       const updated = prev.filter(s => s.gameId !== gameId && s.gameId !== deletedShortCode && s.gameId !== `game-${deletedShortCode}`);
       try {
@@ -1555,9 +1722,6 @@ export default function App() {
       } catch (e) {}
       return updated;
     });
-
-    // Cross-tab broadcast
-    broadcastGameChange({ type: 'GAME_DELETED', gameId, deletedShortCode });
 
     // Immediate delete in Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
@@ -1591,8 +1755,6 @@ export default function App() {
     try {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
-
-    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
 
     // Direct sync to local server API
     try {
@@ -1637,8 +1799,6 @@ export default function App() {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
-    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
-
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1680,8 +1840,6 @@ export default function App() {
       localStorage.setItem('gamecraft_games', JSON.stringify(updatedGames));
     } catch (e) {}
 
-    broadcastGameChange({ type: 'GAME_UPDATED', game: updatedGame });
-
     try {
       await fetch('/api/games', {
         method: 'POST',
@@ -1701,6 +1859,7 @@ export default function App() {
     }
 
     // Immediate Cloud Sync
+    triggerImmediateCloudSync(updatedGames);
   };
 
   const handleBulkDraft = async () => {
@@ -1814,6 +1973,281 @@ export default function App() {
       return updated;
     });
   };
+
+  // ==========================================
+  // BUREAU DE POSTE VIRTUEL HANDLERS & VIEW 0
+  // ==========================================
+  const handleSavePostInteraction = async (saved: PostInteraction) => {
+    const withTs: PostInteraction = {
+      ...saved,
+      createdAt: saved.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    setPostInteractions((prev) => {
+      const exists = prev.some((i) => i.id === withTs.id);
+      const next = exists
+        ? prev.map((i) => (i.id === withTs.id ? withTs : i))
+        : [withTs, ...prev];
+      const sorted = next.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      try {
+        localStorage.setItem('mailclub_post_interactions', JSON.stringify(sorted));
+      } catch (e) {}
+      return sorted;
+    });
+
+    if (activePostInteraction?.id === withTs.id) {
+      setActivePostInteraction(withTs);
+    }
+
+    try {
+      await fetch('/api/post-interactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ interaction: withTs }),
+      });
+    } catch (e) {}
+
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'post_interactions', withTs.id), withTs, { merge: true });
+      } catch (e) {}
+    }
+  };
+
+  const migratedRewardIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isFirebaseAuthed || !currentUserEmail || !isAdminEmail(currentUserEmail)) return;
+    let cancelled = false;
+
+    const migrateExistingRewardFiles = async () => {
+      for (const interaction of postInteractions) {
+        if (cancelled) return;
+        const rp = interaction.resultPage;
+        if (
+          rp?.rewardFileUrl &&
+          rp.rewardFileUrl.startsWith('/api/reward-files/') &&
+          !rp.rewardFileId &&
+          !migratedRewardIdsRef.current.has(interaction.id)
+        ) {
+          migratedRewardIdsRef.current.add(interaction.id);
+          try {
+            const res = await fetch(rp.rewardFileUrl, { credentials: 'include' });
+            if (!res.ok) continue;
+            const contentType = res.headers.get('content-type');
+            const buf = await res.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            const fileName = rp.rewardFileName || 'recompense-mail-club';
+            if (isUnexpectedHtmlResponse(bytes, contentType, fileName)) continue;
+
+            const mimeType = inferMimeType(fileName, contentType || undefined);
+            const base64 = arrayBufferToBase64(buf);
+            const fileId = await saveRewardFileToFirestore(
+              fileName,
+              mimeType,
+              base64,
+              buf.byteLength
+            );
+            if (!cancelled && fileId) {
+              await handleSavePostInteraction({
+                ...interaction,
+                resultPage: {
+                  ...rp,
+                  rewardFileId: fileId,
+                  rewardFileMimeType: mimeType,
+                },
+              });
+            }
+          } catch (e) {
+            console.warn('Reward file cloud backup deferred:', e);
+          }
+        }
+      }
+    };
+
+    migrateExistingRewardFiles();
+    return () => {
+      cancelled = true;
+    };
+  }, [isFirebaseAuthed, currentUserEmail, postInteractions]);
+
+  const handleDeletePostInteraction = async (id: string) => {
+    const target = postInteractions.find((i) => i.id === id);
+    addDeletedPostIds(target?.shortCode ? [id, target.shortCode] : [id]);
+
+    setPostInteractions((prev) => {
+      const next = prev.filter((i) => i.id !== id);
+      try {
+        localStorage.setItem('mailclub_post_interactions', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+
+    if (activePostInteraction?.id === id) {
+      setActivePostInteraction(null);
+      window.location.hash = '#poste';
+    }
+
+    try {
+      await fetch(`/api/post-interactions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    } catch (e) {}
+
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await deleteDoc(doc(db, 'post_interactions', id));
+      } catch (e) {}
+    }
+  };
+
+  const handleTogglePostDraft = async (interaction: PostInteraction) => {
+    await handleSavePostInteraction({
+      ...interaction,
+      isDraft: !interaction.isDraft,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleRecordPostUnlock = async (interaction: PostInteraction, enteredCode: string) => {
+    const logRecord: PostInteractionLog = {
+      id: `plog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      interactionId: interaction.id,
+      interactionTitle: interaction.title,
+      visitorEmail: currentUserEmail || (userFirstName ? `Invité (${userFirstName})` : 'Visiteur anonyme'),
+      enteredCode: enteredCode || '',
+      completedAt: Date.now(),
+    };
+
+    setPostLogs((prev) => {
+      const next = [logRecord, ...prev];
+      try {
+        localStorage.setItem('mailclub_post_logs', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+
+    setPostInteractions((prev) => {
+      const next = prev.map((item) =>
+        item.id === interaction.id
+          ? {
+              ...item,
+              stats: {
+                visitsCount: item.stats?.visitsCount || 0,
+                unlocksCount: (item.stats?.unlocksCount || 0) + 1,
+              },
+            }
+          : item
+      );
+      try {
+        localStorage.setItem('mailclub_post_interactions', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+
+    try {
+      await fetch('/api/post-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ log: logRecord }),
+      });
+    } catch (e) {}
+
+    if (isFirebaseAuthed) {
+      try {
+        await setDoc(doc(db, 'post_logs', logRecord.id), logRecord);
+      } catch (e) {}
+    }
+  };
+
+  const handleSavePostSettings = async (nextSettings: PostOfficeSettings) => {
+    const withTs: PostOfficeSettings = {
+      ...DEFAULT_POST_OFFICE_SETTINGS,
+      ...nextSettings,
+      updatedAt: Date.now(),
+    };
+    setPostSettings(withTs);
+    try {
+      localStorage.setItem('mailclub_post_settings', JSON.stringify(withTs));
+    } catch (e) {}
+
+    try {
+      await fetch('/api/post-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: withTs }),
+      });
+    } catch (e) {}
+  };
+
+  const handleOpenPostOffice = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setSubApp('poste');
+    window.location.hash = '#poste';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  if (subApp === 'poste') {
+    return (
+      <>
+        <PostOfficePortal
+          interactions={postInteractions}
+          logs={postLogs}
+          settings={postSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          activeInteraction={activePostInteraction}
+          onSelectInteraction={(item) => {
+            setActivePostInteraction(item);
+            if (item) {
+              window.location.hash = `#p=${encodeURIComponent(item.shortCode || item.id)}`;
+            } else {
+              window.location.hash = '#poste';
+            }
+          }}
+          onSaveInteraction={handleSavePostInteraction}
+          onDeleteInteraction={handleDeletePostInteraction}
+          onToggleDraft={handleTogglePostDraft}
+          onRecordUnlock={handleRecordPostUnlock}
+          onSaveSettings={handleSavePostSettings}
+          onSwitchToGames={() => {
+            setActivePostInteraction(null);
+            setSubApp('games');
+            window.location.hash = '';
+          }}
+          onOpenLoginModal={() => setShowPostLoginModal(true)}
+        />
+        {showPostLoginModal && (
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
+            onClick={() => setShowPostLoginModal(false)}
+          >
+            <div
+              className="w-full max-w-md cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <LoginScreen
+                initialMode="login"
+                onLogin={(email, _isNew, firstName) => {
+                  const cleanEmail = email.trim().toLowerCase();
+                  setCurrentUserEmail(cleanEmail);
+                  try {
+                    localStorage.setItem('gazette_user_email', cleanEmail);
+                    if (firstName) {
+                      setUserFirstName(firstName);
+                      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                    }
+                  } catch (e) {}
+                  setShowPostLoginModal(false);
+                }}
+                onClose={() => setShowPostLoginModal(false)}
+              />
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
 
   // ==========================================
   // VIEW 1: DIRECT SINGLE GAME PORTAL (FOR GUEST OR MEMBER WITH DIRECT LINK)
@@ -2203,6 +2637,7 @@ export default function App() {
         }}
         onUpdateAccount={handleUpdateAccount}
         onRequestDeletion={handleRequestDeletion}
+        onOpenPostOffice={handleOpenPostOffice}
       />
     </>
     );
@@ -2223,6 +2658,9 @@ export default function App() {
           setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux Sticky & Kawaii.`);
           setTimeout(() => setLoginSuccessToast(null), 5000);
           const cleanEmail = email.trim().toLowerCase();
+          try {
+            localStorage.setItem('gazette_user_email', cleanEmail);
+          } catch (e) {}
           if (firstName) {
             setUserFirstName(firstName);
             localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
@@ -2286,6 +2724,7 @@ export default function App() {
             window.location.hash = `#g=${code}`;
           }
         }}
+        onOpenPostOffice={handleOpenPostOffice}
         onManualCloudSync={handleManualCloudSync}
         onManualCloudRestore={handleManualCloudRestore}
         isSyncingCloud={isSyncingCloud}
@@ -2309,6 +2748,7 @@ export default function App() {
         gamesCount={games.length}
         currentUserEmail={currentUserEmail}
         setCurrentUserEmail={setCurrentUserEmail}
+        onSwitchToPostOffice={handleOpenPostOffice}
         onManualCloudSync={handleManualCloudSync}
         onManualCloudRestore={handleManualCloudRestore}
         isSyncingCloud={isSyncingCloud}

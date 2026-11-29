@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X } from 'lucide-react';
+import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X, Mail } from 'lucide-react';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -20,6 +20,7 @@ interface MemberDashboardViewProps {
   onLogout: () => void;
   onUpdateAccount: (newFirstName: string, newEmail: string) => Promise<{ success: boolean; error?: string }>;
   onRequestDeletion: () => Promise<{ success: boolean; error?: string }>;
+  onOpenPostOffice?: () => void;
   isSubscriber?: boolean;
 }
 
@@ -36,6 +37,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   onLogout,
   onUpdateAccount,
   onRequestDeletion,
+  onOpenPostOffice,
   isSubscriber = false
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'history'>('all');
@@ -227,6 +229,16 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenPostOffice && (
+              <button
+                onClick={onOpenPostOffice}
+                className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-[#8F2432] bg-[#FAF4EA] hover:bg-[#F3E7D4] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-[#DFC9AE] shadow-xs sm:shadow-none whitespace-nowrap"
+                title="Bureau de Poste Virtuel"
+              >
+                <Mail className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#C83E4D]" />
+                <span className="hidden sm:inline">Bureau de Poste</span>
+              </button>
+            )}
             <button
               onClick={() => setShowAccountModal(true)}
               className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-700 hover:text-[#E11D48] bg-white sm:bg-stone-100 hover:bg-[#FFF4F6] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"

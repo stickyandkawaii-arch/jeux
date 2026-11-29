@@ -302,7 +302,9 @@ export async function restoreFromCloud(): Promise<{
             } else {
               const fsTime = gData.updatedAt || gData.createdAt || 0;
               const serverTime = existing.updatedAt || existing.createdAt || 0;
-              const isDraftResolved = (existing.isDraft === false || gData.isDraft === false) ? false : (fsTime >= serverTime ? (gData.isDraft ?? existing.isDraft) : (existing.isDraft ?? gData.isDraft));
+              const isDraftResolved = fsTime > serverTime
+                ? (gData.isDraft !== undefined ? gData.isDraft : existing.isDraft)
+                : (existing.isDraft !== undefined ? existing.isDraft : gData.isDraft);
               if (fsTime >= serverTime) {
                 gameMap.set(gData.id, {
                   ...existing,

@@ -46,6 +46,7 @@ import { auth } from '../firebase';
 import snailMascotImg from '../assets/images/user_snail_mascot_1789733276616.jpg';
 import { signInWithGoogleSecure } from '../lib/googleAuth';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
+import { GoogleNativeButton } from './GoogleNativeButton';
 
 
 interface SingleGamePortalProps {
@@ -395,6 +396,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         }
       }
 
+      try {
+        localStorage.setItem('gazette_user_email', cleanEmail);
+      } catch (e) {}
+
       onLoginOrRegister(cleanEmail, false, firstName);
       setIsPlaying(true);
       setShowSaveProgressModal(false);
@@ -409,11 +414,11 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       }, 4000);
     } catch (err: any) {
       if (err.code === 'auth/popup-closed-by-user') {
-        // User closed the popup, silent cancellation
+        // User closed the popup or cancelled account chooser, silent cancellation
         return;
       }
 
-      console.error("Google Auth error:", err);
+      console.warn("Google Auth notice:", err);
       setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
     }
   };
@@ -782,8 +787,32 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-1.5 py-2 sm:p-6 md:p-8 flex flex-col items-center justify-start my-auto">
-        {/* ACCESS GATE: IF GAME IS NOT PUBLIC AND USER IS NOT SUBSCRIBER/ADMIN/UNLOCKED */}
-        {!isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
+        {/* DRAFT GATE: IF GAME IS IN DRAFT AND USER IS NOT ADMIN */}
+        {game.isDraft && !isAdminEmail(currentUserEmail) ? (
+          <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in my-auto">
+            <div className="w-14 h-14 bg-slate-100 text-slate-600 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner border border-slate-300">
+              📝
+            </div>
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[10px] font-black uppercase tracking-wider">
+                <span>Brouillon en préparation</span>
+              </div>
+              <h2 className="text-xl font-black text-slate-800">{game.title}</h2>
+              <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                Ce jeu est actuellement en cours de préparation par l'équipe et n'est pas encore accessible au public.
+              </p>
+            </div>
+            {onBackToPortal && (
+              <button
+                type="button"
+                onClick={onBackToPortal}
+                className="w-full py-3 bg-[#FF758F] hover:bg-[#FF4D6D] text-white font-black rounded-xl text-xs sm:text-sm shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Retourner à l'accueil des jeux</span>
+              </button>
+            )}
+          </div>
+        ) : !isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
           <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
             <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner border border-amber-200">
               🔒

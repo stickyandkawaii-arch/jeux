@@ -1,0 +1,1021 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Mail,
+  Plus,
+  Lock,
+  MailOpen,
+  KeyRound,
+  Stamp,
+  Copy,
+  Check,
+  Edit3,
+  Trash2,
+  Eye,
+  EyeOff,
+  BarChart3,
+  ArrowLeft,
+  Gamepad2,
+  Search,
+  ExternalLink,
+  ChevronRight,
+  User,
+  ImagePlus,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { PostInteraction, PostInteractionLog, PostOfficeSettings } from '../../types';
+import { PostInteractionPlayer } from './PostInteractionPlayer';
+import { PostInteractionCreator } from './PostInteractionCreator';
+import { OfficialShopHeader } from '../OfficialShopHeader';
+import { Footer } from '../Footer';
+import { getPublicBaseUrl, isAdminEmail } from '../../utils/categoriesAndUrls';
+import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import postCounterImg from '../../assets/images/post_office_counter_1795943877340.jpg';
+
+interface PostOfficePortalProps {
+  interactions: PostInteraction[];
+  logs: PostInteractionLog[];
+  settings: PostOfficeSettings;
+  currentUserEmail: string;
+  isSubscriber: boolean;
+  activeInteraction: PostInteraction | null;
+  onSelectInteraction: (interaction: PostInteraction | null) => void;
+  onSaveInteraction: (interaction: PostInteraction) => void;
+  onDeleteInteraction: (id: string) => void;
+  onToggleDraft: (interaction: PostInteraction) => void;
+  onRecordUnlock: (interaction: PostInteraction, enteredCode: string) => void;
+  onSaveSettings: (settings: PostOfficeSettings) => void;
+  onSwitchToGames: () => void;
+  onOpenLoginModal: () => void;
+}
+
+export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
+  interactions,
+  logs,
+  settings,
+  currentUserEmail,
+  isSubscriber,
+  activeInteraction,
+  onSelectInteraction,
+  onSaveInteraction,
+  onDeleteInteraction,
+  onToggleDraft,
+  onRecordUnlock,
+  onSaveSettings,
+  onSwitchToGames,
+  onOpenLoginModal,
+}) => {
+  const isAdmin = isAdminEmail(currentUserEmail);
+
+  const [adminView, setAdminView] = useState<'list' | 'create' | 'stats'>('list');
+  const [editingInteraction, setEditingInteraction] = useState<PostInteraction | null>(null);
+  const [codeLookup, setCodeLookup] = useState('');
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+
+  // Hero customization modal state (Admin)
+  const [showHeroEditor, setShowHeroEditor] = useState(false);
+  const [draftSettings, setDraftSettings] = useState<PostOfficeSettings>(settings);
+  const [heroUploadError, setHeroUploadError] = useState<string | null>(null);
+  const [interactionToDelete, setInteractionToDelete] = useState<PostInteraction | null>(null);
+
+  const openHeroEditor = () => {
+    setDraftSettings(settings);
+    setHeroUploadError(null);
+    setShowHeroEditor(true);
+  };
+
+  const handleHeroFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setHeroUploadError(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+      setDraftSettings((prev) => ({ ...prev, heroImageUrl: dataUrl }));
+    } catch (err: any) {
+      setHeroUploadError(err.message || 'Impossible de charger cette image.');
+    }
+  };
+
+  const visibleInteractions = useMemo(() => {
+    return interactions
+      .filter((item) => {
+        if (!isAdmin && item.isDraft) return false;
+        if (typeFilter !== 'all' && item.interactionType !== typeFilter) return false;
+        if (searchTerm.trim()) {
+          const q = searchTerm.trim().toLowerCase();
+          return (
+            item.title.toLowerCase().includes(q) ||
+            item.monthLabel.toLowerCase().includes(q) ||
+            item.shortCode.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }, [interactions, isAdmin, typeFilter, searchTerm]);
+
+  const handleLookupSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLookupError(null);
+    const clean = codeLookup.trim().toUpperCase().replace(/^#?P=/, '');
+    if (!clean) return;
+
+    const found = interactions.find(
+      (i) =>
+        (!i.isDraft || isAdmin) &&
+        (i.shortCode.toUpperCase() === clean || i.id.toUpperCase() === clean)
+    );
+
+    if (found) {
+      onSelectInteraction(found);
+      setCodeLookup('');
+    } else {
+      setLookupError('Aucun pli ou coffre ne correspond à ce code postal.');
+    }
+  };
+
+  const handleCopyShareLink = async (interaction: PostInteraction) => {
+    const url = `${getPublicBaseUrl()}#p=${encodeURIComponent(interaction.shortCode)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(interaction.id);
+      setTimeout(() => setCopiedId(null), 2200);
+    } catch (e) {}
+  };
+
+  const getInteractionTypeLabel = (type: PostInteraction['interactionType']) => {
+    switch (type) {
+      case 'vault_code':
+        return 'Coffre à code';
+      case 'envelope_reveal':
+        return 'Enveloppe cachetée';
+      case 'secret_letter':
+        return 'Mot secret';
+      case 'postal_stamp':
+        return 'Tampon postal';
+      default:
+        return 'Interaction';
+    }
+  };
+
+  const getInteractionIcon = (type: PostInteraction['interactionType']) => {
+    switch (type) {
+      case 'vault_code':
+        return <Lock className="w-4 h-4" />;
+      case 'envelope_reveal':
+        return <MailOpen className="w-4 h-4" />;
+      case 'secret_letter':
+        return <KeyRound className="w-4 h-4" />;
+      case 'postal_stamp':
+        return <Stamp className="w-4 h-4" />;
+    }
+  };
+
+  // ==========================================================
+  // ADMIN CREATOR VIEW (Works whether entered from Hub or active interaction)
+  // ==========================================================
+  if (isAdmin && adminView === 'create') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] font-postal-sans text-[#1E1B18] flex flex-col">
+        <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+
+        <div className="bg-white border-b border-[#E5DDD0]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingInteraction(null);
+                setAdminView('list');
+              }}
+              className="text-xs font-semibold text-[#37322D] hover:text-[#C83E4D] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{activeInteraction ? 'Revenir à l’interaction' : 'Retour au Bureau de Poste'}</span>
+            </button>
+
+            <span className="font-editorial text-sm font-semibold text-[#1E1B18]">
+              {editingInteraction ? `Édition · ${editingInteraction.title}` : 'Nouvelle interaction'}
+            </span>
+          </div>
+        </div>
+
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8">
+          <PostInteractionCreator
+            key={editingInteraction?.id || 'new'}
+            initialInteraction={editingInteraction}
+            onSave={(saved) => {
+              onSaveInteraction(saved);
+              setEditingInteraction(null);
+              setAdminView('list');
+            }}
+            onCancel={() => {
+              setEditingInteraction(null);
+              setAdminView('list');
+            }}
+          />
+        </main>
+
+        <Footer />
+      </div>
+    );
+  }
+
+  // ==========================================================
+  // STANDALONE INTERACTION VIEW (e.g. opened via #p=JANVIER)
+  // ==========================================================
+  if (activeInteraction) {
+    const requiresSubscription = activeInteraction.accessType === 'subscribers';
+    const canAccess = !requiresSubscription || isSubscriber || isAdmin;
+
+    if (activeInteraction.isDraft && !isAdmin) {
+      return (
+        <div className="min-h-screen bg-[#FAF7F2] font-postal-sans flex flex-col">
+          <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+          <main className="flex-1 flex items-center justify-center p-6">
+            <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center space-y-4">
+              <Mail className="w-10 h-10 text-[#C83E4D] mx-auto" />
+              <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+                Pli en préparation au guichet
+              </h2>
+              <p className="text-sm text-[#5C534A]">
+                Cette interaction est encore en cours de préparation. Revenez bientôt au Bureau de Poste.
+              </p>
+              <button
+                type="button"
+                onClick={() => onSelectInteraction(null)}
+                className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Retour au Bureau de Poste
+              </button>
+            </div>
+          </main>
+          <Footer />
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] font-postal-sans flex flex-col">
+        <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+
+        {/* Clean Top Navigation Bar */}
+        <div className="bg-white border-b border-[#E5DDD0]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => onSelectInteraction(null)}
+              className="text-xs font-semibold text-[#37322D] hover:text-[#C83E4D] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Bureau de Poste Virtuel</span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingInteraction(activeInteraction);
+                    setAdminView('create');
+                  }}
+                  className="px-3.5 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>Modifier coffre & résultat</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onSwitchToGames}
+                className="text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] cursor-pointer whitespace-nowrap"
+              >
+                Salon des Jeux
+              </button>
+              {!currentUserEmail && (
+                <button
+                  type="button"
+                  onClick={onOpenLoginModal}
+                  className="px-3.5 py-1.5 bg-[#1E1B18] text-white text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  Connexion
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <main className="flex-1 px-4 sm:px-8 py-8 sm:py-12">
+          {!canAccess ? (
+            <div className="max-w-lg mx-auto bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center space-y-5">
+              <div className="w-12 h-12 mx-auto rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center text-[#C83E4D]">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#C83E4D]">
+                  Réservé aux membres · {activeInteraction.monthLabel}
+                </p>
+                <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+                  {activeInteraction.title}
+                </h2>
+                <p className="text-sm text-[#5C534A] leading-relaxed">
+                  Ce guichet postal est réservé aux abonnés du Mail Club. Connectez-vous avec votre compte ou rejoignez le Club sur Patreon.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenLoginModal}
+                  className="px-5 py-2.5 bg-[#1E1B18] text-white text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Me connecter
+                </button>
+                <a
+                  href="https://www.patreon.com/c/Stickyandkawaii62"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5"
+                >
+                  <span>Rejoindre le Mail Club</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          ) : (
+            <PostInteractionPlayer
+              interaction={activeInteraction}
+              onUnlockSuccess={(code) => onRecordUnlock(activeInteraction, code)}
+              onBack={() => onSelectInteraction(null)}
+              backLabel="Tous les courriers"
+              onEditInteraction={
+                isAdmin
+                  ? () => {
+                      setEditingInteraction(activeInteraction);
+                      setAdminView('create');
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </main>
+
+        <Footer />
+      </div>
+    );
+  }
+
+  // ==========================================================
+  // MAIN BUREAU DE POSTE HUB (VISITOR / MEMBER / ADMIN STUDIO)
+  // ==========================================================
+  return (
+    <div className="min-h-screen bg-[#FAF7F2] font-postal-sans text-[#1E1B18] flex flex-col">
+      <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+
+      {/* 3-Zone Top Bar Contract */}
+      <div className="bg-white border-b border-[#E5DDD0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-8">
+          <span className="font-editorial text-lg font-semibold text-[#1E1B18] whitespace-nowrap shrink-0">
+            Bureau de Poste
+          </span>
+
+          <nav className="flex items-center gap-6 overflow-x-auto no-scrollbar text-sm font-medium text-[#5C534A]">
+            <button
+              type="button"
+              onClick={() => {
+                setAdminView('list');
+                setEditingInteraction(null);
+              }}
+              className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors ${
+                adminView === 'list'
+                  ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
+                  : 'hover:text-[#1E1B18]'
+              }`}
+            >
+              Guichet & Plis
+            </button>
+
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingInteraction(null);
+                    setAdminView('create');
+                  }}
+                  className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors ${
+                    adminView === 'create'
+                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
+                      : 'hover:text-[#1E1B18]'
+                  }`}
+                >
+                  Créer une interaction
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingInteraction(null);
+                    setAdminView('stats');
+                  }}
+                  className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors ${
+                    adminView === 'stats'
+                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
+                      : 'hover:text-[#1E1B18]'
+                  }`}
+                >
+                  Ouvertures ({logs.length})
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={onSwitchToGames}
+              className="whitespace-nowrap shrink-0 cursor-pointer hover:text-[#1E1B18] flex items-center gap-1.5"
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              <span>Salon des Jeux</span>
+            </button>
+          </nav>
+
+          <div className="shrink-0">
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingInteraction(null);
+                  setAdminView('create');
+                }}
+                className="px-4 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouvelle interaction</span>
+              </button>
+            ) : currentUserEmail ? (
+              <span className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 whitespace-nowrap">
+                <User className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span className="max-w-[140px] truncate">{currentUserEmail}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLoginModal}
+                className="px-4 py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Mon Compte
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-10">
+        {isAdmin && adminView === 'stats' ? (
+          <section className="bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
+            <div className="p-6 border-b border-[#EFEAE1] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-editorial text-xl font-semibold text-[#1E1B18]">
+                  Registre des ouvertures du Bureau de Poste
+                </h2>
+                <p className="text-xs text-[#6E655B] mt-0.5">
+                  Historique des coffres déverrouillés et enveloppes ouvertes par vos membres.
+                </p>
+              </div>
+              <div className="font-postal-mono text-sm font-semibold text-[#1E1B18]">
+                {logs.length} ouverture{logs.length > 1 ? 's' : ''}
+              </div>
+            </div>
+
+            {logs.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <BarChart3 className="w-8 h-8 text-[#A8A29E] mx-auto" />
+                <p className="text-sm font-semibold text-[#37322D]">
+                  Aucune ouverture enregistrée pour l’instant
+                </p>
+                <p className="text-xs text-[#6E655B]">
+                  Les validations de coffres et plis apparaîtront ici en temps réel.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#FAF7F2] text-[#6E655B] border-b border-[#EFEAE1]">
+                    <tr>
+                      <th className="py-3 px-5 font-semibold">Date</th>
+                      <th className="py-3 px-5 font-semibold">Interaction</th>
+                      <th className="py-3 px-5 font-semibold">Visiteur / Membre</th>
+                      <th className="py-3 px-5 font-semibold text-right">Code saisi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFEAE1]">
+                    {logs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[#FAF7F2]/60">
+                        <td className="py-3 px-5 font-postal-mono text-[#6E655B]">
+                          {new Date(log.completedAt).toLocaleString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td className="py-3 px-5 font-semibold text-[#1E1B18]">
+                          {log.interactionTitle || log.interactionId}
+                        </td>
+                        <td className="py-3 px-5 text-[#37322D]">{log.visitorEmail}</td>
+                        <td className="py-3 px-5 text-right font-postal-mono font-semibold text-[#047857]">
+                          {log.enteredCode || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {/* HERO COUNTER SPLIT */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
+              <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
+                <div className="space-y-3 max-w-xl">
+                  <p className="text-xs font-semibold text-[#C83E4D]">
+                    {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                  </p>
+                  <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
+                    {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                  </h1>
+                  <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
+                    {settings.heroSubtitle ||
+                      'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
+                  </p>
+                </div>
+
+                {/* Direct Postal Code Lookup */}
+                <form
+                  onSubmit={handleLookupSubmit}
+                  className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 max-w-lg"
+                >
+                  <label className="block text-xs font-semibold text-[#37322D]">
+                    Vous avez un code inscrit sur votre courrier ?
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={codeLookup}
+                      onChange={(e) => {
+                        setCodeLookup(e.target.value);
+                        if (lookupError) setLookupError(null);
+                      }}
+                      placeholder="Ex : JANVIER"
+                      className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Ouvrir ce pli
+                    </button>
+                  </div>
+                  {lookupError && (
+                    <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                  )}
+                </form>
+              </div>
+
+              <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0]">
+                <img
+                  src={settings.heroImageUrl || postCounterImg}
+                  alt="Comptoir illustré du Bureau de Poste Mail Club"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={openHeroEditor}
+                    className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Changer l’image</span>
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* INTERACTIONS CATALOGUE */}
+            <section className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5DDD0] pb-4">
+                <div>
+                  <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+                    Guichets & Interactions disponibles
+                  </h2>
+                  <p className="text-xs text-[#6E655B] mt-0.5">
+                    {visibleInteractions.length} interaction
+                    {visibleInteractions.length > 1 ? 's' : ''} au bureau de poste
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Rechercher un mois..."
+                      className="pl-8 pr-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                    />
+                  </div>
+
+                  <select
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                    className="px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#37322D] cursor-pointer"
+                  >
+                    <option value="all">Tous les types</option>
+                    <option value="vault_code">Coffres à code</option>
+                    <option value="envelope_reveal">Enveloppes cachetées</option>
+                    <option value="secret_letter">Mots secrets</option>
+                    <option value="postal_stamp">Tampons postaux</option>
+                  </select>
+                </div>
+              </div>
+
+              {visibleInteractions.length === 0 ? (
+                <div className="bg-white border border-[#E5DDD0] rounded-2xl p-12 text-center space-y-3">
+                  <Mail className="w-8 h-8 text-[#A8A29E] mx-auto" />
+                  <p className="text-sm font-semibold text-[#1E1B18]">
+                    Aucune interaction trouvée
+                  </p>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingInteraction(null);
+                        setAdminView('create');
+                      }}
+                      className="px-4 py-2 bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Créer une interaction</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {visibleInteractions.map((item) => {
+                    const itemLogsCount = logs.filter((l) => l.interactionId === item.id).length;
+                    return (
+                      <article
+                        key={item.id}
+                        className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-[#C83E4D]/60 transition-colors"
+                      >
+                        <div className="space-y-3">
+                          {/* Zero-pill quiet metadata line */}
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#6E655B]">
+                            <div className="flex items-center gap-1.5 min-w-0 truncate">
+                              <span className="text-[#C83E4D]">
+                                {getInteractionIcon(item.interactionType)}
+                              </span>
+                              <span className="font-semibold text-[#37322D]">
+                                {item.monthLabel}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{getInteractionTypeLabel(item.interactionType)}</span>
+                            </div>
+                            <span className="font-postal-mono text-[11px] shrink-0">
+                              {item.shortCode}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <h3 className="font-editorial text-xl font-semibold text-[#1E1B18] leading-snug">
+                              {item.title}
+                            </h3>
+                            <p className="text-xs text-[#5C534A] leading-relaxed line-clamp-3">
+                              {item.description || item.resultPage.subtitle || 'Interaction postale du Mail Club.'}
+                            </p>
+                          </div>
+
+                          <div className="text-xs text-[#6E655B] flex items-center gap-2 font-postal-mono">
+                            <span>{item.accessType === 'subscribers' ? 'Abonnés' : 'Public'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.isDraft ? 'Brouillon' : 'Publiée'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{itemLogsCount} ouv.</span>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-[#EFEAE1] space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => onSelectInteraction(item)}
+                            className="w-full py-2.5 px-4 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                          >
+                            <span>Ouvrir ce guichet</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+
+                          {isAdmin && (
+                            <div className="flex items-center justify-between gap-1.5 pt-1 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyShareLink(item)}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
+                                title="Copier le lien direct"
+                              >
+                                {copiedId === item.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                                <span>{copiedId === item.id ? 'Copié' : 'Lien'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onToggleDraft(item)}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
+                                title={item.isDraft ? 'Publier' : 'Mettre en brouillon'}
+                              >
+                                {item.isDraft ? (
+                                  <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                                ) : (
+                                  <EyeOff className="w-3.5 h-3.5 text-amber-700" />
+                                )}
+                                <span>{item.isDraft ? 'Publier' : 'Brouillon'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingInteraction(item);
+                                  setAdminView('create');
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Modifier</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setInteractionToDelete(item)}
+                                className="p-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#FEF2F2] text-[#C83E4D] cursor-pointer"
+                                title="Supprimer"
+                                aria-label={`Supprimer ${item.title}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {isAdmin && showHeroEditor && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hero-editor-title"
+        >
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#EFEAE1] flex items-center justify-between gap-4">
+              <div>
+                <h2
+                  id="hero-editor-title"
+                  className="font-editorial text-xl font-semibold text-[#1E1B18]"
+                >
+                  Personnaliser le comptoir du Bureau de Poste
+                </h2>
+                <p className="text-xs text-[#6E655B] mt-0.5">
+                  Modifiez l’illustration d’accueil et les textes affichés aux visiteurs.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHeroEditor(false)}
+                className="p-2 rounded-lg text-[#6E655B] hover:text-[#1E1B18] hover:bg-[#FAF7F2] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Image preview & controls */}
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-[#37322D]">
+                  Illustration du guichet
+                </label>
+                <div className="relative h-48 rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]">
+                  <img
+                    src={draftSettings.heroImageUrl || postCounterImg}
+                    alt="Aperçu du comptoir"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="px-3.5 py-2 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Importer une image</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleHeroFileChange}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {draftSettings.heroImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftSettings((prev) => ({ ...prev, heroImageUrl: '' }))
+                      }
+                      className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Image d’origine</span>
+                    </button>
+                  )}
+                </div>
+
+                {heroUploadError && (
+                  <p className="text-xs font-semibold text-[#991B1B]">{heroUploadError}</p>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#6E655B] mb-1">
+                    Ou coller l’URL d’une image
+                  </label>
+                  <input
+                    type="url"
+                    value={draftSettings.heroImageUrl || ''}
+                    onChange={(e) =>
+                      setDraftSettings((prev) => ({ ...prev, heroImageUrl: e.target.value }))
+                    }
+                    placeholder="https://..."
+                    className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                  />
+                </div>
+              </div>
+
+              {/* Editable texts */}
+              <div className="space-y-3 pt-2 border-t border-[#EFEAE1]">
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Sur-titre
+                  </label>
+                  <input
+                    type="text"
+                    value={draftSettings.eyebrow || ''}
+                    onChange={(e) =>
+                      setDraftSettings((prev) => ({ ...prev, eyebrow: e.target.value }))
+                    }
+                    placeholder="Mail Club · Sticky & Kawaii"
+                    className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Titre du Bureau de Poste
+                  </label>
+                  <input
+                    type="text"
+                    value={draftSettings.heroTitle}
+                    onChange={(e) =>
+                      setDraftSettings((prev) => ({ ...prev, heroTitle: e.target.value }))
+                    }
+                    placeholder="Le Bureau de Poste Virtuel du Mail Club"
+                    className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Texte de présentation
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draftSettings.heroSubtitle}
+                    onChange={(e) =>
+                      setDraftSettings((prev) => ({ ...prev, heroSubtitle: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-[#FAF7F2] border-t border-[#EFEAE1] flex items-center justify-end gap-2.5 rounded-b-2xl">
+              <button
+                type="button"
+                onClick={() => setShowHeroEditor(false)}
+                className="px-4 py-2 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveSettings({
+                    ...draftSettings,
+                    updatedAt: Date.now(),
+                  });
+                  setShowHeroEditor(false);
+                }}
+                className="px-5 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Enregistrer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && interactionToDelete && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-interaction-title"
+          onClick={() => setInteractionToDelete(null)}
+        >
+          <div
+            className="bg-white border border-[#E5DDD0] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#C83E4D] flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2
+                    id="delete-interaction-title"
+                    className="font-editorial text-lg font-semibold text-[#1E1B18]"
+                  >
+                    Supprimer cette interaction ?
+                  </h2>
+                  <p className="text-xs text-[#6E655B] font-postal-mono">
+                    {interactionToDelete.shortCode} · {interactionToDelete.monthLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInteractionToDelete(null)}
+                className="p-1.5 rounded-lg text-[#6E655B] hover:text-[#1E1B18] hover:bg-[#FAF7F2] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-[#5C534A] leading-relaxed">
+              Voulez-vous vraiment supprimer définitivement{' '}
+              <strong className="text-[#1E1B18]">« {interactionToDelete.title} »</strong> du Bureau de Poste Virtuel ?
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setInteractionToDelete(null)}
+                className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = interactionToDelete.id;
+                  setInteractionToDelete(null);
+                  onDeleteInteraction(targetId);
+                }}
+                className="px-4 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Supprimer définitivement
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Footer />
+    </div>
+  );
+};

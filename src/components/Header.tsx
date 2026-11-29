@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Sparkles, Menu, X } from 'lucide-react';
+import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Sparkles, Menu, X, Mail } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
@@ -11,6 +11,7 @@ interface HeaderProps {
   currentUserEmail: string;
   setCurrentUserEmail: (email: string) => void;
   onOpenLoginModal?: () => void;
+  onSwitchToPostOffice?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -25,6 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUserEmail,
   setCurrentUserEmail,
   onOpenLoginModal,
+  onSwitchToPostOffice,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -316,6 +318,19 @@ export const Header: React.FC<HeaderProps> = ({
                       <span>MON HISTORIQUE & SUCCÈS</span>
                     </button>
                   )}
+
+                  {onSwitchToPostOffice && (
+                    <button
+                      onClick={() => {
+                        setIsMobileNavOpen(false);
+                        onSwitchToPostOffice();
+                      }}
+                      className="w-full p-2.5 rounded-xl text-xs font-black flex items-center gap-2.5 transition-all cursor-pointer bg-[#FFF9F2] hover:bg-[#F5E6D3] text-[#8F2432] border border-[#E6D3BC]"
+                    >
+                      <Mail className="w-4 h-4 text-[#C83E4D]" />
+                      <span>BUREAU DE POSTE (MAIL CLUB)</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -402,6 +417,16 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <Users className={`w-3.5 h-3.5 ${activeTab === 'dashboard' ? 'text-white' : 'text-[#FF758F]'}`} />
                   <span>MON HISTORIQUE</span>
+                </button>
+              )}
+
+              {onSwitchToPostOffice && (
+                <button
+                  onClick={onSwitchToPostOffice}
+                  className="px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer bg-[#FFF9F2] hover:bg-[#F5E6D3] text-[#8F2432] border border-[#E6D3BC] whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>BUREAU DE POSTE</span>
                 </button>
               )}
             </nav>

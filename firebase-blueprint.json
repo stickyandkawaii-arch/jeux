@@ -73,6 +73,60 @@
         "read": "allow",
         "write": "isAdmin()"
       }
+    },
+    "post_interactions": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "shortCode": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true },
+        "monthLabel": { "type": "string" },
+        "description": { "type": "string" },
+        "interactionType": { "type": "string", "required": true },
+        "accessType": { "type": "string" },
+        "isDraft": { "type": "boolean" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number" },
+        "config": { "type": "object" },
+        "resultPage": { "type": "object" },
+        "alternateResults": { "type": "array" },
+        "stats": { "type": "object" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "post_logs": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "interactionId": { "type": "string", "required": true },
+        "interactionTitle": { "type": "string" },
+        "visitorEmail": { "type": "string" },
+        "enteredCode": { "type": "string" },
+        "completedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "allow"
+      }
+    },
+    "post_reward_files": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "fileId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "inlineBase64": { "type": "string" },
+        "index": { "type": "number" },
+        "data": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
     }
   }
 }

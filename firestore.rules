@@ -5,7 +5,8 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null && 
         (request.auth.token.email == 'stickyandkawaii@gmail.com' || 
-         request.auth.token.email == 'karinecrea@gmail.com');
+         request.auth.token.email == 'karinecrea@gmail.com' ||
+         request.auth.token.email == 'karinecrea62@gmail.com');
     }
 
     // Helper function to check if the user is the owner of the document
@@ -35,6 +36,48 @@ service cloud.firestore {
     match /images/{imageId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Mail Club Post Office interactions
+    match /post_interactions/{interactionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Mail Club Post Office unlock logs
+    match /post_logs/{logId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // Mail Club Post Office downloadable reward files (chunked base64 storage)
+    function isValidRewardFileDoc(data) {
+      return data.keys().hasAll(['id', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'fileId', 'fileName', 'mimeType', 'sizeBytes',
+          'chunkCount', 'inlineBase64', 'index', 'data', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.createdAt is number &&
+        (!('fileId' in data) || (data.fileId is string && data.fileId.size() <= 128)) &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 260)) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 160)) &&
+        (!('sizeBytes' in data) || (data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 26214400)) &&
+        (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 60)) &&
+        (!('inlineBase64' in data) || (data.inlineBase64 is string && data.inlineBase64.size() <= 800000)) &&
+        (!('index' in data) || (data.index is number && data.index >= 0 && data.index < 60)) &&
+        (!('data' in data) || (data.data is string && data.data.size() <= 800000));
+    }
+
+    match /post_reward_files/{fileDocId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        fileDocId is string &&
+        fileDocId.size() <= 128 &&
+        fileDocId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidRewardFileDoc(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
     }
   }
 }

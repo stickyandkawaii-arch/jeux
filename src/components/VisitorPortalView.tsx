@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle } from 'lucide-react';
+import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle, Mail } from 'lucide-react';
 import { GameItem, PlayerScore } from '../types';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -7,13 +7,13 @@ import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { getGameCategory } from '../utils/categoriesAndUrls';
-import { isGameDeleted } from '../services/cloudSync';
 
 interface VisitorPortalViewProps {
   games?: GameItem[];
   onLogin: (email: string, isNewAccount?: boolean, firstName?: string) => void;
   onPlayGame?: (game: GameItem) => void;
   onPlayCode?: (code: string) => void;
+  onOpenPostOffice?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -28,6 +28,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   onLogin, 
   onPlayGame,
   onPlayCode,
+  onOpenPostOffice,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -55,18 +56,18 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   // Only published games are visible to visitors, sorted newest first (chronological order)
   const publishedGames = React.useMemo(() => {
     return (games || [])
-      .filter(g => g && g.id && !g.isDraft && !isGameDeleted(g))
+      .filter(g => g && !g.isDraft)
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [games]);
 
   // Filter public games safely
   const publicGames = publishedGames.filter(isPublicGame);
   
-  // Spotlight game is strictly the game chosen by admin (featuredInHome), or fallback to the first published game
+  // Spotlight game is the top featured public game or the latest public game
   const spotlightGame = React.useMemo(() => {
-    const featured = publishedGames.find(isFeaturedGame);
-    return featured || publishedGames[0] || null;
-  }, [publishedGames]);
+    const featured = publicGames.find(isFeaturedGame);
+    return featured || publicGames[0] || null;
+  }, [publicGames]);
 
   // Display all published games in the selection grid (newest first)
   const homeDisplayGames = React.useMemo(() => {
@@ -140,23 +141,10 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleLaunchGame(spotlightGame)}
-                    className={`inline-flex items-center justify-center gap-2 py-3 px-6 font-black rounded-2xl text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
-                      isPublicGame(spotlightGame)
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-[#FF758F] hover:bg-[#FF5277] text-white'
-                    }`}
+                    className="inline-flex items-center justify-center gap-2 py-3 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
                   >
-                    {isPublicGame(spotlightGame) ? (
-                      <>
-                        <Play className="w-4 h-4 fill-white" />
-                        <span>Jouer gratuitement à ce jeu</span>
-                      </>
-                    ) : (
-                      <>
-                        <Heart className="w-4 h-4 fill-white" />
-                        <span>S'abonner au Club</span>
-                      </>
-                    )}
+                    <Play className="w-4 h-4 fill-white" />
+                    <span>Jouer gratuitement à ce jeu</span>
                   </button>
                 </div>
               </div>
@@ -183,7 +171,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className={homeDisplayGames.length <= 2 ? "grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl mx-auto w-full" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {homeDisplayGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
@@ -309,6 +297,17 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   <span>Découvrir l'Abonnement Gazette</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+
+                {onOpenPostOffice && (
+                  <button
+                    type="button"
+                    onClick={onOpenPostOffice}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#FAF4EA] hover:bg-[#F3E7D4] text-[#8F2432] border border-[#DFC9AE] font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-98"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+                    <span>Accéder au Bureau de Poste Virtuel (Mail Club)</span>
+                  </button>
+                )}
               </div>
 
               {/* DÉBLOQUER PAR CODE */}

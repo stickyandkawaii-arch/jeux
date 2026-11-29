@@ -3,7 +3,7 @@ import { GameItem, GameCategory, GameType } from '../types';
 export function isAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   const clean = email.toLowerCase().trim();
-  return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com';
+  return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com' || clean === 'karinecrea62@gmail.com';
 }
 
 export function getGameCategory(game: GameItem): GameCategory {

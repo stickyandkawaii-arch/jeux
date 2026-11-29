@@ -31,3 +31,92 @@ img {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+
+.font-editorial {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-postal-sans {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.font-postal-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes vault-tumbler-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.12) translateY(-3px); }
+  100% { transform: scale(1); }
+}
+
+@keyframes vault-wheel-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  55% { transform: rotate(240deg) scale(1.06); }
+  100% { transform: rotate(270deg) scale(1); }
+}
+
+@keyframes vault-door-open {
+  0% { transform: perspective(1200px) rotateY(0deg); opacity: 1; }
+  35% { transform: perspective(1200px) rotateY(-12deg); opacity: 1; }
+  100% { transform: perspective(1200px) rotateY(-108deg); opacity: 0.15; }
+}
+
+@keyframes vault-glow-expand {
+  0% { transform: scale(0.4); opacity: 0; }
+  45% { transform: scale(1.05); opacity: 0.95; }
+  100% { transform: scale(1.3); opacity: 1; }
+}
+
+@keyframes vault-sparkle-pop {
+  0% {
+    transform: translate(0, 0) scale(0) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, -60px)) scale(1) rotate(var(--rot, 180deg));
+    opacity: 0;
+  }
+}
+
+@keyframes vault-result-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-vault-tumbler {
+  animation: vault-tumbler-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-vault-wheel {
+  animation: vault-wheel-spin 0.65s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
+}
+
+.animate-vault-door {
+  transform-origin: left center;
+  animation: vault-door-open 0.95s cubic-bezier(0.4, 0, 0.2, 1) 0.35s forwards;
+}
+
+.animate-vault-glow {
+  animation: vault-glow-expand 1s ease-out 0.25s forwards;
+}
+
+.animate-vault-sparkle {
+  animation: vault-sparkle-pop 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-vault-result {
+  animation: vault-result-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+

@@ -179,6 +179,12 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             >
               Salon des Jeux en ligne 🎮
             </a>
+            <a
+              href="#poste"
+              className="block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors"
+            >
+              Bureau de Poste Virtuel 📬
+            </a>
           </div>
         </div>
 
@@ -291,6 +297,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
                   className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
                 >
                   • Salon des Jeux en ligne 🎮
+                </a>
+                <a
+                  href="#poste"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-1.5 px-2 text-xs font-semibold text-[#9B2335] font-bold"
+                >
+                  • Bureau de Poste Virtuel 📬
                 </a>
               </div>
             )}
