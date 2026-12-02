@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+html {
+  scrollbar-gutter: stable;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 html, body {
   background-color: #F5EEFE;
   overflow-x: hidden;
@@ -33,7 +39,11 @@ img {
 }
 
 .font-editorial {
-  font-family: 'Fraunces', Georgia, serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.015em;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .font-postal-sans {
@@ -86,11 +96,11 @@ img {
 @keyframes vault-result-enter {
   0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.97);
+    transform: translateY(12px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -119,4 +129,32 @@ img {
   animation: vault-result-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes advent-locked-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-1deg); }
+  45% { transform: translateX(5px) rotate(1deg); }
+  70% { transform: translateX(-3px); }
+}
+
+@keyframes advent-door-unwrap {
+  0% { transform: scale(0.96); opacity: 0.7; }
+  45% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-advent-shake {
+  animation: advent-locked-shake 0.38s ease-in-out;
+}
+
+.animate-advent-unwrap {
+  animation: advent-door-unwrap 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-advent-shake,
+  .animate-advent-unwrap,
+  .animate-vault-result {
+    animation: none !important;
+  }
+}
 

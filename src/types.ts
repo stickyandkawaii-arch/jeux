@@ -256,4 +256,55 @@ export interface PostInteractionLog {
   completedAt: number;
 }
 
+// ======================================================
+// CALENDRIER DE L'AVENT (DEDICATED PORTAL)
+// ======================================================
+
+export type AdventDoorTheme = 'crimson' | 'forest' | 'gold' | 'navy' | 'rose';
+export type AdventUnlockMode = 'allow_past_days' | 'strict_date' | 'preview_all';
+
+export interface AdventDay {
+  id: string; // e.g. 'day-1' .. 'day-24'
+  day: number; // 1 .. 24
+  title: string;
+  subtitle?: string;
+  message: string;
+  imageUrl?: string;
+  rewardCode?: string;
+  rewardLabel?: string;
+  rewardFileUrl?: string;
+  rewardFileName?: string;
+  rewardFileLabel?: string;
+  rewardFileId?: string;
+  rewardFileMimeType?: string;
+  linkedGameId?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  accessType: 'public' | 'subscribers';
+  isDraft: boolean;
+  doorTheme?: AdventDoorTheme;
+  updatedAt?: number;
+}
+
+export interface AdventCalendarSettings {
+  eyebrow?: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImageUrl?: string;
+  year: number;
+  month: number; // 12 = Décembre
+  unlockMode: AdventUnlockMode;
+  soundEnabled?: boolean;
+  doorOrder?: number[];
+  updatedAt?: number;
+}
+
+export interface AdventOpenLog {
+  id: string;
+  day: number;
+  dayTitle?: string;
+  visitorEmail: string;
+  openedAt: number;
+}
+
 

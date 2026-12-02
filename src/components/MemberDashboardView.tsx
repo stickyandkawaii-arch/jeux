@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X, Mail } from 'lucide-react';
+import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X, Mail, Calendar } from 'lucide-react';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -21,6 +21,7 @@ interface MemberDashboardViewProps {
   onUpdateAccount: (newFirstName: string, newEmail: string) => Promise<{ success: boolean; error?: string }>;
   onRequestDeletion: () => Promise<{ success: boolean; error?: string }>;
   onOpenPostOffice?: () => void;
+  onOpenAdvent?: () => void;
   isSubscriber?: boolean;
 }
 
@@ -38,6 +39,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   onUpdateAccount,
   onRequestDeletion,
   onOpenPostOffice,
+  onOpenAdvent,
   isSubscriber = false
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'history'>('all');
@@ -229,6 +231,16 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenAdvent && (
+              <button
+                onClick={onOpenAdvent}
+                className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-[#1B4332] bg-[#F2F7F4] hover:bg-[#E4EFE8] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-[#B6D0C0] shadow-xs sm:shadow-none whitespace-nowrap"
+                title="Calendrier de l'Avent"
+              >
+                <Calendar className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#B91C1C]" />
+                <span className="hidden sm:inline">Calendrier de l’Avent</span>
+              </button>
+            )}
             {onOpenPostOffice && (
               <button
                 onClick={onOpenPostOffice}

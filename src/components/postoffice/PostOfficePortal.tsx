@@ -22,6 +22,7 @@ import {
   ImagePlus,
   RotateCcw,
   X,
+  Calendar,
 } from 'lucide-react';
 import { PostInteraction, PostInteractionLog, PostOfficeSettings } from '../../types';
 import { PostInteractionPlayer } from './PostInteractionPlayer';
@@ -46,6 +47,7 @@ interface PostOfficePortalProps {
   onRecordUnlock: (interaction: PostInteraction, enteredCode: string) => void;
   onSaveSettings: (settings: PostOfficeSettings) => void;
   onSwitchToGames: () => void;
+  onSwitchToAdvent?: () => void;
   onOpenLoginModal: () => void;
 }
 
@@ -63,6 +65,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   onRecordUnlock,
   onSaveSettings,
   onSwitchToGames,
+  onSwitchToAdvent,
   onOpenLoginModal,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
@@ -294,6 +297,16 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               >
                 Salon des Jeux
               </button>
+              {onSwitchToAdvent && (
+                <button
+                  type="button"
+                  onClick={onSwitchToAdvent}
+                  className="text-xs font-semibold text-[#1B4332] hover:text-[#B91C1C] cursor-pointer whitespace-nowrap flex items-center gap-1"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Calendrier de l’Avent</span>
+                </button>
+              )}
               {!currentUserEmail && (
                 <button
                   type="button"
@@ -437,6 +450,17 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>Salon des Jeux</span>
             </button>
+
+            {onSwitchToAdvent && (
+              <button
+                type="button"
+                onClick={onSwitchToAdvent}
+                className="whitespace-nowrap shrink-0 cursor-pointer text-[#1B4332] hover:text-[#B91C1C] flex items-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Calendrier de l’Avent</span>
+              </button>
+            )}
           </nav>
 
           <div className="shrink-0">

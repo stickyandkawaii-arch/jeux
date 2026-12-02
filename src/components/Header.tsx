@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Sparkles, Menu, X, Mail } from 'lucide-react';
+import { PlusCircle, LayoutGrid, BarChart3, Users, Image as ImageIcon, Upload, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Sparkles, Menu, X, Mail, Calendar } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
@@ -12,6 +12,7 @@ interface HeaderProps {
   setCurrentUserEmail: (email: string) => void;
   onOpenLoginModal?: () => void;
   onSwitchToPostOffice?: () => void;
+  onSwitchToAdvent?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -27,6 +28,7 @@ export const Header: React.FC<HeaderProps> = ({
   setCurrentUserEmail,
   onOpenLoginModal,
   onSwitchToPostOffice,
+  onSwitchToAdvent,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -319,6 +321,19 @@ export const Header: React.FC<HeaderProps> = ({
                     </button>
                   )}
 
+                  {onSwitchToAdvent && (
+                    <button
+                      onClick={() => {
+                        setIsMobileNavOpen(false);
+                        onSwitchToAdvent();
+                      }}
+                      className="w-full p-2.5 rounded-xl text-xs font-black flex items-center gap-2.5 transition-all cursor-pointer bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0]"
+                    >
+                      <Calendar className="w-4 h-4 text-[#B91C1C]" />
+                      <span>CALENDRIER DE L'AVENT</span>
+                    </button>
+                  )}
+
                   {onSwitchToPostOffice && (
                     <button
                       onClick={() => {
@@ -417,6 +432,16 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <Users className={`w-3.5 h-3.5 ${activeTab === 'dashboard' ? 'text-white' : 'text-[#FF758F]'}`} />
                   <span>MON HISTORIQUE</span>
+                </button>
+              )}
+
+              {onSwitchToAdvent && (
+                <button
+                  onClick={onSwitchToAdvent}
+                  className="px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0] whitespace-nowrap"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-[#B91C1C]" />
+                  <span>CALENDRIER DE L'AVENT</span>
                 </button>
               )}
 

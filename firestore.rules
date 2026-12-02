@@ -79,5 +79,99 @@ service cloud.firestore {
         isValidRewardFileDoc(request.resource.data);
       allow delete: if isAdmin() && request.auth.token.email_verified == true;
     }
+
+    // Advent Calendar days (1..24)
+    function isValidAdventDay(data) {
+      return data.keys().hasAll(['id', 'day', 'title', 'message', 'accessType', 'isDraft']) &&
+        data.keys().hasOnly([
+          'id', 'day', 'title', 'subtitle', 'message', 'imageUrl',
+          'rewardCode', 'rewardLabel', 'rewardFileUrl', 'rewardFileName',
+          'rewardFileLabel', 'rewardFileId', 'rewardFileMimeType',
+          'linkedGameId', 'ctaLabel', 'ctaUrl', 'accessType', 'isDraft',
+          'doorTheme', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.day is number && data.day >= 1 && data.day <= 24 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.message is string && data.message.size() <= 8000 &&
+        data.accessType in ['public', 'subscribers'] &&
+        data.isDraft is bool &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 800000)) &&
+        (!('rewardCode' in data) || (data.rewardCode is string && data.rewardCode.size() <= 160)) &&
+        (!('rewardLabel' in data) || (data.rewardLabel is string && data.rewardLabel.size() <= 240)) &&
+        (!('rewardFileUrl' in data) || (data.rewardFileUrl is string && data.rewardFileUrl.size() <= 700000)) &&
+        (!('rewardFileName' in data) || (data.rewardFileName is string && data.rewardFileName.size() <= 260)) &&
+        (!('rewardFileLabel' in data) || (data.rewardFileLabel is string && data.rewardFileLabel.size() <= 240)) &&
+        (!('rewardFileId' in data) || (data.rewardFileId is string && data.rewardFileId.size() <= 128)) &&
+        (!('rewardFileMimeType' in data) || (data.rewardFileMimeType is string && data.rewardFileMimeType.size() <= 160)) &&
+        (!('linkedGameId' in data) || (data.linkedGameId is string && data.linkedGameId.size() <= 128)) &&
+        (!('ctaLabel' in data) || (data.ctaLabel is string && data.ctaLabel.size() <= 200)) &&
+        (!('ctaUrl' in data) || (data.ctaUrl is string && data.ctaUrl.size() <= 1000)) &&
+        (!('doorTheme' in data) || data.doorTheme in ['crimson', 'forest', 'gold', 'navy', 'rose']) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /advent_days/{dayId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        dayId is string &&
+        dayId.size() <= 64 &&
+        dayId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidAdventDay(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
+
+    // Advent Calendar global settings
+    function isValidAdventSettings(data) {
+      return data.keys().hasAll(['heroTitle', 'heroSubtitle', 'year', 'month', 'unlockMode']) &&
+        data.keys().hasOnly([
+          'eyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl',
+          'year', 'month', 'unlockMode', 'soundEnabled', 'doorOrder', 'updatedAt'
+        ]) &&
+        data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 1000 &&
+        data.year is number && data.year >= 2024 && data.year <= 2100 &&
+        data.month is number && data.month >= 1 && data.month <= 12 &&
+        data.unlockMode in ['allow_past_days', 'strict_date', 'preview_all'] &&
+        (!('eyebrow' in data) || (data.eyebrow is string && data.eyebrow.size() <= 160)) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('soundEnabled' in data) || data.soundEnabled is bool) &&
+        (!('doorOrder' in data) || (data.doorOrder is list && data.doorOrder.size() == 24)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /advent_settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        settingId is string &&
+        settingId.size() <= 64 &&
+        settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidAdventSettings(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
+
+    // Advent Calendar opening logs
+    function isValidAdventLog(data) {
+      return data.keys().hasAll(['id', 'day', 'visitorEmail', 'openedAt']) &&
+        data.keys().hasOnly(['id', 'day', 'dayTitle', 'visitorEmail', 'openedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.day is number && data.day >= 1 && data.day <= 24 &&
+        data.visitorEmail is string && data.visitorEmail.size() > 0 && data.visitorEmail.size() <= 240 &&
+        data.openedAt is number &&
+        (!('dayTitle' in data) || (data.dayTitle is string && data.dayTitle.size() <= 240));
+    }
+
+    match /advent_logs/{logId} {
+      allow read: if true;
+      allow create: if logId is string &&
+        logId.size() <= 128 &&
+        logId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidAdventLog(request.resource.data);
+      allow update, delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
   }
 }
+

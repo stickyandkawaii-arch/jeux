@@ -127,6 +127,66 @@
         "read": "allow",
         "write": "isAdmin()"
       }
+    },
+    "advent_days": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "day": { "type": "number", "required": true },
+        "title": { "type": "string", "required": true },
+        "subtitle": { "type": "string" },
+        "message": { "type": "string", "required": true },
+        "imageUrl": { "type": "string" },
+        "rewardCode": { "type": "string" },
+        "rewardLabel": { "type": "string" },
+        "rewardFileUrl": { "type": "string" },
+        "rewardFileName": { "type": "string" },
+        "rewardFileLabel": { "type": "string" },
+        "rewardFileId": { "type": "string" },
+        "rewardFileMimeType": { "type": "string" },
+        "linkedGameId": { "type": "string" },
+        "ctaLabel": { "type": "string" },
+        "ctaUrl": { "type": "string" },
+        "accessType": { "type": "string", "required": true },
+        "isDraft": { "type": "boolean", "required": true },
+        "doorTheme": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "advent_settings": {
+      "fields": {
+        "eyebrow": { "type": "string" },
+        "heroTitle": { "type": "string", "required": true },
+        "heroSubtitle": { "type": "string", "required": true },
+        "heroImageUrl": { "type": "string" },
+        "year": { "type": "number", "required": true },
+        "month": { "type": "number", "required": true },
+        "unlockMode": { "type": "string", "required": true },
+        "soundEnabled": { "type": "boolean" },
+        "doorOrder": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "advent_logs": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "day": { "type": "number", "required": true },
+        "dayTitle": { "type": "string" },
+        "visitorEmail": { "type": "string", "required": true },
+        "openedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "allow"
+      }
     }
   }
 }
+

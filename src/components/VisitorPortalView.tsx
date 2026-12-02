@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle, Mail } from 'lucide-react';
+import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle, Mail, Calendar, Gamepad2 } from 'lucide-react';
 import { GameItem, PlayerScore } from '../types';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -14,6 +14,7 @@ interface VisitorPortalViewProps {
   onPlayGame?: (game: GameItem) => void;
   onPlayCode?: (code: string) => void;
   onOpenPostOffice?: () => void;
+  onOpenAdvent?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -29,6 +30,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   onPlayGame,
   onPlayCode,
   onOpenPostOffice,
+  onOpenAdvent,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -109,6 +111,38 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
     <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
       {/* 1. EN-TÊTE BOUTIQUE */}
       <OfficialShopHeader />
+
+      {/* BARRE DES ESPACES (JEUX / CALENDRIER DE L'AVENT / BUREAU DE POSTE) */}
+      {(onOpenAdvent || onOpenPostOffice) && (
+        <div className="w-full bg-white/95 border-b border-[#FFE3E8]">
+          <div className="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar">
+            <span className="px-4 py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-[#FF758F] to-[#FF5277] text-white shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <Gamepad2 className="w-3.5 h-3.5" />
+              <span>Salon des Jeux</span>
+            </span>
+            {onOpenAdvent && (
+              <button
+                type="button"
+                onClick={onOpenAdvent}
+                className="px-4 py-1.5 rounded-full text-xs font-black bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#B91C1C]" />
+                <span>Calendrier de l’Avent</span>
+              </button>
+            )}
+            {onOpenPostOffice && (
+              <button
+                type="button"
+                onClick={onOpenPostOffice}
+                className="px-4 py-1.5 rounded-full text-xs font-black bg-[#FAF4EA] hover:bg-[#F3E7D4] text-[#8F2432] border border-[#DFC9AE] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Bureau de Poste</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-6xl w-full px-4 my-6 sm:my-10 space-y-8">
@@ -297,6 +331,17 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   <span>Découvrir l'Abonnement Gazette</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+
+                {onOpenAdvent && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdvent}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0] font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-98"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-[#B91C1C]" />
+                    <span>Ouvrir le Calendrier de l’Avent</span>
+                  </button>
+                )}
 
                 {onOpenPostOffice && (
                   <button

@@ -180,6 +180,12 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
               Salon des Jeux en ligne 🎮
             </a>
             <a
+              href="#avent"
+              className="block py-2 px-3 hover:bg-emerald-50 text-[#1B4332] rounded-lg text-xs font-bold transition-colors"
+            >
+              Calendrier de l’Avent 🎄
+            </a>
+            <a
               href="#poste"
               className="block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors"
             >
@@ -297,6 +303,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
                   className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
                 >
                   • Salon des Jeux en ligne 🎮
+                </a>
+                <a
+                  href="#avent"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-1.5 px-2 text-xs font-semibold text-[#1B4332] font-bold"
+                >
+                  • Calendrier de l’Avent 🎄
                 </a>
                 <a
                   href="#poste"

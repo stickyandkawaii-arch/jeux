@@ -2,7 +2,6 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import https from "https";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
@@ -16,6 +15,9 @@ const POST_INTERACTIONS_FILE = path.join(process.cwd(), "shared_post_interaction
 const POST_LOGS_FILE = path.join(process.cwd(), "shared_post_logs.json");
 const POST_SETTINGS_FILE = path.join(process.cwd(), "shared_post_settings.json");
 const DELETED_POST_FILE = path.join(process.cwd(), "deleted_post_interactions.json");
+const ADVENT_DAYS_FILE = path.join(process.cwd(), "shared_advent_days.json");
+const ADVENT_LOGS_FILE = path.join(process.cwd(), "shared_advent_logs.json");
+const ADVENT_SETTINGS_FILE = path.join(process.cwd(), "shared_advent_settings.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -191,6 +193,80 @@ function saveSharedPostLogs(logs: any[]) {
     fs.writeFileSync(POST_LOGS_FILE, JSON.stringify(clean, null, 2), "utf-8");
   } catch (e) {
     console.error("Error writing shared_post_logs.json:", e);
+  }
+}
+
+const DEFAULT_ADVENT_SETTINGS_SERVER = {
+  eyebrow: "Édition d’Hiver · Sticky & Kawaii",
+  heroTitle: "Le Calendrier de l’Avent de l’Atelier",
+  heroSubtitle:
+    "Chaque jour de décembre jusqu’au 24, cliquez sur la case du jour pour ouvrir votre pli d’hiver et découvrir une surprise imaginée pour vous.",
+  heroImageUrl: "",
+  year: 2026,
+  month: 12,
+  unlockMode: "allow_past_days",
+  soundEnabled: true,
+  doorOrder: [14, 3, 21, 8, 17, 1, 24, 11, 5, 19, 12, 6, 22, 2, 15, 9, 20, 4, 16, 10, 23, 7, 18, 13],
+};
+
+function loadSharedAdventDays(): any[] {
+  try {
+    if (fs.existsSync(ADVENT_DAYS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ADVENT_DAYS_FILE, "utf-8"));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveSharedAdventDays(days: any[]) {
+  try {
+    const clean = Array.isArray(days) ? days : [];
+    fs.writeFileSync(ADVENT_DAYS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+  } catch (e) {
+    console.error("Error writing shared_advent_days.json:", e);
+  }
+}
+
+function loadSharedAdventSettings() {
+  try {
+    if (fs.existsSync(ADVENT_SETTINGS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ADVENT_SETTINGS_FILE, "utf-8"));
+      if (parsed && typeof parsed === "object") {
+        return { ...DEFAULT_ADVENT_SETTINGS_SERVER, ...parsed };
+      }
+    }
+  } catch (e) {}
+  return { ...DEFAULT_ADVENT_SETTINGS_SERVER };
+}
+
+function saveSharedAdventSettings(settings: any) {
+  try {
+    const merged = { ...DEFAULT_ADVENT_SETTINGS_SERVER, ...(settings || {}), updatedAt: Date.now() };
+    fs.writeFileSync(ADVENT_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    return merged;
+  } catch (e) {
+    console.error("Error writing shared_advent_settings.json:", e);
+    return settings;
+  }
+}
+
+function loadSharedAdventLogs(): any[] {
+  try {
+    if (fs.existsSync(ADVENT_LOGS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ADVENT_LOGS_FILE, "utf-8"));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveSharedAdventLogs(logs: any[]) {
+  try {
+    const clean = Array.isArray(logs) ? logs.slice(0, 1500) : [];
+    fs.writeFileSync(ADVENT_LOGS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+  } catch (e) {
+    console.error("Error writing shared_advent_logs.json:", e);
   }
 }
 
@@ -543,6 +619,10 @@ async function startServer() {
 
   // Prevent browser, Cloudflare & proxy caching of dynamic app files and responses
   app.use((req, res, next) => {
+    if (/\.(woff2?|ttf|otf|eot)(\?.*)?$/i.test(req.path)) {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return next();
+    }
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0");
     res.setHeader("CDN-Cache-Control", "no-store, no-cache");
     res.setHeader("Cloudflare-CDN-Cache-Control", "no-store, no-cache");
@@ -971,6 +1051,103 @@ async function startServer() {
       res.json({ success: true, settings: saved });
     } catch (err: any) {
       console.error("Error in POST /api/post-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // CALENDRIER DE L'AVENT ENDPOINTS
+  // =========================================================================
+
+  app.get("/api/advent-days", (req, res) => {
+    try {
+      const days = loadSharedAdventDays();
+      res.json({ success: true, days });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/advent-days", (req, res) => {
+    try {
+      const incoming = req.body?.dayItem || req.body;
+      if (!incoming || typeof incoming.day !== "number" || incoming.day < 1 || incoming.day > 24) {
+        return res.status(400).json({ success: false, error: "Case du calendrier invalide." });
+      }
+      const id = incoming.id || `day-${incoming.day}`;
+      const savedItem = {
+        ...incoming,
+        id,
+        updatedAt: incoming.updatedAt || Date.now(),
+      };
+
+      const list = loadSharedAdventDays();
+      const idx = list.findIndex((d) => d.day === savedItem.day || d.id === id);
+      if (idx >= 0) {
+        list[idx] = savedItem;
+      } else {
+        list.push(savedItem);
+      }
+      list.sort((a, b) => a.day - b.day);
+      saveSharedAdventDays(list);
+      res.json({ success: true, dayItem: savedItem });
+    } catch (err: any) {
+      console.error("Error in POST /api/advent-days:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/advent-settings", (req, res) => {
+    try {
+      const settings = loadSharedAdventSettings();
+      res.json({ success: true, settings });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/advent-settings", (req, res) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres invalides." });
+      }
+      const saved = saveSharedAdventSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      console.error("Error in POST /api/advent-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/advent-logs", (req, res) => {
+    try {
+      const logs = loadSharedAdventLogs();
+      res.json({ success: true, logs });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/advent-logs", (req, res) => {
+    try {
+      const incoming = req.body?.log || req.body;
+      if (!incoming || typeof incoming.day !== "number") {
+        return res.status(400).json({ success: false, error: "Log invalide." });
+      }
+      const logRecord = {
+        id: incoming.id || `alog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        day: Number(incoming.day),
+        dayTitle: incoming.dayTitle || `Case ${incoming.day}`,
+        visitorEmail: incoming.visitorEmail || "Visiteur anonyme",
+        openedAt: incoming.openedAt || Date.now(),
+      };
+      const logs = loadSharedAdventLogs();
+      logs.unshift(logRecord);
+      saveSharedAdventLogs(logs);
+      res.json({ success: true, log: logRecord });
+    } catch (err: any) {
+      console.error("Error in POST /api/advent-logs:", err);
       res.status(500).json({ success: false, error: err.message });
     }
   });
@@ -1788,11 +1965,20 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
+    const vitePromise = import("vite").then(({ createServer }) =>
+      createServer({
+        server: { middlewareMode: true, hmr: false, watch: null },
+        appType: "spa",
+      })
+    );
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, {
@@ -1821,4 +2007,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal error starting server:", err);
+  process.exit(1);
+});
