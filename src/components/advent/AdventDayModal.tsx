@@ -14,9 +14,11 @@ import {
   Gift,
   Loader2,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import { AdventDay, GameItem, PostResultPage } from '../../types';
 import { RewardPreviewModal } from '../postoffice/RewardPreviewModal';
+import { FortuneWheelPlayer } from '../players/FortuneWheelPlayer';
 import {
   isSafeHttpOrRelativeUrl,
   resolveRewardFile,
@@ -28,6 +30,7 @@ interface AdventDayModalProps {
   monthLabel: string;
   isAdmin: boolean;
   isSubscriber: boolean;
+  currentUserEmail?: string;
   isEarlyAdminPreview?: boolean;
   games: GameItem[];
   canGoPrev: boolean;
@@ -45,6 +48,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
   monthLabel,
   isAdmin,
   isSubscriber,
+  currentUserEmail = '',
   isEarlyAdminPreview = false,
   games,
   canGoPrev,
@@ -60,6 +64,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showRewardPreview, setShowRewardPreview] = useState(false);
+  const [wheelResetKey, setWheelResetKey] = useState(0);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -75,6 +80,26 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
     setDownloadError(null);
     setShowRewardPreview(false);
   }, [dayItem.day]);
+
+  const wheelGameId = `advent-${dayItem.day}`;
+  const hasWheelReward = Boolean(
+    (dayItem.wheelEnabled || dayItem.rewardType === 'fortune_wheel') &&
+      dayItem.wheelData?.segments &&
+      dayItem.wheelData.segments.length >= 2
+  );
+
+  const handleResetAdminWheelTest = () => {
+    try {
+      localStorage.removeItem(`wheel_saved_result_${wheelGameId}`);
+      localStorage.removeItem(`wheel_attempt_completed_${wheelGameId}`);
+      localStorage.removeItem(`wheel_last_spin_${wheelGameId}_device`);
+      if (currentUserEmail) {
+        const cleanEmail = currentUserEmail.toLowerCase().trim();
+        localStorage.removeItem(`wheel_last_spin_${wheelGameId}_${cleanEmail}`);
+      }
+    } catch {}
+    setWheelResetKey((k) => k + 1);
+  };
 
   const requiresSubscription = dayItem.accessType === 'subscribers';
   const canAccessContent = !requiresSubscription || isSubscriber || isAdmin;
@@ -263,17 +288,49 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
               )}
 
               {/* Story / Message Card */}
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3">
-                {dayItem.subtitle && (
-                  <p className="text-xs font-semibold text-[#1B4332] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-                    <span>{dayItem.subtitle}</span>
-                  </p>
-                )}
-                <p className="text-sm sm:text-base text-[#2D2620] leading-relaxed whitespace-pre-line">
-                  {dayItem.message}
-                </p>
-              </div>
+              {(dayItem.subtitle || dayItem.message) && (
+                <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3">
+                  {dayItem.subtitle && (
+                    <p className="text-xs font-semibold text-[#1B4332] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                      <span>{dayItem.subtitle}</span>
+                    </p>
+                  )}
+                  {dayItem.message && (
+                    <p className="text-sm sm:text-base text-[#2D2620] leading-relaxed whitespace-pre-line">
+                      {dayItem.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Immediate Fortune Wheel Draw (Shared FortuneWheelPlayer) */}
+              {hasWheelReward && dayItem.wheelData && (
+                <div className="space-y-2.5">
+                  <FortuneWheelPlayer
+                    key={`${wheelGameId}-${wheelResetKey}`}
+                    embedded
+                    gameId={wheelGameId}
+                    gameData={dayItem.wheelData}
+                    title={dayItem.wheelTitle || ''}
+                    description={dayItem.wheelDescription || ''}
+                    defaultUserEmail={currentUserEmail}
+                    previewMode={false}
+                  />
+                  {isAdmin && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleResetAdminWheelTest}
+                        className="px-3 py-1.5 rounded-lg border border-[#E5BAC8] bg-white hover:bg-[#FFF0F6] text-[11px] font-semibold text-[#7D5A63] hover:text-[#4A2E35] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Réinitialiser mon essai (test admin)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Optional Promo / Gift Code */}
               {dayItem.rewardCode && (

@@ -1097,6 +1097,48 @@ async function startServer() {
     }
   });
 
+  app.post("/api/advent-days/bulk", (req, res) => {
+    try {
+      const incomingDays = req.body?.days;
+      if (!Array.isArray(incomingDays) || incomingDays.length === 0) {
+        return res.status(400).json({ success: false, error: "Liste de cases invalide." });
+      }
+
+      const list = loadSharedAdventDays();
+      let importedCount = 0;
+
+      for (const rawItem of incomingDays) {
+        if (!rawItem || typeof rawItem.day !== "number" || rawItem.day < 1 || rawItem.day > 24) {
+          continue;
+        }
+        const id = rawItem.id || `day-${rawItem.day}`;
+        const savedItem = {
+          ...rawItem,
+          id,
+          updatedAt: rawItem.updatedAt || Date.now(),
+        };
+        const idx = list.findIndex((d) => d.day === savedItem.day || d.id === id);
+        if (idx >= 0) {
+          list[idx] = savedItem;
+        } else {
+          list.push(savedItem);
+        }
+        importedCount += 1;
+      }
+
+      if (importedCount === 0) {
+        return res.status(400).json({ success: false, error: "Aucune case valide à enregistrer." });
+      }
+
+      list.sort((a, b) => a.day - b.day);
+      saveSharedAdventDays(list);
+      res.json({ success: true, count: importedCount, days: list });
+    } catch (err: any) {
+      console.error("Error in POST /api/advent-days/bulk:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   app.get("/api/advent-settings", (req, res) => {
     try {
       const settings = loadSharedAdventSettings();

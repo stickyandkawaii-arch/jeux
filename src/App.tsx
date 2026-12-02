@@ -2581,6 +2581,66 @@ export default function App() {
     }
   };
 
+  const handleImportAdventDays = async (
+    importedDays: AdventDay[],
+    settingsPatch?: Partial<AdventCalendarSettings>
+  ) => {
+    const nowTs = Date.now();
+    const cleaned = importedDays
+      .filter((d) => d && d.day >= 1 && d.day <= 24)
+      .map((d) =>
+        stripUndefinedFields({
+          ...d,
+          id: d.id || `day-${d.day}`,
+          updatedAt: nowTs,
+        })
+      );
+
+    if (cleaned.length === 0) return;
+
+    setAdventDays((prev) => {
+      const byDay = new Map<number, AdventDay>();
+      prev.forEach((item) => {
+        if (item && item.day >= 1 && item.day <= 24) {
+          byDay.set(item.day, item);
+        }
+      });
+      cleaned.forEach((item) => {
+        byDay.set(item.day, item);
+      });
+      const sorted = Array.from(byDay.values()).sort((a, b) => a.day - b.day);
+      try {
+        localStorage.setItem('mailclub_advent_days', JSON.stringify(sorted));
+      } catch (e) {}
+      return sorted;
+    });
+
+    try {
+      await fetch('/api/advent-days/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: cleaned }),
+      });
+    } catch (e) {}
+
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await Promise.all(
+          cleaned.map((dayItem) => setDoc(doc(db, 'advent_days', dayItem.id), dayItem))
+        );
+      } catch (e) {
+        console.warn('Firestore bulk advent_days save error:', e);
+      }
+    }
+
+    if (settingsPatch && Object.keys(settingsPatch).length > 0) {
+      await handleSaveAdventSettings({
+        ...adventSettings,
+        ...settingsPatch,
+      });
+    }
+  };
+
   const handleRecordAdventOpen = async (dayItem: AdventDay) => {
     const alreadyOpened = openedAdventDays.includes(dayItem.day);
     if (alreadyOpened) return;
@@ -2638,6 +2698,7 @@ export default function App() {
           }}
           onOpenDay={handleRecordAdventOpen}
           onSaveDay={handleSaveAdventDay}
+          onImportDays={handleImportAdventDays}
           onSaveSettings={handleSaveAdventSettings}
           onSwitchToGames={() => {
             setActiveAdventDayNum(null);

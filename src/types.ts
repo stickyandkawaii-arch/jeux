@@ -262,6 +262,7 @@ export interface PostInteractionLog {
 
 export type AdventDoorTheme = 'crimson' | 'forest' | 'gold' | 'navy' | 'rose';
 export type AdventUnlockMode = 'allow_past_days' | 'strict_date' | 'preview_all';
+export type AdventRewardType = 'standard' | 'fortune_wheel';
 
 export interface AdventDay {
   id: string; // e.g. 'day-1' .. 'day-24'
@@ -270,6 +271,7 @@ export interface AdventDay {
   subtitle?: string;
   message: string;
   imageUrl?: string;
+  rewardType?: AdventRewardType;
   rewardCode?: string;
   rewardLabel?: string;
   rewardFileUrl?: string;
@@ -280,6 +282,10 @@ export interface AdventDay {
   linkedGameId?: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  wheelEnabled?: boolean;
+  wheelTitle?: string;
+  wheelDescription?: string;
+  wheelData?: WheelGameData;
   accessType: 'public' | 'subscribers';
   isDraft: boolean;
   doorTheme?: AdventDoorTheme;

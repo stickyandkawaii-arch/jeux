@@ -21,6 +21,8 @@ import {
   FileText,
   Tag,
   Heart,
+  Download,
+  Upload,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -39,8 +41,13 @@ import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
 import { AdventDayModal } from './AdventDayModal';
 import { AdventDayEditor } from './AdventDayEditor';
+import { AdventJsonImportModal } from './AdventJsonImportModal';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import {
+  buildAdventExportPayload,
+  downloadAdventJsonFile,
+} from '../../utils/adventJson';
 
 interface AdventCalendarPortalProps {
   days: AdventDay[];
@@ -54,6 +61,10 @@ interface AdventCalendarPortalProps {
   onSelectDayHash?: (day: number | null) => void;
   onOpenDay: (dayItem: AdventDay) => void;
   onSaveDay: (dayItem: AdventDay) => Promise<void> | void;
+  onImportDays?: (
+    days: AdventDay[],
+    settingsPatch?: Partial<AdventCalendarSettings>
+  ) => Promise<void> | void;
   onSaveSettings: (settings: AdventCalendarSettings) => Promise<void> | void;
   onSwitchToGames: () => void;
   onSwitchToPostOffice: () => void;
@@ -188,6 +199,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   onSelectDayHash,
   onOpenDay,
   onSaveDay,
+  onImportDays,
   onSaveSettings,
   onSwitchToGames,
   onSwitchToPostOffice,
@@ -203,6 +215,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
     initialSelectedDay
   );
   const [editingDay, setEditingDay] = useState<AdventDay | null>(null);
+  const [showJsonImportModal, setShowJsonImportModal] = useState(false);
   const [shakingDay, setShakingDay] = useState<number | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
@@ -420,6 +433,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
           Boolean(d.rewardFileUrl) ||
           Boolean(d.rewardFileId) ||
           Boolean(d.linkedGameId) ||
+          Boolean(d.wheelEnabled || d.rewardType === 'fortune_wheel') ||
           Boolean(d.imageUrl)
       ).length,
     [sortedDays]
@@ -577,11 +591,32 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
+                  onClick={() =>
+                    downloadAdventJsonFile(
+                      `calendrier-avent-${targetYear}.json`,
+                      buildAdventExportPayload(sortedDays, settings)
+                    )
+                  }
+                  className="px-4 py-2.5 rounded-xl border border-[#B6D0C0] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exporter JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowJsonImportModal(true)}
+                  className="px-4 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Importer JSON</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleShuffleGridOrder}
                   className="px-4 py-2.5 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#9D174D] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Shuffle className="w-3.5 h-3.5" />
-                  <span>Mélanger l’ordre du calendrier</span>
+                  <span>Mélanger l’ordre</span>
                 </button>
                 <button
                   type="button"
@@ -605,6 +640,9 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   dayItem.rewardFileUrl || dayItem.rewardFileId
                 );
                 const hasGame = Boolean(dayItem.linkedGameId);
+                const hasWheel = Boolean(
+                  dayItem.wheelEnabled || dayItem.rewardType === 'fortune_wheel'
+                );
 
                 return (
                   <div
@@ -695,6 +733,15 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                               <span className="inline-flex items-center gap-1 text-[#1D4ED8]">
                                 <Gamepad2 className="w-3 h-3" />
                                 Jeu
+                              </span>
+                            </>
+                          )}
+                          {hasWheel && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 text-[#DB2777]">
+                                <Sparkles className="w-3 h-3" />
+                                Roue
                               </span>
                             </>
                           )}
@@ -1141,6 +1188,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
           monthLabel={monthLabel}
           isAdmin={isAdmin}
           isSubscriber={isSubscriber}
+          currentUserEmail={currentUserEmail}
           isEarlyAdminPreview={
             isAdmin && !getDayAvailability(selectedDayItem).canVisitorOpen
           }
@@ -1206,6 +1254,35 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
             }
           }}
           onCancel={() => setEditingDay(null)}
+        />
+      )}
+
+      {/* ADMIN BULK JSON IMPORT MODAL */}
+      {isAdmin && showJsonImportModal && (
+        <AdventJsonImportModal
+          days={sortedDays}
+          settings={settings}
+          onImport={async (importedDays, settingsPatch) => {
+            if (onImportDays) {
+              await onImportDays(importedDays, settingsPatch);
+            } else {
+              for (const d of importedDays) {
+                await onSaveDay(d);
+              }
+              if (settingsPatch && Object.keys(settingsPatch).length > 0) {
+                await onSaveSettings({
+                  ...settings,
+                  ...settingsPatch,
+                  updatedAt: Date.now(),
+                });
+              }
+            }
+            setStatusNotice(
+              `${importedDays.length} case${importedDays.length > 1 ? 's' : ''} importée${importedDays.length > 1 ? 's' : ''} et enregistrée${importedDays.length > 1 ? 's' : ''} avec succès !`
+            );
+            setTimeout(() => setStatusNotice(null), 5000);
+          }}
+          onClose={() => setShowJsonImportModal(false)}
         />
       )}
 

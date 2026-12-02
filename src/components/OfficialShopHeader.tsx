@@ -10,27 +10,27 @@ export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
   const monthIndex = date.getMonth(); // 0 to 11
   const year = date.getFullYear();
 
-  const monthConfigs = [
-    { prefix: 'de Janvier', num: '01' },
-    { prefix: 'de Février', num: '02' },
-    { prefix: 'de Mars', num: '03' },
-    { prefix: "d'Avril", num: '04' },
-    { prefix: 'de Mai', num: '05' },
-    { prefix: 'de Juin', num: '06' },
-    { prefix: 'de Juillet', num: '07' },
-    { prefix: "d'Août", num: '08' },
-    { prefix: 'de Septembre', num: '09' },
-    { prefix: "d'Octobre", num: '10' },
-    { prefix: 'de Novembre', num: '11' },
-    { prefix: 'de Décembre', num: '12' },
+  const monthPrefixes = [
+    'de Janvier',
+    'de Février',
+    'de Mars',
+    "d'Avril",
+    'de Mai',
+    'de Juin',
+    'de Juillet',
+    "d'Août",
+    'de Septembre',
+    "d'Octobre",
+    'de Novembre',
+    'de Décembre',
   ];
 
-  const currentConfig = monthConfigs[monthIndex];
-  // Last day of the current month
+  const nextMonthIndex = (monthIndex + 1) % 12;
+  const monthNum = String(monthIndex + 1).padStart(2, '0');
   const lastDay = new Date(year, monthIndex + 1, 0).getDate();
   const lastDayStr = String(lastDay).padStart(2, '0');
 
-  return `Abonne-toi pour la gazette ${currentConfig.prefix} jusqu'au ${lastDayStr}-${currentConfig.num}`;
+  return `Abonne-toi au Club ${monthPrefixes[nextMonthIndex]} jusqu'au ${lastDayStr}-${monthNum}`;
 }
 
 export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentUserEmail, isSubscriber }) => {
@@ -105,10 +105,10 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
       </div>
 
       {/* 3. DESKTOP NAVIGATION BAR */}
-      <nav className="hidden md:flex items-center justify-center gap-8 lg:gap-12 pb-6 pt-3 text-sm sm:text-base font-bold tracking-wider text-[#3D2E39]">
+      <nav className="hidden md:flex items-center justify-center gap-5 lg:gap-9 pb-6 pt-3 text-xs lg:text-sm font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
-          className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold"
+          className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap"
         >
           ACCUEIL
         </a>
@@ -195,17 +195,24 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
 
         <a
+          href="#avent"
+          className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
+        >
+          CALENDRIER DE L'AVENT
+        </a>
+
+        <a
           href="https://blog.stickyandkawaii.eu"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-[#4C2882] transition-colors py-1"
+          className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           BLOG
         </a>
 
         <a
           href="https://stickyandkawaii.eu/contact"
-          className="hover:text-[#4C2882] transition-colors py-1"
+          className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           ME CONTACTER
         </a>
@@ -321,6 +328,14 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
               </div>
             )}
           </div>
+
+          <a
+            href="#avent"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block py-2.5 px-3 rounded-xl bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#BE185D] border border-[#F9A8D4] font-bold"
+          >
+            CALENDRIER DE L’AVENT 🎄
+          </a>
 
           <a
             href="https://blog.stickyandkawaii.eu"

@@ -81,10 +81,50 @@ service cloud.firestore {
     }
 
     // Advent Calendar days (1..24)
+    function isValidAdventWheelData(wheel) {
+      return wheel is map &&
+        wheel.keys().hasAll(['segments', 'frequencyLimit']) &&
+        wheel.keys().hasOnly([
+          'segments', 'frequencyLimit', 'senderEmail', 'emailSubject',
+          'emailTemplate', 'centerLogoText', 'buttonText', 'isSurpriseMode',
+          'playTickSound', 'spinDurationSeconds', 'manualStop', 'varySpins',
+          'fullSpinsCount', 'fairDistribution', 'singleSpinOnly',
+          'rememberResponses', 'singleAttemptOnly', 'allowAnonymousPlay',
+          'anonymousMode', 'requireEmailTiming', 'preLaunchMessage',
+          'spinButtonLabel'
+        ]) &&
+        wheel.segments is list &&
+        wheel.segments.size() >= 2 &&
+        wheel.segments.size() <= 32 &&
+        wheel.segments[0] is map &&
+        wheel.frequencyLimit in ['once_per_day', 'once_per_week', 'once_per_month', 'once_per_account', 'unlimited'] &&
+        (!('isSurpriseMode' in wheel) || wheel.isSurpriseMode is bool) &&
+        (!('playTickSound' in wheel) || wheel.playTickSound is bool) &&
+        (!('spinDurationSeconds' in wheel) || (wheel.spinDurationSeconds is number && wheel.spinDurationSeconds >= 1 && wheel.spinDurationSeconds <= 60)) &&
+        (!('manualStop' in wheel) || wheel.manualStop is bool) &&
+        (!('varySpins' in wheel) || wheel.varySpins is bool) &&
+        (!('fullSpinsCount' in wheel) || (wheel.fullSpinsCount is number && wheel.fullSpinsCount >= 1 && wheel.fullSpinsCount <= 30)) &&
+        (!('fairDistribution' in wheel) || wheel.fairDistribution is bool) &&
+        (!('singleSpinOnly' in wheel) || wheel.singleSpinOnly is bool) &&
+        (!('rememberResponses' in wheel) || wheel.rememberResponses is bool) &&
+        (!('singleAttemptOnly' in wheel) || wheel.singleAttemptOnly is bool) &&
+        (!('allowAnonymousPlay' in wheel) || wheel.allowAnonymousPlay is bool) &&
+        (!('anonymousMode' in wheel) || wheel.anonymousMode in ['100_percent_anonymous', 'require_email_after']) &&
+        (!('requireEmailTiming' in wheel) || wheel.requireEmailTiming in ['before', 'after', 'optional']) &&
+        (!('preLaunchMessage' in wheel) || (wheel.preLaunchMessage is string && wheel.preLaunchMessage.size() <= 400)) &&
+        (!('spinButtonLabel' in wheel) || (wheel.spinButtonLabel is string && wheel.spinButtonLabel.size() <= 120)) &&
+        (!('senderEmail' in wheel) || (wheel.senderEmail is string && wheel.senderEmail.size() <= 160)) &&
+        (!('emailSubject' in wheel) || (wheel.emailSubject is string && wheel.emailSubject.size() <= 300)) &&
+        (!('emailTemplate' in wheel) || (wheel.emailTemplate is string && wheel.emailTemplate.size() <= 4000)) &&
+        (!('centerLogoText' in wheel) || (wheel.centerLogoText is string && wheel.centerLogoText.size() <= 80)) &&
+        (!('buttonText' in wheel) || (wheel.buttonText is string && wheel.buttonText.size() <= 120));
+    }
+
     function isValidAdventDay(data) {
       return data.keys().hasAll(['id', 'day', 'title', 'message', 'accessType', 'isDraft']) &&
         data.keys().hasOnly([
           'id', 'day', 'title', 'subtitle', 'message', 'imageUrl',
+          'rewardType', 'wheelEnabled', 'wheelTitle', 'wheelDescription', 'wheelData',
           'rewardCode', 'rewardLabel', 'rewardFileUrl', 'rewardFileName',
           'rewardFileLabel', 'rewardFileId', 'rewardFileMimeType',
           'linkedGameId', 'ctaLabel', 'ctaUrl', 'accessType', 'isDraft',
@@ -98,6 +138,11 @@ service cloud.firestore {
         data.isDraft is bool &&
         (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 800000)) &&
+        (!('rewardType' in data) || data.rewardType in ['standard', 'fortune_wheel']) &&
+        (!('wheelEnabled' in data) || data.wheelEnabled is bool) &&
+        (!('wheelTitle' in data) || (data.wheelTitle is string && data.wheelTitle.size() <= 200)) &&
+        (!('wheelDescription' in data) || (data.wheelDescription is string && data.wheelDescription.size() <= 1000)) &&
+        (!('wheelData' in data) || isValidAdventWheelData(data.wheelData)) &&
         (!('rewardCode' in data) || (data.rewardCode is string && data.rewardCode.size() <= 160)) &&
         (!('rewardLabel' in data) || (data.rewardLabel is string && data.rewardLabel.size() <= 240)) &&
         (!('rewardFileUrl' in data) || (data.rewardFileUrl is string && data.rewardFileUrl.size() <= 700000)) &&
@@ -171,6 +216,42 @@ service cloud.firestore {
         logId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidAdventLog(request.resource.data);
       allow update, delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
+
+    // Fortune Wheel spin records (shared by Games & Advent Wheel)
+    function isValidWheelSpin(data) {
+      return data.keys().hasAll(['gameId', 'email', 'prizeLabel', 'isWin', 'timestamp']) &&
+        data.keys().hasOnly([
+          'gameId', 'gameTitle', 'email', 'firstName', 'prizeLabel',
+          'isWin', 'prizeCode', 'timestamp', 'emailSent', 'isAnonymous'
+        ]) &&
+        data.gameId is string && data.gameId.size() > 0 && data.gameId.size() <= 128 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 240 &&
+        data.prizeLabel is string && data.prizeLabel.size() > 0 && data.prizeLabel.size() <= 200 &&
+        data.isWin is bool &&
+        data.timestamp is number &&
+        (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 240)) &&
+        (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 120)) &&
+        (!('prizeCode' in data) || (data.prizeCode is string && data.prizeCode.size() <= 160)) &&
+        (!('emailSent' in data) || data.emailSent is bool) &&
+        (!('isAnonymous' in data) || data.isAnonymous is bool);
+    }
+
+    match /wheel_spins/{spinId} {
+      allow read: if true;
+      allow create: if spinId is string &&
+        spinId.size() <= 128 &&
+        spinId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidWheelSpin(request.resource.data);
+      allow update: if spinId is string &&
+        spinId.size() <= 128 &&
+        spinId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidWheelSpin(request.resource.data) && (
+          (isAdmin() && request.auth.token.email_verified == true) ||
+          (resource.data.isAnonymous == true &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'firstName', 'emailSent', 'isAnonymous']))
+        );
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
     }
   }
 }

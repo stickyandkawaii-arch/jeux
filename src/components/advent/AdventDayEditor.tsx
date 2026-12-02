@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { X, Save, Upload, Trash2, ImagePlus, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { AdventDay, AdventDoorTheme, GameItem } from '../../types';
+import { X, Save, Upload, Trash2, ImagePlus, Loader2, ChevronLeft, ChevronRight, Gift, Sparkles } from 'lucide-react';
+import { AdventDay, AdventDoorTheme, GameItem, WheelGameData } from '../../types';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { inferMimeType, saveRewardFileToFirestore } from '../../utils/rewardFiles';
+import { createDefaultAdventWheelData } from '../../data/defaultAdventDays';
+import { AdventWheelConfigPanel } from './AdventWheelConfigPanel';
 
 interface AdventDayEditorProps {
   dayItem: AdventDay;
@@ -125,18 +127,52 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
     }
   };
 
-  const buildPayload = (): AdventDay => ({
-    ...form,
-    id: form.id || `day-${form.day}`,
-    title: form.title.trim(),
-    subtitle: form.subtitle?.trim() || '',
-    message: form.message || '',
-    rewardCode: form.rewardCode?.trim() || '',
-    rewardLabel: form.rewardLabel?.trim() || '',
-    ctaLabel: form.ctaLabel?.trim() || '',
-    ctaUrl: form.ctaUrl?.trim() || '',
-    updatedAt: Date.now(),
-  });
+  const isWheelEnabled = Boolean(form.wheelEnabled || form.rewardType === 'fortune_wheel');
+
+  const handleSelectRewardType = (nextType: 'standard' | 'fortune_wheel') => {
+    if (nextType === 'fortune_wheel') {
+      setForm((prev) => ({
+        ...prev,
+        rewardType: 'fortune_wheel',
+        wheelEnabled: true,
+        wheelData:
+          prev.wheelData && Array.isArray(prev.wheelData.segments) && prev.wheelData.segments.length >= 2
+            ? prev.wheelData
+            : createDefaultAdventWheelData(),
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        rewardType: 'standard',
+        wheelEnabled: false,
+      }));
+    }
+  };
+
+  const buildPayload = (): AdventDay => {
+    const wheelActive = Boolean(form.wheelEnabled || form.rewardType === 'fortune_wheel');
+    return {
+      ...form,
+      id: form.id || `day-${form.day}`,
+      title: form.title.trim(),
+      subtitle: form.subtitle?.trim() || '',
+      message: form.message || '',
+      rewardType: wheelActive ? 'fortune_wheel' : 'standard',
+      wheelEnabled: wheelActive,
+      wheelTitle: wheelActive ? form.wheelTitle?.trim() || '' : undefined,
+      wheelDescription: wheelActive ? form.wheelDescription?.trim() || '' : undefined,
+      wheelData: wheelActive
+        ? form.wheelData && form.wheelData.segments?.length >= 2
+          ? form.wheelData
+          : createDefaultAdventWheelData()
+        : undefined,
+      rewardCode: form.rewardCode?.trim() || '',
+      rewardLabel: form.rewardLabel?.trim() || '',
+      ctaLabel: form.ctaLabel?.trim() || '',
+      ctaUrl: form.ctaUrl?.trim() || '',
+      updatedAt: Date.now(),
+    };
+  };
 
   const submitWithNextDay = async (nextDayNum?: number) => {
     if (!form.title.trim()) {
@@ -157,11 +193,6 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await submitWithNextDay();
-  };
-
   return (
     <div
       className="fixed inset-0 z-50 bg-[#1E1B18]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 font-postal-sans"
@@ -169,8 +200,7 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
       aria-modal="true"
       onClick={onCancel}
     >
-      <form
-        onSubmit={handleSubmit}
+      <div
         onClick={(e) => e.stopPropagation()}
         className="bg-[#FFF9FB] border-2 border-[#F5D0DC] rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
       >
@@ -330,6 +360,84 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
               </label>
             </div>
           </div>
+
+          {/* Type de gain */}
+          <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3">
+            <div>
+              <p className="text-xs font-semibold text-[#37322D]">
+                Type de gain de la case
+              </p>
+              <p className="text-[11px] text-[#7D5A63]">
+                Choisissez un gain classique (code, fichier, jeu, lien) ou un tirage au sort immédiat via la Roue de la Fortune animée.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleSelectRewardType('standard')}
+                className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                  !isWheelEnabled
+                    ? 'border-[#DB2777] bg-[#FFF0F6]'
+                    : 'border-[#E5DDD0] bg-[#FAF7F2] hover:bg-white'
+                }`}
+              >
+                <Gift className={`w-4 h-4 mt-0.5 shrink-0 ${!isWheelEnabled ? 'text-[#DB2777]' : 'text-[#6B4A53]'}`} />
+                <div>
+                  <span className="text-xs font-bold text-[#4A2E35] block">
+                    Gain classique
+                  </span>
+                  <span className="text-[11px] text-[#7D5A63]">
+                    Code promo fixe, fichier cadeau, jeu lié ou bouton lien.
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectRewardType('fortune_wheel')}
+                className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                  isWheelEnabled
+                    ? 'border-[#DB2777] bg-[#FFF0F6]'
+                    : 'border-[#E5DDD0] bg-[#FAF7F2] hover:bg-white'
+                }`}
+              >
+                <Sparkles className={`w-4 h-4 mt-0.5 shrink-0 ${isWheelEnabled ? 'text-[#DB2777]' : 'text-[#6B4A53]'}`} />
+                <div>
+                  <span className="text-xs font-bold text-[#4A2E35] block">
+                    Tirage au sort immédiat (Roue de la fortune)
+                  </span>
+                  <span className="text-[11px] text-[#7D5A63]">
+                    Roue animée interactive directement dans la case pour gagner un lot.
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Fortune Wheel Config Panel when enabled */}
+          {isWheelEnabled && (
+            <AdventWheelConfigPanel
+              dayNumber={form.day}
+              wheelTitle={form.wheelTitle || ''}
+              wheelDescription={form.wheelDescription || ''}
+              wheelData={
+                form.wheelData && form.wheelData.segments?.length >= 2
+                  ? form.wheelData
+                  : createDefaultAdventWheelData()
+              }
+              games={games}
+              onChangeTitle={(val) => setForm((p) => ({ ...p, wheelTitle: val }))}
+              onChangeDescription={(val) => setForm((p) => ({ ...p, wheelDescription: val }))}
+              onChangeWheelData={(nextWheel: WheelGameData) =>
+                setForm((p) => ({
+                  ...p,
+                  rewardType: 'fortune_wheel',
+                  wheelEnabled: true,
+                  wheelData: nextWheel,
+                }))
+              }
+            />
+          )}
 
           {/* Illustration */}
           <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3">
@@ -555,8 +663,9 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
             )}
 
             <button
-              type="submit"
+              type="button"
               disabled={isSaving || isUploadingFile}
+              onClick={() => submitWithNextDay()}
               className="px-4 sm:px-5 py-2 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {isSaving ? (
@@ -568,7 +677,7 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
             </button>
           </div>
         </div>
-      </form>
+      </div>
     </div>
   );
 };

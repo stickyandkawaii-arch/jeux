@@ -10,7 +10,11 @@ interface FortuneWheelPlayerProps {
   description?: string;
   gameId?: string;
   onComplete?: (score: number, maxScore: number, timeSpent: number) => void;
+  onSpinComplete?: (segment: WheelSegment) => void;
   previewMode?: boolean;
+  embedded?: boolean;
+  defaultUserEmail?: string;
+  defaultFirstName?: string;
 }
 
 const DEFAULT_SEGMENTS: WheelSegment[] = [
@@ -28,7 +32,11 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   description = 'Tourne la roue et tente de remporter des réductions exclusives ou des cadeaux kawaii !',
   gameId = 'fortune-wheel',
   onComplete,
-  previewMode = false
+  onSpinComplete,
+  previewMode = false,
+  embedded = false,
+  defaultUserEmail = '',
+  defaultFirstName = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   
@@ -67,6 +75,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
   const [emailSentStatus, setEmailSentStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   // Anonymous & Post-Spin Email Capture
   const [isAnonymousPlayer, setIsAnonymousPlayer] = useState(true);
@@ -129,15 +138,22 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     }
   }, [rememberResponses, gameId, previewMode]);
 
-  // Load user info from localStorage
+  // Load user info from localStorage or props
   useEffect(() => {
     try {
       const savedName = localStorage.getItem('wheel_user_name');
       const savedEmail = localStorage.getItem('wheel_user_email');
-      if (savedName) setFirstName(savedName);
-      if (savedEmail) setEmail(savedEmail);
+      if (defaultFirstName) setFirstName(defaultFirstName);
+      else if (savedName) setFirstName(savedName);
+
+      if (defaultUserEmail) {
+        setEmail(defaultUserEmail);
+        setPostSpinEmail(defaultUserEmail);
+      } else if (savedEmail) {
+        setEmail(savedEmail);
+      }
     } catch (e) {}
-  }, []);
+  }, [defaultUserEmail, defaultFirstName]);
 
   // Load past spins for fair distribution
   useEffect(() => {
@@ -377,9 +393,10 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   // Launch Spin
   const handleStartSpin = (asAnonymous: boolean = true) => {
     if (isSpinning || isWaitingManualStop || cooldownMessage) return;
+    setValidationError(null);
 
-    if (!asAnonymous && requireEmailTiming === 'before' && (!email || !email.includes('@'))) {
-      alert("Veuillez renseigner votre adresse e-mail pour lancer la roue.");
+    if (requireEmailTiming === 'before' && (!email || !email.includes('@'))) {
+      setValidationError('Veuillez renseigner votre adresse e-mail pour lancer la roue.');
       return;
     }
 
@@ -566,12 +583,15 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
       if (onComplete) {
         onComplete(chosenSeg.isWin ? 10 : 2, 10, durationSec);
       }
+      if (onSpinComplete) {
+        onSpinComplete(chosenSeg);
+      }
     }, durationSec * 1000);
   };
 
   // Submit email post-spin
-  const handlePostSpinEmailSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePostSpinEmailSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!postSpinEmail.trim() || !postSpinEmail.includes('@') || !winningSegment) return;
 
     setPostSpinLoading(true);
@@ -639,40 +659,57 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   const isEmailOnlyLot = winningSegment?.deliveryMode === 'email_only';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in p-3 sm:p-6">
+    <div className={embedded ? 'w-full space-y-4' : 'max-w-4xl mx-auto space-y-6 animate-fade-in p-3 sm:p-6'}>
       {/* HEADER BANNER */}
-      <div className="bg-gradient-to-br from-[#FFF0F3] via-white to-[#FFE3E8] p-5 sm:p-7 rounded-3xl border border-[#FFE3E8] shadow-xs text-center relative overflow-hidden">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFE4E6] text-[#E11D48] text-xs font-black uppercase tracking-wider mb-2">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Roue de la Fortune Sticky & Kawaii</span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
-          {title}
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto mt-2 font-medium">
-          {description}
-        </p>
+      {embedded ? (
+        (title || description) && (
+          <div className="bg-gradient-to-br from-[#FFF0F3] via-white to-[#FFE3E8] p-4 rounded-2xl border border-[#F5D0DC] text-center space-y-1">
+            {title && (
+              <h4 className="font-editorial text-lg sm:text-xl font-semibold text-[#4A2E35]">
+                {title}
+              </h4>
+            )}
+            {description && (
+              <p className="text-xs text-[#6B4A53] max-w-lg mx-auto">
+                {description}
+              </p>
+            )}
+          </div>
+        )
+      ) : (
+        <div className="bg-gradient-to-br from-[#FFF0F3] via-white to-[#FFE3E8] p-5 sm:p-7 rounded-3xl border border-[#FFE3E8] shadow-xs text-center relative overflow-hidden">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFE4E6] text-[#E11D48] text-xs font-black uppercase tracking-wider mb-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Roue de la Fortune Sticky & Kawaii</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
+            {title}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto mt-2 font-medium">
+            {description}
+          </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 mt-4 pt-3 border-t border-[#FFE3E8]/60 text-xs font-bold text-slate-500">
-          <span className="flex items-center gap-1.5">
-            <Gift className="w-4 h-4 text-[#FF758F]" />
-            <span>{segments.filter(s => s.isWin).length} Lots à Gagner</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-[#FF758F]" />
-            <span>
-              {frequencyLimit === 'once_per_day' ? '1 tour par jour' :
-               frequencyLimit === 'once_per_week' ? '1 tour par semaine' :
-               frequencyLimit === 'once_per_month' ? '1 tour par mois' :
-               frequencyLimit === 'once_per_account' ? '1 tour par e-mail' : 'Tours illimités'}
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 mt-4 pt-3 border-t border-[#FFE3E8]/60 text-xs font-bold text-slate-500">
+            <span className="flex items-center gap-1.5">
+              <Gift className="w-4 h-4 text-[#FF758F]" />
+              <span>{segments.filter(s => s.isWin).length} Lots à Gagner</span>
             </span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>100% Gagnant & Gratuit</span>
-          </span>
+            <span className="flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-[#FF758F]" />
+              <span>
+                {frequencyLimit === 'once_per_day' ? '1 tour par jour' :
+                 frequencyLimit === 'once_per_week' ? '1 tour par semaine' :
+                 frequencyLimit === 'once_per_month' ? '1 tour par mois' :
+                 frequencyLimit === 'once_per_account' ? '1 tour par e-mail' : 'Tours illimités'}
+              </span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+              <span>100% Gagnant & Gratuit</span>
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* COOLDOWN NOTICE */}
       {cooldownMessage && (
@@ -686,7 +723,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
       )}
 
       {/* MAIN CONTAINER: WHEEL OR RESULT CARD */}
-      <div className="bg-white p-5 sm:p-8 rounded-3xl border border-[#FFE3E8] shadow-xs flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden transition-all duration-700">
+      <div className={`bg-white ${embedded ? 'p-4 sm:p-6 min-h-[410px]' : 'p-5 sm:p-8 min-h-[460px]'} rounded-3xl border border-[#FFE3E8] shadow-xs flex flex-col items-center justify-center relative overflow-hidden transition-all duration-700`}>
         
         {/* VIEW 1: INTERACTIVE CANVAS WHEEL */}
         {!wheelDisappeared ? (
@@ -714,7 +751,11 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                   width={380}
                   height={380}
                   className="max-w-[310px] max-h-[310px] sm:max-w-[380px] sm:max-h-[380px] w-full h-auto cursor-pointer"
-                  onClick={() => !isSpinning && !isWaitingManualStop && handleStartSpin(true)}
+                  onClick={() =>
+                    !isSpinning &&
+                    !isWaitingManualStop &&
+                    handleStartSpin(requireEmailTiming !== 'before' && allowAnonymousPlay)
+                  }
                 />
               </div>
 
@@ -725,7 +766,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                   if (isWaitingManualStop) {
                     handleManualStopClick();
                   } else if (!isSpinning) {
-                    handleStartSpin(allowAnonymousPlay);
+                    handleStartSpin(requireEmailTiming !== 'before' && allowAnonymousPlay);
                   }
                 }}
                 disabled={Boolean(isSpinning && !isWaitingManualStop) || Boolean(cooldownMessage)}
@@ -761,7 +802,14 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
 
             {/* ACTION BUTTONS & ANONYMOUS CONTROLS */}
             <div className="w-full max-w-md space-y-3 pt-2 text-center">
-              
+
+              {validationError && (
+                <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-2xl text-xs font-semibold flex items-center justify-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{validationError}</span>
+                </div>
+              )}
+
               {!isSpinning && !isWaitingManualStop && !cooldownMessage && (
                 <div className="space-y-3">
                   {gameData?.preLaunchMessage && (
@@ -772,7 +820,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                   <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => handleStartSpin(true)}
+                      onClick={() => handleStartSpin(requireEmailTiming !== 'before' && allowAnonymousPlay)}
                       className="w-full sm:flex-1 py-3.5 px-6 bg-gradient-to-r from-[#FF758F] to-[#FF4D6D] hover:opacity-95 text-white font-black text-sm rounded-2xl shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
                     >
                       <Sparkles className="w-4 h-4 text-amber-200" />
@@ -793,14 +841,18 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                 </button>
               )}
 
-              {/* OPTIONAL EMAIL UPFRONT ACCORDION (If not 100% anonymous) */}
-              {!isSpinning && !isWaitingManualStop && !cooldownMessage && anonymousMode !== '100_percent_anonymous' && (
+              {/* OPTIONAL OR REQUIRED EMAIL UPFRONT ACCORDION (If not 100% anonymous) */}
+              {!isSpinning && !isWaitingManualStop && !cooldownMessage && (anonymousMode !== '100_percent_anonymous' || requireEmailTiming === 'before') && (
                 <div className="pt-2">
                   <div className="p-3.5 bg-stone-50 border border-stone-200/80 rounded-2xl space-y-2 text-left">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                       <span className="flex items-center gap-1.5">
                         <Mail className="w-3.5 h-3.5 text-[#FF758F]" />
-                        <span>Renseigner mon e-mail (Optionnel avant de jouer) :</span>
+                        <span>
+                          {requireEmailTiming === 'before'
+                            ? 'Renseigner mon e-mail pour lancer la roue :'
+                            : 'Renseigner mon e-mail (Optionnel avant de jouer) :'}
+                        </span>
                       </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -814,7 +866,10 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                       <input
                         type="email"
                         value={email}
-                        onChange={e => setEmail(e.target.value)}
+                        onChange={e => {
+                          setEmail(e.target.value);
+                          if (validationError) setValidationError(null);
+                        }}
                         placeholder="votre-email@example.com"
                         className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-1 focus:ring-[#FF758F]"
                       />
@@ -929,7 +984,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                     : 'Pour ne pas égarer ton code promo, entre ton adresse e-mail ci-dessous :'}
                 </p>
 
-                <form onSubmit={handlePostSpinEmailSubmit} className="space-y-2.5">
+                <div className="space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
@@ -940,23 +995,29 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                     />
                     <input
                       type="email"
-                      required
                       value={postSpinEmail}
                       onChange={e => setPostSpinEmail(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handlePostSpinEmailSubmit();
+                        }
+                      }}
                       placeholder="ton-email@example.com"
                       className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-bold text-slate-800"
                     />
                   </div>
 
                   <button
-                    type="submit"
-                    disabled={postSpinLoading || !postSpinEmail}
+                    type="button"
+                    onClick={() => handlePostSpinEmailSubmit()}
+                    disabled={postSpinLoading || !postSpinEmail || !postSpinEmail.includes('@')}
                     className="w-full py-2.5 bg-gradient-to-r from-[#FF758F] to-[#FF4D6D] hover:opacity-95 disabled:opacity-50 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-2xs cursor-pointer transition-all"
                   >
                     {postSpinLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
                     <span>{postSpinLoading ? 'Envoi en cours...' : (isEmailOnlyLot ? 'Découvrir mon lot par e-mail →' : 'Envoyer mon lot par e-mail')}</span>
                   </button>
-                </form>
+                </div>
               </div>
 
             ) : postSpinSubmitted ? (

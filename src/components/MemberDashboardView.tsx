@@ -231,26 +231,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {onOpenAdvent && (
-              <button
-                onClick={onOpenAdvent}
-                className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-[#1B4332] bg-[#F2F7F4] hover:bg-[#E4EFE8] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-[#B6D0C0] shadow-xs sm:shadow-none whitespace-nowrap"
-                title="Calendrier de l'Avent"
-              >
-                <Calendar className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#B91C1C]" />
-                <span className="hidden sm:inline">Calendrier de l’Avent</span>
-              </button>
-            )}
-            {onOpenPostOffice && (
-              <button
-                onClick={onOpenPostOffice}
-                className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-[#8F2432] bg-[#FAF4EA] hover:bg-[#F3E7D4] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-[#DFC9AE] shadow-xs sm:shadow-none whitespace-nowrap"
-                title="Bureau de Poste Virtuel"
-              >
-                <Mail className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#C83E4D]" />
-                <span className="hidden sm:inline">Bureau de Poste</span>
-              </button>
-            )}
             <button
               onClick={() => setShowAccountModal(true)}
               className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-700 hover:text-[#E11D48] bg-white sm:bg-stone-100 hover:bg-[#FFF4F6] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"
@@ -269,6 +249,29 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             </button>
           </div>
         </div>
+
+        {(onOpenAdvent || onOpenPostOffice) && (
+          <div className="max-w-7xl mx-auto w-full flex items-center gap-2 pt-2.5 mt-2.5 border-t border-[#FFE3E8]/80 overflow-x-auto no-scrollbar">
+            {onOpenAdvent && (
+              <button
+                onClick={onOpenAdvent}
+                className="flex items-center gap-1.5 text-xs font-bold text-[#BE185D] bg-[#FFF0F6] hover:bg-[#FFE4EF] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-[#F9A8D4] whitespace-nowrap shrink-0"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#DB2777]" />
+                <span>Calendrier de l’Avent</span>
+              </button>
+            )}
+            {onOpenPostOffice && (
+              <button
+                onClick={onOpenPostOffice}
+                className="flex items-center gap-1.5 text-xs font-bold text-[#8F2432] bg-[#FAF4EA] hover:bg-[#F3E7D4] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-[#DFC9AE] whitespace-nowrap shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Bureau de Poste</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ACCOUNT MODAL */}

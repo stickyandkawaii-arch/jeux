@@ -136,6 +136,11 @@
         "subtitle": { "type": "string" },
         "message": { "type": "string", "required": true },
         "imageUrl": { "type": "string" },
+        "rewardType": { "type": "string" },
+        "wheelEnabled": { "type": "boolean" },
+        "wheelTitle": { "type": "string" },
+        "wheelDescription": { "type": "string" },
+        "wheelData": { "type": "object" },
         "rewardCode": { "type": "string" },
         "rewardLabel": { "type": "string" },
         "rewardFileUrl": { "type": "string" },
@@ -154,6 +159,24 @@
       "accessControl": {
         "read": "allow",
         "write": "isAdmin()"
+      }
+    },
+    "wheel_spins": {
+      "fields": {
+        "gameId": { "type": "string", "required": true },
+        "gameTitle": { "type": "string" },
+        "email": { "type": "string", "required": true },
+        "firstName": { "type": "string" },
+        "prizeLabel": { "type": "string", "required": true },
+        "isWin": { "type": "boolean", "required": true },
+        "prizeCode": { "type": "string" },
+        "timestamp": { "type": "number", "required": true },
+        "emailSent": { "type": "boolean" },
+        "isAnonymous": { "type": "boolean" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "allow"
       }
     },
     "advent_settings": {
