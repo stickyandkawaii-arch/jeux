@@ -438,29 +438,61 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#FFF9FB] font-postal-sans text-[#4A2E35] flex flex-col">
+    <div className="min-h-screen bg-[#FFF9FB] font-postal-sans text-[#4A2E35] flex flex-col overflow-x-clip">
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
       />
 
-      {/* 3-Zone Top Navigation Bar */}
+      {/* 3-Zone Responsive Top Navigation Bar */}
       <div className="bg-white border-b border-[#F5D0DC]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="w-7 h-7 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] flex items-center justify-center text-[#DB2777]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-6">
+          {/* Zone 1: Brand */}
+          <div className="flex items-center gap-2 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            <span className="w-7 h-7 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] flex items-center justify-center text-[#DB2777] shrink-0">
               <Heart className="w-3.5 h-3.5 fill-[#F472B6] text-[#DB2777]" />
             </span>
-            <span className="font-editorial text-lg font-semibold text-[#4A2E35] whitespace-nowrap">
+            <span className="font-editorial text-base sm:text-lg font-semibold text-[#4A2E35] truncate">
               Calendrier de l’Avent
             </span>
           </div>
 
-          <nav className="flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar text-sm font-medium text-[#7D5A63]">
+          {/* Zone 3: Right Action (stays on Row 1 on mobile, moves to right on lg+) */}
+          <div className="shrink-0 order-2 lg:order-3">
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={openSettingsEditor}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1B4332] hover:bg-[#143325] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Settings className="w-3.5 h-3.5 shrink-0" />
+                <span>Paramètres</span>
+              </button>
+            ) : currentUserEmail ? (
+              <span
+                title={currentUserEmail}
+                className="text-xs font-medium text-[#7D5A63] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
+              >
+                <User className="w-3.5 h-3.5 text-[#DB2777] shrink-0" />
+                <span className="truncate">{currentUserEmail}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLoginModal}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#4A2E35] hover:bg-[#372026] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Mon Compte
+              </button>
+            )}
+          </div>
+
+          {/* Zone 2: Navigation Links */}
+          <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-5 lg:gap-6 pt-2.5 lg:pt-0 border-t border-[#F5D0DC]/60 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#7D5A63]">
             <button
               type="button"
               onClick={() => setAdminView('calendar')}
-              className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors ${
+              className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
                 adminView === 'calendar'
                   ? 'text-[#BE185D] font-semibold border-b-2 border-[#DB2777]'
                   : 'hover:text-[#4A2E35]'
@@ -473,13 +505,13 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setAdminView('configure')}
-                className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors flex items-center gap-1.5 ${
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors flex items-center gap-1.5 ${
                   adminView === 'configure'
                     ? 'text-[#BE185D] font-semibold border-b-2 border-[#DB2777]'
                     : 'hover:text-[#4A2E35]'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                 <span>Configurer (1–24)</span>
               </button>
             )}
@@ -487,18 +519,18 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
             <button
               type="button"
               onClick={onSwitchToGames}
-              className="whitespace-nowrap shrink-0 cursor-pointer hover:text-[#4A2E35] flex items-center gap-1.5"
+              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#4A2E35] flex items-center gap-1.5"
             >
-              <Gamepad2 className="w-3.5 h-3.5" />
+              <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
               <span>Salon des Jeux</span>
             </button>
 
             <button
               type="button"
               onClick={onSwitchToPostOffice}
-              className="whitespace-nowrap shrink-0 cursor-pointer hover:text-[#4A2E35] flex items-center gap-1.5"
+              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#4A2E35] flex items-center gap-1.5"
             >
-              <Mail className="w-3.5 h-3.5" />
+              <Mail className="w-3.5 h-3.5 shrink-0" />
               <span>Bureau de Poste</span>
             </button>
 
@@ -506,43 +538,17 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setAdminView('stats')}
-                className={`whitespace-nowrap shrink-0 cursor-pointer pb-0.5 transition-colors flex items-center gap-1.5 ${
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors flex items-center gap-1.5 ${
                   adminView === 'stats'
                     ? 'text-[#BE185D] font-semibold border-b-2 border-[#DB2777]'
                     : 'hover:text-[#4A2E35]'
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5" />
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                 <span>Ouvertures ({logs.length})</span>
               </button>
             )}
           </nav>
-
-          <div className="shrink-0">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={openSettingsEditor}
-                className="px-4 py-2 bg-[#1B4332] hover:bg-[#143325] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>Paramètres</span>
-              </button>
-            ) : currentUserEmail ? (
-              <span className="text-xs font-medium text-[#7D5A63] flex items-center gap-1.5 whitespace-nowrap">
-                <User className="w-3.5 h-3.5 text-[#DB2777]" />
-                <span className="max-w-[140px] truncate">{currentUserEmail}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenLoginModal}
-                className="px-4 py-2 bg-[#4A2E35] hover:bg-[#372026] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Mon Compte
-              </button>
-            )}
-          </div>
         </div>
       </div>
 

@@ -205,7 +205,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
 
   return (
     <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl overflow-hidden space-y-5 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F5D0DC]/70 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#F5D0DC]/70 pb-4">
         <div className="flex items-start gap-3 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] text-[#B45309] flex items-center justify-center shrink-0">
             <ChefHat className="w-4 h-4" />
@@ -214,7 +214,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
               Recette de l’atelier
             </p>
-            <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#4A2E35] leading-snug mt-0.5">
+            <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#4A2E35] leading-snug mt-0.5 break-words">
               {data.name}
             </h4>
           </div>
@@ -224,7 +224,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
           type="button"
           onClick={handleExportPdf}
           disabled={isExportingPdf}
-          className="px-3.5 py-2 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] disabled:opacity-60 text-[#BE185D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+          className="self-start px-3.5 py-2 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] disabled:opacity-60 text-[#BE185D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
           title="Télécharger la fiche recette au format PDF pour l’imprimer"
         >
           {isExportingPdf ? (
