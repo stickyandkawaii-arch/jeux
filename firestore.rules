@@ -124,9 +124,10 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'day', 'title', 'message', 'accessType', 'isDraft']) &&
         data.keys().hasOnly([
           'id', 'day', 'title', 'subtitle', 'message', 'imageUrl',
-          'rewardType', 'wheelEnabled', 'wheelTitle', 'wheelDescription', 'wheelData',
+          'rewardType', 'surpriseType', 'wheelEnabled', 'wheelTitle', 'wheelDescription', 'wheelData',
+          'articleData', 'recipeData', 'quizData', 'personalityTestData', 'emojiGameData', 'orderGiftData',
           'rewardCode', 'rewardLabel', 'rewardFileUrl', 'rewardFileName',
-          'rewardFileLabel', 'rewardFileId', 'rewardFileMimeType',
+          'rewardFileLabel', 'rewardFileId', 'rewardFileMimeType', 'rewardVoiceGender',
           'linkedGameId', 'ctaLabel', 'ctaUrl', 'accessType', 'isDraft',
           'doorTheme', 'updatedAt'
         ]) &&
@@ -138,11 +139,18 @@ service cloud.firestore {
         data.isDraft is bool &&
         (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 800000)) &&
-        (!('rewardType' in data) || data.rewardType in ['standard', 'fortune_wheel']) &&
+        (!('rewardType' in data) || data.rewardType in ['standard', 'promo_code', 'fortune_wheel', 'article', 'recipe', 'quiz', 'personality_test', 'emoji_game', 'order_gift']) &&
+        (!('surpriseType' in data) || data.surpriseType in ['standard', 'promo_code', 'fortune_wheel', 'article', 'recipe', 'quiz', 'personality_test', 'emoji_game', 'order_gift']) &&
         (!('wheelEnabled' in data) || data.wheelEnabled is bool) &&
         (!('wheelTitle' in data) || (data.wheelTitle is string && data.wheelTitle.size() <= 200)) &&
         (!('wheelDescription' in data) || (data.wheelDescription is string && data.wheelDescription.size() <= 1000)) &&
         (!('wheelData' in data) || isValidAdventWheelData(data.wheelData)) &&
+        (!('articleData' in data) || data.articleData is map) &&
+        (!('recipeData' in data) || data.recipeData is map) &&
+        (!('quizData' in data) || data.quizData is map) &&
+        (!('personalityTestData' in data) || data.personalityTestData is map) &&
+        (!('emojiGameData' in data) || data.emojiGameData is map) &&
+        (!('orderGiftData' in data) || data.orderGiftData is map) &&
         (!('rewardCode' in data) || (data.rewardCode is string && data.rewardCode.size() <= 160)) &&
         (!('rewardLabel' in data) || (data.rewardLabel is string && data.rewardLabel.size() <= 240)) &&
         (!('rewardFileUrl' in data) || (data.rewardFileUrl is string && data.rewardFileUrl.size() <= 700000)) &&
@@ -150,6 +158,7 @@ service cloud.firestore {
         (!('rewardFileLabel' in data) || (data.rewardFileLabel is string && data.rewardFileLabel.size() <= 240)) &&
         (!('rewardFileId' in data) || (data.rewardFileId is string && data.rewardFileId.size() <= 128)) &&
         (!('rewardFileMimeType' in data) || (data.rewardFileMimeType is string && data.rewardFileMimeType.size() <= 160)) &&
+        (!('rewardVoiceGender' in data) || data.rewardVoiceGender in ['female', 'male']) &&
         (!('linkedGameId' in data) || (data.linkedGameId is string && data.linkedGameId.size() <= 128)) &&
         (!('ctaLabel' in data) || (data.ctaLabel is string && data.ctaLabel.size() <= 200)) &&
         (!('ctaUrl' in data) || (data.ctaUrl is string && data.ctaUrl.size() <= 1000)) &&

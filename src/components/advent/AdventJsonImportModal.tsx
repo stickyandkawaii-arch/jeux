@@ -16,9 +16,15 @@ import {
 import { AdventCalendarSettings, AdventDay } from '../../types';
 import {
   buildAdventTemplatePayload,
+  buildCompleteExampleAdventBundle,
   downloadAdventJsonFile,
   parseAdventImportJson,
 } from '../../utils/adventJson';
+import {
+  getEffectiveAdventSurpriseType,
+  getSurpriseTypeAdminLabel,
+  NEW_SURPRISE_TYPES,
+} from '../../utils/adventSurpriseHelpers';
 
 interface AdventJsonImportModalProps {
   days: AdventDay[];
@@ -70,6 +76,11 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
   const handleDownloadTemplate = () => {
     const template = buildAdventTemplatePayload(days, settings);
     downloadAdventJsonFile(`modele-calendrier-avent-${settings.year || 2026}.json`, template);
+  };
+
+  const handleDownloadCompleteExample = () => {
+    const example = buildCompleteExampleAdventBundle(settings);
+    downloadAdventJsonFile(`exemple-calendrier-avent-complet.json`, example);
   };
 
   const handleLoadCurrentIntoEditor = () => {
@@ -166,17 +177,25 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
                   className="px-3.5 py-2 rounded-xl border border-[#B6D0C0] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-xs font-semibold text-[#065F46] flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Télécharger le modèle JSON</span>
+                  <span>Exporter mon calendrier (v2)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadCompleteExample}
+                  className="px-3.5 py-2 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] text-xs font-semibold text-[#BE185D] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Exemple complet (9 types)</span>
                 </button>
               </div>
             </div>
 
             <p className="text-[11px] text-[#7D5A63] leading-relaxed">
-              Champs pris en charge par case :{' '}
+              Types pris en charge (<span className="font-postal-mono text-[#4A2E35]">surpriseType / rewardType</span>) :{' '}
               <span className="font-postal-mono text-[#4A2E35]">
-                day, title, subtitle, message, rewardType (&quot;standard&quot; | &quot;fortune_wheel&quot;), wheelEnabled, wheelTitle, wheelDescription, wheelData, rewardCode, rewardLabel, imageUrl, rewardFileUrl, rewardFileName, rewardFileLabel, linkedGameId, ctaLabel, ctaUrl, accessType (&quot;public&quot; | &quot;subscribers&quot;), isDraft, doorTheme (&quot;rose&quot; | &quot;crimson&quot; | &quot;forest&quot; | &quot;gold&quot; | &quot;navy&quot;)
+                standard, promo_code, fortune_wheel (wheel), article, recipe, quiz, personality_test, emoji_game, order_gift
               </span>
-              .
+              . Compatibilité complète conservée avec les anciens fichiers JSON.
             </p>
           </div>
 
@@ -222,7 +241,43 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#6B4A53]">
                   <span>{parsedResult.data.summary.withWheel} roue(s)</span>
                   <span aria-hidden="true">·</span>
-                  <span>{parsedResult.data.summary.withCode} code(s) promo</span>
+                  <span>{parsedResult.data.summary.withCode} code(s)</span>
+                  {parsedResult.data.summary.withArticle > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withArticle} article(s)</span>
+                    </>
+                  )}
+                  {parsedResult.data.summary.withRecipe > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withRecipe} recette(s)</span>
+                    </>
+                  )}
+                  {parsedResult.data.summary.withQuiz > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withQuiz} quiz</span>
+                    </>
+                  )}
+                  {parsedResult.data.summary.withPersonalityTest > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withPersonalityTest} test(s) perso</span>
+                    </>
+                  )}
+                  {parsedResult.data.summary.withEmojiGame > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withEmojiGame} émoji(s)</span>
+                    </>
+                  )}
+                  {parsedResult.data.summary.withOrderGift > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{parsedResult.data.summary.withOrderGift} cadeau(x) cmd</span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span>{parsedResult.data.summary.withFile} fichier(s)</span>
                   <span aria-hidden="true">·</span>
@@ -241,7 +296,9 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
               )}
 
               <div className="max-h-52 overflow-y-auto divide-y divide-[#F5D0DC]/60 border border-[#F5D0DC] rounded-xl">
-                {parsedResult.data.days.map((d) => (
+                {parsedResult.data.days.map((d) => {
+                  const sType = getEffectiveAdventSurpriseType(d);
+                  return (
                   <div
                     key={d.day}
                     className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-white"
@@ -256,7 +313,13 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#7D5A63]">
-                      {(d.wheelEnabled || d.rewardType === 'fortune_wheel') && (
+                      {NEW_SURPRISE_TYPES.includes(sType) && (
+                        <span className="inline-flex items-center gap-1 text-[#BE185D] font-semibold">
+                          <Sparkles className="w-3 h-3" />
+                          {getSurpriseTypeAdminLabel(sType)}
+                        </span>
+                      )}
+                      {sType === 'fortune_wheel' && (
                         <span className="inline-flex items-center gap-1 text-[#DB2777] font-semibold">
                           <Sparkles className="w-3 h-3" />
                           Roue
@@ -296,7 +359,8 @@ export const AdventJsonImportModal: React.FC<AdventJsonImportModalProps> = ({
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

@@ -320,6 +320,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
         rewardFileLabel: resultPage.rewardFileLabel?.trim() || undefined,
         rewardFileId: resultPage.rewardFileId?.trim() || undefined,
         rewardFileMimeType: resultPage.rewardFileMimeType?.trim() || undefined,
+        rewardVoiceGender: resultPage.rewardVoiceGender || 'female',
         rewardLabel: resultPage.rewardLabel?.trim() || undefined,
         rewardCode: resultPage.rewardCode?.trim() || undefined,
         ctaLabel: resultPage.ctaLabel?.trim() || undefined,
@@ -1069,6 +1070,36 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
                   placeholder="Télécharger ma récompense"
                   className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
                 />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#5C534A]">
+                  Voix de l’audio description
+                </label>
+                <div className="flex items-center gap-3 pt-1">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[#1E1B18] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="rewardVoiceGender"
+                      value="female"
+                      checked={resultPage.rewardVoiceGender !== 'male'}
+                      onChange={() => setResultPage((prev) => ({ ...prev, rewardVoiceGender: 'female' }))}
+                      className="text-[#C83E4D] focus:ring-[#C83E4D]"
+                    />
+                    <span>Voix féminine 👩</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[#1E1B18] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="rewardVoiceGender"
+                      value="male"
+                      checked={resultPage.rewardVoiceGender === 'male'}
+                      onChange={() => setResultPage((prev) => ({ ...prev, rewardVoiceGender: 'male' }))}
+                      className="text-[#C83E4D] focus:ring-[#C83E4D]"
+                    />
+                    <span>Voix masculine 👨</span>
+                  </label>
+                </div>
               </div>
             </div>
 

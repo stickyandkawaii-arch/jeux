@@ -1,0 +1,387 @@
+{
+  "version": 2,
+  "exportedAt": "2026-12-01T00:00:00.000Z",
+  "settings": {
+    "eyebrow": "Édition d’Hiver · Sticky & Kawaii",
+    "heroTitle": "Le Calendrier de l’Avent de l’Atelier",
+    "heroSubtitle": "Chaque jour de décembre jusqu’au 24, cherchez la case du jour cachée dans le calendrier pour ouvrir votre surprise kawaii !",
+    "heroImageUrl": "",
+    "year": 2026,
+    "month": 12,
+    "unlockMode": "allow_past_days",
+    "soundEnabled": true
+  },
+  "days": [
+    {
+      "id": "day-1",
+      "day": 1,
+      "title": "Bienvenue dans notre Calendrier de l’Avent",
+      "subtitle": "1er décembre · Mot doux & ouverture",
+      "message": "Toute l’équipe vous souhaite un doux mois de décembre ! Chaque matin, ouvrez une nouvelle pochette illustrée pour découvrir une surprise créative, gourmande ou ludique.",
+      "imageUrl": "/assets/logo.png",
+      "surpriseType": "standard",
+      "rewardType": "standard",
+      "wheelEnabled": false,
+      "ctaLabel": "Visiter l’univers Sticky & Kawaii",
+      "ctaUrl": "https://stickyandkawaii.eu",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "rose"
+    },
+    {
+      "id": "day-2",
+      "day": 2,
+      "title": "Code privilège de l’atelier",
+      "subtitle": "2 décembre · Réduction sur la boutique",
+      "message": "Profitez aujourd’hui d’un code promotionnel valable sur vos commandes de papeterie et stickers !",
+      "surpriseType": "promo_code",
+      "rewardType": "promo_code",
+      "wheelEnabled": false,
+      "rewardCode": "AVENT15",
+      "rewardLabel": "-15% sur toute la boutique Sticky & Kawaii",
+      "ctaLabel": "Utiliser sur la boutique",
+      "ctaUrl": "https://stickyandkawaii.eu",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "crimson"
+    },
+    {
+      "id": "day-3",
+      "day": 3,
+      "title": "Instant lecture au coin du feu",
+      "subtitle": "3 décembre · Parenthèse créative",
+      "message": "Installez-vous confortablement avec une boisson chaude pour lire la surprise du jour.",
+      "surpriseType": "article",
+      "rewardType": "article",
+      "wheelEnabled": false,
+      "articleData": {
+        "innerTitle": "5 rituels papeterie pour savourer l’hiver",
+        "richContent": "## Ralentir et créer avec le cœur\n\nDécembre file à toute allure, mais un simple carnet peut devenir un véritable cocon.\n\n- **Carnet de gratitude hivernal** : Notez chaque soir une petite chose qui vous a fait sourire.\n- **Enveloppes illustrées** : Ajoutez un timbre fantaisie et une touche de masking tape pastel.\n- **Coin bureau chaleureux** : Une guirlande lumineuse, une bougie douce et vos stickers préférés.\n\nPrenez soin de vos moments créatifs !",
+        "images": [
+          {
+            "url": "/assets/logo.png",
+            "caption": "L’esprit Sticky & Kawaii jusque dans les petits détails."
+          }
+        ]
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "forest"
+    },
+    {
+      "id": "day-4",
+      "day": 4,
+      "title": "Une pause gourmande de saison",
+      "subtitle": "4 décembre · Douceur parfumée",
+      "message": "Enfilez votre tablier : une recette facile et réconfortante vous attend ci-dessous.",
+      "surpriseType": "recipe",
+      "rewardType": "recipe",
+      "wheelEnabled": false,
+      "recipeData": {
+        "name": "Sablés étoiles à la cannelle et vanille",
+        "photoUrl": "",
+        "servings": "18 biscuits",
+        "prepTime": "15 min",
+        "cookTime": "12 min",
+        "ingredients": [
+          { "quantity": "250 g", "name": "Farine de blé" },
+          { "quantity": "125 g", "name": "Beurre doux pommade" },
+          { "quantity": "90 g", "name": "Sucre roux" },
+          { "quantity": "1", "name": "Œuf" },
+          { "quantity": "1 c. à café", "name": "Cannelle moulue" },
+          { "quantity": "1 sachet", "name": "Sucre vanillé" }
+        ],
+        "steps": [
+          "Mélangez le beurre pommade avec les sucres jusqu’à obtenir une crème lisse.",
+          "Incorporez l’œuf, puis ajoutez la farine et la cannelle en formant une boule homogène.",
+          "Étalez la pâte sur 4 mm d’épaisseur et découpez vos biscuits à l’emporte-pièce.",
+          "Faites cuire 10 à 12 minutes à 180 °C jusqu’à ce que les bords soient légèrement dorés."
+        ],
+        "tips": "Laissez refroidir complètement sur une grille avant de les glisser dans une jolie boîte métallique !"
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "gold"
+    },
+    {
+      "id": "day-5",
+      "day": 5,
+      "title": "Petit défi de l’atelier",
+      "subtitle": "5 décembre · Jeu du jour",
+      "message": "Testez vos connaissances sur l’hiver et l’univers postal de la boutique !",
+      "surpriseType": "quiz",
+      "rewardType": "quiz",
+      "wheelEnabled": false,
+      "quizData": {
+        "intro": "3 questions rapides avec explications immédiates !",
+        "questions": [
+          {
+            "id": "ex-q1",
+            "question": "Quel compagnon symbolise la lenteur douce et la patience du courrier papier ?",
+            "options": ["L’escargot facteur", "Le guépard express", "La fusée postale"],
+            "correctIndex": 0,
+            "explanation": "L’escargot facteur prend le temps de savourer chaque lettre écrite à la main !"
+          },
+          {
+            "id": "ex-q2",
+            "question": "Quelle matière permet de fermer une enveloppe de façon traditionnelle ?",
+            "options": ["Le scotch de chantier", "Le cachet de cire", "La colle à bois"],
+            "correctIndex": 1,
+            "explanation": "Le cachet de cire apporte une touche authentique et féerique au courrier."
+          },
+          {
+            "id": "ex-q3",
+            "question": "Quel mois accueille les 24 cases du calendrier de l’Avent ?",
+            "options": ["Novembre", "Décembre", "Janvier"],
+            "correctIndex": 1,
+            "explanation": "Du 1er au 24 décembre avant le réveillon !"
+          }
+        ],
+        "resultMessages": [
+          {
+            "minPercentage": 90,
+            "title": "Score parfait !",
+            "message": "Bravo, vous êtes incollable sur l’univers de l’atelier !"
+          },
+          {
+            "minPercentage": 50,
+            "title": "Très joli résultat !",
+            "message": "Encore un petit effort et le 100% sera à vous !"
+          },
+          {
+            "minPercentage": 0,
+            "title": "Bien essayé !",
+            "message": "N’hésitez pas à retenter votre chance pour découvrir toutes les explications."
+          }
+        ]
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "navy"
+    },
+    {
+      "id": "day-6",
+      "day": 6,
+      "title": "Portrait secret d’hiver",
+      "subtitle": "6 décembre · Découverte intérieure",
+      "message": "Répondez en toute spontanéité pour révéler votre personnalité de saison !",
+      "surpriseType": "personality_test",
+      "rewardType": "personality_test",
+      "wheelEnabled": false,
+      "personalityTestData": {
+        "intro": "Quel compagnon hivernal sommeille en vous ?",
+        "profiles": [
+          {
+            "id": "p_chouette",
+            "title": "Chouette Rêveuse",
+            "description": "Calme, observatrice et poétique, vous aimez les nuits étoilées, les lettres manuscrites et les carnets secrets.",
+            "imageUrl": ""
+          },
+          {
+            "id": "p_renard",
+            "title": "Renard Créatif",
+            "description": "Curieux et pétillant, vous regorgez d’idées pour customiser vos cadeaux, colis et pages de planner !",
+            "imageUrl": ""
+          },
+          {
+            "id": "p_ourson",
+            "title": "Ourson Cocooning",
+            "description": "Doux et chaleureux, votre bonheur absolu tient dans un plaid moelleux et des sablés tout juste sortis du four.",
+            "imageUrl": ""
+          }
+        ],
+        "questions": [
+          {
+            "id": "ex-pt1",
+            "question": "Lorsqu’il neige dehors, que faites-vous en premier ?",
+            "options": [
+              {
+                "id": "ex-pt1-a",
+                "text": "J’écris une lettre ou une carte postale près de la fenêtre",
+                "points": { "p_chouette": 3, "p_renard": 1, "p_ourson": 0 }
+              },
+              {
+                "id": "ex-pt1-b",
+                "text": "Je sors mes stickers et mes feutres pour décorer mon journal",
+                "points": { "p_chouette": 0, "p_renard": 3, "p_ourson": 1 }
+              },
+              {
+                "id": "ex-pt1-c",
+                "text": "Je prépare un chocolat chaud épais avec des guimauves",
+                "points": { "p_chouette": 1, "p_renard": 0, "p_ourson": 3 }
+              }
+            ]
+          },
+          {
+            "id": "ex-pt2",
+            "question": "Quel détail remarquez-vous toujours en ouvrant un joli colis ?",
+            "options": [
+              {
+                "id": "ex-pt2-a",
+                "text": "Le petit mot manuscrit glissé à l’intérieur",
+                "points": { "p_chouette": 3, "p_renard": 1, "p_ourson": 1 }
+              },
+              {
+                "id": "ex-pt2-b",
+                "text": "Les couleurs du papier de soie et des rubans",
+                "points": { "p_chouette": 1, "p_renard": 3, "p_ourson": 0 }
+              },
+              {
+                "id": "ex-pt2-c",
+                "text": "La petite surprise gourmande ou cocooning cachée au fond",
+                "points": { "p_chouette": 0, "p_renard": 1, "p_ourson": 3 }
+              }
+            ]
+          }
+        ]
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "rose"
+    },
+    {
+      "id": "day-7",
+      "day": 7,
+      "title": "Énigme illustrée de décembre",
+      "subtitle": "7 décembre · Jeu d’observation",
+      "message": "Saurez-vous traduire ces suites de symboles ? Pas d’inquiétude pour les accents ou petites fautes !",
+      "surpriseType": "emoji_game",
+      "rewardType": "emoji_game",
+      "wheelEnabled": false,
+      "emojiGameData": {
+        "intro": "Trouvez les 3 mots ou expressions d’hiver cachés :",
+        "items": [
+          {
+            "id": "ex-eg1",
+            "emojis": "☕🍫🔥",
+            "acceptedAnswers": ["chocolat chaud", "un chocolat chaud"],
+            "hint": "Une boisson chaude d’hiver",
+            "explanation": "C’était bien le chocolat chaud !"
+          },
+          {
+            "id": "ex-eg2",
+            "emojis": "⛄🥕🧣",
+            "acceptedAnswers": ["bonhomme de neige", "un bonhomme de neige"],
+            "hint": "On le fabrique dans le jardin quand il neige",
+            "explanation": "Un joli bonhomme de neige avec sa carotte et son écharpe !"
+          },
+          {
+            "id": "ex-eg3",
+            "emojis": "💌✨🎄",
+            "acceptedAnswers": ["carte de noel", "lettre de noel", "voeux de noel", "carte de voeux"],
+            "hint": "On l’envoie par la poste en décembre",
+            "explanation": "Une carte de Noël (ou carte de vœux) remplie d’étoiles !"
+          }
+        ]
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "crimson"
+    },
+    {
+      "id": "day-8",
+      "day": 8,
+      "title": "Une attention glissée dans votre colis",
+      "subtitle": "8 décembre · Offre boutique",
+      "message": "Découvrez la petite attention spéciale prévue pour vos commandes du moment !",
+      "surpriseType": "order_gift",
+      "rewardType": "order_gift",
+      "wheelEnabled": false,
+      "orderGiftData": {
+        "giftName": "Planche de mini-stickers Collector Hiver",
+        "giftDescription": "Une planche inédite de mini-stickers illustrés est glissée manuellement dans votre commande pendant la période de validité.",
+        "giftImageUrl": "",
+        "minOrderAmount": "20 €",
+        "conditions": "Valable une fois par client pour toute commande atteignant le minimum indiqué, dans la limite des stocks disponibles.",
+        "validFrom": "2026-12-08",
+        "validTo": "2026-12-10",
+        "validityLabel": "",
+        "shopUrl": "https://stickyandkawaii.eu",
+        "shopButtonLabel": "Visiter la boutique Sticky & Kawaii"
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "forest"
+    },
+    {
+      "id": "day-9",
+      "day": 9,
+      "title": "La roue mystère du 9 décembre",
+      "subtitle": "9 décembre · Tirage exclusif",
+      "message": "Faites tourner et découvrez immédiatement quel lot vous remporte cette case !",
+      "surpriseType": "fortune_wheel",
+      "rewardType": "fortune_wheel",
+      "wheelEnabled": true,
+      "wheelTitle": "Tentez votre chance du 9 décembre",
+      "wheelDescription": "Un tour offert par participant — certains lots ont un nombre de gagnants limité !",
+      "wheelData": {
+        "segments": [
+          {
+            "id": "adv-w-1",
+            "label": "-10% Réduction",
+            "color": "#F472B6",
+            "textColor": "#FFFFFF",
+            "probability": 25,
+            "isWin": true,
+            "maxWinners": 10,
+            "prizeCode": "AVENT10",
+            "prizeDetails": "Valable sur toute la boutique Sticky & Kawaii",
+            "deliveryMode": "screen_and_email"
+          },
+          {
+            "id": "adv-w-2",
+            "label": "Sticker Offert",
+            "color": "#34D399",
+            "textColor": "#FFFFFF",
+            "probability": 20,
+            "isWin": true,
+            "maxWinners": 5,
+            "prizeCode": "STICKERAVENT",
+            "prizeDetails": "Glissé dans ta prochaine commande",
+            "deliveryMode": "screen_and_email"
+          },
+          {
+            "id": "adv-w-3",
+            "label": "-20% Réduction",
+            "color": "#FB7185",
+            "textColor": "#FFFFFF",
+            "probability": 10,
+            "isWin": true,
+            "maxWinners": 2,
+            "prizeCode": "AVENT20",
+            "prizeDetails": "Valable dès 25€ d’achats sur la boutique",
+            "deliveryMode": "screen_and_email"
+          },
+          {
+            "id": "adv-w-4",
+            "label": "Pas cette fois !",
+            "color": "#A78BFA",
+            "textColor": "#FFFFFF",
+            "probability": 20,
+            "isWin": false,
+            "prizeDetails": "Retente ta chance dans une prochaine case du calendrier !",
+            "deliveryMode": "screen_only"
+          }
+        ],
+        "frequencyLimit": "once_per_account",
+        "isSurpriseMode": true,
+        "playTickSound": true,
+        "spinDurationSeconds": 6,
+        "manualStop": false,
+        "varySpins": true,
+        "fullSpinsCount": 7,
+        "fairDistribution": true,
+        "singleSpinOnly": true,
+        "rememberResponses": true,
+        "singleAttemptOnly": true,
+        "allowAnonymousPlay": true,
+        "anonymousMode": "require_email_after",
+        "requireEmailTiming": "after",
+        "spinButtonLabel": "Tourner la roue !"
+      },
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "gold"
+    }
+  ]
+}

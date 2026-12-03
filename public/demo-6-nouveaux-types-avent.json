@@ -1,0 +1,431 @@
+{
+  "version": 2,
+  "days": [
+    {
+      "id": "day-1",
+      "day": 1,
+      "title": "Douce parenthèse d’atelier",
+      "subtitle": "1er décembre · Instant lecture & inspiration",
+      "message": "Installez-vous confortablement avec une boisson chaude et ouvrez votre première surprise de décembre.",
+      "imageUrl": "/assets/mascot.png",
+      "rewardType": "article",
+      "surpriseType": "article",
+      "wheelEnabled": false,
+      "articleData": {
+        "innerTitle": "5 rituels créatifs pour savourer l’hiver au chaud",
+        "richContent": "## Ralentir et créer avec le cœur\n\nDécembre passe souvent très vite. Prendre quinze minutes pour soi avec du papier, des couleurs et de jolis autocollants suffit à transformer une soirée d’hiver en moment cocooning.\n\n### Nos idées préférées de saison\n- **Le carnet des petits bonheurs** : notez chaque soir une chose toute simple qui vous a fait sourire dans la journée.\n- **Le courrier illustré** : glissez un mot doux écrit à la main dans une enveloppe décorée de *masking tape* pastel et d’un joli sticker.\n- **L’atelier chocolat chaud** : installez une guirlande lumineuse sur votre bureau et laissez parler votre imagination sans pression.\n\nPrenez soin de vos moments créatifs tout au long du mois !",
+        "images": [
+          {
+            "url": "/assets/logo.png",
+            "caption": "L’univers Sticky & Kawaii accompagne vos pauses créatives d’hiver."
+          },
+          {
+            "url": "/assets/musketeer_snail.jpg",
+            "caption": "Notre mascotte veille sur chaque enveloppe préparée avec soin."
+          }
+        ]
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "Découvrir l’univers de la boutique",
+      "ctaUrl": "https://stickyandkawaii.eu",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "rose"
+    },
+    {
+      "id": "day-2",
+      "day": 2,
+      "title": "Une douceur parfumée sortie du four",
+      "subtitle": "2 décembre · Pause gourmande de saison",
+      "message": "Laissez-vous tenter par cette petite gourmandise maison idéale pour accompagner vos moments créatifs.",
+      "imageUrl": "",
+      "rewardType": "recipe",
+      "surpriseType": "recipe",
+      "wheelEnabled": false,
+      "recipeData": {
+        "name": "Sablés étoiles à la cannelle, vanille & miel",
+        "photoUrl": "/assets/snail_musketeer.png",
+        "servings": "18 biscuits",
+        "prepTime": "15 min",
+        "cookTime": "12 min",
+        "ingredients": [
+          {
+            "quantity": "250 g",
+            "name": "Farine de blé"
+          },
+          {
+            "quantity": "125 g",
+            "name": "Beurre doux pommade"
+          },
+          {
+            "quantity": "80 g",
+            "name": "Sucre roux"
+          },
+          {
+            "quantity": "1 c. à soupe",
+            "name": "Miel doux"
+          },
+          {
+            "quantity": "1",
+            "name": "Œuf"
+          },
+          {
+            "quantity": "1 c. à café",
+            "name": "Cannelle moulue & vanille"
+          }
+        ],
+        "steps": [
+          "Mélangez le beurre pommade avec le sucre roux et le miel jusqu’à obtenir une crème bien lisse.",
+          "Ajoutez l’œuf, la vanille et la cannelle, puis incorporez progressivement la farine pour former une boule homogène.",
+          "Étalez la pâte sur environ 4 mm d’épaisseur entre deux feuilles de papier cuisson et découpez vos biscuits à l’emporte-pièce.",
+          "Enfournez 10 à 12 minutes à 180 °C (th. 6) jusqu’à ce que les bords soient légèrement dorés."
+        ],
+        "tips": "Laissez refroidir complètement sur une grille avant de les ranger dans une boîte métallique : ils se conservent une semaine et parfument toute la maison !"
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "gold"
+    },
+    {
+      "id": "day-3",
+      "day": 3,
+      "title": "Le petit défi de la boîte aux lettres",
+      "subtitle": "3 décembre · Amusez-vous avec l’atelier",
+      "message": "Prenez deux minutes pour relever ce petit défi hivernal et découvrir nos anecdotes.",
+      "imageUrl": "",
+      "rewardType": "quiz",
+      "surpriseType": "quiz",
+      "wheelEnabled": false,
+      "quizData": {
+        "intro": "3 questions autour de l’hiver, de la papeterie et de notre mascotte !",
+        "questions": [
+          {
+            "id": "demo-q1",
+            "question": "Quel petit compagnon symbolise la douceur du courrier papier chez Sticky & Kawaii ?",
+            "options": [
+              "L’escargot facteur",
+              "Le guépard express",
+              "Le pigeon voyageur supersonique"
+            ],
+            "correctIndex": 0,
+            "explanation": "L’escargot facteur prend le temps de savourer chaque lettre écrite à la main !"
+          },
+          {
+            "id": "demo-q2",
+            "question": "Quel accessoire permet de fermer une enveloppe à l’ancienne avec élégance ?",
+            "options": [
+              "Le ruban de chantier",
+              "Le cachet de cire",
+              "Une pince à linge"
+            ],
+            "correctIndex": 1,
+            "explanation": "Le cachet de cire apporte une touche authentique et féerique à votre courrier."
+          },
+          {
+            "id": "demo-q3",
+            "question": "Combien de cases compte traditionnellement un calendrier de l’Avent de décembre ?",
+            "options": [
+              "15 cases",
+              "24 cases",
+              "31 cases"
+            ],
+            "correctIndex": 1,
+            "explanation": "Il compte 24 surprises quotidiennes, du 1er au 24 décembre jusqu’au réveillon."
+          }
+        ],
+        "resultMessages": [
+          {
+            "minPercentage": 100,
+            "title": "Sans faute étincelant !",
+            "message": "Bravo, vous connaissez l’univers de l’atelier sur le bout des doigts !"
+          },
+          {
+            "minPercentage": 50,
+            "title": "Très joli résultat !",
+            "message": "Vous êtes sur la bonne voie, encore un petit effort pour décrocher le 100 % !"
+          },
+          {
+            "minPercentage": 0,
+            "title": "Belle participation !",
+            "message": "Vous pouvez recommencer ce quiz autant de fois que vous le souhaitez pour viser le sans-faute."
+          }
+        ]
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "navy"
+    },
+    {
+      "id": "day-4",
+      "day": 4,
+      "title": "Quel compagnon d’hiver vous ressemble ?",
+      "subtitle": "4 décembre · Portrait secret de saison",
+      "message": "Répondez spontanément selon vos envies du moment pour découvrir votre résultat du jour.",
+      "imageUrl": "",
+      "rewardType": "personality_test",
+      "surpriseType": "personality_test",
+      "wheelEnabled": false,
+      "personalityTestData": {
+        "intro": "3 questions rapides pour révéler votre âme hivernale !",
+        "profiles": [
+          {
+            "id": "p_cocoon",
+            "title": "Chouette Cocooning",
+            "description": "Calme, rêveuse et poétique, vous adorez les plaids moelleux, les bougies douces et la lecture près de la fenêtre.",
+            "imageUrl": "/assets/mascot.png"
+          },
+          {
+            "id": "p_creatif",
+            "title": "Renard Créatif",
+            "description": "Curieux et pétillant, vous transformez chaque carnet, paquet cadeau et lettre en petit chef-d’œuvre coloré.",
+            "imageUrl": "/assets/musketeer_snail.jpg"
+          },
+          {
+            "id": "p_gourmand",
+            "title": "Ourson Gourmand",
+            "description": "Chaleureux et généreux, votre bonheur absolu tient dans un chocolat chaud aux guimauves et des biscuits partagés.",
+            "imageUrl": "/assets/logo.png"
+          }
+        ],
+        "questions": [
+          {
+            "id": "demo-pt-q1",
+            "question": "S’il neige dehors un dimanche après-midi, que faites-vous en premier ?",
+            "options": [
+              {
+                "id": "demo-pt-q1-a",
+                "text": "Je me glisse sous un plaid avec un bon livre et une tasse de thé",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 1,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q1-b",
+                "text": "Je sors mes stickers, feutres et masking tapes pour décorer mon journal",
+                "points": {
+                  "p_cocoon": 0,
+                  "p_creatif": 3,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q1-c",
+                "text": "Je file en cuisine préparer des sablés à la cannelle et un chocolat chaud",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          },
+          {
+            "id": "demo-pt-q2",
+            "question": "Qu’est-ce qui vous fait le plus plaisir en ouvrant un joli colis ?",
+            "options": [
+              {
+                "id": "demo-pt-q2-a",
+                "text": "Le petit mot manuscrit glissé délicatement à l’intérieur",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 1,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q2-b",
+                "text": "L’harmonie des couleurs, des rubans et des petits autocollants",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 3,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q2-c",
+                "text": "La petite surprise gourmande ou réconfortante cachée au fond",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          },
+          {
+            "id": "demo-pt-q3",
+            "question": "Quel indispensable emportez-vous partout en décembre ?",
+            "options": [
+              {
+                "id": "demo-pt-q3-a",
+                "text": "Une écharpe toute douce et mes écouteurs pour rêver en marchant",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 0,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q3-b",
+                "text": "Un mini-carnet à idées et un stylo gel pailleté",
+                "points": {
+                  "p_cocoon": 0,
+                  "p_creatif": 3,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q3-c",
+                "text": "Un thermos bien chaud et quelques biscuits maison",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "forest"
+    },
+    {
+      "id": "day-5",
+      "day": 5,
+      "title": "Les messages codés du facteur",
+      "subtitle": "5 décembre · Énigme illustrée du jour",
+      "message": "Saurez-vous déchiffrer ces petits messages visuels ? Les accents, majuscules et petites fautes de frappe sont tolérés !",
+      "imageUrl": "",
+      "rewardType": "emoji_game",
+      "surpriseType": "emoji_game",
+      "wheelEnabled": false,
+      "emojiGameData": {
+        "intro": "Trouvez les 3 expressions cachées derrière ces suites d’émojis :",
+        "items": [
+          {
+            "id": "demo-eg1",
+            "emojis": "☕🍫🔥",
+            "acceptedAnswers": [
+              "chocolat chaud",
+              "un chocolat chaud"
+            ],
+            "hint": "Une boisson réconfortante que l’on boit bien chaude en hiver",
+            "explanation": "C’était bien le chocolat chaud !"
+          },
+          {
+            "id": "demo-eg2",
+            "emojis": "⛄🥕🧣",
+            "acceptedAnswers": [
+              "bonhomme de neige",
+              "un bonhomme de neige"
+            ],
+            "hint": "On le fabrique dans le jardin quand il neige",
+            "explanation": "Un joli bonhomme de neige avec sa carotte et son écharpe !"
+          },
+          {
+            "id": "demo-eg3",
+            "emojis": "💌✨🎄",
+            "acceptedAnswers": [
+              "carte de noel",
+              "carte de voeux",
+              "lettre de noel",
+              "voeux de noel"
+            ],
+            "hint": "On l’envoie par la poste au mois de décembre",
+            "explanation": "Une carte de Noël (ou carte de vœux) remplie d’étoiles !"
+          }
+        ]
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "crimson"
+    },
+    {
+      "id": "day-6",
+      "day": 6,
+      "title": "Une petite attention pour vos colis",
+      "subtitle": "6 décembre · Surprise spéciale boutique",
+      "message": "Découvrez le petit bonus prévu pour accompagner vos prochaines commandes.",
+      "imageUrl": "",
+      "rewardType": "order_gift",
+      "surpriseType": "order_gift",
+      "wheelEnabled": false,
+      "orderGiftData": {
+        "giftName": "Planche de mini-stickers Collector Hiver",
+        "giftDescription": "Une planche exclusive de mini-stickers hivernaux illustrés est glissée manuellement dans votre colis pendant la durée de l’offre, sans aucun code à saisir.",
+        "giftImageUrl": "/assets/logo.png",
+        "minOrderAmount": "25 €",
+        "conditions": "Offre valable une fois par commande atteignant 25 € hors frais de port, dans la limite des stocks disponibles. Le cadeau est ajouté manuellement lors de la préparation de votre colis.",
+        "validFrom": "2026-12-06",
+        "validTo": "2026-12-08",
+        "validityLabel": "",
+        "shopUrl": "https://stickyandkawaii.eu",
+        "shopButtonLabel": "Visiter la boutique Sticky & Kawaii"
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "rose"
+    }
+  ]
+}

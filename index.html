@@ -13,6 +13,19 @@
     <meta property="og:description" content="Plateforme de création de jeux interactifs en ligne - Jeux Sticky and Kawaii." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Browser compatibility polyfills
+      if (typeof Promise !== 'undefined' && !Promise.try) {
+        Promise.try = function (fn, ...args) {
+          return new Promise(function (resolve) { resolve(fn(...args)); });
+        };
+      }
+      if (typeof Uint8Array !== 'undefined' && !Uint8Array.prototype.toHex) {
+        Uint8Array.prototype.toHex = function () {
+          return Array.from(this).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        };
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

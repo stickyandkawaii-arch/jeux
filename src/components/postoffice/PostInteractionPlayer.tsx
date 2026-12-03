@@ -18,6 +18,9 @@ import {
   Edit3,
   Eye,
   Loader2,
+  Play,
+  Square,
+  Pause,
 } from 'lucide-react';
 import { PostInteraction, PostResultPage } from '../../types';
 import vaultIllustration from '../../assets/images/post_vault_brass_1795943877224.jpg';

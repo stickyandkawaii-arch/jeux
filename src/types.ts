@@ -59,6 +59,7 @@ export interface WheelSegment {
   prizeDetails?: string; // instructions
   icon?: string;
   deliveryMode?: 'screen_and_email' | 'email_only' | 'screen_only'; // S'affiche à l'écran, uniquement par mail, ou les deux
+  maxWinners?: number; // Nombre maximal de gagnants possibles pour ce lot (0 ou vide = illimité)
 }
 
 export interface WheelGameData {
@@ -193,6 +194,7 @@ export interface PostResultPage {
   rewardFileLabel?: string;
   rewardFileId?: string;
   rewardFileMimeType?: string;
+  rewardVoiceGender?: 'female' | 'male';
   rewardCode?: string;
   rewardLabel?: string;
   ctaLabel?: string;
@@ -262,7 +264,114 @@ export interface PostInteractionLog {
 
 export type AdventDoorTheme = 'crimson' | 'forest' | 'gold' | 'navy' | 'rose';
 export type AdventUnlockMode = 'allow_past_days' | 'strict_date' | 'preview_all';
-export type AdventRewardType = 'standard' | 'fortune_wheel';
+export type AdventRewardType =
+  | 'standard'
+  | 'promo_code'
+  | 'fortune_wheel'
+  | 'article'
+  | 'recipe'
+  | 'quiz'
+  | 'personality_test'
+  | 'emoji_game'
+  | 'order_gift';
+
+export interface AdventArticleImage {
+  url: string;
+  caption?: string;
+}
+
+export interface AdventArticleData {
+  innerTitle: string;
+  richContent: string;
+  images?: AdventArticleImage[];
+}
+
+export interface AdventRecipeIngredient {
+  quantity: string;
+  name: string;
+}
+
+export interface AdventRecipeData {
+  name: string;
+  photoUrl?: string;
+  servings: string;
+  prepTime: string;
+  cookTime: string;
+  ingredients: AdventRecipeIngredient[];
+  steps: string[];
+  tips?: string;
+}
+
+export interface AdventQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+}
+
+export interface AdventQuizResultMessage {
+  minPercentage: number;
+  title: string;
+  message: string;
+}
+
+export interface AdventQuizData {
+  intro?: string;
+  questions: AdventQuizQuestion[];
+  resultMessages?: AdventQuizResultMessage[];
+}
+
+export interface AdventPersonalityProfile {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl?: string;
+}
+
+export interface AdventPersonalityOption {
+  id: string;
+  text: string;
+  points: Record<string, number>;
+}
+
+export interface AdventPersonalityQuestion {
+  id: string;
+  question: string;
+  options: AdventPersonalityOption[];
+}
+
+export interface AdventPersonalityTestData {
+  intro?: string;
+  profiles: AdventPersonalityProfile[];
+  questions: AdventPersonalityQuestion[];
+}
+
+export interface AdventEmojiPuzzle {
+  id: string;
+  emojis: string;
+  acceptedAnswers: string[];
+  hint?: string;
+  explanation?: string;
+}
+
+export interface AdventEmojiGameData {
+  intro?: string;
+  items: AdventEmojiPuzzle[];
+}
+
+export interface AdventOrderGiftData {
+  giftName: string;
+  giftDescription: string;
+  giftImageUrl?: string;
+  minOrderAmount?: string;
+  conditions?: string;
+  validFrom?: string;
+  validTo?: string;
+  validityLabel?: string;
+  shopUrl?: string;
+  shopButtonLabel?: string;
+}
 
 export interface AdventDay {
   id: string; // e.g. 'day-1' .. 'day-24'
@@ -272,6 +381,7 @@ export interface AdventDay {
   message: string;
   imageUrl?: string;
   rewardType?: AdventRewardType;
+  surpriseType?: AdventRewardType;
   rewardCode?: string;
   rewardLabel?: string;
   rewardFileUrl?: string;
@@ -279,6 +389,7 @@ export interface AdventDay {
   rewardFileLabel?: string;
   rewardFileId?: string;
   rewardFileMimeType?: string;
+  rewardVoiceGender?: 'female' | 'male';
   linkedGameId?: string;
   ctaLabel?: string;
   ctaUrl?: string;
@@ -286,6 +397,12 @@ export interface AdventDay {
   wheelTitle?: string;
   wheelDescription?: string;
   wheelData?: WheelGameData;
+  articleData?: AdventArticleData;
+  recipeData?: AdventRecipeData;
+  quizData?: AdventQuizData;
+  personalityTestData?: AdventPersonalityTestData;
+  emojiGameData?: AdventEmojiGameData;
+  orderGiftData?: AdventOrderGiftData;
   accessType: 'public' | 'subscribers';
   isDraft: boolean;
   doorTheme?: AdventDoorTheme;

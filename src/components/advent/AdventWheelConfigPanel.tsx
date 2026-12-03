@@ -531,7 +531,7 @@ export const AdventWheelConfigPanel: React.FC<AdventWheelConfigPanelProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1.5 border-t border-[#F5D0DC]/60">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1.5 border-t border-[#F5D0DC]/60">
                 <div>
                   <label className="block text-[10px] font-bold text-[#7D5A63] uppercase mb-0.5">
                     Statut
@@ -582,6 +582,30 @@ export const AdventWheelConfigPanel: React.FC<AdventWheelConfigPanelProps> = ({
                       })
                     }
                     className="w-full px-2.5 py-1 bg-white border border-[#E5BAC8] rounded-lg text-xs font-semibold text-[#4A2E35]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-[#7D5A63] uppercase mb-0.5">
+                    Gagnants max
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    disabled={!seg.isWin}
+                    value={seg.isWin ? (seg.maxWinners ?? '') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw) {
+                        handleUpdateSegment(idx, { maxWinners: undefined });
+                      } else {
+                        const parsed = Math.max(0, parseInt(raw, 10) || 0);
+                        handleUpdateSegment(idx, { maxWinners: parsed > 0 ? parsed : undefined });
+                      }
+                    }}
+                    placeholder={seg.isWin ? 'Illimité' : '—'}
+                    title="Nombre maximal de gagnants possibles pour ce lot (laisser vide ou 0 pour illimité)"
+                    className="w-full px-2.5 py-1 bg-white border border-[#E5BAC8] rounded-lg text-xs font-semibold text-[#4A2E35] disabled:bg-stone-100 disabled:text-stone-400"
                   />
                 </div>
 

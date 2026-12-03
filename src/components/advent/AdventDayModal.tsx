@@ -19,6 +19,7 @@ import {
 import { AdventDay, GameItem, PostResultPage } from '../../types';
 import { RewardPreviewModal } from '../postoffice/RewardPreviewModal';
 import { FortuneWheelPlayer } from '../players/FortuneWheelPlayer';
+import { AdventSurpriseRenderer } from './AdventSurpriseRenderer';
 import {
   isSafeHttpOrRelativeUrl,
   resolveRewardFile,
@@ -125,6 +126,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
     rewardFileLabel: dayItem.rewardFileLabel,
     rewardFileId: dayItem.rewardFileId,
     rewardFileMimeType: dayItem.rewardFileMimeType,
+    rewardVoiceGender: dayItem.rewardVoiceGender,
   };
 
   const handleCopyCode = async () => {
@@ -303,6 +305,9 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Dedicated Interactive Surprise View (Article, Recipe, Quiz, Personality Test, Emoji Game, Order Gift) */}
+              <AdventSurpriseRenderer key={`surprise-${dayItem.day}`} dayItem={dayItem} />
 
               {/* Immediate Fortune Wheel Draw (Shared FortuneWheelPlayer) */}
               {hasWheelReward && dayItem.wheelData && (

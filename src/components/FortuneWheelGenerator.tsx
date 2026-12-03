@@ -1328,7 +1328,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1 border-t border-stone-200/60">
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1 border-t border-stone-200/60">
                       <div>
                         <label className="block text-[10px] font-black text-slate-500 uppercase">Type</label>
                         <select
@@ -1364,6 +1364,28 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
                           value={seg.probability}
                           onChange={e => handleUpdateSegment(idx, { probability: parseInt(e.target.value, 10) || 1 })}
                           className="w-full px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-slate-800"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-500 uppercase">Gagnants max</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!seg.isWin}
+                          value={seg.isWin ? (seg.maxWinners ?? '') : ''}
+                          onChange={e => {
+                            const raw = e.target.value.trim();
+                            if (!raw) {
+                              handleUpdateSegment(idx, { maxWinners: undefined });
+                            } else {
+                              const parsed = Math.max(0, parseInt(raw, 10) || 0);
+                              handleUpdateSegment(idx, { maxWinners: parsed > 0 ? parsed : undefined });
+                            }
+                          }}
+                          placeholder={seg.isWin ? 'Illimité' : '—'}
+                          title="Nombre maximal de gagnants possibles pour ce lot (vide ou 0 = illimité)"
+                          className="w-full px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-slate-800 disabled:bg-stone-100 disabled:text-slate-400"
                         />
                       </div>
 

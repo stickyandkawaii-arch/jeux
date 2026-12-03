@@ -48,6 +48,11 @@ import {
   buildAdventExportPayload,
   downloadAdventJsonFile,
 } from '../../utils/adventJson';
+import {
+  getEffectiveAdventSurpriseType,
+  getSurpriseTypeAdminLabel,
+  NEW_SURPRISE_TYPES,
+} from '../../utils/adventSurpriseHelpers';
 
 interface AdventCalendarPortalProps {
   days: AdventDay[];
@@ -417,15 +422,18 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   );
   const giftedCount = useMemo(
     () =>
-      sortedDays.filter(
-        (d) =>
+      sortedDays.filter((d) => {
+        const t = getEffectiveAdventSurpriseType(d);
+        return (
           Boolean(d.rewardCode) ||
           Boolean(d.rewardFileUrl) ||
           Boolean(d.rewardFileId) ||
           Boolean(d.linkedGameId) ||
-          Boolean(d.wheelEnabled || d.rewardType === 'fortune_wheel') ||
+          t === 'fortune_wheel' ||
+          NEW_SURPRISE_TYPES.includes(t) ||
           Boolean(d.imageUrl)
-      ).length,
+        );
+      }).length,
     [sortedDays]
   );
 
@@ -581,12 +589,16 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     downloadAdventJsonFile(
                       `calendrier-avent-${targetYear}.json`,
                       buildAdventExportPayload(sortedDays, settings)
-                    )
-                  }
+                    );
+                    setStatusNotice(
+                      `Fichier JSON v2 exporté (${sortedDays.length} cases).`
+                    );
+                    setTimeout(() => setStatusNotice(null), 4000);
+                  }}
                   className="px-4 py-2.5 rounded-xl border border-[#B6D0C0] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -723,6 +735,15 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                               <span className="inline-flex items-center gap-1 text-[#1D4ED8]">
                                 <Gamepad2 className="w-3 h-3" />
                                 Jeu
+                              </span>
+                            </>
+                          )}
+                          {NEW_SURPRISE_TYPES.includes(getEffectiveAdventSurpriseType(dayItem)) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 text-[#BE185D]">
+                                <Sparkles className="w-3 h-3" />
+                                {getSurpriseTypeAdminLabel(getEffectiveAdventSurpriseType(dayItem))}
                               </span>
                             </>
                           )}

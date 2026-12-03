@@ -85,8 +85,9 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   const [postSpinLoading, setPostSpinLoading] = useState(false);
   const [createdDocId, setCreatedDocId] = useState<string | null>(null);
 
-  // History for fair distribution
+  // History for fair distribution & maxWinners tracking
   const [recentSpinsHistory, setRecentSpinsHistory] = useState<string[]>([]);
+  const [wonCountsByLabel, setWonCountsByLabel] = useState<Record<string, number>>({});
 
   // Manual stop animation tracker
   const manualAnimStartTimeRef = useRef<number | null>(null);
@@ -155,15 +156,23 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     } catch (e) {}
   }, [defaultUserEmail, defaultFirstName]);
 
-  // Load past spins for fair distribution
+  // Load past spins for fair distribution & maxWinners enforcement
   useEffect(() => {
     const fetchHistory = async () => {
       try {
         const snap = await getDocs(collection(db, 'wheel_spins'));
-        const labels: string[] = snap.docs
-          .filter(d => (d.data() as any).gameId === gameId || (d.data() as any).gameId === 'fortune-wheel')
-          .map(d => (d.data() as any).prizeLabel);
+        const matching = snap.docs
+          .map(d => d.data() as any)
+          .filter(d => d.gameId === gameId);
+        const labels: string[] = matching.map(d => d.prizeLabel);
+        const wonCounts: Record<string, number> = {};
+        matching.forEach(d => {
+          if (d.isWin && d.prizeLabel) {
+            wonCounts[d.prizeLabel] = (wonCounts[d.prizeLabel] || 0) + 1;
+          }
+        });
         setRecentSpinsHistory(labels);
+        setWonCountsByLabel(wonCounts);
       } catch (e) {}
     };
     fetchHistory();
@@ -356,19 +365,35 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     drawWheel(showGoldHighlight ? winningIndex : null);
   }, [segments, isSurpriseMode, showGoldHighlight, winningIndex]);
 
-  // Select winning segment based on weights & Fair Distribution
-  const selectWinningSegmentIndex = (): number => {
+  const isSegmentExhausted = (seg: WheelSegment): boolean => {
+    if (!seg.isWin) return false;
+    const cap = Number(seg.maxWinners || 0);
+    if (!Number.isFinite(cap) || cap <= 0) return false;
+    const wonAlready = wonCountsByLabel[seg.label] || 0;
+    return wonAlready >= cap;
+  };
+
+  // Select winning segment based on maxWinners, weights & Fair Distribution
+  const selectWinningSegmentIndex = (): number | null => {
+    const availableCandidates = segments
+      .map((s, idx) => ({ s, idx }))
+      .filter(item => !isSegmentExhausted(item.s));
+
+    if (availableCandidates.length === 0) {
+      return null;
+    }
+
     if (fairDistribution && recentSpinsHistory.length > 0) {
       const counts: Record<string, number> = {};
-      segments.forEach(s => { counts[s.label] = 0; });
+      availableCandidates.forEach(item => { counts[item.s.label] = 0; });
       recentSpinsHistory.forEach(label => {
         if (counts[label] !== undefined) counts[label]++;
       });
 
-      const minCount = Math.min(...segments.map(s => counts[s.label] || 0));
-      const leastDrawn = segments
-        .map((s, idx) => ({ s, idx }))
-        .filter(item => (counts[item.s.label] || 0) === minCount);
+      const minCount = Math.min(...availableCandidates.map(item => counts[item.s.label] || 0));
+      const leastDrawn = availableCandidates.filter(
+        item => (counts[item.s.label] || 0) === minCount
+      );
 
       if (leastDrawn.length > 0) {
         const totalWeight = leastDrawn.reduce((sum, item) => sum + (item.s.probability || 10), 0);
@@ -381,13 +406,13 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
       }
     }
 
-    const totalWeight = segments.reduce((sum, s) => sum + (s.probability || 10), 0);
+    const totalWeight = availableCandidates.reduce((sum, item) => sum + (item.s.probability || 10), 0);
     let randomNum = Math.random() * totalWeight;
-    for (let i = 0; i < segments.length; i++) {
-      randomNum -= (segments[i].probability || 10);
-      if (randomNum <= 0) return i;
+    for (const item of availableCandidates) {
+      randomNum -= (item.s.probability || 10);
+      if (randomNum <= 0) return item.idx;
     }
-    return 0;
+    return availableCandidates[0].idx;
   };
 
   // Launch Spin
@@ -400,10 +425,15 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
       return;
     }
 
+    const chosenIdx = selectWinningSegmentIndex();
+    if (chosenIdx === null) {
+      setValidationError('Tous les lots disponibles sur cette roue ont déjà trouvé leurs gagnants !');
+      return;
+    }
+
     const userIsAnon = asAnonymous || !email || !email.includes('@');
     setIsAnonymousPlayer(userIsAnon);
 
-    const chosenIdx = selectWinningSegmentIndex();
     chosenIndexRef.current = chosenIdx;
 
     setWinningSegment(null);
@@ -550,6 +580,14 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
           });
           setCreatedDocId(docRef.id);
         } catch (e) {}
+
+        setRecentSpinsHistory(prev => [...prev, chosenSeg.label]);
+        if (chosenSeg.isWin) {
+          setWonCountsByLabel(prev => ({
+            ...prev,
+            [chosenSeg.label]: (prev[chosenSeg.label] || 0) + 1,
+          }));
+        }
 
         // Send Email automatically if user email is known upfront and lot is win
         if (cleanEmail && chosenSeg.isWin && chosenSeg.deliveryMode !== 'screen_only') {
@@ -1027,18 +1065,20 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
               </div>
             ) : null}
 
-            {/* CTA BOUTIQUE LINK */}
-            <div className="pt-2">
-              <a
-                href="https://stickyandkawaii.eu"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#FF758F] to-[#E11D48] hover:opacity-95 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-sm transition-all active:scale-95"
-              >
-                <span>Utiliser sur la Boutique Sticky & Kawaii</span>
-                <ArrowRight className="w-4 h-4" />
-              </a>
-            </div>
+            {/* CTA BOUTIQUE LINK (Only if player won) */}
+            {winningSegment?.isWin && (
+              <div className="pt-2">
+                <a
+                  href="https://stickyandkawaii.eu"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#FF758F] to-[#E11D48] hover:opacity-95 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-sm transition-all active:scale-95"
+                >
+                  <span>Utiliser sur la Boutique Sticky & Kawaii</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+              </div>
+            )}
 
           </div>
         )}

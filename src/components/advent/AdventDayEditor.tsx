@@ -1,10 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { X, Save, Upload, Trash2, ImagePlus, Loader2, ChevronLeft, ChevronRight, Gift, Sparkles } from 'lucide-react';
-import { AdventDay, AdventDoorTheme, GameItem, WheelGameData } from '../../types';
+import {
+  X,
+  Save,
+  Upload,
+  Trash2,
+  ImagePlus,
+  Loader2,
+  ChevronLeft,
+  ChevronRight,
+  Gift,
+  Sparkles,
+  BookOpen,
+  ChefHat,
+  HelpCircle,
+  Smile,
+  ShoppingBag,
+} from 'lucide-react';
+import { AdventDay, AdventDoorTheme, AdventRewardType, GameItem, WheelGameData } from '../../types';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { inferMimeType, saveRewardFileToFirestore } from '../../utils/rewardFiles';
 import { createDefaultAdventWheelData } from '../../data/defaultAdventDays';
 import { AdventWheelConfigPanel } from './AdventWheelConfigPanel';
+import {
+  createDefaultArticleData,
+  createDefaultEmojiGameData,
+  createDefaultOrderGiftData,
+  createDefaultPersonalityTestData,
+  createDefaultQuizData,
+  createDefaultRecipeData,
+  getEffectiveAdventSurpriseType,
+} from '../../utils/adventSurpriseHelpers';
+import {
+  ArticleSurpriseEditor,
+  EmojiGameSurpriseEditor,
+  OrderGiftSurpriseEditor,
+  PersonalityTestSurpriseEditor,
+  QuizSurpriseEditor,
+  RecipeSurpriseEditor,
+} from './AdventSurpriseEditors';
 
 interface AdventDayEditorProps {
   dayItem: AdventDay;
@@ -127,37 +160,60 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
     }
   };
 
-  const isWheelEnabled = Boolean(form.wheelEnabled || form.rewardType === 'fortune_wheel');
+  const activeSurpriseType = getEffectiveAdventSurpriseType(form);
+  const isWheelEnabled = activeSurpriseType === 'fortune_wheel';
 
-  const handleSelectRewardType = (nextType: 'standard' | 'fortune_wheel') => {
+  const handleSelectRewardType = (nextType: AdventRewardType) => {
     if (nextType === 'fortune_wheel') {
       setForm((prev) => ({
         ...prev,
         rewardType: 'fortune_wheel',
+        surpriseType: 'fortune_wheel',
         wheelEnabled: true,
         wheelData:
           prev.wheelData && Array.isArray(prev.wheelData.segments) && prev.wheelData.segments.length >= 2
             ? prev.wheelData
             : createDefaultAdventWheelData(),
       }));
-    } else {
-      setForm((prev) => ({
-        ...prev,
-        rewardType: 'standard',
-        wheelEnabled: false,
-      }));
+      return;
     }
+
+    setForm((prev) => ({
+      ...prev,
+      rewardType: nextType,
+      surpriseType: nextType,
+      wheelEnabled: false,
+      articleData:
+        nextType === 'article' ? prev.articleData || createDefaultArticleData() : prev.articleData,
+      recipeData:
+        nextType === 'recipe' ? prev.recipeData || createDefaultRecipeData() : prev.recipeData,
+      quizData: nextType === 'quiz' ? prev.quizData || createDefaultQuizData() : prev.quizData,
+      personalityTestData:
+        nextType === 'personality_test'
+          ? prev.personalityTestData || createDefaultPersonalityTestData()
+          : prev.personalityTestData,
+      emojiGameData:
+        nextType === 'emoji_game'
+          ? prev.emojiGameData || createDefaultEmojiGameData()
+          : prev.emojiGameData,
+      orderGiftData:
+        nextType === 'order_gift'
+          ? prev.orderGiftData || createDefaultOrderGiftData()
+          : prev.orderGiftData,
+    }));
   };
 
   const buildPayload = (): AdventDay => {
-    const wheelActive = Boolean(form.wheelEnabled || form.rewardType === 'fortune_wheel');
+    const resolvedType = getEffectiveAdventSurpriseType(form);
+    const wheelActive = resolvedType === 'fortune_wheel';
     return {
       ...form,
       id: form.id || `day-${form.day}`,
       title: form.title.trim(),
       subtitle: form.subtitle?.trim() || '',
       message: form.message || '',
-      rewardType: wheelActive ? 'fortune_wheel' : 'standard',
+      rewardType: resolvedType,
+      surpriseType: resolvedType,
       wheelEnabled: wheelActive,
       wheelTitle: wheelActive ? form.wheelTitle?.trim() || '' : undefined,
       wheelDescription: wheelActive ? form.wheelDescription?.trim() || '' : undefined,
@@ -166,8 +222,25 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
           ? form.wheelData
           : createDefaultAdventWheelData()
         : undefined,
-      rewardCode: form.rewardCode?.trim() || '',
-      rewardLabel: form.rewardLabel?.trim() || '',
+      articleData:
+        resolvedType === 'article' ? form.articleData || createDefaultArticleData() : undefined,
+      recipeData:
+        resolvedType === 'recipe' ? form.recipeData || createDefaultRecipeData() : undefined,
+      quizData: resolvedType === 'quiz' ? form.quizData || createDefaultQuizData() : undefined,
+      personalityTestData:
+        resolvedType === 'personality_test'
+          ? form.personalityTestData || createDefaultPersonalityTestData()
+          : undefined,
+      emojiGameData:
+        resolvedType === 'emoji_game'
+          ? form.emojiGameData || createDefaultEmojiGameData()
+          : undefined,
+      orderGiftData:
+        resolvedType === 'order_gift'
+          ? form.orderGiftData || createDefaultOrderGiftData()
+          : undefined,
+      rewardCode: resolvedType === 'order_gift' ? '' : form.rewardCode?.trim() || '',
+      rewardLabel: resolvedType === 'order_gift' ? '' : form.rewardLabel?.trim() || '',
       ctaLabel: form.ctaLabel?.trim() || '',
       ctaUrl: form.ctaUrl?.trim() || '',
       updatedAt: Date.now(),
@@ -361,56 +434,103 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
             </div>
           </div>
 
-          {/* Type de gain */}
+          {/* Type de surprise / gain */}
           <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3">
             <div>
               <p className="text-xs font-semibold text-[#37322D]">
-                Type de gain de la case
+                Type de surprise de la case
               </p>
               <p className="text-[11px] text-[#7D5A63]">
-                Choisissez un gain classique (code, fichier, jeu, lien) ou un tirage au sort immédiat via la Roue de la Fortune animée.
+                Choisissez le format découvert à l’ouverture (invisible avant l’ouverture de la case).
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleSelectRewardType('standard')}
-                className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
-                  !isWheelEnabled
-                    ? 'border-[#DB2777] bg-[#FFF0F6]'
-                    : 'border-[#E5DDD0] bg-[#FAF7F2] hover:bg-white'
-                }`}
-              >
-                <Gift className={`w-4 h-4 mt-0.5 shrink-0 ${!isWheelEnabled ? 'text-[#DB2777]' : 'text-[#6B4A53]'}`} />
-                <div>
-                  <span className="text-xs font-bold text-[#4A2E35] block">
-                    Gain classique
-                  </span>
-                  <span className="text-[11px] text-[#7D5A63]">
-                    Code promo fixe, fichier cadeau, jeu lié ou bouton lien.
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectRewardType('fortune_wheel')}
-                className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
-                  isWheelEnabled
-                    ? 'border-[#DB2777] bg-[#FFF0F6]'
-                    : 'border-[#E5DDD0] bg-[#FAF7F2] hover:bg-white'
-                }`}
-              >
-                <Sparkles className={`w-4 h-4 mt-0.5 shrink-0 ${isWheelEnabled ? 'text-[#DB2777]' : 'text-[#6B4A53]'}`} />
-                <div>
-                  <span className="text-xs font-bold text-[#4A2E35] block">
-                    Tirage au sort immédiat (Roue de la fortune)
-                  </span>
-                  <span className="text-[11px] text-[#7D5A63]">
-                    Roue animée interactive directement dans la case pour gagner un lot.
-                  </span>
-                </div>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {[
+                {
+                  id: 'standard' as AdventRewardType,
+                  isActive: activeSurpriseType === 'standard' || activeSurpriseType === 'promo_code',
+                  title: 'Classique / Code promo',
+                  desc: 'Code promo, fichier, jeu ou lien.',
+                  icon: Gift,
+                },
+                {
+                  id: 'fortune_wheel' as AdventRewardType,
+                  isActive: activeSurpriseType === 'fortune_wheel',
+                  title: 'Roue de la fortune',
+                  desc: 'Tirage au sort animé immédiat.',
+                  icon: Sparkles,
+                },
+                {
+                  id: 'article' as AdventRewardType,
+                  isActive: activeSurpriseType === 'article',
+                  title: 'Article / Découverte',
+                  desc: 'Titre, texte enrichi et images.',
+                  icon: BookOpen,
+                },
+                {
+                  id: 'recipe' as AdventRewardType,
+                  isActive: activeSurpriseType === 'recipe',
+                  title: 'Recette',
+                  desc: 'Ingrédients, temps et étapes.',
+                  icon: ChefHat,
+                },
+                {
+                  id: 'quiz' as AdventRewardType,
+                  isActive: activeSurpriseType === 'quiz',
+                  title: 'Quiz',
+                  desc: 'Questions, explications et score.',
+                  icon: HelpCircle,
+                },
+                {
+                  id: 'personality_test' as AdventRewardType,
+                  isActive: activeSurpriseType === 'personality_test',
+                  title: 'Test de personnalité',
+                  desc: 'Points par profil & résultat.',
+                  icon: Sparkles,
+                },
+                {
+                  id: 'emoji_game' as AdventRewardType,
+                  isActive: activeSurpriseType === 'emoji_game',
+                  title: 'Devinettes en émojis',
+                  desc: 'Suites d’émojis & tolérance fautes.',
+                  icon: Smile,
+                },
+                {
+                  id: 'order_gift' as AdventRewardType,
+                  isActive: activeSurpriseType === 'order_gift',
+                  title: 'Cadeau avec commande',
+                  desc: 'Ajouté manuellement sans code.',
+                  icon: ShoppingBag,
+                },
+              ].map((opt) => {
+                const IconComp = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectRewardType(opt.id)}
+                    className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2 ${
+                      opt.isActive
+                        ? 'border-[#DB2777] bg-[#FFF0F6]'
+                        : 'border-[#E5DDD0] bg-[#FAF7F2] hover:bg-white'
+                    }`}
+                  >
+                    <IconComp
+                      className={`w-4 h-4 mt-0.5 shrink-0 ${
+                        opt.isActive ? 'text-[#DB2777]' : 'text-[#6B4A53]'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[#4A2E35] block leading-snug">
+                        {opt.title}
+                      </span>
+                      <span className="text-[10px] text-[#7D5A63] block leading-tight mt-0.5">
+                        {opt.desc}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -432,10 +552,53 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
                 setForm((p) => ({
                   ...p,
                   rewardType: 'fortune_wheel',
+                  surpriseType: 'fortune_wheel',
                   wheelEnabled: true,
                   wheelData: nextWheel,
                 }))
               }
+            />
+          )}
+
+          {/* Dedicated Editors for the 6 New Surprise Types */}
+          {activeSurpriseType === 'article' && (
+            <ArticleSurpriseEditor
+              value={form.articleData || createDefaultArticleData()}
+              onChange={(next) => setForm((p) => ({ ...p, articleData: next }))}
+              onError={(msg) => setError(msg)}
+            />
+          )}
+          {activeSurpriseType === 'recipe' && (
+            <RecipeSurpriseEditor
+              value={form.recipeData || createDefaultRecipeData()}
+              onChange={(next) => setForm((p) => ({ ...p, recipeData: next }))}
+              onError={(msg) => setError(msg)}
+            />
+          )}
+          {activeSurpriseType === 'quiz' && (
+            <QuizSurpriseEditor
+              value={form.quizData || createDefaultQuizData()}
+              onChange={(next) => setForm((p) => ({ ...p, quizData: next }))}
+            />
+          )}
+          {activeSurpriseType === 'personality_test' && (
+            <PersonalityTestSurpriseEditor
+              value={form.personalityTestData || createDefaultPersonalityTestData()}
+              onChange={(next) => setForm((p) => ({ ...p, personalityTestData: next }))}
+              onError={(msg) => setError(msg)}
+            />
+          )}
+          {activeSurpriseType === 'emoji_game' && (
+            <EmojiGameSurpriseEditor
+              value={form.emojiGameData || createDefaultEmojiGameData()}
+              onChange={(next) => setForm((p) => ({ ...p, emojiGameData: next }))}
+            />
+          )}
+          {activeSurpriseType === 'order_gift' && (
+            <OrderGiftSurpriseEditor
+              value={form.orderGiftData || createDefaultOrderGiftData()}
+              onChange={(next) => setForm((p) => ({ ...p, orderGiftData: next }))}
+              onError={(msg) => setError(msg)}
             />
           )}
 
@@ -527,43 +690,72 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
               </div>
             </div>
             {(form.rewardFileUrl || form.rewardFileId) && (
-              <input
-                type="text"
-                value={form.rewardFileLabel || ''}
-                onChange={(e) => setForm((p) => ({ ...p, rewardFileLabel: e.target.value }))}
-                placeholder="Libellé du cadeau (ex : Coloriage d’hiver à imprimer)"
-                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
-              />
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={form.rewardFileLabel || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, rewardFileLabel: e.target.value }))}
+                  placeholder="Libellé du cadeau (ex : Coloriage d’hiver à imprimer)"
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                />
+                <div className="flex items-center gap-3 pt-0.5 text-xs text-[#5C534A]">
+                  <span className="font-semibold text-[11px]">Voix de l’audio description :</span>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1E1B18]">
+                    <input
+                      type="radio"
+                      name="rewardVoiceGenderAdvent"
+                      value="female"
+                      checked={form.rewardVoiceGender !== 'male'}
+                      onChange={() => setForm((p) => ({ ...p, rewardVoiceGender: 'female' }))}
+                      className="text-[#C83E4D]"
+                    />
+                    <span>Féminine 👩</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1E1B18]">
+                    <input
+                      type="radio"
+                      name="rewardVoiceGenderAdvent"
+                      value="male"
+                      checked={form.rewardVoiceGender === 'male'}
+                      onChange={() => setForm((p) => ({ ...p, rewardVoiceGender: 'male' }))}
+                      className="text-[#C83E4D]"
+                    />
+                    <span>Masculine 👨</span>
+                  </label>
+                </div>
+              </div>
             )}
           </div>
 
-          {/* Optional Promo Code */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#37322D] mb-1.5">
-                Code promo / secret (optionnel)
-              </label>
-              <input
-                type="text"
-                value={form.rewardCode || ''}
-                onChange={(e) => setForm((p) => ({ ...p, rewardCode: e.target.value }))}
-                placeholder="Ex : NOEL15"
-                className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono text-[#1E1B18]"
-              />
+          {/* Optional Promo Code (hidden for order_gift which requires no promo code) */}
+          {activeSurpriseType !== 'order_gift' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#37322D] mb-1.5">
+                  Code promo / secret (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={form.rewardCode || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, rewardCode: e.target.value }))}
+                  placeholder="Ex : NOEL15"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono text-[#1E1B18]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#37322D] mb-1.5">
+                  Libellé du code (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={form.rewardLabel || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, rewardLabel: e.target.value }))}
+                  placeholder="Ex : -15% sur la boutique aujourd’hui"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18]"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#37322D] mb-1.5">
-                Libellé du code (optionnel)
-              </label>
-              <input
-                type="text"
-                value={form.rewardLabel || ''}
-                onChange={(e) => setForm((p) => ({ ...p, rewardLabel: e.target.value }))}
-                placeholder="Ex : -15% sur la boutique aujourd’hui"
-                className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18]"
-              />
-            </div>
-          </div>
+          )}
 
           {/* Optional Linked Game & CTA */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
