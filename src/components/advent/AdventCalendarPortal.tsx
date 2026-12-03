@@ -980,11 +980,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       } ${
                         avail.isToday
                           ? 'bg-white border-[#DB2777] ring-4 ring-[#FBCFE8]/60 shadow-lg -translate-y-0.5'
-                          : isLockedForVisitor
-                            ? 'bg-[#FDF4F7]/90 border-[#EBD5DF] text-[#9D7B84]'
-                            : avail.isOpened
-                              ? 'bg-white border-[#F9A8D4] hover:border-[#DB2777] shadow-xs'
-                              : `${theme.outerBg} ${theme.outerBorder} hover:-translate-y-0.5 shadow-2xs`
+                          : `${theme.outerBg} ${theme.outerBorder} hover:-translate-y-0.5 shadow-2xs`
                       }`}
                     >
                       {/* Cute Pastel Washi Tape on Top Edge */}
@@ -993,9 +989,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         className={`pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3.5 rounded-sm opacity-90 -rotate-2 shadow-2xs ${
                           avail.isToday
                             ? 'bg-[#F472B6]'
-                            : isLockedForVisitor
-                              ? 'bg-[#EADCE2]'
-                              : theme.tape
+                            : theme.tape
                         }`}
                       />
 
@@ -1006,9 +1000,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         className={`flex-1 w-full min-h-[144px] rounded-[18px] border-2 border-dashed p-3.5 flex flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#DB2777] transition-colors ${
                           avail.isToday
                             ? 'border-[#F472B6] bg-[#FFF5F8]/60'
-                            : isLockedForVisitor
-                              ? 'border-[#E5CFD8] bg-white/40'
-                              : `${theme.stitch} bg-white/45`
+                            : `${theme.stitch} bg-white/55`
                         }`}
                       >
                         {/* Top row: Tiny Status Icon */}
