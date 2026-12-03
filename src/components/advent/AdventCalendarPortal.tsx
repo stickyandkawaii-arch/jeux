@@ -309,16 +309,6 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
     };
   };
 
-  const todayDoor = useMemo(() => {
-    return (
-      sortedDays.find((d) => {
-        const doorKey =
-          targetYear * 10000 + (targetMonthIndex + 1) * 100 + d.day;
-        return todayKey === doorKey;
-      }) || null
-    );
-  }, [sortedDays, targetYear, targetMonthIndex, todayKey]);
-
   const handleDoorClick = (dayItem: AdventDay) => {
     const avail = getDayAvailability(dayItem);
     if (!avail.canClick) {
@@ -878,14 +868,10 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               <div
                 className={`${
                   settings.heroImageUrl ? 'lg:col-span-7' : 'lg:col-span-12'
-                } p-6 sm:p-9 flex flex-col justify-between space-y-6`}
+                } p-6 sm:p-9 flex flex-col justify-center`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                   <div className="space-y-3 max-w-2xl">
-                    <p className="text-xs font-semibold text-[#DB2777] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>{settings.eyebrow || 'Édition d’Hiver · Sticky & Kawaii'}</span>
-                    </p>
                     <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#4A2E35] leading-tight text-balance">
                       {settings.heroTitle ||
                         'Le Calendrier de l’Avent de l’Atelier'}
@@ -903,47 +889,6 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
                       <span>Ajouter une image</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Today Quick Action + Progress */}
-                <div className="bg-[#FFF5F8] border-2 border-dashed border-[#F9A8D4] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-[#7D5A63]">
-                      <span className="font-semibold text-[#065F46]">
-                        {now.toLocaleDateString('fr-FR', {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        })}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-postal-mono font-semibold text-[#BE185D]">
-                        {openedDays.length}/24 ouvertes
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-[#4A2E35]">
-                      {todayDoor
-                        ? openedDays.includes(todayDoor.day)
-                          ? `Votre surprise du ${todayDoor.day === 1 ? '1er' : todayDoor.day} ${monthLabel} est décachetée`
-                          : `Cherchez la case n° ${todayDoor.day} ou ouvrez-la directement`
-                        : 'Cherchez une case disponible dans la grille ci-dessous'}
-                    </p>
-                  </div>
-
-                  {todayDoor && (
-                    <button
-                      type="button"
-                      onClick={() => handleDoorClick(todayDoor)}
-                      className="px-5 py-2.5 bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-xs"
-                    >
-                      <Gift className="w-4 h-4" />
-                      <span>
-                        {openedDays.includes(todayDoor.day)
-                          ? `Revoir la case ${todayDoor.day}`
-                          : `Ouvrir la case ${todayDoor.day}`}
-                      </span>
                     </button>
                   )}
                 </div>

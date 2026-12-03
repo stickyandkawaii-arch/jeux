@@ -42,12 +42,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
 
   return (
     <header className="w-full bg-white border-b border-stone-200/80 font-sans shrink-0 z-40 select-none">
-      {/* 1. TOP ANNOUNCEMENT BANNER */}
-      {isMemberConnected ? (
-        <div className="block w-full bg-[#F7ECE3] text-[#4A3B32] py-2 px-4 text-center text-sm sm:text-base font-semibold tracking-wide">
-          ✨ Bienvenue dans ton espace Club des Mousquetaires 🐌
-        </div>
-      ) : (
+      {/* 1. TOP ANNOUNCEMENT BANNER (Non-connected visitors only) */}
+      {!isMemberConnected && (
         <a
           href="https://www.patreon.com/c/Stickyandkawaii62"
           target="_blank"
@@ -152,18 +148,18 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
           </div>
         </div>
 
-        {/* THE SNAIL'S GAZETTE WITH SUBMENU */}
+        {/* MAIL CLUB WITH SUBMENU */}
         <div className="relative group">
           <a
             href="https://www.patreon.com/c/Stickyandkawaii62"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 hover:text-[#4C2882] transition-colors py-1"
+            className="flex items-center gap-1 hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
           >
-            <span>THE SNAIL'S GAZETTE</span>
+            <span>MAIL CLUB</span>
             <ChevronDown className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
           </a>
-          {/* GAZETTE DROPDOWN */}
+          {/* MAIL CLUB DROPDOWN */}
           <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in">
             <a
               href="https://www.patreon.com/c/Stickyandkawaii62"
@@ -178,12 +174,6 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
               className="block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors"
             >
               Salon des Jeux en ligne 🎮
-            </a>
-            <a
-              href="#avent"
-              className="block py-2 px-3 hover:bg-emerald-50 text-[#1B4332] rounded-lg text-xs font-bold transition-colors"
-            >
-              Calendrier de l’Avent 🎄
             </a>
             <a
               href="#poste"
@@ -275,7 +265,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             )}
           </div>
 
-          {/* MOBILE THE SNAIL'S GAZETTE ACCORDION / LINKS */}
+          {/* MOBILE MAIL CLUB ACCORDION / LINKS */}
           <div className="rounded-lg bg-stone-100/70 p-2 space-y-1">
             <div className="flex items-center justify-between px-2 py-1">
               <a
@@ -284,7 +274,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
                 rel="noopener noreferrer"
                 className="text-rose-600 font-extrabold flex items-center gap-1.5"
               >
-                <span>THE SNAIL'S GAZETTE</span>
+                <span>MAIL CLUB</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
               <button
@@ -310,13 +300,6 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
                   className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
                 >
                   • Salon des Jeux en ligne 🎮
-                </a>
-                <a
-                  href="#avent"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block py-1.5 px-2 text-xs font-semibold text-[#1B4332] font-bold"
-                >
-                  • Calendrier de l’Avent 🎄
                 </a>
                 <a
                   href="#poste"
