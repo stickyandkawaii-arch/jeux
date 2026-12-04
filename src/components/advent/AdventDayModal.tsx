@@ -25,6 +25,7 @@ import {
   resolveRewardFile,
   triggerBlobDownload,
 } from '../../utils/rewardFiles';
+import { getEffectiveAdventSurpriseType } from '../../utils/adventSurpriseHelpers';
 
 interface AdventDayModalProps {
   dayItem: AdventDay;
@@ -289,8 +290,8 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                 </div>
               )}
 
-              {/* Story / Message Card */}
-              {(dayItem.subtitle || dayItem.message) && (
+               {/* Story / Message Card (Only for standard or promo code surprises without structured views) */}
+              {getEffectiveAdventSurpriseType(dayItem) === 'standard' && (dayItem.subtitle || dayItem.message) && (
                 <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3">
                   {dayItem.subtitle && (
                     <p className="text-xs font-semibold text-[#1B4332] flex items-center gap-1.5">
