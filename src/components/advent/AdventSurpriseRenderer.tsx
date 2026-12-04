@@ -10,6 +10,12 @@ import {
 } from '../../types';
 import {
   computeDominantPersonalityProfile,
+  createDefaultArticleData,
+  createDefaultEmojiGameData,
+  createDefaultOrderGiftData,
+  createDefaultPersonalityTestData,
+  createDefaultQuizData,
+  createDefaultRecipeData,
   getEffectiveAdventSurpriseType,
   isEmojiAnswerMatch,
 } from '../../utils/adventSurpriseHelpers';
@@ -1001,23 +1007,23 @@ const OrderGiftSurpriseView: React.FC<{ data: AdventOrderGiftData }> = ({ data }
 export const AdventSurpriseRenderer: React.FC<AdventSurpriseRendererProps> = ({ dayItem }) => {
   const effectiveType = getEffectiveAdventSurpriseType(dayItem);
 
-  if (effectiveType === 'article' && dayItem.articleData) {
-    return <ArticleSurpriseView data={dayItem.articleData} />;
+  if (effectiveType === 'article') {
+    return <ArticleSurpriseView data={dayItem.articleData || createDefaultArticleData()} />;
   }
-  if (effectiveType === 'recipe' && dayItem.recipeData) {
-    return <RecipeSurpriseView data={dayItem.recipeData} dayNumber={dayItem.day} />;
+  if (effectiveType === 'recipe') {
+    return <RecipeSurpriseView data={dayItem.recipeData || createDefaultRecipeData()} dayNumber={dayItem.day} />;
   }
-  if (effectiveType === 'quiz' && dayItem.quizData) {
-    return <QuizSurpriseView data={dayItem.quizData} />;
+  if (effectiveType === 'quiz') {
+    return <QuizSurpriseView data={dayItem.quizData || createDefaultQuizData()} />;
   }
-  if (effectiveType === 'personality_test' && dayItem.personalityTestData) {
-    return <PersonalityTestSurpriseView data={dayItem.personalityTestData} />;
+  if (effectiveType === 'personality_test') {
+    return <PersonalityTestSurpriseView data={dayItem.personalityTestData || createDefaultPersonalityTestData()} />;
   }
-  if (effectiveType === 'emoji_game' && dayItem.emojiGameData) {
-    return <EmojiGameSurpriseView data={dayItem.emojiGameData} />;
+  if (effectiveType === 'emoji_game') {
+    return <EmojiGameSurpriseView data={dayItem.emojiGameData || createDefaultEmojiGameData()} />;
   }
-  if (effectiveType === 'order_gift' && dayItem.orderGiftData) {
-    return <OrderGiftSurpriseView data={dayItem.orderGiftData} />;
+  if (effectiveType === 'order_gift') {
+    return <OrderGiftSurpriseView data={dayItem.orderGiftData || createDefaultOrderGiftData()} />;
   }
 
   return null;
