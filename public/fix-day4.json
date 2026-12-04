@@ -1,0 +1,158 @@
+{
+  "version": 2,
+  "settings": {
+    "year": 2026,
+    "month": 12,
+    "heroTitle": "Le Calendrier de l’Avent de l’Atelier"
+  },
+  "days": [
+    {
+      "id": "day-4",
+      "day": 4,
+      "title": "Quel compagnon d’hiver vous ressemble ?",
+      "subtitle": "4 décembre · Portrait secret de saison",
+      "message": "Répondez spontanément selon vos envies du moment pour découvrir votre résultat du jour.",
+      "imageUrl": "",
+      "rewardType": "personality_test",
+      "surpriseType": "personality_test",
+      "wheelEnabled": false,
+      "personalityTestData": {
+        "intro": "3 questions rapides pour révéler votre âme hivernale !",
+        "profiles": [
+          {
+            "id": "p_cocoon",
+            "title": "Chouette Cocooning",
+            "description": "Calme, rêveuse et poétique, vous adorez les plaids moelleux, les bougies douces et la lecture près de la fenêtre.",
+            "imageUrl": "/assets/mascot.png"
+          },
+          {
+            "id": "p_creatif",
+            "title": "Renard Créatif",
+            "description": "Curieux et pétillant, vous transformez chaque carnet, paquet cadeau et lettre en petit chef-d’œuvre coloré.",
+            "imageUrl": "/assets/musketeer_snail.jpg"
+          },
+          {
+            "id": "p_gourmand",
+            "title": "Ourson Gourmand",
+            "description": "Chaleureux et généreux, votre bonheur absolu tient dans un chocolat chaud aux guimauves et des biscuits partagés.",
+            "imageUrl": "/assets/logo.png"
+          }
+        ],
+        "questions": [
+          {
+            "id": "demo-pt-q1",
+            "question": "S’il neige dehors un dimanche après-midi, que faites-vous en premier ?",
+            "options": [
+              {
+                "id": "demo-pt-q1-a",
+                "text": "Je me glisse sous un plaid avec un bon livre et une tasse de thé",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 1,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q1-b",
+                "text": "Je sors mes stickers, feutres et masking tapes pour décorer mon journal",
+                "points": {
+                  "p_cocoon": 0,
+                  "p_creatif": 3,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q1-c",
+                "text": "Je file en cuisine préparer des sablés à la cannelle et un chocolat chaud",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          },
+          {
+            "id": "demo-pt-q2",
+            "question": "Qu’est-ce qui vous fait le plus plaisir en ouvrant un joli colis ?",
+            "options": [
+              {
+                "id": "demo-pt-q2-a",
+                "text": "Le petit mot manuscrit glissé délicatement à l’intérieur",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 1,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q2-b",
+                "text": "L’harmonie des couleurs, des rubans et des petits autocollants",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 3,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q2-c",
+                "text": "La petite surprise gourmande ou réconfortante cachée au fond",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          },
+          {
+            "id": "demo-pt-q3",
+            "question": "Quel indispensable emportez-vous partout en décembre ?",
+            "options": [
+              {
+                "id": "demo-pt-q3-a",
+                "text": "Une écharpe toute douce et mes écouteurs pour rêver en marchant",
+                "points": {
+                  "p_cocoon": 3,
+                  "p_creatif": 0,
+                  "p_gourmand": 1
+                }
+              },
+              {
+                "id": "demo-pt-q3-b",
+                "text": "Un mini-carnet à idées et un stylo gel pailleté",
+                "points": {
+                  "p_cocoon": 0,
+                  "p_creatif": 3,
+                  "p_gourmand": 0
+                }
+              },
+              {
+                "id": "demo-pt-q3-c",
+                "text": "Un thermos bien chaud et quelques biscuits maison",
+                "points": {
+                  "p_cocoon": 1,
+                  "p_creatif": 0,
+                  "p_gourmand": 3
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "rewardCode": "",
+      "rewardLabel": "",
+      "rewardFileUrl": "",
+      "rewardFileName": "",
+      "rewardFileLabel": "",
+      "rewardFileId": "",
+      "rewardFileMimeType": "",
+      "linkedGameId": "",
+      "ctaLabel": "",
+      "ctaUrl": "",
+      "accessType": "public",
+      "isDraft": false,
+      "doorTheme": "forest"
+    }
+  ]
+}
