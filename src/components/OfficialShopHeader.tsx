@@ -170,13 +170,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
               S'abonner sur Patreon 🐌
             </a>
             <a
-              href="https://jeux.stickyandkawaii.eu"
+              href="https://stickyandkawaii.eu"
               className="block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors"
             >
               Salon des Jeux en ligne 🎮
             </a>
             <a
-              href="#poste"
+              href="https://stickyandkawaii.eu/#poste"
               className="block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors"
             >
               Bureau de Poste Virtuel 📬
@@ -185,7 +185,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
 
         <a
-          href="#avent"
+          href="https://stickyandkawaii.eu/#avent"
           className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
         >
           CALENDRIER DE L'AVENT
@@ -296,13 +296,13 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
                   • S'abonner sur Patreon 🐌
                 </a>
                 <a
-                  href="https://jeux.stickyandkawaii.eu"
+                  href="https://stickyandkawaii.eu"
                   className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
                 >
                   • Salon des Jeux en ligne 🎮
                 </a>
                 <a
-                  href="#poste"
+                  href="https://stickyandkawaii.eu/#poste"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block py-1.5 px-2 text-xs font-semibold text-[#9B2335] font-bold"
                 >
@@ -313,7 +313,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
           </div>
 
           <a
-            href="#avent"
+            href="https://stickyandkawaii.eu/#avent"
             onClick={() => setMobileMenuOpen(false)}
             className="block py-2.5 px-3 rounded-xl bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#BE185D] border border-[#F9A8D4] font-bold"
           >
