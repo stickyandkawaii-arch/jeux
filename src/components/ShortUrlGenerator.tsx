@@ -56,7 +56,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Custom Domain Configuration
-  const [customDomainInput, setCustomDomainInput] = useState<string>(() => getCustomDomain() || 'https://stickyandkawaii.eu');
+  const [customDomainInput, setCustomDomainInput] = useState<string>(() => (getCustomDomain() || 'https://jeux.stickyandkawaii.eu').replace(/\/$/, ''));
   const [isCustomDomainActive, setIsCustomDomainActive] = useState<boolean>(() => !!getCustomDomain());
   const [showDomainConfig, setShowDomainConfig] = useState<boolean>(false);
   const [domainSuccessMsg, setDomainSuccessMsg] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
   };
 
   const handleResetToCloudDomain = () => {
-    setCustomDomain('');
+    setCustomDomain('__CLOUD__');
     setIsCustomDomainActive(false);
     setDomainSuccessMsg('🔄 Retour au lien Cloud Run standard.');
     setTimeout(() => setDomainSuccessMsg(null), 3000);
@@ -403,7 +403,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
             }`}
           >
             <Globe className={`w-3.5 h-3.5 ${isCustomDomainActive ? 'text-purple-600' : 'text-slate-500'}`} />
-            <span>Domaine : {isCustomDomainActive ? 'stickyandkawaii.eu' : 'Cloud standard'}</span>
+            <span>Domaine : {isCustomDomainActive ? (customDomainInput.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'jeux.stickyandkawaii.eu') : 'Cloud standard'}</span>
             {showDomainConfig ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
@@ -425,30 +425,30 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                   )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Rendez tous vos liens ultra-courts et professionnels : <code className="bg-purple-50 text-purple-700 font-mono px-1 rounded">https://stickyandkawaii.eu/#g=puzzle-septembre26</code>
+                  Rendez tous vos liens ultra-courts et professionnels : <code className="bg-purple-50 text-purple-700 font-mono px-1 rounded">https://jeux.stickyandkawaii.eu/#g=puzzle-septembre26</code>
                 </p>
               </div>
 
               {/* Quick Preset Buttons */}
               <div className="flex flex-wrap gap-1.5">
                 <button
+                  onClick={() => handleApplyCustomDomain('https://jeux.stickyandkawaii.eu')}
+                  className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-300 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
+                >
+                  jeux.stickyandkawaii.eu (Par défaut)
+                </button>
+                <button
                   onClick={() => handleApplyCustomDomain('https://stickyandkawaii.eu')}
                   className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
                 >
                   stickyandkawaii.eu
-                </button>
-                <button
-                  onClick={() => handleApplyCustomDomain('https://jeux.stickyandkawaii.eu')}
-                  className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
-                >
-                  jeux.stickyandkawaii.eu
                 </button>
                 {isCustomDomainActive && (
                   <button
                     onClick={handleResetToCloudDomain}
                     className="px-2.5 py-1 bg-white hover:bg-stone-100 text-slate-600 border border-stone-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer"
                   >
-                    Réinitialiser
+                    Cloud standard
                   </button>
                 )}
               </div>
@@ -462,7 +462,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                   type="text"
                   value={customDomainInput}
                   onChange={e => setCustomDomainInput(e.target.value)}
-                  placeholder="https://stickyandkawaii.eu"
+                  placeholder="https://jeux.stickyandkawaii.eu"
                   className="flex-1 bg-transparent focus:outline-none font-bold text-slate-800"
                 />
               </div>

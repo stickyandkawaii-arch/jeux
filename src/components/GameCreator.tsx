@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
+import { getPublicBaseUrl } from '../utils/categoriesAndUrls';
 import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle, Scissors } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { WordSearchEditor } from './WordSearchEditor';
@@ -95,7 +96,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   React.useEffect(() => {
     if (showNotifyModal) {
       setEditedSubject(`[Club des Mousquetaires] ${isEditing ? 'Un jeu a été mis à jour' : 'Nouveau jeu disponible'} : ${title || 'Nouveau jeu'}`);
-      setEditedMessage(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${window.location.origin}\n\nÀ très vite sur The Snail's Gazette !`);
+      setEditedMessage(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${getPublicBaseUrl().replace(/\/$/, '')}\n\nÀ très vite sur The Snail's Gazette !`);
       setIsSendingNotification(false);
       setNotificationSuccess(null);
       setNotificationError(null);

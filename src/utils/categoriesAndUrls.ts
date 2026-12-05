@@ -68,17 +68,23 @@ export function getGameShortCode(game: GameItem): string {
   return game.id.replace('game-', '').slice(0, 6);
 }
 
+export const DEFAULT_PUBLIC_DOMAIN = 'https://jeux.stickyandkawaii.eu/';
+const CLOUD_FALLBACK_SENTINEL = '__CLOUD__';
+
 export function getCustomDomain(): string {
   try {
     const saved = localStorage.getItem('gazette_custom_domain');
+    if (saved === CLOUD_FALLBACK_SENTINEL) return '';
     if (saved && saved.trim()) return saved.trim();
   } catch (e) {}
-  return '';
+  return DEFAULT_PUBLIC_DOMAIN;
 }
 
 export function setCustomDomain(domain: string) {
   try {
-    if (!domain || !domain.trim()) {
+    if (domain === CLOUD_FALLBACK_SENTINEL) {
+      localStorage.setItem('gazette_custom_domain', CLOUD_FALLBACK_SENTINEL);
+    } else if (!domain || !domain.trim()) {
       localStorage.removeItem('gazette_custom_domain');
     } else {
       let clean = domain.trim();
