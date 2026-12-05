@@ -15,10 +15,12 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
   className = ''
 }) => {
   const [isLoading, setIsLoading] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
 
   const handleGoogleClick = async () => {
     try {
       setIsLoading(true);
+      setUnauthorizedHost(null);
       const res = await signInWithGoogleSecure();
       if (onSuccess && res.user) {
         await onSuccess(res.user);
@@ -34,9 +36,10 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
         return;
       }
       if (err?.code === 'auth/unauthorized-domain') {
+        const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedHost(currentHost || null);
         if (onError) {
-          const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
-          onError(new Error(`Le domaine « ${currentHost} » n'est pas encore autorisé dans Firebase Auth (Console Firebase > Authentication > Paramètres > Domaines autorisés). Utilisez votre e-mail et mot de passe en attendant.`));
+          onError(new Error(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connectez-vous sur jeux.stickyandkawaii.eu avec Google, ou utilisez votre e-mail et mot de passe ici.`));
         }
         return;
       }
@@ -68,6 +71,16 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
               : "Continuer avec Google"}
         </span>
       </button>
+      {unauthorizedHost && unauthorizedHost !== 'jeux.stickyandkawaii.eu' && (
+        <a
+          href={`https://jeux.stickyandkawaii.eu/${typeof window !== 'undefined' ? window.location.hash : ''}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-xl text-[11px] font-extrabold transition-colors text-center"
+        >
+          Ouvrir sur jeux.stickyandkawaii.eu →
+        </a>
+      )}
     </div>
   );
 };

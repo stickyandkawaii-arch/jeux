@@ -421,7 +421,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       console.warn("Google Auth notice:", err);
       if (err?.code === 'auth/unauthorized-domain') {
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
-        setAuthError(`Le domaine « ${currentHost} » n'est pas encore autorisé dans Firebase Auth. Utilisez votre e-mail en attendant.`);
+        setAuthError(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur jeux.stickyandkawaii.eu avec Google, ou utilise ton e-mail ici.`);
       } else {
         setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
       }
@@ -974,9 +974,21 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
                 <form onSubmit={handleMemberSubmit} className="space-y-2 pt-0.5">
                   {authError && (
-                    <div className="bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold p-1.5 rounded-lg text-center flex items-center justify-center gap-1">
-                      <AlertCircle className="w-3 h-3 shrink-0" />
-                      <span>{authError}</span>
+                    <div className="bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold p-1.5 rounded-lg text-center space-y-1">
+                      <div className="flex items-center justify-center gap-1">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>{authError}</span>
+                      </div>
+                      {authError.includes('Firebase Auth') && typeof window !== 'undefined' && window.location.hostname !== 'jeux.stickyandkawaii.eu' && (
+                        <a
+                          href={`https://jeux.stickyandkawaii.eu/${window.location.hash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block text-purple-700 underline font-extrabold"
+                        >
+                          Ouvrir sur jeux.stickyandkawaii.eu →
+                        </a>
+                      )}
                     </div>
                   )}
 

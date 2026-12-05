@@ -581,7 +581,7 @@ async function startServer() {
 
   // Reverse proxy for Firebase Auth handlers
   app.use("/__/auth", (req, res) => {
-    let authDomainHost = "jeux-4ec9e.firebaseapp.com";
+    let authDomainHost = "gen-lang-client-0395852773.firebaseapp.com";
     try {
       const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
       if (fs.existsSync(cfgPath)) {

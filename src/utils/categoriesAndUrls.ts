@@ -70,9 +70,22 @@ export function getGameShortCode(game: GameItem): string {
 
 export const DEFAULT_PUBLIC_DOMAIN = 'https://jeux.stickyandkawaii.eu/';
 const CLOUD_FALLBACK_SENTINEL = '__CLOUD__';
+const DOMAIN_MIGRATION_KEY = 'gazette_domain_default_v2';
 
 export function getCustomDomain(): string {
   try {
+    if (!localStorage.getItem(DOMAIN_MIGRATION_KEY)) {
+      localStorage.setItem(DOMAIN_MIGRATION_KEY, '1');
+      const oldSaved = localStorage.getItem('gazette_custom_domain');
+      if (
+        oldSaved === CLOUD_FALLBACK_SENTINEL ||
+        oldSaved === 'https://stickyandkawaii.eu/' ||
+        oldSaved === 'https://stickyandkawaii.eu' ||
+        (oldSaved && oldSaved.includes('run.app'))
+      ) {
+        localStorage.removeItem('gazette_custom_domain');
+      }
+    }
     const saved = localStorage.getItem('gazette_custom_domain');
     if (saved === CLOUD_FALLBACK_SENTINEL) return '';
     if (saved && saved.trim()) return saved.trim();
@@ -82,6 +95,7 @@ export function getCustomDomain(): string {
 
 export function setCustomDomain(domain: string) {
   try {
+    localStorage.setItem(DOMAIN_MIGRATION_KEY, '1');
     if (domain === CLOUD_FALLBACK_SENTINEL) {
       localStorage.setItem('gazette_custom_domain', CLOUD_FALLBACK_SENTINEL);
     } else if (!domain || !domain.trim()) {
@@ -103,7 +117,7 @@ export function getPublicBaseUrl(): string {
   const custom = getCustomDomain();
   if (custom) return custom;
 
-  if (typeof window === 'undefined') return '';
+  if (typeof window === 'undefined') return DEFAULT_PUBLIC_DOMAIN;
   let origin = window.location.origin;
   // CRITICAL: ais-dev- is Google's private dev iframe that forces Google OAuth login on external users.
   // ais-pre- (or deployed Cloud Run / custom domain) is the public endpoint open to everyone without login!
