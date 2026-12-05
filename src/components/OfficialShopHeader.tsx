@@ -118,7 +118,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         </div>
       </div>
 
-      <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-6 pt-3 font-menu-jost text-[14px] lg:text-[16px] font-bold tracking-wider text-[#3D2E39]">
+      <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-6 pt-3 font-menu-jost text-[12px] lg:text-[14px] font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
@@ -146,19 +146,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in font-menu-jost">
             <a
               href="https://stickyandkawaii.eu/produits"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[14px] font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[12px] font-bold text-stone-700 transition-colors"
             >
               Tous les produits
             </a>
             <a
               href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[14px] font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[12px] font-bold text-stone-700 transition-colors"
             >
               Hors collections
             </a>
             <a
               href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[14px] font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[12px] font-bold text-stone-700 transition-colors"
             >
               Anciennes collections
             </a>
@@ -193,7 +193,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
-        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in font-menu-jost text-[16px] font-bold text-stone-800">
+        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in font-menu-jost text-[14px] font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882]"
@@ -228,19 +228,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
               <div className="pl-3 pt-1 space-y-1 border-l-2 border-stone-300 ml-2">
                 <a
                   href="https://stickyandkawaii.eu/produits"
-                  className="block py-1.5 px-2 text-[14px] font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[12px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Tous les produits
                 </a>
                 <a
                   href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
-                  className="block py-1.5 px-2 text-[14px] font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[12px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Hors collections
                 </a>
                 <a
                   href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
-                  className="block py-1.5 px-2 text-[14px] font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[12px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Anciennes collections
                 </a>
