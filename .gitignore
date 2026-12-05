@@ -10,3 +10,6 @@ backups/
 uploaded_rewards/
 admin_auth.json
 tmp/
+bun.lock
+bun.lockb
+
