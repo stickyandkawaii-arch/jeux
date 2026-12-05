@@ -176,8 +176,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         <a
           href="https://blog.stickyandkawaii.eu"
-          target="_blank"
-          rel="noopener noreferrer"
+          target="_parent"
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           BLOG
@@ -267,8 +266,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
           <a
             href="https://blog.stickyandkawaii.eu"
-            target="_blank"
-            rel="noopener noreferrer"
+            target="_parent"
             className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
           >
             BLOG

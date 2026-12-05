@@ -784,6 +784,24 @@ export default function App() {
   }, [postInteractions]);
 
   useEffect(() => {
+    let nextTitle = 'Jeux Sticky and Kawaii';
+    if (subApp === 'poste') {
+      nextTitle = activePostInteraction?.title
+        ? `${activePostInteraction.title} · Bureau de Poste - Sticky and Kawaii`
+        : 'Bureau de Poste - Sticky and Kawaii';
+    } else if (subApp === 'avent') {
+      nextTitle = activeAdventDayNum
+        ? `Jour ${activeAdventDayNum} · Calendrier de l’Avent - Sticky and Kawaii`
+        : 'Calendrier de l’Avent - Sticky and Kawaii';
+    } else if (subApp === 'mailclub') {
+      nextTitle = 'Le Mail Club - Sticky and Kawaii';
+    } else if (playingGame?.title) {
+      nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
+    }
+    document.title = nextTitle;
+  }, [subApp, playingGame, activePostInteraction, activeAdventDayNum]);
+
+  useEffect(() => {
     try {
       if (currentUserEmail) {
         localStorage.setItem('gazette_user_email', currentUserEmail);
