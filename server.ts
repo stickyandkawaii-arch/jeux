@@ -18,6 +18,7 @@ const DELETED_POST_FILE = path.join(process.cwd(), "deleted_post_interactions.js
 const ADVENT_DAYS_FILE = path.join(process.cwd(), "shared_advent_days.json");
 const ADVENT_LOGS_FILE = path.join(process.cwd(), "shared_advent_logs.json");
 const ADVENT_SETTINGS_FILE = path.join(process.cwd(), "shared_advent_settings.json");
+const MAIL_CLUB_SETTINGS_FILE = path.join(process.cwd(), "shared_mail_club_settings.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -27,6 +28,7 @@ const DEFAULT_POST_SETTINGS = {
   heroSubtitle:
     "Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.",
   heroImageUrl: "",
+  hideHeroImage: false,
 };
 
 function loadSharedPostSettings() {
@@ -49,6 +51,30 @@ function saveSharedPostSettings(settings: any) {
     return merged;
   } catch (e) {
     console.error("Error writing shared_post_settings.json:", e);
+    return settings;
+  }
+}
+
+function loadSharedMailClubSettings() {
+  try {
+    if (fs.existsSync(MAIL_CLUB_SETTINGS_FILE)) {
+      const content = fs.readFileSync(MAIL_CLUB_SETTINGS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === "object") {
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveSharedMailClubSettings(settings: any) {
+  try {
+    const merged = { ...(settings || {}), updatedAt: Date.now() };
+    fs.writeFileSync(MAIL_CLUB_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    return merged;
+  } catch (e) {
+    console.error("Error writing shared_mail_club_settings.json:", e);
     return settings;
   }
 }
@@ -1051,6 +1077,29 @@ async function startServer() {
       res.json({ success: true, settings: saved });
     } catch (err: any) {
       console.error("Error in POST /api/post-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/mail-club-settings", (req, res) => {
+    try {
+      const settings = loadSharedMailClubSettings();
+      res.json({ success: true, settings });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/mail-club-settings", (req, res) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres Mail Club invalides." });
+      }
+      const saved = saveSharedMailClubSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      console.error("Error in POST /api/mail-club-settings:", err);
       res.status(500).json({ success: false, error: err.message });
     }
   });

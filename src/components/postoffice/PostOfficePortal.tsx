@@ -22,7 +22,7 @@ import {
   ImagePlus,
   RotateCcw,
   X,
-  Calendar,
+  Sparkles,
 } from 'lucide-react';
 import { PostInteraction, PostInteractionLog, PostOfficeSettings } from '../../types';
 import { PostInteractionPlayer } from './PostInteractionPlayer';
@@ -47,6 +47,7 @@ interface PostOfficePortalProps {
   onRecordUnlock: (interaction: PostInteraction, enteredCode: string) => void;
   onSaveSettings: (settings: PostOfficeSettings) => void;
   onSwitchToGames: () => void;
+  onSwitchToMailClub?: () => void;
   onSwitchToAdvent?: () => void;
   onOpenLoginModal: () => void;
 }
@@ -65,6 +66,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   onRecordUnlock,
   onSaveSettings,
   onSwitchToGames,
+  onSwitchToMailClub,
   onSwitchToAdvent,
   onOpenLoginModal,
 }) => {
@@ -96,7 +98,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
     setHeroUploadError(null);
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
-      setDraftSettings((prev) => ({ ...prev, heroImageUrl: dataUrl }));
+      setDraftSettings((prev) => ({
+        ...prev,
+        heroImageUrl: dataUrl,
+        hideHeroImage: false,
+      }));
     } catch (err: any) {
       setHeroUploadError(err.message || 'Impossible de charger cette image.');
     }
@@ -183,7 +189,18 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   if (isAdmin && adminView === 'create') {
     return (
       <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col">
-        <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+        <OfficialShopHeader
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isSubscriber}
+          onOpenMailClub={onSwitchToMailClub}
+          onOpenGames={onSwitchToGames}
+          onOpenPostOffice={() => {
+            setEditingInteraction(null);
+            setAdminView('list');
+            onSelectInteraction(null);
+          }}
+          onOpenAdvent={onSwitchToAdvent}
+        />
 
         <div className="bg-white border-b border-[#E5DDD0]">
           <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
@@ -236,7 +253,14 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
     if (activeInteraction.isDraft && !isAdmin) {
       return (
         <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col">
-          <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+          <OfficialShopHeader
+            currentUserEmail={currentUserEmail}
+            isSubscriber={isSubscriber}
+            onOpenMailClub={onSwitchToMailClub}
+            onOpenGames={onSwitchToGames}
+            onOpenPostOffice={() => onSelectInteraction(null)}
+            onOpenAdvent={onSwitchToAdvent}
+          />
           <main className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center space-y-4">
               <Mail className="w-10 h-10 text-[#C83E4D] mx-auto" />
@@ -262,7 +286,14 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
     return (
       <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col overflow-x-clip">
-        <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+        <OfficialShopHeader
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isSubscriber}
+          onOpenMailClub={onSwitchToMailClub}
+          onOpenGames={onSwitchToGames}
+          onOpenPostOffice={() => onSelectInteraction(null)}
+          onOpenAdvent={onSwitchToAdvent}
+        />
 
         {/* Clean Responsive Top Navigation Bar */}
         <div className="bg-white border-b border-[#E5DDD0]">
@@ -290,6 +321,16 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <span>Modifier coffre & résultat</span>
                 </button>
               )}
+              {onSwitchToMailClub && (
+                <button
+                  type="button"
+                  onClick={onSwitchToMailClub}
+                  className="text-xs font-semibold text-[#6E655B] hover:text-[#C83E4D] cursor-pointer whitespace-nowrap flex items-center gap-1"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Le Mail Club</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onSwitchToGames}
@@ -297,16 +338,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               >
                 Salon des Jeux
               </button>
-              {onSwitchToAdvent && (
-                <button
-                  type="button"
-                  onClick={onSwitchToAdvent}
-                  className="text-xs font-semibold text-[#1B4332] hover:text-[#B91C1C] cursor-pointer whitespace-nowrap flex items-center gap-1"
-                >
-                  <Calendar className="w-3.5 h-3.5 shrink-0" />
-                  <span>Calendrier de l’Avent</span>
-                </button>
-              )}
               {!currentUserEmail && (
                 <button
                   type="button"
@@ -384,7 +415,18 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // ==========================================================
   return (
     <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
-      <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
+      <OfficialShopHeader
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isSubscriber}
+        onOpenMailClub={onSwitchToMailClub}
+        onOpenGames={onSwitchToGames}
+        onOpenPostOffice={() => {
+          setAdminView('list');
+          setEditingInteraction(null);
+          onSelectInteraction(null);
+        }}
+        onOpenAdvent={onSwitchToAdvent}
+      />
 
       {/* 3-Zone Responsive Top Bar Contract */}
       <div className="bg-white border-b border-[#E5DDD0]">
@@ -474,6 +516,17 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               </>
             )}
 
+            {onSwitchToMailClub && (
+              <button
+                type="button"
+                onClick={onSwitchToMailClub}
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Le Mail Club</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onSwitchToGames}
@@ -482,17 +535,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
               <span>Salon des Jeux</span>
             </button>
-
-            {onSwitchToAdvent && (
-              <button
-                type="button"
-                onClick={onSwitchToAdvent}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#1B4332] hover:text-[#B91C1C] flex items-center gap-1.5"
-              >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>Calendrier de l’Avent</span>
-              </button>
-            )}
           </nav>
         </div>
       </div>
@@ -563,72 +605,137 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
           </section>
         ) : (
           <>
-            {/* HERO COUNTER SPLIT */}
+            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED) */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
-              <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
-                <div className="space-y-3 max-w-xl">
-                  <p className="text-xs font-semibold text-[#C83E4D]">
-                    {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
-                  </p>
-                  <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
-                    {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
-                  </h1>
-                  <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                    {settings.heroSubtitle ||
-                      'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
-                  </p>
-                </div>
-
-                {/* Direct Postal Code Lookup */}
-                <form
-                  onSubmit={handleLookupSubmit}
-                  className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 max-w-lg"
-                >
-                  <label className="block text-xs font-semibold text-[#37322D]">
-                    Vous avez un code inscrit sur votre courrier ?
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={codeLookup}
-                      onChange={(e) => {
-                        setCodeLookup(e.target.value);
-                        if (lookupError) setLookupError(null);
-                      }}
-                      placeholder="Ex : JANVIER"
-                      className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
-                    />
-                    <button
-                      type="submit"
-                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Ouvrir ce pli
-                    </button>
+              {settings.hideHeroImage ? (
+                <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
+                  <div className="space-y-3 max-w-2xl flex-1">
+                    <p className="text-xs font-semibold text-[#C83E4D]">
+                      {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                    </p>
+                    <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
+                      {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                    </h1>
+                    <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
+                      {settings.heroSubtitle ||
+                        'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
+                    </p>
                   </div>
-                  {lookupError && (
-                    <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                  )}
-                </form>
-              </div>
 
-              <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0]">
-                <img
-                  src={settings.heroImageUrl || postCounterImg}
-                  alt="Comptoir illustré du Bureau de Poste Mail Club"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={openHeroEditor}
-                    className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5" />
-                    <span>Changer l’image</span>
-                  </button>
-                )}
-              </div>
+                  <div className="w-full lg:w-[440px] shrink-0 space-y-3">
+                    {/* Direct Postal Code Lookup */}
+                    <form
+                      onSubmit={handleLookupSubmit}
+                      className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5"
+                    >
+                      <label className="block text-xs font-semibold text-[#37322D]">
+                        Vous avez un code inscrit sur votre courrier ?
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={codeLookup}
+                          onChange={(e) => {
+                            setCodeLookup(e.target.value);
+                            if (lookupError) setLookupError(null);
+                          }}
+                          placeholder="Ex : JANVIER"
+                          className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                        />
+                        <button
+                          type="submit"
+                          className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Ouvrir ce pli
+                        </button>
+                      </div>
+                      {lookupError && (
+                        <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                      )}
+                    </form>
+
+                    {isAdmin && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={openHeroEditor}
+                          className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5 text-[#C83E4D]" />
+                          <span>Personnaliser / Ajouter une image</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
+                    <div className="space-y-3 max-w-xl">
+                      <p className="text-xs font-semibold text-[#C83E4D]">
+                        {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                      </p>
+                      <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
+                        {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                      </h1>
+                      <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
+                        {settings.heroSubtitle ||
+                          'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
+                      </p>
+                    </div>
+
+                    {/* Direct Postal Code Lookup */}
+                    <form
+                      onSubmit={handleLookupSubmit}
+                      className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 max-w-lg"
+                    >
+                      <label className="block text-xs font-semibold text-[#37322D]">
+                        Vous avez un code inscrit sur votre courrier ?
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={codeLookup}
+                          onChange={(e) => {
+                            setCodeLookup(e.target.value);
+                            if (lookupError) setLookupError(null);
+                          }}
+                          placeholder="Ex : JANVIER"
+                          className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                        />
+                        <button
+                          type="submit"
+                          className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Ouvrir ce pli
+                        </button>
+                      </div>
+                      {lookupError && (
+                        <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                      )}
+                    </form>
+                  </div>
+
+                  <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0]">
+                    <img
+                      src={settings.heroImageUrl || postCounterImg}
+                      alt="Comptoir illustré du Bureau de Poste Mail Club"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={openHeroEditor}
+                        className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>Changer / Supprimer l’image</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </section>
 
             {/* INTERACTIONS CATALOGUE */}
@@ -741,7 +848,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                             onClick={() => onSelectInteraction(item)}
                             className="w-full py-2.5 px-4 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                           >
-                            <span>Ouvrir ce guichet</span>
+                            <span>{item.openButtonLabel?.trim() || 'Ouvrir ce guichet'}</span>
                             <ChevronRight className="w-4 h-4" />
                           </button>
 
@@ -845,14 +952,25 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 <label className="block text-xs font-semibold text-[#37322D]">
                   Illustration du guichet
                 </label>
-                <div className="relative h-48 rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]">
-                  <img
-                    src={draftSettings.heroImageUrl || postCounterImg}
-                    alt="Aperçu du comptoir"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+                {draftSettings.hideHeroImage ? (
+                  <div className="h-32 rounded-xl border-2 border-dashed border-[#D6CEC2] bg-[#FAF7F2] flex flex-col items-center justify-center text-center px-4">
+                    <p className="text-xs font-semibold text-[#37322D]">
+                      Aucune image affichée
+                    </p>
+                    <p className="text-[11px] text-[#6E655B] mt-1">
+                      La largeur du texte et de la recherche de code s’adapte automatiquement sur toute la bannière.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="relative h-48 rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]">
+                    <img
+                      src={draftSettings.heroImageUrl || postCounterImg}
+                      alt="Aperçu du comptoir"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2.5">
                   <label className="px-3.5 py-2 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors">
@@ -866,16 +984,37 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                     />
                   </label>
 
-                  {draftSettings.heroImageUrl && (
+                  {(draftSettings.heroImageUrl || draftSettings.hideHeroImage) && (
                     <button
                       type="button"
                       onClick={() =>
-                        setDraftSettings((prev) => ({ ...prev, heroImageUrl: '' }))
+                        setDraftSettings((prev) => ({
+                          ...prev,
+                          heroImageUrl: '',
+                          hideHeroImage: false,
+                        }))
                       }
                       className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Image d’origine</span>
+                    </button>
+                  )}
+
+                  {!draftSettings.hideHeroImage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftSettings((prev) => ({
+                          ...prev,
+                          heroImageUrl: '',
+                          hideHeroImage: true,
+                        }))
+                      }
+                      className="px-3.5 py-2 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#C83E4D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Supprimer l’image (aucune)</span>
                     </button>
                   )}
                 </div>
@@ -891,9 +1030,14 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <input
                     type="url"
                     value={draftSettings.heroImageUrl || ''}
-                    onChange={(e) =>
-                      setDraftSettings((prev) => ({ ...prev, heroImageUrl: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraftSettings((prev) => ({
+                        ...prev,
+                        heroImageUrl: val,
+                        hideHeroImage: val.trim() ? false : prev.hideHeroImage,
+                      }));
+                    }}
                     placeholder="https://..."
                     className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
                   />

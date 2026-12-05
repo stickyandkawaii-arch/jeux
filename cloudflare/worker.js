@@ -4,6 +4,16 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname.startsWith('/api/')) {
+      return new Response(JSON.stringify({ ok: false, staticHost: true }), {
+        status: 404,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
     if (url.pathname.startsWith('/__/auth') || url.pathname.startsWith('/__/firebase')) {
       const upstreamUrl = new URL(url.toString());
       upstreamUrl.hostname = FIREBASE_AUTH_HOST;

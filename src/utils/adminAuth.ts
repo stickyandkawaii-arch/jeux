@@ -115,21 +115,23 @@ export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?
       };
     }
 
-    // Register Google session with server
-    try {
-      const res = await fetch('/api/admin/google-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail })
-      });
-      const data = await res.json();
-      if (data.token) {
-        setAdminToken(data.token);
-      }
-    } catch (e) {
-      // Fallback local token if server is offline
-      setAdminToken(`adm_google_${Date.now()}`);
-    }
+    // Set immediate local token and register Google session in background
+    setAdminToken(`adm_google_${Date.now()}`);
+    fetch('/api/admin/google-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail })
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) return;
+        const data = await res.json();
+        if (data?.token) {
+          setAdminToken(data.token);
+        }
+      })
+      .catch(() => {});
 
     return { success: true, email: cleanEmail };
   } catch (err: any) {

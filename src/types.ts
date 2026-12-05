@@ -216,6 +216,7 @@ export interface PostInteraction {
   interactionType: PostInteractionType;
   accessType: 'public' | 'subscribers';
   isDraft: boolean;
+  openButtonLabel?: string;
   createdAt: number;
   updatedAt?: number;
   config: {
@@ -246,6 +247,7 @@ export interface PostOfficeSettings {
   heroTitle: string;
   heroSubtitle: string;
   heroImageUrl?: string;
+  hideHeroImage?: boolean;
   updatedAt?: number;
 }
 
@@ -430,4 +432,45 @@ export interface AdventOpenLog {
   openedAt: number;
 }
 
+// ======================================================
+// PAGE PRESENTATION MAIL CLUB (FORMULES & PRINCIPE)
+// ======================================================
+
+export interface MailClubFormula {
+  id: string;
+  badge?: string;
+  name: string;
+  priceLabel: string;
+  billingNote?: string;
+  description: string;
+  imageUrl?: string;
+  contents: string[];
+  ctaLabel: string;
+  ctaUrl: string;
+  highlighted?: boolean;
+}
+
+export interface MailClubPrincipleStep {
+  title: string;
+  description: string;
+}
+
+export interface MailClubPageSettings {
+  heroEyebrow?: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImageUrl?: string;
+  whatIsTitle: string;
+  whatIsText: string;
+  whatIsHighlights: string[];
+  principleTitle: string;
+  principleSubtitle?: string;
+  principleSteps: MailClubPrincipleStep[];
+  formulasTitle: string;
+  formulasSubtitle?: string;
+  formulas: MailClubFormula[];
+  spacesTitle?: string;
+  spacesSubtitle?: string;
+  updatedAt?: number;
+}
 

@@ -84,6 +84,7 @@
         "interactionType": { "type": "string", "required": true },
         "accessType": { "type": "string" },
         "isDraft": { "type": "boolean" },
+        "openButtonLabel": { "type": "string" },
         "createdAt": { "type": "number", "required": true },
         "updatedAt": { "type": "number" },
         "config": { "type": "object" },
@@ -216,6 +217,44 @@
       "accessControl": {
         "read": "allow",
         "write": "allow"
+      }
+    },
+    "mail_club_settings": {
+      "fields": {
+        "heroEyebrow": { "type": "string" },
+        "heroTitle": { "type": "string", "required": true },
+        "heroSubtitle": { "type": "string", "required": true },
+        "heroImageUrl": { "type": "string" },
+        "whatIsTitle": { "type": "string", "required": true },
+        "whatIsText": { "type": "string", "required": true },
+        "whatIsHighlights": { "type": "array" },
+        "principleTitle": { "type": "string", "required": true },
+        "principleSubtitle": { "type": "string" },
+        "principleSteps": { "type": "array" },
+        "formulasTitle": { "type": "string", "required": true },
+        "formulasSubtitle": { "type": "string" },
+        "formulas": { "type": "array" },
+        "spacesTitle": { "type": "string" },
+        "spacesSubtitle": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "post_settings": {
+      "fields": {
+        "eyebrow": { "type": "string" },
+        "heroTitle": { "type": "string", "required": true },
+        "heroSubtitle": { "type": "string", "required": true },
+        "heroImageUrl": { "type": "string" },
+        "hideHeroImage": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
       }
     }
   }

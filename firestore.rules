@@ -262,6 +262,74 @@ service cloud.firestore {
         );
       allow delete: if isAdmin() && request.auth.token.email_verified == true;
     }
+
+    // Mail Club presentation page settings (editable formulas & content)
+    function isValidMailClubSettings(data) {
+      return data.keys().hasAll([
+          'heroTitle', 'heroSubtitle', 'whatIsTitle', 'whatIsText',
+          'principleTitle', 'formulasTitle', 'formulas'
+        ]) &&
+        data.keys().hasOnly([
+          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl',
+          'whatIsTitle', 'whatIsText', 'whatIsHighlights',
+          'principleTitle', 'principleSubtitle', 'principleSteps',
+          'formulasTitle', 'formulasSubtitle', 'formulas',
+          'spacesTitle', 'spacesSubtitle', 'updatedAt'
+        ]) &&
+        data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
+        data.whatIsTitle is string && data.whatIsTitle.size() > 0 && data.whatIsTitle.size() <= 240 &&
+        data.whatIsText is string && data.whatIsText.size() <= 4000 &&
+        data.principleTitle is string && data.principleTitle.size() > 0 && data.principleTitle.size() <= 240 &&
+        data.formulasTitle is string && data.formulasTitle.size() > 0 && data.formulasTitle.size() <= 240 &&
+        data.formulas is list && data.formulas.size() >= 1 && data.formulas.size() <= 4 &&
+        data.formulas[0] is map &&
+        (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160)) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('whatIsHighlights' in data) || (data.whatIsHighlights is list && data.whatIsHighlights.size() <= 12)) &&
+        (!('principleSubtitle' in data) || (data.principleSubtitle is string && data.principleSubtitle.size() <= 600)) &&
+        (!('principleSteps' in data) || (data.principleSteps is list && data.principleSteps.size() <= 8)) &&
+        (!('formulasSubtitle' in data) || (data.formulasSubtitle is string && data.formulasSubtitle.size() <= 600)) &&
+        (!('spacesTitle' in data) || (data.spacesTitle is string && data.spacesTitle.size() <= 240)) &&
+        (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 600)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /mail_club_settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        settingId is string &&
+        settingId.size() <= 64 &&
+        settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidMailClubSettings(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
+
+    // Post Office settings (counter title, subtitle, hero image or no-image toggle)
+    function isValidPostSettings(data) {
+      return data.keys().hasAll(['heroTitle', 'heroSubtitle']) &&
+        data.keys().hasOnly([
+          'eyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'hideHeroImage', 'updatedAt'
+        ]) &&
+        data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
+        (!('eyebrow' in data) || (data.eyebrow is string && data.eyebrow.size() <= 160)) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('hideHeroImage' in data) || data.hideHeroImage is bool) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /post_settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        settingId is string &&
+        settingId.size() <= 64 &&
+        settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidPostSettings(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
   }
 }
 

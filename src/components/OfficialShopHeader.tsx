@@ -100,20 +100,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
       </div>
 
-      {/* 3. DESKTOP NAVIGATION BAR */}
       <nav className="hidden md:flex items-center justify-center gap-5 lg:gap-9 pb-6 pt-3 text-xs lg:text-sm font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
-          className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap"
+          className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           ACCUEIL
         </a>
 
         <a
-          href="https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes"
-          className="hover:text-[#4C2882] transition-colors py-1"
+          href="https://jeux.stickyandkawaii.eu/#avent"
+          className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
         >
-          NOUVEAUTES
+          CALENDRIER DE L'AVENT
         </a>
 
         {/* BOUTIQUE WITH SUBMENU */}
@@ -148,48 +147,65 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
           </div>
         </div>
 
-        {/* MAIL CLUB WITH SUBMENU */}
+        {/* LE MAIL CLUB WITH SUBMENU */}
         <div className="relative group">
-          <a
-            href="https://www.patreon.com/c/Stickyandkawaii62"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
+          <button
+            type="button"
+            onClick={() => {
+              if ((window as any).__onOpenMailClub) {
+                (window as any).__onOpenMailClub();
+              } else {
+                window.location.hash = '#mailclub';
+              }
+            }}
+            className="flex items-center gap-1 text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent"
           >
-            <span>MAIL CLUB</span>
-            <ChevronDown className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
-          </a>
-          {/* MAIL CLUB DROPDOWN */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in">
-            <a
-              href="https://www.patreon.com/c/Stickyandkawaii62"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
+            <span>LE MAIL CLUB</span>
+            <ChevronDown className="w-3.5 h-3.5 text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
+          </button>
+          {/* LE MAIL CLUB DROPDOWN */}
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-64 z-50 animate-fade-in text-left">
+            <button
+              type="button"
+              onClick={() => {
+                if ((window as any).__onOpenMailClub) {
+                  (window as any).__onOpenMailClub();
+                } else {
+                  window.location.hash = '#mailclub';
+                }
+              }}
+              className="w-full text-left block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-800 transition-colors cursor-pointer"
             >
-              S'abonner sur Patreon 🐌
-            </a>
-            <a
-              href="https://jeux.stickyandkawaii.eu/"
-              className="block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors"
+              💌 Présentation & Formules Mail Club
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if ((window as any).__onOpenGames) {
+                  (window as any).__onOpenGames();
+                } else {
+                  window.location.hash = '';
+                }
+              }}
+              className="w-full text-left block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors cursor-pointer"
             >
-              Salon des Jeux en ligne 🎮
-            </a>
-            <a
-              href="https://jeux.stickyandkawaii.eu/#poste"
-              className="block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors"
+              🎮 Salon des Jeux en ligne
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if ((window as any).__onOpenPostOffice) {
+                  (window as any).__onOpenPostOffice();
+                } else {
+                  window.location.hash = '#poste';
+                }
+              }}
+              className="w-full text-left block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors cursor-pointer"
             >
-              Bureau de Poste Virtuel 📬
-            </a>
+              📬 Bureau de Poste Virtuel
+            </button>
           </div>
         </div>
-
-        <a
-          href="https://jeux.stickyandkawaii.eu/#avent"
-          className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
-        >
-          CALENDRIER DE L'AVENT
-        </a>
 
         <a
           href="https://blog.stickyandkawaii.eu"

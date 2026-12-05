@@ -206,72 +206,75 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       {/* HEADER BOUTIQUE OFFICIELLE */}
       <OfficialShopHeader currentUserEmail={subscriber?.email} isSubscriber={isSubscriber} />
 
-      {/* BANDEAU STATUT MEMBRE */}
-      <div className="bg-white/95 backdrop-blur-md border-b border-[#FFE3E8] px-3 sm:px-8 py-2.5 sm:py-3 shadow-2xs z-10 sticky top-0 sm:static">
-        <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-[#FFE4E6] rounded-xl sm:rounded-2xl flex items-center justify-center text-[#E11D48] text-sm sm:text-lg font-bold shadow-2xs shrink-0">
-              {isSubscriber ? '⚔️' : '🌸'}
-            </div>
-            <div className="min-w-0 flex flex-col justify-center">
-              <span className="text-sm sm:text-base font-black text-slate-800 truncate leading-tight">
-                {subscriber?.firstName ? `Bonjour, ${subscriber.firstName}` : "Mon Espace"}
-              </span>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className={`inline-flex items-center w-fit text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
-                  isSubscriber 
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300' 
-                    : 'bg-pink-50 text-[#E11D48] border border-pink-200'
-                }`}>
-                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Non abonné'}
-                </span>
-              </div>
-              <span className="hidden sm:block text-[10px] font-bold text-slate-500 truncate mt-0.5">{currentUserEmail}</span>
-            </div>
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (JEUX / POSTE / CALENDRIER / MON COMPTE) */}
+      <div className="bg-white border-b border-[#E5DDD0] font-postal-sans z-10 sticky top-0 sm:static">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate">
+              Salon des Jeux
+            </span>
+            <span className={`hidden sm:inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+              isSubscriber
+                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                : 'bg-pink-50 text-[#E11D48] border border-pink-200'
+            }`}>
+              {isSubscriber ? '⚔️ Club' : '🌸 Gratuit'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setShowAccountModal(true)}
-              className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-700 hover:text-[#E11D48] bg-white sm:bg-stone-100 hover:bg-[#FFF4F6] p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               title="Mon Compte"
             >
-              <User className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#FF758F]" />
-              <span className="hidden sm:inline">Mon Compte</span>
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span>Mon Compte</span>
             </button>
             <button
+              type="button"
               onClick={onLogout}
-              className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 bg-white sm:bg-stone-100 hover:bg-rose-50 p-2 sm:px-3.5 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-stone-200 shadow-xs sm:shadow-none"
+              className="p-2 sm:px-3 sm:py-2 bg-stone-100 hover:bg-rose-50 text-[#5C534A] hover:text-rose-600 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               title="Déconnexion"
             >
-              <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Déconnexion</span>
             </button>
           </div>
-        </div>
 
-        {(onOpenAdvent || onOpenPostOffice) && (
-          <div className="max-w-7xl mx-auto w-full flex items-center gap-2 pt-2.5 mt-2.5 border-t border-[#FFE3E8]/80 overflow-x-auto no-scrollbar">
-            {onOpenAdvent && (
-              <button
-                onClick={onOpenAdvent}
-                className="flex items-center gap-1.5 text-xs font-bold text-[#BE185D] bg-[#FFF0F6] hover:bg-[#FFE4EF] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-[#F9A8D4] whitespace-nowrap shrink-0"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[#DB2777]" />
-                <span>Calendrier de l’Avent</span>
-              </button>
-            )}
+          <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]"
+            >
+              Mes Jeux
+            </button>
+
             {onOpenPostOffice && (
               <button
+                type="button"
                 onClick={onOpenPostOffice}
-                className="flex items-center gap-1.5 text-xs font-bold text-[#8F2432] bg-[#FAF4EA] hover:bg-[#F3E7D4] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer border border-[#DFC9AE] whitespace-nowrap shrink-0"
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
               >
-                <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <Mail className="w-3.5 h-3.5 shrink-0" />
                 <span>Bureau de Poste</span>
               </button>
             )}
-          </div>
-        )}
+
+            {onOpenAdvent && (
+              <button
+                type="button"
+                onClick={onOpenAdvent}
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#1B4332] hover:text-[#B91C1C] flex items-center gap-1.5 transition-colors"
+              >
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>Calendrier de l’Avent</span>
+              </button>
+            )}
+          </nav>
+        </div>
       </div>
 
       {/* ACCOUNT MODAL */}

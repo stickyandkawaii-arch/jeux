@@ -100,6 +100,9 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
     initialInteraction?.accessType || 'public'
   );
   const [isDraft, setIsDraft] = useState<boolean>(initialInteraction?.isDraft ?? false);
+  const [openButtonLabel, setOpenButtonLabel] = useState<string>(
+    initialInteraction?.openButtonLabel || ''
+  );
 
   // Mechanics config
   const [codeLength, setCodeLength] = useState<number>(
@@ -294,6 +297,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
       interactionType,
       accessType,
       isDraft,
+      openButtonLabel: openButtonLabel.trim() || undefined,
       createdAt: initialInteraction?.createdAt || Date.now(),
       updatedAt: Date.now(),
       config: {
@@ -513,17 +517,36 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#37322D]">
-              Consigne affichée au visiteur
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex : Saisissez le code à 4 chiffres présent sur votre carte de Janvier pour ouvrir le coffre."
-              className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
-            />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="block text-xs font-semibold text-[#37322D]">
+                Consigne affichée au visiteur
+              </label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Ex : Saisissez le code à 4 chiffres présent sur votre carte de Janvier pour ouvrir le coffre."
+                className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#37322D]">
+                Texte du bouton sur la carte
+              </label>
+              <input
+                type="text"
+                value={openButtonLabel}
+                onChange={(e) => setOpenButtonLabel(e.target.value)}
+                placeholder="Ouvrir ce guichet"
+                maxLength={60}
+                className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-medium text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+              />
+              <p className="text-[11px] text-[#6E655B]">
+                Laissez vide pour « Ouvrir ce guichet ».
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#EFEAE1]">

@@ -974,85 +974,119 @@ export default function App() {
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [currentUserEmail, isFirebaseAuthed]);
 
+  const hasLoadedPublicCloudRef = useRef<boolean>(false);
+  const apiAvailableRef = useRef<boolean | null>(null);
+
   // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
   useEffect(() => {
     let isMounted = true;
 
+    const fetchApiJson = async (url: string): Promise<any | null> => {
+      if (apiAvailableRef.current === false) return null;
+      try {
+        const res = await fetch(url);
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || ct.includes('text/html')) {
+          if (res.status === 404 || ct.includes('text/html')) {
+            apiAvailableRef.current = false;
+          }
+          return null;
+        }
+        apiAvailableRef.current = true;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    };
+
     const loadCloudData = async () => {
       try {
-        // 1. Fetch games from both Server API and Firestore for complete cloud synchronization
-        const cloudGamesList: GameItem[] = [];
-        let hasServerGames = false;
+        const isAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
+        const shouldLoadPublic = !hasLoadedPublicCloudRef.current;
 
-        // 1a. Server API games (authoritative)
-        try {
-          const res = await fetch('/api/games');
-          if (res.ok) {
-            const data = await res.json();
-            if (data && Array.isArray(data.games)) {
-              hasServerGames = true;
-              data.games.forEach((g: GameItem) => {
-                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
+        // Probe /api/games once so static hosts skip all other /api/* requests immediately
+        let prefetchedGames: any | null = null;
+        let hasPrefetchedGames = false;
+        if (apiAvailableRef.current === null) {
+          prefetchedGames = await fetchApiJson('/api/games');
+          hasPrefetchedGames = true;
+          if (prefetchedGames && Array.isArray(prefetchedGames.games) && isMounted) {
+            const serverGames = prefetchedGames.games.filter((g: GameItem) => g && g.id && !isSampleGame(g));
+            if (serverGames.length > 0) {
+              setGames(prevGames => {
+                const merged = mergeCloudGamesWithLocal(serverGames, prevGames);
+                try { localStorage.setItem('gamecraft_games', JSON.stringify(merged)); } catch (e) {}
+                return merged;
               });
             }
           }
-        } catch (e) {}
-
-        // 1b. Firestore games
-        try {
-          const gamesSnap = await getDocs(collection(db, 'games'));
-          if (!gamesSnap.empty) {
-            const existingMap = new Map<string, GameItem>();
-            cloudGamesList.forEach(g => existingMap.set(g.id, g));
-            const serverIds = hasServerGames ? new Set(cloudGamesList.map(g => g.id)) : null;
-
-            gamesSnap.docs.forEach(d => {
-              const gData = deserializeFromFirestore(d.data()) as GameItem;
-              if (gData && gData.id && !isSampleGame(gData)) {
-                // If server has a backup list, ignore any Firestore game not present on server (deleted games)
-                if (serverIds && !serverIds.has(d.id)) {
-                  try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
-                  return;
-                }
-                const existing = existingMap.get(gData.id);
-                if (!existing) {
-                  existingMap.set(gData.id, gData);
-                } else {
-                  const fsTime = gData.updatedAt || gData.createdAt || 0;
-                  const serverTime = existing.updatedAt || existing.createdAt || 0;
-                  const isDraftResolved = fsTime > serverTime 
-                    ? (gData.isDraft !== undefined ? gData.isDraft : existing.isDraft) 
-                    : (existing.isDraft !== undefined ? existing.isDraft : gData.isDraft);
-                  if (fsTime > serverTime) {
-                    existingMap.set(gData.id, { ...existing, ...gData, isDraft: isDraftResolved });
-                  } else {
-                    existingMap.set(gData.id, { ...gData, ...existing, isDraft: isDraftResolved });
-                  }
-                }
-              }
-            });
-
-            cloudGamesList.length = 0;
-            cloudGamesList.push(...Array.from(existingMap.values()));
-          }
-        } catch (e) {}
-
-        if (cloudGamesList.length > 0 && isMounted) {
-          setGames(prevGames => {
-            const merged = mergeCloudGamesWithLocal(cloudGamesList, prevGames);
-            try {
-              localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-            } catch (e) {}
-            return merged;
-          });
         }
 
-        // 2. Fetch subscribers from Server API (always fast and available)
-        try {
-          const resSubs = await fetch('/api/subscribers');
-          if (resSubs.ok && isMounted) {
-            const dataSubs = await resSubs.json();
-            if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0) {
+        const tasks: Promise<void>[] = [];
+
+        if (shouldLoadPublic) {
+          hasLoadedPublicCloudRef.current = true;
+
+          // 1. Games (Server API + Firestore in parallel)
+          tasks.push((async () => {
+            const [dataServer, gamesSnap] = await Promise.all([
+              hasPrefetchedGames ? Promise.resolve(prefetchedGames) : fetchApiJson('/api/games'),
+              getDocs(collection(db, 'games')).catch(() => null),
+            ]);
+            const cloudGamesList: GameItem[] = [];
+            let hasServerGames = false;
+            if (dataServer && Array.isArray(dataServer.games)) {
+              hasServerGames = true;
+              dataServer.games.forEach((g: GameItem) => {
+                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
+              });
+            }
+            if (gamesSnap && !gamesSnap.empty) {
+              const existingMap = new Map<string, GameItem>();
+              cloudGamesList.forEach(g => existingMap.set(g.id, g));
+              const serverIds = hasServerGames ? new Set(cloudGamesList.map(g => g.id)) : null;
+
+              gamesSnap.docs.forEach(d => {
+                const gData = deserializeFromFirestore(d.data()) as GameItem;
+                if (gData && gData.id && !isSampleGame(gData)) {
+                  if (serverIds && !serverIds.has(d.id)) {
+                    try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+                    return;
+                  }
+                  const existing = existingMap.get(gData.id);
+                  if (!existing) {
+                    existingMap.set(gData.id, gData);
+                  } else {
+                    const fsTime = gData.updatedAt || gData.createdAt || 0;
+                    const serverTime = existing.updatedAt || existing.createdAt || 0;
+                    const isDraftResolved = fsTime > serverTime
+                      ? (gData.isDraft !== undefined ? gData.isDraft : existing.isDraft)
+                      : (existing.isDraft !== undefined ? existing.isDraft : gData.isDraft);
+                    if (fsTime > serverTime) {
+                      existingMap.set(gData.id, { ...existing, ...gData, isDraft: isDraftResolved });
+                    } else {
+                      existingMap.set(gData.id, { ...gData, ...existing, isDraft: isDraftResolved });
+                    }
+                  }
+                }
+              });
+
+              cloudGamesList.length = 0;
+              cloudGamesList.push(...Array.from(existingMap.values()));
+            }
+            if (cloudGamesList.length > 0 && isMounted) {
+              setGames(prevGames => {
+                const merged = mergeCloudGamesWithLocal(cloudGamesList, prevGames);
+                try { localStorage.setItem('gamecraft_games', JSON.stringify(merged)); } catch (e) {}
+                return merged;
+              });
+            }
+          })());
+
+          // 2. Server Subscribers
+          tasks.push((async () => {
+            const dataSubs = await fetchApiJson('/api/subscribers');
+            if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0 && isMounted) {
               setAllSubscribers(prev => {
                 const subMap = new Map<string, any>();
                 prev.forEach(s => { if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s); });
@@ -1060,22 +1094,18 @@ export default function App() {
                   if (s && s.email) {
                     const key = s.email.trim().toLowerCase();
                     const existing = subMap.get(key);
-                    if (!existing) subMap.set(key, s);
-                    else subMap.set(key, { ...existing, ...s });
+                    subMap.set(key, existing ? { ...existing, ...s } : s);
                   }
                 });
                 return Array.from(subMap.values());
               });
             }
-          }
-        } catch (e) {}
+          })());
 
-        // 3. Fetch scores from Server API (fast and persists guest + subscriber plays)
-        try {
-          const resScores = await fetch('/api/scores');
-          if (resScores.ok && isMounted) {
-            const dataScores = await resScores.json();
-            if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0) {
+          // 3. Server Scores
+          tasks.push((async () => {
+            const dataScores = await fetchApiJson('/api/scores');
+            if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0 && isMounted) {
               setScores(prev => {
                 const scoreMap = new Map<string, PlayerScore>();
                 prev.forEach(s => { if (s && s.id) scoreMap.set(s.id, s); });
@@ -1084,69 +1114,32 @@ export default function App() {
                 });
                 const mergedScores = Array.from(scoreMap.values());
                 mergedScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-                try {
-                  localStorage.setItem('gamecraft_scores', JSON.stringify(mergedScores));
-                } catch (e) {}
+                try { localStorage.setItem('gamecraft_scores', JSON.stringify(mergedScores)); } catch (e) {}
                 return mergedScores;
               });
             }
-          }
-        } catch (e) {}
+          })());
 
-        // Only fetch plays and subscribers from Firestore if Admin AND Authenticated (prevents permission errors)
-        const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
-        if (isAdmin && isFirebaseAuthed) {
-          // 4. Fetch scores (plays) from Firestore
-          const playsSnap = await getDocs(collection(db, 'plays'));
-          if (!playsSnap.empty && isMounted) {
-            const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
-            cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-            setScores(cloudScores);
-            try {
-              localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores));
-            } catch (e) {}
-          }
-
-          // 5. Fetch subscribers from Firestore
-          const subSnap = await getDocs(collection(db, 'subscribers'));
-          if (!subSnap.empty && isMounted) {
-            const firestoreSubs = subSnap.docs.map(d => ({
-              email: d.id,
-              ...d.data()
-            })) as any[];
-            setAllSubscribers(prev => {
-              const subMap = new Map<string, any>();
-              prev.forEach(s => { if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s); });
-              firestoreSubs.forEach(s => {
-                if (s && s.email) {
-                  const key = s.email.trim().toLowerCase();
-                  const existing = subMap.get(key);
-                  if (!existing) subMap.set(key, s);
-                  else subMap.set(key, { ...existing, ...s });
-                }
-              });
-              const merged = Array.from(subMap.values());
-              try { localStorage.setItem('gamecraft_subscribers', JSON.stringify(merged)); } catch (e) {}
-              return merged;
+          // 4. Bureau de Poste (interactions, logs, settings in parallel)
+          tasks.push((async () => {
+            const deletedSet = new Set(getDeletedPostIds());
+            const postMap = new Map<string, PostInteraction>();
+            DEFAULT_POST_INTERACTIONS.forEach((def) => {
+              if (!deletedSet.has(def.id.toLowerCase()) && !deletedSet.has(def.shortCode.toLowerCase())) {
+                postMap.set(def.id, def);
+              }
             });
-          }
-        }
-        // 6. Fetch Bureau de Poste interactions and logs from Server API & Firestore
-        try {
-          const deletedSet = new Set(getDeletedPostIds());
-          const postMap = new Map<string, PostInteraction>();
-          DEFAULT_POST_INTERACTIONS.forEach((def) => {
-            if (!deletedSet.has(def.id.toLowerCase()) && !deletedSet.has(def.shortCode.toLowerCase())) {
-              postMap.set(def.id, def);
-            }
-          });
 
-          let hasServerPosts = false;
-          try {
-            const resPost = await fetch('/api/post-interactions');
-            if (resPost.ok) {
-              const dataPost = await resPost.json();
-              if (dataPost && Array.isArray(dataPost.deletedIds) && dataPost.deletedIds.length > 0) {
+            const [dataPost, fsPostSnap, dataLogs, dataSettings] = await Promise.all([
+              fetchApiJson('/api/post-interactions'),
+              getDocs(collection(db, 'post_interactions')).catch(() => null),
+              fetchApiJson('/api/post-logs'),
+              fetchApiJson('/api/post-settings'),
+            ]);
+
+            let hasServerPosts = false;
+            if (dataPost) {
+              if (Array.isArray(dataPost.deletedIds) && dataPost.deletedIds.length > 0) {
                 addDeletedPostIds(dataPost.deletedIds);
                 dataPost.deletedIds.forEach((dId: string) => {
                   const clean = String(dId || '').toLowerCase().trim();
@@ -1160,7 +1153,7 @@ export default function App() {
                   }
                 });
               }
-              if (dataPost && Array.isArray(dataPost.interactions)) {
+              if (Array.isArray(dataPost.interactions)) {
                 hasServerPosts = true;
                 dataPost.interactions.forEach((item: PostInteraction) => {
                   if (!item || !item.id) return;
@@ -1172,11 +1165,8 @@ export default function App() {
                 });
               }
             }
-          } catch (e) {}
 
-          try {
-            const fsPostSnap = await getDocs(collection(db, 'post_interactions'));
-            if (!fsPostSnap.empty) {
+            if (fsPostSnap && !fsPostSnap.empty) {
               fsPostSnap.docs.forEach((d) => {
                 const pData = deserializeFromFirestore(d.data()) as PostInteraction;
                 if (!pData || !pData.id) return;
@@ -1189,98 +1179,80 @@ export default function App() {
                 }
               });
             }
-          } catch (e) {}
 
-          if (isMounted && (postMap.size > 0 || hasServerPosts || deletedSet.size > 0)) {
-            setPostInteractions((prev) => {
-              const mergedMap = new Map<string, PostInteraction>();
-              postMap.forEach((v, k) => mergedMap.set(k, v));
-              prev.forEach((localItem) => {
-                if (deletedSet.has(localItem.id.toLowerCase())) return;
-                if (hasServerPosts && !mergedMap.has(localItem.id)) return;
-                const existing = mergedMap.get(localItem.id);
-                if (!existing || (localItem.updatedAt || 0) > (existing.updatedAt || 0)) {
-                  mergedMap.set(localItem.id, localItem);
-                }
-              });
-              const mergedList = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-              try {
-                localStorage.setItem('mailclub_post_interactions', JSON.stringify(mergedList));
-              } catch (e) {}
-              const postRoute = extractPostRouteFromUrl();
-              if (postRoute.isPostOffice && postRoute.code) {
-                const foundActive = resolvePostInteractionSynchronously(postRoute.code, mergedList);
-                if (foundActive) setActivePostInteraction(foundActive);
-              }
-              return mergedList;
-            });
-          }
-
-          try {
-            const resLogs = await fetch('/api/post-logs');
-            if (resLogs.ok && isMounted) {
-              const dataLogs = await resLogs.json();
-              if (dataLogs && Array.isArray(dataLogs.logs)) {
-                setPostLogs((prev) => {
-                  const logMap = new Map<string, PostInteractionLog>();
-                  prev.forEach((l) => { if (l && l.id) logMap.set(l.id, l); });
-                  dataLogs.logs.forEach((l: PostInteractionLog) => { if (l && l.id) logMap.set(l.id, l); });
-                  const sortedLogs = Array.from(logMap.values()).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-                  try {
-                    localStorage.setItem('mailclub_post_logs', JSON.stringify(sortedLogs));
-                  } catch (e) {}
-                  return sortedLogs;
-                });
-              }
-            }
-          } catch (e) {}
-          try {
-            const resSettings = await fetch('/api/post-settings');
-            if (resSettings.ok && isMounted) {
-              const dataSettings = await resSettings.json();
-              if (dataSettings?.settings) {
-                setPostSettings((prev) => {
-                  const serverTime = dataSettings.settings.updatedAt || 0;
-                  const localTime = prev.updatedAt || 0;
-                  const chosen =
-                    serverTime >= localTime
-                      ? { ...DEFAULT_POST_OFFICE_SETTINGS, ...dataSettings.settings }
-                      : prev;
-                  try {
-                    localStorage.setItem('mailclub_post_settings', JSON.stringify(chosen));
-                  } catch (e) {}
-                  return chosen;
-                });
-              }
-            }
-          } catch (e) {}
-        } catch (e) {}
-
-        // 7. Fetch Calendrier de l'Avent days, settings, and logs from Server API & Firestore
-        try {
-          const adventMap = new Map<number, AdventDay>();
-          DEFAULT_ADVENT_DAYS.forEach((d) => adventMap.set(d.day, d));
-
-          try {
-            const resAdvDays = await fetch('/api/advent-days');
-            if (resAdvDays.ok) {
-              const dataAdvDays = await resAdvDays.json();
-              if (dataAdvDays && Array.isArray(dataAdvDays.days)) {
-                dataAdvDays.days.forEach((d: AdventDay) => {
-                  if (d && typeof d.day === 'number' && d.day >= 1 && d.day <= 24) {
-                    const existing = adventMap.get(d.day);
-                    if (!existing || (d.updatedAt || 0) >= (existing.updatedAt || 0)) {
-                      adventMap.set(d.day, d);
-                    }
+            if (isMounted && (postMap.size > 0 || hasServerPosts || deletedSet.size > 0)) {
+              setPostInteractions((prev) => {
+                const mergedMap = new Map<string, PostInteraction>();
+                postMap.forEach((v, k) => mergedMap.set(k, v));
+                prev.forEach((localItem) => {
+                  if (deletedSet.has(localItem.id.toLowerCase())) return;
+                  if (hasServerPosts && !mergedMap.has(localItem.id)) return;
+                  const existing = mergedMap.get(localItem.id);
+                  if (!existing || (localItem.updatedAt || 0) > (existing.updatedAt || 0)) {
+                    mergedMap.set(localItem.id, localItem);
                   }
                 });
-              }
+                const mergedList = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                try { localStorage.setItem('mailclub_post_interactions', JSON.stringify(mergedList)); } catch (e) {}
+                const postRoute = extractPostRouteFromUrl();
+                if (postRoute.isPostOffice && postRoute.code) {
+                  const foundActive = resolvePostInteractionSynchronously(postRoute.code, mergedList);
+                  if (foundActive) setActivePostInteraction(foundActive);
+                }
+                return mergedList;
+              });
             }
-          } catch (e) {}
 
-          try {
-            const fsAdvSnap = await getDocs(collection(db, 'advent_days'));
-            if (!fsAdvSnap.empty) {
+            if (dataLogs && Array.isArray(dataLogs.logs) && isMounted) {
+              setPostLogs((prev) => {
+                const logMap = new Map<string, PostInteractionLog>();
+                prev.forEach((l) => { if (l && l.id) logMap.set(l.id, l); });
+                dataLogs.logs.forEach((l: PostInteractionLog) => { if (l && l.id) logMap.set(l.id, l); });
+                const sortedLogs = Array.from(logMap.values()).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+                try { localStorage.setItem('mailclub_post_logs', JSON.stringify(sortedLogs)); } catch (e) {}
+                return sortedLogs;
+              });
+            }
+
+            if (dataSettings?.settings && isMounted) {
+              setPostSettings((prev) => {
+                const serverTime = dataSettings.settings.updatedAt || 0;
+                const localTime = prev.updatedAt || 0;
+                const chosen =
+                  serverTime >= localTime
+                    ? { ...DEFAULT_POST_OFFICE_SETTINGS, ...dataSettings.settings }
+                    : prev;
+                try { localStorage.setItem('mailclub_post_settings', JSON.stringify(chosen)); } catch (e) {}
+                return chosen;
+              });
+            }
+          })());
+
+          // 5. Calendrier de l'Avent (days, settings, logs in parallel)
+          tasks.push((async () => {
+            const adventMap = new Map<number, AdventDay>();
+            DEFAULT_ADVENT_DAYS.forEach((d) => adventMap.set(d.day, d));
+
+            const [dataAdvDays, fsAdvSnap, dataAdvSet, fsSetSnap, dataAdvLogs] = await Promise.all([
+              fetchApiJson('/api/advent-days'),
+              getDocs(collection(db, 'advent_days')).catch(() => null),
+              fetchApiJson('/api/advent-settings'),
+              getDoc(doc(db, 'advent_settings', 'global')).catch(() => null),
+              fetchApiJson('/api/advent-logs'),
+            ]);
+
+            if (dataAdvDays && Array.isArray(dataAdvDays.days)) {
+              dataAdvDays.days.forEach((d: AdventDay) => {
+                if (d && typeof d.day === 'number' && d.day >= 1 && d.day <= 24) {
+                  const existing = adventMap.get(d.day);
+                  if (!existing || (d.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                    adventMap.set(d.day, d);
+                  }
+                }
+              });
+            }
+
+            if (fsAdvSnap && !fsAdvSnap.empty) {
               fsAdvSnap.docs.forEach((docSnap) => {
                 const aData = deserializeFromFirestore(docSnap.data()) as AdventDay;
                 if (aData && typeof aData.day === 'number' && aData.day >= 1 && aData.day <= 24) {
@@ -1291,94 +1263,110 @@ export default function App() {
                 }
               });
             }
-          } catch (e) {}
 
-          if (isMounted && adventMap.size > 0) {
-            setAdventDays((prev) => {
-              const merged = new Map<number, AdventDay>();
-              adventMap.forEach((v, k) => merged.set(k, v));
-              prev.forEach((localDay) => {
-                const existing = merged.get(localDay.day);
-                if (!existing || (localDay.updatedAt || 0) > (existing.updatedAt || 0)) {
-                  merged.set(localDay.day, localDay);
-                }
+            if (isMounted && adventMap.size > 0) {
+              setAdventDays((prev) => {
+                const merged = new Map<number, AdventDay>();
+                adventMap.forEach((v, k) => merged.set(k, v));
+                prev.forEach((localDay) => {
+                  const existing = merged.get(localDay.day);
+                  if (!existing || (localDay.updatedAt || 0) > (existing.updatedAt || 0)) {
+                    merged.set(localDay.day, localDay);
+                  }
+                });
+                const list = Array.from(merged.values()).sort((a, b) => a.day - b.day);
+                try { localStorage.setItem('mailclub_advent_days', JSON.stringify(list)); } catch (e) {}
+                return list;
               });
-              const list = Array.from(merged.values()).sort((a, b) => a.day - b.day);
-              try {
-                localStorage.setItem('mailclub_advent_days', JSON.stringify(list));
-              } catch (e) {}
-              return list;
-            });
-          }
-
-          let remoteAdvSettings: AdventCalendarSettings | null = null;
-          try {
-            const resAdvSet = await fetch('/api/advent-settings');
-            if (resAdvSet.ok) {
-              const dataAdvSet = await resAdvSet.json();
-              if (dataAdvSet?.settings) {
-                remoteAdvSettings = dataAdvSet.settings;
-              }
             }
-          } catch (e) {}
-          try {
-            const fsSetSnap = await getDoc(doc(db, 'advent_settings', 'global'));
-            if (fsSetSnap.exists()) {
+
+            let remoteAdvSettings: AdventCalendarSettings | null = dataAdvSet?.settings || null;
+            if (fsSetSnap && fsSetSnap.exists()) {
               const fsSet = deserializeFromFirestore(fsSetSnap.data()) as AdventCalendarSettings;
               if (!remoteAdvSettings || (fsSet.updatedAt || 0) >= (remoteAdvSettings.updatedAt || 0)) {
                 remoteAdvSettings = fsSet;
               }
             }
-          } catch (e) {}
-          if (isMounted && remoteAdvSettings) {
-            setAdventSettings((prev) => {
-              const chosen =
-                (remoteAdvSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
-                  ? { ...DEFAULT_ADVENT_SETTINGS, ...remoteAdvSettings }
-                  : prev;
-              try {
-                localStorage.setItem('mailclub_advent_settings', JSON.stringify(chosen));
-              } catch (e) {}
-              return chosen;
-            });
-          }
-
-          const advLogMap = new Map<string, AdventOpenLog>();
-          try {
-            const resAdvLogs = await fetch('/api/advent-logs');
-            if (resAdvLogs.ok) {
-              const dataAdvLogs = await resAdvLogs.json();
-              if (dataAdvLogs && Array.isArray(dataAdvLogs.logs)) {
-                dataAdvLogs.logs.forEach((l: AdventOpenLog) => {
-                  if (l && l.id) advLogMap.set(l.id, l);
-                });
-              }
+            if (isMounted && remoteAdvSettings) {
+              setAdventSettings((prev) => {
+                const chosen =
+                  (remoteAdvSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
+                    ? { ...DEFAULT_ADVENT_SETTINGS, ...remoteAdvSettings }
+                    : prev;
+                try { localStorage.setItem('mailclub_advent_settings', JSON.stringify(chosen)); } catch (e) {}
+                return chosen;
+              });
             }
-          } catch (e) {}
-          if (isAdmin && isFirebaseAuthed) {
-            try {
-              const fsLogsSnap = await getDocs(collection(db, 'advent_logs'));
-              if (!fsLogsSnap.empty) {
+
+            if (dataAdvLogs && Array.isArray(dataAdvLogs.logs) && dataAdvLogs.logs.length > 0 && isMounted) {
+              setAdventLogs((prev) => {
+                const merged = new Map<string, AdventOpenLog>();
+                prev.forEach((l) => { if (l && l.id) merged.set(l.id, l); });
+                dataAdvLogs.logs.forEach((l: AdventOpenLog) => { if (l && l.id) merged.set(l.id, l); });
+                const sorted = Array.from(merged.values()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
+                try { localStorage.setItem('mailclub_advent_logs', JSON.stringify(sorted)); } catch (e) {}
+                return sorted;
+              });
+            }
+          })());
+        }
+
+        // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
+        if (isAdmin && isFirebaseAuthed) {
+          tasks.push((async () => {
+            const [playsSnap, subSnap, fsLogsSnap] = await Promise.all([
+              getDocs(collection(db, 'plays')).catch(() => null),
+              getDocs(collection(db, 'subscribers')).catch(() => null),
+              getDocs(collection(db, 'advent_logs')).catch(() => null),
+            ]);
+
+            if (playsSnap && !playsSnap.empty && isMounted) {
+              const cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
+              cloudScores.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+              setScores(cloudScores);
+              try { localStorage.setItem('gamecraft_scores', JSON.stringify(cloudScores)); } catch (e) {}
+            }
+
+            if (subSnap && !subSnap.empty && isMounted) {
+              const firestoreSubs = subSnap.docs.map(d => ({
+                email: d.id,
+                ...d.data()
+              })) as any[];
+              setAllSubscribers(prev => {
+                const subMap = new Map<string, any>();
+                prev.forEach(s => { if (s && s.email) subMap.set(s.email.trim().toLowerCase(), s); });
+                firestoreSubs.forEach(s => {
+                  if (s && s.email) {
+                    const key = s.email.trim().toLowerCase();
+                    const existing = subMap.get(key);
+                    subMap.set(key, existing ? { ...existing, ...s } : s);
+                  }
+                });
+                const merged = Array.from(subMap.values());
+                try { localStorage.setItem('gamecraft_subscribers', JSON.stringify(merged)); } catch (e) {}
+                return merged;
+              });
+            }
+
+            if (fsLogsSnap && !fsLogsSnap.empty && isMounted) {
+              setAdventLogs((prev) => {
+                const merged = new Map<string, AdventOpenLog>();
+                prev.forEach((l) => { if (l && l.id) merged.set(l.id, l); });
                 fsLogsSnap.docs.forEach((d) => {
                   const lData = deserializeFromFirestore(d.data()) as AdventOpenLog;
-                  if (lData && lData.id) advLogMap.set(lData.id, lData);
+                  if (lData && lData.id) merged.set(lData.id, lData);
                 });
-              }
-            } catch (e) {}
-          }
-          if (isMounted && advLogMap.size > 0) {
-            setAdventLogs((prev) => {
-              const merged = new Map<string, AdventOpenLog>();
-              prev.forEach((l) => { if (l && l.id) merged.set(l.id, l); });
-              advLogMap.forEach((v, k) => merged.set(k, v));
-              const sorted = Array.from(merged.values()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
-              try {
-                localStorage.setItem('mailclub_advent_logs', JSON.stringify(sorted));
-              } catch (e) {}
-              return sorted;
-            });
-          }
-        } catch (e) {}
+                const sorted = Array.from(merged.values()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
+                try { localStorage.setItem('mailclub_advent_logs', JSON.stringify(sorted)); } catch (e) {}
+                return sorted;
+              });
+            }
+          })());
+        }
+
+        if (tasks.length > 0) {
+          await Promise.allSettled(tasks);
+        }
       } catch (e) {
         console.warn("Error loading cloud data on startup:", e);
       }

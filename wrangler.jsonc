@@ -1,7 +1,7 @@
 {
   "name": "jeux",
   "main": "cloudflare/worker.js",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-01-01",
   "observability": {
     "enabled": true
   },
@@ -11,7 +11,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/__/auth/*",
-      "/__/firebase/*"
+      "/__/firebase/*",
+      "/api/*"
     ]
   }
 }

@@ -373,19 +373,17 @@ export const LoginScreen: React.FC<{
 
     // Check if admin email
     if (isAdminEmail(cleanEmail)) {
-      try {
-        const res = await fetch('/api/admin/google-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail })
-        });
-        const data = await res.json();
-        if (data.token) {
-          setAdminToken(data.token);
-        }
-      } catch (e) {
-        setAdminToken(`adm_goog_${Date.now()}`);
-      }
+      setAdminToken(`adm_goog_${Date.now()}`);
+      fetch('/api/admin/google-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail })
+      })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data?.token) setAdminToken(data.token);
+        })
+        .catch(() => {});
     } else {
       const accounts = getRegisteredAccounts();
       if (!accounts[cleanEmail]) {
