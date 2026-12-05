@@ -1,0 +1,331 @@
+2026-12-05T09:27:44.545Z	Initializing build environment...
+2026-12-05T09:28:01.950Z	Success: Finished initializing build environment
+2026-12-05T09:28:02.816Z	Cloning repository...
+2026-12-05T09:28:04.685Z	No build output detected to cache. Skipping.
+2026-12-05T09:28:04.685Z	No dependencies detected to cache. Skipping.
+2026-12-05T09:28:04.688Z	Detected the following tools from environment: bun@1.4.4, nodejs@24.22.1
+2026-12-05T09:28:04.689Z	Installing project dependencies: bun install
+2026-12-05T09:28:04.855Z	bun install v1.4.4 (38afee6c8)
+2026-12-05T09:28:04.863Z	Resolving dependencies
+2026-12-05T09:28:09.163Z	Resolved, downloaded and extracted [1715]
+2026-12-05T09:28:12.606Z	Saved lockfile
+2026-12-05T09:28:12.607Z	
+2026-12-05T09:28:12.607Z	+ @fontsource/fraunces@5.3.0
+2026-12-05T09:28:12.607Z	+ @fontsource/jetbrains-mono@5.3.0
+2026-12-05T09:28:12.607Z	+ @fontsource/plus-jakarta-sans@5.3.0
+2026-12-05T09:28:12.607Z	+ @google/genai@2.32.0 (v3.7.0 available)
+2026-12-05T09:28:12.607Z	+ @tailwindcss/vite@4.3.5
+2026-12-05T09:28:12.608Z	+ @types/canvas-confetti@1.9.0
+2026-12-05T09:28:12.608Z	+ @types/express@4.17.25 (v5.0.6 available)
+2026-12-05T09:28:12.608Z	+ @types/file-saver@2.0.7
+2026-12-05T09:28:12.609Z	+ @types/node@22.20.7 (v26.6.11 available)
+2026-12-05T09:28:12.609Z	+ @types/nodemailer@8.0.2
+2026-12-05T09:28:12.609Z	+ @types/qrcode@1.5.6
+2026-12-05T09:28:12.609Z	+ @vitejs/plugin-react@5.2.0 (v6.3.1 available)
+2026-12-05T09:28:12.610Z	+ autoprefixer@10.7.1
+2026-12-05T09:28:12.610Z	+ canvas-confetti@1.9.4
+2026-12-05T09:28:12.610Z	+ dotenv@17.4.2 (v18.0.10 available)
+2026-12-05T09:28:12.610Z	+ esbuild@0.25.12 (v0.28.2 available)
+2026-12-05T09:28:12.610Z	+ express@4.22.3 (v5.3.0 available)
+2026-12-05T09:28:12.610Z	+ file-saver@2.0.5
+2026-12-05T09:28:12.610Z	+ firebase@12.19.0 (v13.4.0 available)
+2026-12-05T09:28:12.611Z	+ html-to-image@1.11.13
+2026-12-05T09:28:12.611Z	+ jspdf@4.2.1
+2026-12-05T09:28:12.611Z	+ jszip@3.10.2
+2026-12-05T09:28:12.611Z	+ lucide-react@0.546.0 (v1.88.0 available)
+2026-12-05T09:28:12.611Z	+ motion@12.43.0 (v15.0.1 available)
+2026-12-05T09:28:12.611Z	+ nodemailer@10.6.3
+2026-12-05T09:28:12.611Z	+ pdfjs-dist@3.11.174 (v6.5.438 available)
+2026-12-05T09:28:12.611Z	+ qrcode@1.5.4
+2026-12-05T09:28:12.611Z	+ react@19.3.1
+2026-12-05T09:28:12.612Z	+ react-dom@19.3.1
+2026-12-05T09:28:12.612Z	+ tailwindcss@4.3.5
+2026-12-05T09:28:12.612Z	+ tsx@4.23.15
+2026-12-05T09:28:12.612Z	+ typescript@5.8.3 (v7.0.2 available)
+2026-12-05T09:28:12.612Z	+ vite@6.4.6 (v8.4.1 available)
+2026-12-05T09:28:12.612Z	+ xlsx@0.18.5
+2026-12-05T09:28:12.612Z	
+2026-12-05T09:28:12.612Z	401 packages installed [7.78s]
+2026-12-05T09:28:12.615Z	
+2026-12-05T09:28:12.615Z	Blocked 4 postinstalls. Run `bun pm untrusted` for details.
+2026-12-05T09:28:12.765Z	Executing user build command: npm install && npm run build
+2026-12-05T09:28:25.793Z	
+2026-12-05T09:28:25.794Z	removed 52 packages, and audited 366 packages in 13s
+2026-12-05T09:28:25.794Z	
+2026-12-05T09:28:25.794Z	47 packages are looking for funding
+2026-12-05T09:28:25.794Z	  run `npm fund` for details
+2026-12-05T09:28:26.033Z	
+2026-12-05T09:28:26.033Z	6 high severity vulnerabilities
+2026-12-05T09:28:26.033Z	
+2026-12-05T09:28:26.034Z	To address all issues possible (including breaking changes), run:
+2026-12-05T09:28:26.034Z	  npm audit fix --force
+2026-12-05T09:28:26.034Z	
+2026-12-05T09:28:26.034Z	Some issues need review, and may require choosing
+2026-12-05T09:28:26.034Z	a different dependency.
+2026-12-05T09:28:26.034Z	
+2026-12-05T09:28:26.034Z	Run `npm audit` for details.
+2026-12-05T09:28:26.340Z	
+2026-12-05T09:28:26.340Z	> react-example@0.0.0 build
+2026-12-05T09:28:26.340Z	> vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+2026-12-05T09:28:26.340Z	
+2026-12-05T09:28:26.607Z	vite v6.4.6 building for production...
+2026-12-05T09:28:26.677Z	transforming...
+2026-12-05T09:28:34.762Z	✓ 2124 modules transformed.
+2026-12-05T09:28:35.165Z	node_modules/pdfjs-dist/build/pdf.js (1982:23): Use of eval in "node_modules/pdfjs-dist/build/pdf.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+2026-12-05T09:28:35.481Z	rendering chunks...
+2026-12-05T09:28:37.186Z	computing gzip size...
+2026-12-05T09:28:37.291Z	dist/index.html                                                         1.64 kB │ gzip:     0.70 kB
+2026-12-05T09:28:37.292Z	dist/assets/plus-jakarta-sans-vietnamese-400-normal-Cg2kxhWu.woff2      4.10 kB
+2026-12-05T09:28:37.293Z	dist/assets/plus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2      4.14 kB
+2026-12-05T09:28:37.293Z	dist/assets/plus-jakarta-sans-vietnamese-600-normal-Y4VTTRme.woff2      4.20 kB
+2026-12-05T09:28:37.294Z	dist/assets/plus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2      4.27 kB
+2026-12-05T09:28:37.294Z	dist/assets/jetbrains-mono-greek-500-normal-JpySY46c.woff2              4.28 kB
+2026-12-05T09:28:37.294Z	dist/assets/plus-jakarta-sans-vietnamese-500-normal-DiU8zqi-.woff2      4.28 kB
+2026-12-05T09:28:37.295Z	dist/assets/jetbrains-mono-greek-700-normal-C6CZE3T8.woff2              4.30 kB
+2026-12-05T09:28:37.295Z	dist/assets/jetbrains-mono-greek-600-normal-H7WoG9Et.woff2              4.31 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-cyrillic-700-normal-BWTpRfYl.woff2           5.34 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-cyrillic-500-normal-DmUKJPL_.woff2           5.36 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-cyrillic-600-normal-EVf6-Yzo.woff2           5.38 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-vietnamese-700-normal-BDLVIk2r.woff          5.45 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff          5.48 kB
+2026-12-05T09:28:37.297Z	dist/assets/jetbrains-mono-vietnamese-600-normal-OWROknRo.woff          5.48 kB
+2026-12-05T09:28:37.298Z	dist/assets/plus-jakarta-sans-vietnamese-400-normal-B8TCSmUq.woff       5.60 kB
+2026-12-05T09:28:37.298Z	dist/assets/plus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff       5.69 kB
+2026-12-05T09:28:37.299Z	dist/assets/jetbrains-mono-greek-700-normal-DEigVDxa.woff               5.70 kB
+2026-12-05T09:28:37.299Z	dist/assets/jetbrains-mono-greek-600-normal-mc2nkWzM.woff               5.70 kB
+2026-12-05T09:28:37.299Z	dist/assets/jetbrains-mono-greek-500-normal-D7SFKleX.woff               5.72 kB
+2026-12-05T09:28:37.299Z	dist/assets/plus-jakarta-sans-vietnamese-600-normal-5YsyKbU1.woff       5.74 kB
+2026-12-05T09:28:37.299Z	dist/assets/plus-jakarta-sans-vietnamese-700-normal-BCh_uG_5.woff       5.78 kB
+2026-12-05T09:28:37.299Z	dist/assets/plus-jakarta-sans-vietnamese-500-normal-CvE5C8T-.woff       5.79 kB
+2026-12-05T09:28:37.299Z	dist/assets/jetbrains-mono-cyrillic-700-normal-CEoEElIJ.woff            7.02 kB
+2026-12-05T09:28:37.299Z	dist/assets/jetbrains-mono-cyrillic-600-normal-8K4wrrwR.woff            7.02 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff            7.02 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-700-normal-CZipNAKV.woff2          7.47 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2          7.51 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2          7.53 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff          10.30 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff          10.32 kB
+2026-12-05T09:28:37.300Z	dist/assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff          10.34 kB
+2026-12-05T09:28:37.300Z	dist/assets/plus-jakarta-sans-latin-ext-400-normal-D127hM_v.woff2      10.59 kB
+2026-12-05T09:28:37.300Z	dist/assets/plus-jakarta-sans-latin-ext-800-normal-B6BjB2Ju.woff2      10.80 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-ext-500-normal-9VZagAe1.woff2      10.86 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-ext-600-normal-DQgPU_Cg.woff2      10.90 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-ext-700-normal-BajbvANd.woff2      11.01 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-400-normal-Dhut76fR.woff2          11.82 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-800-normal-CusIZhrK.woff2          11.90 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-600-normal-DLTa1BUW.woff2          12.19 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-700-normal-CfpNZvy6.woff2          12.24 kB
+2026-12-05T09:28:37.301Z	dist/assets/plus-jakarta-sans-latin-500-normal-Bf-nb4oT.woff2          12.31 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-ext-400-normal-2ppkqaOR.woff       15.31 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-ext-800-normal-BPkb-LBK.woff       15.41 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-ext-600-normal-B0WRRYJ1.woff       15.61 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-ext-700-normal-8-d-IyIQ.woff       15.62 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-ext-500-normal-CqEEAICU.woff       15.62 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-400-normal-BDKaGhyp.woff           15.73 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-800-normal-BRNHt2w0.woff           15.78 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-600-normal-BR_Ojra4.woff           16.08 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-500-normal-DYtqi0QS.woff           16.12 kB
+2026-12-05T09:28:37.302Z	dist/assets/plus-jakarta-sans-latin-700-normal-DqEcQeE5.woff           16.14 kB
+2026-12-05T09:28:37.302Z	dist/assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2             21.83 kB
+2026-12-05T09:28:37.303Z	dist/assets/jetbrains-mono-latin-600-normal-C8RAYTDA.woff2             21.86 kB
+2026-12-05T09:28:37.303Z	dist/assets/jetbrains-mono-latin-700-normal-BYuf6tUa.woff2             21.91 kB
+2026-12-05T09:28:37.303Z	dist/assets/jetbrains-mono-latin-600-normal-BfsvjouI.woff              28.18 kB
+2026-12-05T09:28:37.303Z	dist/assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff              28.21 kB
+2026-12-05T09:28:37.303Z	dist/assets/jetbrains-mono-latin-700-normal-D3wTyLJW.woff              28.21 kB
+2026-12-05T09:28:37.303Z	dist/assets/user_snail_mascot_1789733276616-Z4NX3-tz.jpg              520.45 kB
+2026-12-05T09:28:37.303Z	dist/assets/post_vault_brass_1795943877224-Bog6LhyL.jpg               911.26 kB
+2026-12-05T09:28:37.303Z	dist/assets/post_office_counter_1795943877340-fDm48zB-.jpg          1,029.99 kB
+2026-12-05T09:28:37.304Z	dist/assets/index-DPN0Xjgc.css                                        231.66 kB │ gzip:    57.01 kB
+2026-12-05T09:28:37.304Z	dist/assets/purify.es-C5sFdLyp.js                                      32.02 kB │ gzip:    12.43 kB
+2026-12-05T09:28:37.304Z	dist/assets/index.es-BlbyAsiZ.js                                      159.74 kB │ gzip:    53.54 kB
+2026-12-05T09:28:37.304Z	dist/assets/html2canvas.esm-QH1iLAAe.js                               202.38 kB │ gzip:    48.04 kB
+2026-12-05T09:28:37.304Z	dist/assets/index-BJt_92aS.js                                       4,053.67 kB │ gzip: 1,027.97 kB
+2026-12-05T09:28:37.309Z	
+2026-12-05T09:28:37.310Z	(!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-05T09:28:37.310Z	- Using dynamic import() to code-split the application
+2026-12-05T09:28:37.310Z	- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+2026-12-05T09:28:37.310Z	- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+2026-12-05T09:28:37.310Z	✓ built in 10.66s
+2026-12-05T09:28:37.426Z	
+2026-12-05T09:28:37.426Z	  dist/server.cjs       80.2kb
+2026-12-05T09:28:37.427Z	  dist/server.cjs.map  132.9kb
+2026-12-05T09:28:37.427Z	
+2026-12-05T09:28:37.427Z	⚡ Done in 10ms
+2026-12-05T09:28:37.435Z	Success: Build command completed
+2026-12-05T09:28:37.633Z	Executing user deploy command: npx wrangler deploy
+2026-12-05T09:28:38.597Z	npm warn exec The following package was not found and will be installed: wrangler@4.171.0
+2026-12-05T09:28:47.227Z	npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-05T09:28:51.731Z	
+2026-12-05T09:28:51.732Z	 ⛅️ wrangler 4.171.0
+2026-12-05T09:28:51.732Z	────────────────────
+2026-12-05T09:28:51.821Z	
+2026-12-05T09:28:51.821Z	Detected Project Settings:
+2026-12-05T09:28:51.822Z	 - Worker Name: jeux
+2026-12-05T09:28:51.822Z	 - Framework: Vite
+2026-12-05T09:28:51.822Z	 - Build Command: npm run build
+2026-12-05T09:28:51.822Z	 - Output Directory: dist
+2026-12-05T09:28:51.822Z	
+2026-12-05T09:28:51.822Z	? Do you want to modify these settings?
+2026-12-05T09:28:51.822Z	🤖 Using fallback value in non-interactive context: no
+2026-12-05T09:28:51.842Z	
+2026-12-05T09:28:51.846Z	📦 Install packages:
+2026-12-05T09:28:51.846Z	 - wrangler (devDependency)
+2026-12-05T09:28:51.846Z	 - @cloudflare/vite-plugin (devDependency)
+2026-12-05T09:28:51.846Z	
+2026-12-05T09:28:51.846Z	📝 Update package.json scripts:
+2026-12-05T09:28:51.846Z	 - "deploy": "npm run build && wrangler deploy"
+2026-12-05T09:28:51.847Z	 - "preview": "npm run build && wrangler dev"
+2026-12-05T09:28:51.847Z	
+2026-12-05T09:28:51.847Z	📄 Create wrangler.jsonc:
+2026-12-05T09:28:51.848Z	  {
+2026-12-05T09:28:51.850Z	    "$schema": "node_modules/wrangler/config-schema.json",
+2026-12-05T09:28:51.850Z	    "name": "jeux",
+2026-12-05T09:28:51.851Z	    "compatibility_date": "2026-12-01",
+2026-12-05T09:28:51.851Z	    "observability": {
+2026-12-05T09:28:51.851Z	      "enabled": true
+2026-12-05T09:28:51.851Z	    },
+2026-12-05T09:28:51.851Z	    "assets": {
+2026-12-05T09:28:51.851Z	      "not_found_handling": "single-page-application"
+2026-12-05T09:28:51.851Z	    }
+2026-12-05T09:28:51.851Z	  }
+2026-12-05T09:28:51.852Z	
+2026-12-05T09:28:51.852Z	🛠️  Configuring project for Vite
+2026-12-05T09:28:51.852Z	
+2026-12-05T09:28:51.852Z	? Proceed with setup?
+2026-12-05T09:28:51.852Z	🤖 Using fallback value in non-interactive context: yes
+2026-12-05T09:29:01.674Z	├ Adding Wrangler files to the .gitignore file
+2026-12-05T09:29:01.675Z	│ updated .gitignore file
+2026-12-05T09:29:01.675Z	│
+2026-12-05T09:29:01.675Z	[build] Running: npm run build
+2026-12-05T09:29:01.820Z	[build] 
+2026-12-05T09:29:01.820Z	[build] > react-example@0.0.0 build
+2026-12-05T09:29:01.820Z	[build] > vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+2026-12-05T09:29:01.820Z	[build] 
+2026-12-05T09:29:01.820Z	[build] 
+2026-12-05T09:29:03.146Z	[build] vite v6.4.6 building for production...
+2026-12-05T09:29:03.147Z	[build] 
+2026-12-05T09:29:03.189Z	[build] transforming...
+2026-12-05T09:29:03.189Z	[build] 
+2026-12-05T09:29:10.975Z	[build] ✓ 2124 modules transformed.
+2026-12-05T09:29:10.976Z	[build] 
+2026-12-05T09:29:11.386Z	[build] node_modules/pdfjs-dist/build/pdf.js (1982:23): Use of eval in "node_modules/pdfjs-dist/build/pdf.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+2026-12-05T09:29:11.390Z	[build] 
+2026-12-05T09:29:12.171Z	[build] rendering chunks...
+2026-12-05T09:29:12.171Z	[build] 
+2026-12-05T09:29:13.643Z	[build] computing gzip size...
+2026-12-05T09:29:13.643Z	[build] 
+2026-12-05T09:29:14.040Z	[build] dist/.assetsignore                                                      0.02 kB
+2026-12-05T09:29:14.040Z	[build] 
+2026-12-05T09:29:14.041Z	[build] dist/wrangler.json                                                      1.24 kB │ gzip:     0.62 kB
+2026-12-05T09:29:14.041Z	[build] dist/index.html                                                         1.64 kB │ gzip:     0.70 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-400-normal-Cg2kxhWu.woff2      4.10 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2      4.14 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-600-normal-Y4VTTRme.woff2      4.20 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2      4.27 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-500-normal-DiU8zqi-.woff2      4.28 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-500-normal-JpySY46c.woff2              4.28 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-700-normal-C6CZE3T8.woff2              4.30 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-600-normal-H7WoG9Et.woff2              4.31 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-700-normal-BWTpRfYl.woff2           5.34 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-500-normal-DmUKJPL_.woff2           5.36 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-600-normal-EVf6-Yzo.woff2           5.38 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-vietnamese-700-normal-BDLVIk2r.woff          5.45 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff          5.48 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-vietnamese-600-normal-OWROknRo.woff          5.48 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-400-normal-B8TCSmUq.woff       5.60 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff       5.69 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-700-normal-DEigVDxa.woff               5.70 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-600-normal-mc2nkWzM.woff               5.70 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-greek-500-normal-D7SFKleX.woff               5.72 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-600-normal-5YsyKbU1.woff       5.74 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-700-normal-BCh_uG_5.woff       5.78 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/plus-jakarta-sans-vietnamese-500-normal-CvE5C8T-.woff       5.79 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-700-normal-CEoEElIJ.woff            7.02 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-600-normal-8K4wrrwR.woff            7.02 kB
+2026-12-05T09:29:14.041Z	[build] dist/assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff            7.02 kB
+2026-12-05T09:29:14.047Z	[build] dist/assets/jetbrains-mono-latin-ext-700-normal-CZipNAKV.woff2          7.47 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2          7.51 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2          7.53 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff          10.30 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff          10.32 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff          10.34 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-400-normal-D127hM_v.woff2      10.59 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-800-normal-B6BjB2Ju.woff2      10.80 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-500-normal-9VZagAe1.woff2      10.86 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-600-normal-DQgPU_Cg.woff2      10.90 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-700-normal-BajbvANd.woff2      11.01 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-400-normal-Dhut76fR.woff2          11.82 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-800-normal-CusIZhrK.woff2          11.90 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-600-normal-DLTa1BUW.woff2          12.19 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-700-normal-CfpNZvy6.woff2          12.24 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-500-normal-Bf-nb4oT.woff2          12.31 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-400-normal-2ppkqaOR.woff       15.31 kB
+2026-12-05T09:29:14.048Z	[build] dist/assets/plus-jakarta-sans-latin-ext-800-normal-BPkb-LBK.woff       15.41 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-ext-600-normal-B0WRRYJ1.woff       15.61 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-ext-700-normal-8-d-IyIQ.woff       15.62 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-ext-500-normal-CqEEAICU.woff       15.62 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-400-normal-BDKaGhyp.woff           15.73 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-800-normal-BRNHt2w0.woff           15.78 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-600-normal-BR_Ojra4.woff           16.08 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-500-normal-DYtqi0QS.woff           16.12 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/plus-jakarta-sans-latin-700-normal-DqEcQeE5.woff           16.14 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2             21.83 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-600-normal-C8RAYTDA.woff2             21.86 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-700-normal-BYuf6tUa.woff2             21.91 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-600-normal-BfsvjouI.woff              28.18 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff              28.21 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/jetbrains-mono-latin-700-normal-D3wTyLJW.woff              28.21 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/user_snail_mascot_1789733276616-Z4NX3-tz.jpg              520.45 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/post_vault_brass_1795943877224-Bog6LhyL.jpg               911.26 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/post_office_counter_1795943877340-fDm48zB-.jpg          1,029.99 kB
+2026-12-05T09:29:14.049Z	[build] dist/assets/index-DPN0Xjgc.css                                        231.66 kB │ gzip:    57.01 kB
+2026-12-05T09:29:14.050Z	[build] dist/assets/purify.es-C5sFdLyp.js                                      32.02 kB │ gzip:    12.43 kB
+2026-12-05T09:29:14.050Z	[build] dist/assets/index.es-BlbyAsiZ.js                                      159.74 kB │ gzip:    53.54 kB
+2026-12-05T09:29:14.050Z	[build] dist/assets/html2canvas.esm-QH1iLAAe.js                               202.38 kB │ gzip:    48.04 kB
+2026-12-05T09:29:14.050Z	[build] dist/assets/index-BJt_92aS.js                                       4,053.67 kB │ gzip: 1,027.97 kB
+2026-12-05T09:29:14.050Z	[build] ✓ built in 10.89s
+2026-12-05T09:29:14.050Z	[build] 
+2026-12-05T09:29:14.050Z	[build] 
+2026-12-05T09:29:14.050Z	[build] (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-05T09:29:14.050Z	[build] - Using dynamic import() to code-split the application
+2026-12-05T09:29:14.050Z	[build] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+2026-12-05T09:29:14.058Z	[build] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+2026-12-05T09:29:14.058Z	[build] 
+2026-12-05T09:29:14.177Z	[build] 
+2026-12-05T09:29:14.177Z	[build]   dist/server.cjs       80.2kb
+2026-12-05T09:29:14.177Z	[build]   dist/server.cjs.map  132.9kb
+2026-12-05T09:29:14.177Z	[build] 
+2026-12-05T09:29:14.177Z	[build] ⚡ Done in 10ms
+2026-12-05T09:29:14.178Z	[build] 
+2026-12-05T09:29:14.187Z	Using redirected Wrangler configuration.
+2026-12-05T09:29:14.187Z	 - Configuration being used: "dist/wrangler.json"
+2026-12-05T09:29:14.187Z	 - Original user's configuration: "wrangler.jsonc"
+2026-12-05T09:29:14.187Z	 - Deploy configuration file: ".wrangler/deploy/config.json"
+2026-12-05T09:29:14.656Z	🌀 Building list of assets...
+2026-12-05T09:29:14.657Z	✨ Read 111 files from the assets directory /opt/buildhome/repo/dist
+2026-12-05T09:29:14.762Z	🌀 Starting asset upload...
+2026-12-05T09:29:15.506Z	🌀 Found 6 new or modified static assets to upload. Proceeding with upload...
+2026-12-05T09:29:15.507Z	+ /index.html
+2026-12-05T09:29:15.507Z	+ /server.cjs.map
+2026-12-05T09:29:15.507Z	+ /assets/aistudio/image_0fafb3c8.png
+2026-12-05T09:29:15.507Z	+ /assets/index.es-BlbyAsiZ.js
+2026-12-05T09:29:15.507Z	+ /server.cjs
+2026-12-05T09:29:15.507Z	+ /assets/index-BJt_92aS.js
+2026-12-05T09:29:16.179Z	Uploaded 2 of 6 assets
+2026-12-05T09:29:16.255Z	Uploaded 4 of 6 assets
+2026-12-05T09:29:17.386Z	Uploaded 6 of 6 assets
+2026-12-05T09:29:17.386Z	✨ Success! Uploaded 6 files (101 already uploaded) (1.88 sec)
+2026-12-05T09:29:17.386Z	
+2026-12-05T09:29:17.401Z	Total Upload: 0.33 KiB / gzip: 0.24 KiB
+2026-12-05T09:29:18.309Z	Uploaded jeux (3.77 sec)
+2026-12-05T09:29:18.695Z	Deployed jeux triggers (0.39 sec)
+2026-12-05T09:29:18.695Z	  https://jeux.stickyandkawaii.workers.dev
+2026-12-05T09:29:18.695Z	Current Version ID: deae6ef0-fc65-47e3-9143-819506683d71
+2026-12-05T09:29:18.697Z	
+2026-12-05T09:29:18.697Z	Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+2026-12-05T09:29:18.782Z	Success: Deploy command completed
+2026-12-05T09:29:18.786Z	Skipping build output cache as it's not supported for your project
+2026-12-05T09:29:18.787Z	Uploading to dependency cache
+2026-12-05T09:29:18.790Z	No package-lock.json, pnpm-lock.yaml, yarn.lock, bun.lock, or bun.lockb! Build caching not supported
+2026-12-05T09:29:18.792Z	Failed to upload dependencies to build cache. Skipping.
+2026-12-05T09:29:19.013Z	✨ Success! Build completed.

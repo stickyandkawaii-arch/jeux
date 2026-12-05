@@ -102,8 +102,17 @@ const safeUpdateDoc = (reference: any, data: any) => {
 };
 
 // Initialize Firebase App safely
-console.log("Initializing Firebase for project:", firebaseConfig.projectId);
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+const isCustomAuthHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'jeux.stickyandkawaii.eu' ||
+    window.location.hostname === 'www.jeux.stickyandkawaii.eu');
+
+const effectiveFirebaseConfig = isCustomAuthHost
+  ? { ...firebaseConfig, authDomain: window.location.hostname }
+  : firebaseConfig;
+
+console.log("Initializing Firebase for project:", effectiveFirebaseConfig.projectId);
+const app = getApps().length === 0 ? initializeApp(effectiveFirebaseConfig) : getApp();
 
 // Initialize Firestore with custom database ID if defined in firebase-applet-config
 export const db: Firestore = (firebaseConfig as any).firestoreDatabaseId
