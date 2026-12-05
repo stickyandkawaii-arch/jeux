@@ -182,7 +182,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // ==========================================================
   if (isAdmin && adminView === 'create') {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] font-postal-sans text-[#1E1B18] flex flex-col">
+      <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col">
         <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
 
         <div className="bg-white border-b border-[#E5DDD0]">
@@ -235,7 +235,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
     if (activeInteraction.isDraft && !isAdmin) {
       return (
-        <div className="min-h-screen bg-[#FAF7F2] font-postal-sans flex flex-col">
+        <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col">
           <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
           <main className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center space-y-4">
@@ -261,7 +261,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
     }
 
     return (
-      <div className="min-h-screen bg-[#FAF7F2] font-postal-sans flex flex-col overflow-x-clip">
+      <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col overflow-x-clip">
         <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
 
         {/* Clean Responsive Top Navigation Bar */}
@@ -383,7 +383,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // MAIN BUREAU DE POSTE HUB (VISITOR / MEMBER / ADMIN STUDIO)
   // ==========================================================
   return (
-    <div className="min-h-screen bg-[#FAF7F2] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
       <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
 
       {/* 3-Zone Responsive Top Bar Contract */}

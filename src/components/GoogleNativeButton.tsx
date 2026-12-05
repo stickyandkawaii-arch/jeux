@@ -35,7 +35,8 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
       }
       if (err?.code === 'auth/unauthorized-domain') {
         if (onError) {
-          onError(new Error("Ce domaine n'est pas encore autorisé dans Firebase Auth. Utilisez votre e-mail et mot de passe ou finalisez la configuration Firebase."));
+          const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+          onError(new Error(`Le domaine « ${currentHost} » n'est pas encore autorisé dans Firebase Auth (Console Firebase > Authentication > Paramètres > Domaines autorisés). Utilisez votre e-mail et mot de passe en attendant.`));
         }
         return;
       }

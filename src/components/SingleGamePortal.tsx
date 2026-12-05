@@ -419,7 +419,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       }
 
       console.warn("Google Auth notice:", err);
-      setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
+      if (err?.code === 'auth/unauthorized-domain') {
+        const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(`Le domaine « ${currentHost} » n'est pas encore autorisé dans Firebase Auth. Utilisez votre e-mail en attendant.`);
+      } else {
+        setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
+      }
     }
   };
 

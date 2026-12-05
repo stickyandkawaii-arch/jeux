@@ -141,7 +141,8 @@ export async function loginAdminWithGoogle(): Promise<{ success: boolean; email?
     if (err.code === 'auth/popup-blocked') {
       return { success: false, error: "La fenêtre de connexion Google a été bloquée par le navigateur. Veuillez autoriser les popups." };
     } else if (err.code === 'auth/unauthorized-domain') {
-      return { success: false, error: "Domaine non autorisé dans Firebase Auth. Veuillez choisir votre compte dans la liste ou utiliser la connexion par mot de passe." };
+      const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+      return { success: false, error: `Le domaine « ${currentHost} » n'est pas encore autorisé dans Firebase Auth (Console Firebase > Authentication > Paramètres > Domaines autorisés). Utilisez la connexion par mot de passe en attendant.` };
     }
     return { success: false, error: err.message || "Échec de la connexion Google." };
   }

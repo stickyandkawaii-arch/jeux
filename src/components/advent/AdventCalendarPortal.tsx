@@ -438,7 +438,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#FFF9FB] font-postal-sans text-[#4A2E35] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#4A2E35] flex flex-col overflow-x-clip">
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
