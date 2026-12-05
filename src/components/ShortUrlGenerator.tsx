@@ -475,22 +475,34 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
             </div>
 
             {/* Practical Setup Guide (OVH, Hostinger, WordPress) */}
-            <div className="bg-white p-4 rounded-xl border border-purple-100 text-xs text-slate-700 space-y-2">
+            <div className="bg-white p-4 rounded-xl border border-purple-100 text-xs text-slate-700 space-y-2.5">
               <div className="font-extrabold text-purple-900 flex items-center gap-1.5">
                 <Info className="w-4 h-4 text-purple-600 shrink-0" />
-                <span>Comment relier ton domaine stickyandkawaii.eu à ce studio ? (3 solutions simples)</span>
+                <span>Comment relier stickyandkawaii.eu/#avent et stickyandkawaii.eu/#poste ?</span>
               </div>
               <ul className="space-y-1.5 text-[11px] list-disc list-inside text-slate-600 font-medium pl-1">
                 <li>
-                  <strong className="text-slate-800">Solution 1 (Recommandée - Sous-domaine) :</strong> Chez ton hébergeur (OVH, Hostinger, Gandi), crée une redirection web ou CNAME de <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l'adresse publique du studio.
+                  <strong className="text-slate-800">Accès direct sur stickyandkawaii.eu (#avent, #poste, #p=..., #g=...) :</strong> Comme <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu</code> est hébergé sur ta boutique principale, colle ce script dans le <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">&lt;head&gt;</code> de <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu</code> pour ouvrir l’appli directement sur <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu/#avent</code> et <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu/#poste</code>.
                 </li>
                 <li>
-                  <strong className="text-slate-800">Solution 2 (Page sur ton site existant) :</strong> Sur ton site <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu/gazette</code>, colle le code Iframe fourni pour intégrer les jeux directement dans ta mise en page.
-                </li>
-                <li>
-                  <strong className="text-slate-800">Solution 3 (Redirection transparente 301/302) :</strong> Configure une redirection de domaine avec conservation des paramètres d'URL (Hash) vers ce salon.
+                  <strong className="text-slate-800">Sous-domaine :</strong> Chez ton hébergeur, fais pointer <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l’adresse publique du studio.
                 </li>
               </ul>
+              <button
+                type="button"
+                onClick={() => {
+                  const snippet = `<script>(function(){var r=/^#(avent|poste|p=|g=|i=|play=|game=)/i;function openApp(){if(!r.test(location.hash||''))return;var f=document.getElementById('sk-app-frame');var target='https://jeux.stickyandkawaii.eu/'+location.hash;if(!f){document.documentElement.style.overflow='hidden';f=document.createElement('iframe');f.id='sk-app-frame';f.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#fff;';f.allow='clipboard-write';document.body.innerHTML='';document.body.appendChild(f);}f.src=target;}window.addEventListener('DOMContentLoaded',openApp);window.addEventListener('hashchange',openApp);window.addEventListener('message',function(e){if(e.data&&e.data.type==='sticky_hash_sync'&&typeof e.data.hash==='string'){if(location.hash!==e.data.hash)history.replaceState(null,'',e.data.hash||'#');}});})();</script>`;
+                  copyText(snippet, 'main_domain_bridge');
+                }}
+                className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {copiedKey === 'main_domain_bridge' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Code className="w-3.5 h-3.5" />}
+                <span>
+                  {copiedKey === 'main_domain_bridge'
+                    ? 'Script copié pour stickyandkawaii.eu !'
+                    : 'Copier le script pour stickyandkawaii.eu/#avent et /#poste'}
+                </span>
+              </button>
             </div>
           </div>
         )}

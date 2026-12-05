@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { Search, ShoppingCart, ChevronDown, Menu, X, ExternalLink } from 'lucide-react';
+import { Search, ShoppingCart, ChevronDown, Menu, X } from 'lucide-react';
 
 export interface OfficialShopHeaderProps {
   currentUserEmail?: string | null;
   isSubscriber?: boolean;
+  onOpenMailClub?: () => void;
+  onOpenGames?: () => void;
+  onOpenPostOffice?: () => void;
+  onOpenAdvent?: () => void;
 }
 
 export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
@@ -33,12 +37,26 @@ export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
   return `Abonne-toi au Club ${monthPrefixes[nextMonthIndex]} jusqu'au ${lastDayStr}-${monthNum}`;
 }
 
-export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentUserEmail, isSubscriber }) => {
+export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
+  currentUserEmail,
+  isSubscriber,
+  onOpenMailClub,
+}) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
-  const [mobileGazetteOpen, setMobileGazetteOpen] = useState(false);
   const isMemberConnected = Boolean(currentUserEmail) || Boolean(isSubscriber);
   const bannerText = getMonthlyGazetteBannerText();
+
+  const handleGoMailClub = () => {
+    setMobileMenuOpen(false);
+    if (onOpenMailClub) {
+      onOpenMailClub();
+    } else if ((window as any).__onOpenMailClub) {
+      (window as any).__onOpenMailClub();
+    } else {
+      window.location.hash = '#mailclub';
+    }
+  };
 
   return (
     <header className="w-full bg-white border-b border-stone-200/80 font-sans shrink-0 z-40 select-none">
@@ -100,7 +118,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
         </div>
       </div>
 
-      <nav className="hidden md:flex items-center justify-center gap-5 lg:gap-9 pb-6 pt-3 text-xs lg:text-sm font-bold tracking-wider text-[#3D2E39]">
+      <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-6 pt-3 font-menu-jost text-[16px] lg:text-[18px] font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
@@ -122,90 +140,39 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             className="flex items-center gap-1 hover:text-[#4C2882] transition-colors py-1"
           >
             <span>BOUTIQUE</span>
-            <ChevronDown className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
+            <ChevronDown className="w-4 h-4 text-stone-600 group-hover:text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
           </a>
           {/* BOUTIQUE DROPDOWN */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-56 z-50 animate-fade-in">
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-60 z-50 animate-fade-in font-menu-jost">
             <a
               href="https://stickyandkawaii.eu/produits"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[16px] font-bold text-stone-700 transition-colors"
             >
               Tous les produits
             </a>
             <a
               href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[16px] font-bold text-stone-700 transition-colors"
             >
               Hors collections
             </a>
             <a
               href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
-              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-700 transition-colors"
+              className="block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-[16px] font-bold text-stone-700 transition-colors"
             >
               Anciennes collections
             </a>
           </div>
         </div>
 
-        {/* LE MAIL CLUB WITH SUBMENU */}
-        <div className="relative group">
-          <button
-            type="button"
-            onClick={() => {
-              if ((window as any).__onOpenMailClub) {
-                (window as any).__onOpenMailClub();
-              } else {
-                window.location.hash = '#mailclub';
-              }
-            }}
-            className="flex items-center gap-1 text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent"
-          >
-            <span>LE MAIL CLUB</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#4C2882] transition-transform duration-200 group-hover:rotate-180" />
-          </button>
-          {/* LE MAIL CLUB DROPDOWN */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-stone-200 rounded-xl shadow-xl py-2 px-2 w-64 z-50 animate-fade-in text-left">
-            <button
-              type="button"
-              onClick={() => {
-                if ((window as any).__onOpenMailClub) {
-                  (window as any).__onOpenMailClub();
-                } else {
-                  window.location.hash = '#mailclub';
-                }
-              }}
-              className="w-full text-left block py-2 px-3 hover:bg-purple-50 hover:text-[#4C2882] rounded-lg text-xs font-bold text-stone-800 transition-colors cursor-pointer"
-            >
-              💌 Présentation & Formules Mail Club
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if ((window as any).__onOpenGames) {
-                  (window as any).__onOpenGames();
-                } else {
-                  window.location.hash = '';
-                }
-              }}
-              className="w-full text-left block py-2 px-3 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-            >
-              🎮 Salon des Jeux en ligne
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if ((window as any).__onOpenPostOffice) {
-                  (window as any).__onOpenPostOffice();
-                } else {
-                  window.location.hash = '#poste';
-                }
-              }}
-              className="w-full text-left block py-2 px-3 hover:bg-amber-50 text-[#9B2335] rounded-lg text-xs font-bold transition-colors cursor-pointer"
-            >
-              📬 Bureau de Poste Virtuel
-            </button>
-          </div>
-        </div>
+        {/* LE MAIL CLUB DIRECT LINK */}
+        <button
+          type="button"
+          onClick={handleGoMailClub}
+          className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent"
+        >
+          LE MAIL CLUB
+        </button>
 
         <a
           href="https://blog.stickyandkawaii.eu"
@@ -226,7 +193,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
-        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in text-sm font-bold text-stone-800">
+        <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in font-menu-jost text-[18px] font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882]"
@@ -261,19 +228,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
               <div className="pl-3 pt-1 space-y-1 border-l-2 border-stone-300 ml-2">
                 <a
                   href="https://stickyandkawaii.eu/produits"
-                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[16px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Tous les produits
                 </a>
                 <a
                   href="https://stickyandkawaii.eu/cat%C3%A9gorie/hors-collections"
-                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[16px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Hors collections
                 </a>
                 <a
                   href="https://stickyandkawaii.eu/cat%C3%A9gorie/ancienne-collection"
-                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-[#4C2882]"
+                  className="block py-1.5 px-2 text-[16px] font-semibold text-stone-700 hover:text-[#4C2882]"
                 >
                   • Anciennes collections
                 </a>
@@ -281,52 +248,14 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({ currentU
             )}
           </div>
 
-          {/* MOBILE MAIL CLUB ACCORDION / LINKS */}
-          <div className="rounded-lg bg-stone-100/70 p-2 space-y-1">
-            <div className="flex items-center justify-between px-2 py-1">
-              <a
-                href="https://www.patreon.com/c/Stickyandkawaii62"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-rose-600 font-extrabold flex items-center gap-1.5"
-              >
-                <span>MAIL CLUB</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setMobileGazetteOpen(!mobileGazetteOpen)}
-                className="p-1 text-stone-500 hover:text-stone-900"
-              >
-                <ChevronDown className={`w-4 h-4 transition-transform ${mobileGazetteOpen ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-            {mobileGazetteOpen && (
-              <div className="pl-3 pt-1 space-y-1 border-l-2 border-rose-300 ml-2">
-                <a
-                  href="https://www.patreon.com/c/Stickyandkawaii62"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block py-1.5 px-2 text-xs font-semibold text-stone-700 hover:text-rose-600"
-                >
-                  • S'abonner sur Patreon 🐌
-                </a>
-                <a
-                  href="https://jeux.stickyandkawaii.eu/"
-                  className="block py-1.5 px-2 text-xs font-semibold text-rose-600 font-bold"
-                >
-                  • Salon des Jeux en ligne 🎮
-                </a>
-                <a
-                  href="https://jeux.stickyandkawaii.eu/#poste"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block py-1.5 px-2 text-xs font-semibold text-[#9B2335] font-bold"
-                >
-                  • Bureau de Poste Virtuel 📬
-                </a>
-              </div>
-            )}
-          </div>
+          {/* MOBILE LE MAIL CLUB DIRECT LINK */}
+          <button
+            type="button"
+            onClick={handleGoMailClub}
+            className="w-full text-left block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882] font-extrabold cursor-pointer"
+          >
+            LE MAIL CLUB
+          </button>
 
           <a
             href="https://jeux.stickyandkawaii.eu/#avent"

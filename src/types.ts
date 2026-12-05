@@ -448,6 +448,7 @@ export interface MailClubFormula {
   ctaLabel: string;
   ctaUrl: string;
   highlighted?: boolean;
+  hideImage?: boolean;
 }
 
 export interface MailClubPrincipleStep {
@@ -455,11 +456,14 @@ export interface MailClubPrincipleStep {
   description: string;
 }
 
+export type MailClubSectionId = 'hero' | 'what_is' | 'principle' | 'formulas' | 'spaces';
+
 export interface MailClubPageSettings {
   heroEyebrow?: string;
   heroTitle: string;
   heroSubtitle: string;
   heroImageUrl?: string;
+  hideHeroImage?: boolean;
   whatIsTitle: string;
   whatIsText: string;
   whatIsHighlights: string[];
@@ -471,6 +475,8 @@ export interface MailClubPageSettings {
   formulas: MailClubFormula[];
   spacesTitle?: string;
   spacesSubtitle?: string;
+  sectionsOrder?: MailClubSectionId[];
+  hiddenSections?: MailClubSectionId[];
   updatedAt?: number;
 }
 

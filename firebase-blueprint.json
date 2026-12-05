@@ -225,6 +225,7 @@
         "heroTitle": { "type": "string", "required": true },
         "heroSubtitle": { "type": "string", "required": true },
         "heroImageUrl": { "type": "string" },
+        "hideHeroImage": { "type": "boolean" },
         "whatIsTitle": { "type": "string", "required": true },
         "whatIsText": { "type": "string", "required": true },
         "whatIsHighlights": { "type": "array" },
@@ -236,6 +237,8 @@
         "formulas": { "type": "array" },
         "spacesTitle": { "type": "string" },
         "spacesSubtitle": { "type": "string" },
+        "sectionsOrder": { "type": "array" },
+        "hiddenSections": { "type": "array" },
         "updatedAt": { "type": "number" }
       },
       "accessControl": {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog } from './types';
+import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
@@ -17,11 +17,15 @@ import { VisitorPortalView } from './components/VisitorPortalView';
 import { LoginScreen } from './components/SubscriberViews';
 import { PostOfficePortal } from './components/postoffice/PostOfficePortal';
 import { AdventCalendarPortal } from './components/advent/AdventCalendarPortal';
+import { MailClubPage } from './components/mailclub/MailClubPage';
+import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore } from './firebase';
+import { extractMailClubRoute } from './utils/mailClubRoute';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
+import { AdminChangelogModal } from './components/AdminChangelogModal';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
@@ -59,6 +63,7 @@ function extractPostRouteFromUrl(): { isPostOffice: boolean; code: string | null
   if (typeof window === 'undefined') return { isPostOffice: false, code: null };
   const hash = window.location.hash || '';
   const search = window.location.search || '';
+  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
   const rawHash = hash.replace(/^#\/?/, '').trim();
 
   if (rawHash) {
@@ -82,6 +87,17 @@ function extractPostRouteFromUrl(): { isPostOffice: boolean; code: string | null
     }
   }
 
+  if (pathname) {
+    const lowPath = pathname.toLowerCase();
+    if (lowPath === 'poste') {
+      return { isPostOffice: true, code: null };
+    }
+    if (lowPath.startsWith('poste/')) {
+      const code = decodeURIComponent(pathname.slice(6)).trim();
+      return { isPostOffice: true, code: code || null };
+    }
+  }
+
   if (search) {
     const s = new URLSearchParams(search);
     const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
@@ -100,6 +116,7 @@ function extractAdventRouteFromUrl(): { isAdvent: boolean; day: number | null } 
   if (typeof window === 'undefined') return { isAdvent: false, day: null };
   const hash = window.location.hash || '';
   const search = window.location.search || '';
+  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
   const rawHash = hash.replace(/^#\/?/, '').trim();
 
   const parseDayNum = (val: string | null): number | null => {
@@ -125,6 +142,16 @@ function extractAdventRouteFromUrl(): { isAdvent: boolean; day: number | null } 
           return { isAdvent: true, day: parseDayNum(aventParam) };
         }
       }
+    }
+  }
+
+  if (pathname) {
+    const lowPath = pathname.toLowerCase();
+    if (lowPath === 'avent') {
+      return { isAdvent: true, day: null };
+    }
+    if (lowPath.startsWith('avent/')) {
+      return { isAdvent: true, day: parseDayNum(pathname.slice(6)) };
     }
   }
 
@@ -235,7 +262,8 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
   if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
     return null;
   }
-  if (extractPostRouteFromUrl().isPostOffice || extractAdventRouteFromUrl().isAdvent) {
+  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
+  if (extractPostRouteFromUrl().isPostOffice || extractAdventRouteFromUrl().isAdvent || hash.toLowerCase().includes('mailclub') || pathname.toLowerCase().includes('mailclub')) {
     return null;
   }
 
@@ -256,7 +284,7 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
       else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
       else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
       else if (rawHash.startsWith('game-')) code = rawHash;
-      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', 'avent', ''].includes(rawHash.toLowerCase())) {
+      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', 'avent', 'mailclub', 'mail-club', 'presentation', 'formules', ''].includes(rawHash.toLowerCase())) {
         code = rawHash;
       }
     }
@@ -408,6 +436,15 @@ function sanitizeGameItem(g: GameItem): GameItem {
 }
 
 export default function App() {
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
+  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub'>(() => {
+    if (typeof window !== 'undefined') {
+      if (extractPostRouteFromUrl().isPostOffice) return 'poste';
+      if (extractAdventRouteFromUrl().isAdvent) return 'avent';
+      if (extractMailClubRoute()) return 'mailclub';
+    }
+    return 'games';
+  });
   const [games, setGames] = useState<GameItem[]>(() => {
     const map = new Map<string, GameItem>();
 
@@ -630,11 +667,6 @@ export default function App() {
   });
 
   // BUREAU DE POSTE VIRTUEL & CALENDRIER DE L'AVENT SUB-APPLICATIONS STATE
-  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent'>(() => {
-    if (extractPostRouteFromUrl().isPostOffice) return 'poste';
-    if (extractAdventRouteFromUrl().isAdvent) return 'avent';
-    return 'games';
-  });
   const [postInteractions, setPostInteractions] = useState<PostInteraction[]>(() =>
     loadInitialPostInteractions()
   );
@@ -669,7 +701,43 @@ export default function App() {
     return DEFAULT_POST_OFFICE_SETTINGS;
   });
 
-  // CALENDRIER DE L'AVENT STATE
+  const [mailClubSettings, setMailClubSettings] = useState<MailClubPageSettings>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_page_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_MAIL_CLUB_SETTINGS, ...parsed };
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_MAIL_CLUB_SETTINGS;
+  });
+
+  const handleSaveMailClubSettings = async (nextSettings: MailClubPageSettings) => {
+    const withTs: MailClubPageSettings = {
+      ...nextSettings,
+      updatedAt: Date.now(),
+    };
+    setMailClubSettings(withTs);
+    try {
+      localStorage.setItem('mailclub_page_settings', JSON.stringify(withTs));
+    } catch (e) {}
+    try {
+      await fetch('/api/mailclub-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: withTs }),
+      });
+    } catch (e) {}
+    if (isFirebaseAuthed) {
+      try {
+        await setDoc(doc(db, 'mail_club_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
+      } catch (e) {
+        console.warn("Could not save mail_club_settings to Firestore:", e);
+      }
+    }
+  };
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -1311,6 +1379,30 @@ export default function App() {
           })());
         }
 
+        // 5b. Mail Club page settings sync
+        tasks.push((async () => {
+          const [dataMailClub, fsMailClubSnap] = await Promise.all([
+            fetchApiJson('/api/mailclub-settings'),
+            getDoc(doc(db, 'mail_club_settings', 'default')).catch(() => null),
+          ]);
+          let remoteSettings: MailClubPageSettings | null = dataMailClub?.settings || null;
+          if (fsMailClubSnap && fsMailClubSnap.exists()) {
+            const fsData = deserializeFromFirestore(fsMailClubSnap.data()) as MailClubPageSettings;
+            if (fsData && (fsData.updatedAt || 0) >= (remoteSettings?.updatedAt || 0)) {
+              remoteSettings = fsData;
+            }
+          }
+          if (remoteSettings && isMounted) {
+            setMailClubSettings((prev) => {
+              const chosen = (remoteSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
+                ? { ...DEFAULT_MAIL_CLUB_SETTINGS, ...remoteSettings }
+                : prev;
+              try { localStorage.setItem('mailclub_page_settings', JSON.stringify(chosen)); } catch (e) {}
+              return chosen;
+            });
+          }
+        })());
+
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
         if (isAdmin && isFirebaseAuthed) {
           tasks.push((async () => {
@@ -1689,6 +1781,12 @@ export default function App() {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
 
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'sticky_hash_sync', hash }, '*');
+        }
+      } catch (e) {}
+
       // 0. Handle Bureau de Poste Virtuel URLs (#poste, #p=JANVIER, #poste/JANVIER)
       const postRoute = extractPostRouteFromUrl();
       if (postRoute.isPostOffice) {
@@ -1717,14 +1815,13 @@ export default function App() {
         return;
       }
 
-      // 0b. Handle Calendrier de l'Avent URLs (#avent, #avent/1..24, ?avent=N)
-      const adventRoute = extractAdventRouteFromUrl();
-      if (adventRoute.isAdvent) {
+      // 0c. Handle Mail Club presentation URLs (#mailclub, ?mailclub)
+      if (extractMailClubRoute()) {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActivePostInteraction(null);
-        setSubApp('avent');
-        setActiveAdventDayNum(adventRoute.day);
+        setActiveAdventDayNum(null);
+        setSubApp('mailclub');
         return;
       }
 
@@ -2478,6 +2575,16 @@ export default function App() {
     } catch (e) {}
   };
 
+  const handleOpenMailClub = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('mailclub');
+    window.location.hash = '#mailclub';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
   const handleOpenPostOffice = () => {
     setPlayingGame(null);
     setSharedImageViewing(null);
@@ -2497,6 +2604,18 @@ export default function App() {
     window.location.hash = '#avent';
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
+
+  // Expose global navigators for Header components
+  if (typeof window !== 'undefined') {
+    (window as any).__onOpenMailClub = handleOpenMailClub;
+    (window as any).__onOpenPostOffice = handleOpenPostOffice;
+    (window as any).__onOpenAdvent = handleOpenAdvent;
+    (window as any).__onOpenGames = () => {
+      setSubApp('games');
+      setPlayingGame(null);
+      window.location.hash = '';
+    };
+  }
 
   const stripUndefinedFields = <T extends Record<string, any>>(obj: T): T => {
     const clean: Record<string, any> = {};
@@ -2731,6 +2850,24 @@ export default function App() {
           </div>
         )}
       </>
+    );
+  }
+
+  if (subApp === 'mailclub') {
+    return (
+      <MailClubPage
+        settings={mailClubSettings}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onSaveSettings={handleSaveMailClubSettings}
+        onSwitchToGames={() => {
+          setSubApp('games');
+          window.location.hash = '';
+        }}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToAdvent={handleOpenAdvent}
+        onOpenLoginModal={() => setShowPostLoginModal(true)}
+      />
     );
   }
 
@@ -3300,6 +3437,8 @@ export default function App() {
         setCurrentUserEmail={setCurrentUserEmail}
         onSwitchToPostOffice={handleOpenPostOffice}
         onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToMailClub={handleOpenMailClub}
+        onOpenChangelog={() => setShowChangelogModal(true)}
         onManualCloudSync={handleManualCloudSync}
         onManualCloudRestore={handleManualCloudRestore}
         isSyncingCloud={isSyncingCloud}
@@ -3929,7 +4068,12 @@ export default function App() {
           onRestore={handleManualCloudRestore}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
+          onOpenChangelog={() => setShowChangelogModal(true)}
         />
+      )}
+
+      {showChangelogModal && isAdminEmail(currentUserEmail) && (
+        <AdminChangelogModal onClose={() => setShowChangelogModal(false)} />
       )}
 
       {/* BOUTON REVENIR EN HAUT DE PAGE */}

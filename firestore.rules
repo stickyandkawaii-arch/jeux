@@ -270,11 +270,11 @@ service cloud.firestore {
           'principleTitle', 'formulasTitle', 'formulas'
         ]) &&
         data.keys().hasOnly([
-          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl',
+          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'hideHeroImage',
           'whatIsTitle', 'whatIsText', 'whatIsHighlights',
           'principleTitle', 'principleSubtitle', 'principleSteps',
           'formulasTitle', 'formulasSubtitle', 'formulas',
-          'spacesTitle', 'spacesSubtitle', 'updatedAt'
+          'spacesTitle', 'spacesSubtitle', 'sectionsOrder', 'hiddenSections', 'updatedAt'
         ]) &&
         data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
         data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
@@ -286,12 +286,15 @@ service cloud.firestore {
         data.formulas[0] is map &&
         (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160)) &&
         (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('hideHeroImage' in data) || data.hideHeroImage is bool) &&
         (!('whatIsHighlights' in data) || (data.whatIsHighlights is list && data.whatIsHighlights.size() <= 12)) &&
         (!('principleSubtitle' in data) || (data.principleSubtitle is string && data.principleSubtitle.size() <= 600)) &&
         (!('principleSteps' in data) || (data.principleSteps is list && data.principleSteps.size() <= 8)) &&
         (!('formulasSubtitle' in data) || (data.formulasSubtitle is string && data.formulasSubtitle.size() <= 600)) &&
         (!('spacesTitle' in data) || (data.spacesTitle is string && data.spacesTitle.size() <= 240)) &&
         (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 600)) &&
+        (!('sectionsOrder' in data) || (data.sectionsOrder is list && data.sectionsOrder.size() <= 10)) &&
+        (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 10)) &&
         (!('updatedAt' in data) || data.updatedAt is number);
     }
 

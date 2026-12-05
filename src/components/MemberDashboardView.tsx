@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GameItem, PlayerScore } from '../types';
-import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X, Mail, Calendar } from 'lucide-react';
+import { Play, Trophy, LogOut, Sparkles, Gamepad2, History, Clock, User, AlertTriangle, CheckCircle2, ShieldAlert, Heart, Lock, Sword, LayoutGrid, X, Mail } from 'lucide-react';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -263,16 +263,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
               </button>
             )}
 
-            {onOpenAdvent && (
-              <button
-                type="button"
-                onClick={onOpenAdvent}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#1B4332] hover:text-[#B91C1C] flex items-center gap-1.5 transition-colors"
-              >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>Calendrier de l’Avent</span>
-              </button>
-            )}
           </nav>
         </div>
       </div>

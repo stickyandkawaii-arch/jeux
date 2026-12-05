@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Cloud, UploadCloud, DownloadCloud, RefreshCw, Clock, AlertTriangle, FileDown, FileUp, Database } from 'lucide-react';
+import { Cloud, UploadCloud, DownloadCloud, RefreshCw, Clock, AlertTriangle, FileDown, FileUp, Database, FileText } from 'lucide-react';
 import { formatLastSyncTime } from '../services/cloudSync';
 
 interface CloudSyncBarProps {
@@ -10,6 +10,7 @@ interface CloudSyncBarProps {
   onRestore: () => Promise<void>;
   onExportJson: () => void;
   onImportJson: (file: File) => Promise<void>;
+  onOpenChangelog?: () => void;
 }
 
 export const CloudSyncBar: React.FC<CloudSyncBarProps> = ({
@@ -19,7 +20,8 @@ export const CloudSyncBar: React.FC<CloudSyncBarProps> = ({
   onBackup,
   onRestore,
   onExportJson,
-  onImportJson
+  onImportJson,
+  onOpenChangelog
 }) => {
   const [showConfirmRestore, setShowConfirmRestore] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -186,6 +188,17 @@ export const CloudSyncBar: React.FC<CloudSyncBarProps> = ({
               )}
               <span>{isImporting ? 'Importation...' : 'Importer JSON'}</span>
             </button>
+
+            {onOpenChangelog && (
+              <button
+                onClick={onOpenChangelog}
+                className="px-3.5 py-1.5 rounded-xl font-extrabold text-xs bg-white hover:bg-purple-50 active:scale-95 text-purple-800 border border-purple-200 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+                title="Voir, compléter et exporter tous les changements depuis le Bureau de Poste"
+              >
+                <FileText className="w-3.5 h-3.5 text-purple-600" />
+                <span>Journal & Export</span>
+              </button>
+            )}
 
           </div>
 

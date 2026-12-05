@@ -1,7 +1,15 @@
-import { MailClubPageSettings } from '../types';
-import heroMailClubImg from '../assets/images/hero_mail_club_1796465111020.jpg';
-import formulaLettreImg from '../assets/images/formula_lettre_mail_club_1796465111403.jpg';
-import formulaClubImg from '../assets/images/formula_club_mail_club_1796465111186.jpg';
+import { MailClubPageSettings, MailClubSectionId } from '../types';
+import heroMailClubImg from '../assets/images/post_office_counter_1795943877340.jpg';
+import formulaLettreImg from '../assets/images/musketeer_snail_1789732501420.jpg';
+import formulaClubImg from '../assets/images/gazette_three_musketeers_badge_1789733760238.jpg';
+
+export const DEFAULT_MAIL_CLUB_SECTION_ORDER: MailClubSectionId[] = [
+  'hero',
+  'what_is',
+  'principle',
+  'formulas',
+  'spaces',
+];
 
 export const DEFAULT_MAIL_CLUB_IMAGES = {
   hero: heroMailClubImg,
@@ -10,6 +18,8 @@ export const DEFAULT_MAIL_CLUB_IMAGES = {
 };
 
 export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
+  sectionsOrder: DEFAULT_MAIL_CLUB_SECTION_ORDER,
+  hiddenSections: [],
   heroEyebrow: 'Le Mail Club · Courrier mensuel illustré',
   heroTitle: 'Chaque mois, une enveloppe illustrée et ses surprises dans ta boîte aux lettres.',
   heroSubtitle:

@@ -1081,16 +1081,16 @@ async function startServer() {
     }
   });
 
-  app.get("/api/mail-club-settings", (req, res) => {
+  const handleGetMailClubSettings = (req: any, res: any) => {
     try {
       const settings = loadSharedMailClubSettings();
       res.json({ success: true, settings });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
-  });
+  };
 
-  app.post("/api/mail-club-settings", (req, res) => {
+  const handlePostMailClubSettings = (req: any, res: any) => {
     try {
       const incoming = req.body?.settings || req.body;
       if (!incoming || typeof incoming !== "object") {
@@ -1102,7 +1102,12 @@ async function startServer() {
       console.error("Error in POST /api/mail-club-settings:", err);
       res.status(500).json({ success: false, error: err.message });
     }
-  });
+  };
+
+  app.get("/api/mail-club-settings", handleGetMailClubSettings);
+  app.get("/api/mailclub-settings", handleGetMailClubSettings);
+  app.post("/api/mail-club-settings", handlePostMailClubSettings);
+  app.post("/api/mailclub-settings", handlePostMailClubSettings);
 
   // =========================================================================
   // CALENDRIER DE L'AVENT ENDPOINTS

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Mail, Calendar } from 'lucide-react';
+import { Users, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Mail } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
@@ -13,6 +13,7 @@ interface HeaderProps {
   onOpenLoginModal?: () => void;
   onSwitchToPostOffice?: () => void;
   onSwitchToAdvent?: () => void;
+  onSwitchToMailClub?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -29,6 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLoginModal,
   onSwitchToPostOffice,
   onSwitchToAdvent,
+  onSwitchToMailClub,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -145,7 +147,13 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <div className="shrink-0 z-30 w-full">
       {/* 1. OFFICIAL SHOP HEADER (BANNER + LARGE LOGO + SHOP MENU) */}
-      <OfficialShopHeader />
+      <OfficialShopHeader
+        currentUserEmail={currentUserEmail}
+        onOpenMailClub={onSwitchToMailClub}
+        onOpenPostOffice={onSwitchToPostOffice}
+        onOpenAdvent={onSwitchToAdvent}
+        onOpenGames={() => setActiveTab('games')}
+      />
 
       {/* 2. SOUS-MENU ÉDITORIAL UNIFIÉ (JEUX / POSTE / CALENDRIER / MON COMPTE) */}
       <div className="bg-white border-b border-[#E5DDD0] font-postal-sans">
@@ -271,14 +279,13 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {onSwitchToAdvent && (
+            {onSwitchToMailClub && (
               <button
                 type="button"
-                onClick={onSwitchToAdvent}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#1B4332] hover:text-[#B91C1C] flex items-center gap-1.5 transition-colors"
+                onClick={onSwitchToMailClub}
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#4C2882] hover:text-[#6E3BB5] flex items-center gap-1.5 font-bold transition-colors"
               >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>Calendrier de l’Avent</span>
+                <span>💌 Le Mail Club</span>
               </button>
             )}
           </nav>
