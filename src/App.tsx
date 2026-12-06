@@ -1833,6 +1833,17 @@ export default function App() {
         return;
       }
 
+      // 0b. Handle Calendrier de l'Avent URLs (#avent, #avent/1, /avent, ?avent)
+      const adventRoute = extractAdventRouteFromUrl();
+      if (adventRoute.isAdvent) {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(adventRoute.day);
+        setSubApp('avent');
+        return;
+      }
+
       // 0c. Handle Mail Club presentation URLs (#mailclub, ?mailclub)
       if (extractMailClubRoute()) {
         setSharedImageViewing(null);
@@ -2831,6 +2842,7 @@ export default function App() {
             window.location.hash = '';
           }}
           onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToMailClub={handleOpenMailClub}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
           onPlayGame={(game) => {
             setActiveAdventDayNum(null);

@@ -41,6 +41,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   currentUserEmail,
   isSubscriber,
   onOpenMailClub,
+  onOpenAdvent,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
@@ -55,6 +56,18 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       (window as any).__onOpenMailClub();
     } else {
       window.location.hash = '#mailclub';
+    }
+  };
+
+  const handleGoAdvent = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    if (onOpenAdvent) {
+      onOpenAdvent();
+    } else if ((window as any).__onOpenAdvent) {
+      (window as any).__onOpenAdvent();
+    } else {
+      window.location.hash = '#avent';
     }
   };
 
@@ -128,6 +141,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         <a
           href="https://jeux.stickyandkawaii.eu/#avent"
+          onClick={handleGoAdvent}
           className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
         >
           CALENDRIER DE L'AVENT
@@ -258,7 +272,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
           <a
             href="https://jeux.stickyandkawaii.eu/#avent"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={handleGoAdvent}
             className="block py-2.5 px-3 rounded-xl bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#BE185D] border border-[#F9A8D4] font-bold"
           >
             CALENDRIER DE L’AVENT 🎄
