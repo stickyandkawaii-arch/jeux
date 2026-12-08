@@ -100,7 +100,6 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
     {
       id: 'nov-1',
       name: 'Planche Timbres & Cachets d’Atelier',
-      kicker: 'Nouvelle collection · Stickers vinyle',
       description:
         'Une planche illustrée aux détails dorés pour décorer tes lettres, carnets et colis avec charme.',
       priceLabel: '5,50 €',
@@ -113,7 +112,6 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
     {
       id: 'nov-2',
       name: 'Coffret Papeterie Douceur',
-      kicker: 'Édition atelier · Enveloppes & cartes',
       description:
         'Un assortiment inédit de cartes postales illustrées et stickers assortis prêt à poster ou offrir.',
       priceLabel: '16,90 €',
@@ -126,7 +124,6 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
     {
       id: 'nov-3',
       name: 'Pochette Mystère de Saison',
-      kicker: 'Série limitée · Surprises papier',
       description:
         'Un condensé de petites créations exclusives choisies avec soin pour prolonger la magie à la maison.',
       priceLabel: '24,90 €',
@@ -139,7 +136,6 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
     {
       id: 'nov-4',
       name: 'Le Calendrier d’Après Noël',
-      kicker: 'Édition festive · 7 pochettes',
       description:
         'Prolonge les fêtes avec sept enveloppes illustrées remplies de papeterie surprise à ouvrir chaque jour.',
       priceLabel: '24,90 €',

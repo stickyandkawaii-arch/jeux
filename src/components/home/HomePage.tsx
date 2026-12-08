@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ShoppingBag,
@@ -720,6 +720,72 @@ const UniverseSceneBanner: React.FC<{
         {/* Top pointer */}
         <polygon points="154,20 166,20 160,31" fill="#F7C95C" />
       </svg>
+    </div>
+  );
+};
+
+const AdaptiveHeroImage: React.FC<{
+  src: string;
+  alt: string;
+  onError: () => void;
+}> = ({ src, alt, onError }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(
+    null
+  );
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    setNaturalSize(null);
+  }, [src]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setBoxSize({ w: rect.width, h: rect.height });
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [src]);
+
+  let sizeClass = 'max-w-full max-h-full w-auto h-auto';
+  if (naturalSize && boxSize && boxSize.w > 0 && boxSize.h > 0) {
+    const imgRatio = naturalSize.w / naturalSize.h;
+    const boxRatio = boxSize.w / boxSize.h;
+    sizeClass =
+      imgRatio >= boxRatio
+        ? 'w-full h-auto max-h-full'
+        : 'h-full w-auto max-w-full';
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="w-full h-full flex items-center justify-center"
+    >
+      <img
+        src={src}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+          }
+        }}
+        onError={onError}
+        className={`${sizeClass} object-contain rounded-2xl shadow-sm hover:scale-[1.02] transition-transform`}
+      />
     </div>
   );
 };
@@ -1707,7 +1773,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="px-4 sm:px-8 pt-2 pb-2 flex flex-col sm:flex-row sm:items-end justify-between gap-2 text-center sm:text-left relative">
-            <div className="space-y-0.5 max-w-2xl mx-auto sm:mx-0">
+            <div className="space-y-0.5 w-full">
               <h2
                 className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
                   isWinter ? 'text-[#21463A]' : 'text-[#6E3B63]'
@@ -1716,7 +1782,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {blockData.vitrineTitle}
               </h2>
               {blockData.vitrineSubtitle && (
-                <p className="text-xs text-[#5C534A]">
+                <p className="text-sm text-[#5C534A]">
                   {tutoieLegacyHomeText(blockData.vitrineSubtitle)}
                 </p>
               )}
@@ -1815,11 +1881,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {product.name}
                       </h3>
                       {product.subtitle && (
-                        <p className="text-[11px] font-medium text-[#3A6B5C] leading-snug">
+                        <p className="text-[13px] font-medium text-[#3A6B5C] leading-snug">
                           {product.subtitle}
                         </p>
                       )}
-                      <span className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-semibold text-[#C83E4D] group-hover:underline">
+                      <span className="inline-flex items-center gap-1 pt-0.5 text-[13px] font-semibold text-[#C83E4D] group-hover:underline">
                         <span>Commander</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
@@ -2221,28 +2287,28 @@ export const HomePage: React.FC<HomePageProps> = ({
       >
         <div
           className={`grid grid-cols-1 ${
-            showHeroImage ? 'md:grid-cols-12' : ''
-          } items-center`}
+            showHeroImage ? 'md:grid-cols-12 items-stretch' : 'items-center'
+          }`}
         >
-          {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON LEFT) - SEAMLESS WHITE BG, NO SEPARATOR LINE */}
+          {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON LEFT) - ADAPTS TO TEXT BLOCK HEIGHT */}
           {showHeroImage && imageOnLeft && (
-            <div className="hidden md:flex md:col-span-5 xl:col-span-4 h-full items-center justify-center p-4 md:p-6 xl:p-8">
-              <img
-                src={heroImgUrl as string}
-                alt={blockData.heroTitle || 'Sticky & Kawaii'}
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
-                }
-                className="max-h-[340px] xl:max-h-[380px] w-auto max-w-full object-contain rounded-2xl shadow-sm hover:scale-[1.02] transition-transform"
-              />
+            <div className="hidden md:block md:col-span-5 relative">
+              <div className="absolute inset-0 p-4 md:p-6 xl:p-8 flex items-center justify-center">
+                <AdaptiveHeroImage
+                  src={heroImgUrl as string}
+                  alt={blockData.heroTitle || 'Sticky & Kawaii'}
+                  onError={() =>
+                    setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                  }
+                />
+              </div>
             </div>
           )}
 
           {/* MAIN CONTENT COLUMN */}
           <div
             className={`${
-              showHeroImage ? 'md:col-span-7 xl:col-span-8' : 'w-full'
+              showHeroImage ? 'md:col-span-7' : 'w-full'
             } p-5 sm:p-7 md:p-8 xl:p-10 flex flex-col justify-center gap-3.5 sm:gap-4 relative`}
           >
             {isWinter && (
@@ -2273,7 +2339,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {blockData.heroSubtitle && (
               <RichTextRenderer
                 content={tutoieLegacyHomeText(blockData.heroSubtitle)}
-                paragraphClassName="text-xs sm:text-sm lg:text-base text-[#5C534A] leading-relaxed"
+                paragraphClassName="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed"
                 className="w-full"
               />
             )}
@@ -2301,18 +2367,18 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           </div>
 
-          {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON RIGHT) - SEAMLESS WHITE BG, NO SEPARATOR LINE */}
+          {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON RIGHT) - ADAPTS TO TEXT BLOCK HEIGHT */}
           {showHeroImage && !imageOnLeft && (
-            <div className="hidden md:flex md:col-span-5 xl:col-span-4 h-full items-center justify-center p-4 md:p-6 xl:p-8">
-              <img
-                src={heroImgUrl as string}
-                alt={blockData.heroTitle || 'Sticky & Kawaii'}
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
-                }
-                className="max-h-[340px] xl:max-h-[380px] w-auto max-w-full object-contain rounded-2xl shadow-sm hover:scale-[1.02] transition-transform"
-              />
+            <div className="hidden md:block md:col-span-5 relative">
+              <div className="absolute inset-0 p-4 md:p-6 xl:p-8 flex items-center justify-center">
+                <AdaptiveHeroImage
+                  src={heroImgUrl as string}
+                  alt={blockData.heroTitle || 'Sticky & Kawaii'}
+                  onError={() =>
+                    setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                  }
+                />
+              </div>
             </div>
           )}
         </div>
@@ -2340,7 +2406,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
-          <div className="max-w-2xl space-y-0.5">
+          <div className="flex-1 min-w-0 space-y-0.5">
             <h2
               className={`font-editorial text-xl sm:text-2xl font-semibold ${
                 isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
@@ -2349,7 +2415,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {blockData.noveltiesTitle || 'Les Nouveautés de la boutique'}
             </h2>
             {blockData.noveltiesSubtitle && (
-              <p className="text-xs text-[#5C534A]">
+              <p className="text-sm text-[#5C534A]">
                 {tutoieLegacyHomeText(blockData.noveltiesSubtitle)}
               </p>
             )}
@@ -2468,11 +2534,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                     )}
 
                     <div className={`p-2.5 sm:p-4 space-y-1 sm:space-y-1.5 ${!showPhoto ? 'pt-10 sm:pt-11' : ''}`}>
-                      {item.kicker && (
-                        <p className="hidden sm:block text-[11px] font-medium text-[#6E655B]">
-                          {item.kicker}
-                        </p>
-                      )}
                       <h3
                         className={`font-editorial text-xs sm:text-base font-semibold transition-colors leading-snug line-clamp-2 ${
                           isWinter
@@ -2483,7 +2544,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {item.name}
                       </h3>
                       {item.description && (
-                        <p className="hidden sm:block text-xs text-[#5C534A] leading-relaxed line-clamp-2">
+                        <p className="hidden sm:block text-[13px] text-[#5C534A] leading-relaxed line-clamp-2">
                           {tutoieLegacyHomeText(item.description)}
                         </p>
                       )}
@@ -2531,7 +2592,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         <HollySprigCorner className="absolute top-2.5 right-2.5 opacity-80" />
       )}
 
-      <div className="text-center max-w-2xl mx-auto mb-5">
+      <div className="text-center mb-5">
         <h2
           className={`font-editorial text-xl sm:text-2xl font-bold leading-tight text-balance ${
             isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
@@ -2557,7 +2618,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             }`}
           >
             <PillarStampArt index={idx} isWinter={isWinter} />
-            <div className="space-y-1 max-w-xs">
+            <div className="space-y-1 w-full">
               <h3
                 className={`font-editorial text-sm sm:text-base font-bold leading-snug ${
                   isWinter ? 'text-[#21463A]' : 'text-[#6E3B63]'
@@ -2565,7 +2626,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 {pillar.title}
               </h3>
-              <p className="text-[11px] sm:text-xs text-[#5C534A] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                 {tutoieLegacyHomeText(pillar.description)}
               </p>
             </div>
@@ -2584,7 +2645,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       }`}
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-        <div className="max-w-2xl space-y-0.5">
+        <div className="w-full space-y-0.5">
           <h2
             className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
               isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
@@ -2593,7 +2654,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {tutoieLegacyHomeText(blockData.spacesTitle) || 'Prolonge la magie en ligne'}
           </h2>
           {blockData.spacesSubtitle && (
-            <p className="text-xs text-[#5C534A]">
+            <p className="text-sm text-[#5C534A]">
               {tutoieLegacyHomeText(blockData.spacesSubtitle)}
             </p>
           )}
@@ -2656,7 +2717,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
               Le Mail Club Mensuel
             </h3>
-            <p className="text-xs lg:text-[13px] text-[#5C534A] leading-relaxed">
+            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
               Reçois chaque mois une enveloppe illustrée remplie de stickers, cartes et surprises exclusives directement dans ta boîte aux lettres.
             </p>
           </div>
@@ -2682,7 +2743,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
               Bureau de Poste Virtuel
             </h3>
-            <p className="text-xs lg:text-[13px] text-[#5C534A] leading-relaxed">
+            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
               Décachette les coffres secrets grâce aux codes de tes courriers et télécharge tes bonus numériques du mois.
             </p>
           </div>
@@ -2708,7 +2769,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
               Salon des Jeux en ligne
             </h3>
-            <p className="text-xs lg:text-[13px] text-[#5C534A] leading-relaxed">
+            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
               Amuse-toi avec nos puzzles, mots croisés, roues à cadeaux et mini-jeux illustrés créés à l’atelier.
             </p>
           </div>
@@ -3178,7 +3239,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           {
             id: `nov-${Date.now()}`,
             name: 'Nouvelle création de l’atelier',
-            kicker: 'Nouveauté · Série illustrée',
             description:
               'Décris en une phrase cette nouveauté pour donner envie de la commander.',
             priceLabel: '9,90 €',
@@ -3510,28 +3570,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-bold text-[#C83E4D]"
                       />
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Sur-titre / collection (optionnel)
-                      </label>
-                      <input
-                        type="text"
-                        value={item.kicker || ''}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, kicker: e.target.value }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
+                    <div className="sm:col-span-2">
                       <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
                         Couleur de l’étiquette prix
                       </label>
