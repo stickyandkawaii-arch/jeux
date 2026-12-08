@@ -1,4 +1,5 @@
-import { HomePageSettings, HomeSectionId } from '../types';
+import { HomeCustomBlock, HomePageSettings, HomeSectionId } from '../types';
+import { DEFAULT_MAIL_CLUB_SETTINGS } from './defaultMailClubSettings';
 import heroAtelierImg from '../assets/images/home_atelier_hero_1796659008338.jpg';
 import stampsImg from '../assets/images/product_vintage_stamps_1796659008104.jpg';
 import discoveryPouchImg from '../assets/images/product_discovery_pouch_1796659009225.jpg';
@@ -8,10 +9,26 @@ export const DEFAULT_HOME_SECTION_ORDER: HomeSectionId[] = [
   'vitrine',
   'advent',
   'novelties',
+  'club_formulas',
   'hero',
   'pillars',
   'universes',
 ];
+
+export const DEFAULT_CLUB_FORMULAS_BLOCK: HomeCustomBlock = {
+  id: 'club_formulas',
+  type: 'club_formulas',
+  adminLabel: 'Les deux formules du club du mois',
+  clubFormulasEyebrow: 'Le Club du mois · Abonnement papier',
+  clubFormulasTitle: 'Les deux formules du club du mois',
+  clubFormulasSubtitle:
+    'Choisis l’enveloppe illustrée qui te ressemble pour recevoir chaque mois nos créations papier dans ta boîte aux lettres.',
+  clubFormulasCtaLabel: 'Découvrir tout le Mail Club',
+  clubFormulas: DEFAULT_MAIL_CLUB_SETTINGS.formulas.map((f) => ({
+    ...f,
+    contents: [...f.contents],
+  })),
+};
 
 export const DEFAULT_HOME_IMAGES = {
   hero: heroAtelierImg,
@@ -26,7 +43,6 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   showSnowfall: true,
   sectionsOrder: DEFAULT_HOME_SECTION_ORDER,
   hiddenSections: [],
-  customBlocks: [],
   heroEyebrow: '',
   heroTitle: 'Des créations papier douces et joyeuses, dessinées à l’atelier pour illuminer ton quotidien.',
   heroSubtitle:
@@ -146,6 +162,7 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
       hideImage: false,
     },
   ],
+  customBlocks: [DEFAULT_CLUB_FORMULAS_BLOCK],
   adventBlockBadge: 'LA DOUCEUR DU JOUR',
   adventBlockTitle: 'Ouvre la boule du jour pour découvrir ton petit rituel.',
   adventBlockCtaLabel: '',

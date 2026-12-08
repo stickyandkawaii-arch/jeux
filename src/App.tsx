@@ -3005,6 +3005,7 @@ export default function App() {
       <>
         <HomePage
           settings={homeSettings}
+          mailClubSettings={mailClubSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
           adventDays={adventDays}

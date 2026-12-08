@@ -29,6 +29,8 @@ import {
   Calendar,
   X,
   Gamepad2,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -42,8 +44,11 @@ import {
   HomeSeasonalTheme,
   HomeSectionId,
   HomeTagColor,
+  MailClubFormula,
+  MailClubPageSettings,
 } from '../../types';
 import {
+  DEFAULT_CLUB_FORMULAS_BLOCK,
   DEFAULT_HOME_IMAGES,
   DEFAULT_HOME_SECTION_ORDER,
   DEFAULT_HOME_SETTINGS,
@@ -52,6 +57,10 @@ import {
   DEFAULT_ADVENT_ORDER,
   DEFAULT_ADVENT_SETTINGS,
 } from '../../data/defaultAdventDays';
+import {
+  DEFAULT_MAIL_CLUB_IMAGES,
+  DEFAULT_MAIL_CLUB_SETTINGS,
+} from '../../data/defaultMailClubSettings';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
@@ -65,6 +74,7 @@ import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 
 interface HomePageProps {
   settings: HomePageSettings;
+  mailClubSettings?: MailClubPageSettings;
   currentUserEmail: string;
   isSubscriber: boolean;
   adventDays?: AdventDay[];
@@ -86,6 +96,7 @@ const CORE_SECTION_IDS: HomeBaseBlockType[] = [
   'vitrine',
   'advent',
   'novelties',
+  'club_formulas',
   'hero',
   'pillars',
   'universes',
@@ -116,6 +127,13 @@ const ensureHomeOrder = (
   DEFAULT_HOME_SECTION_ORDER.forEach((id) => {
     if (!seen.has(id)) {
       seen.add(id);
+      if (id === 'club_formulas') {
+        const pillarsIdx = res.indexOf('pillars');
+        if (pillarsIdx >= 0) {
+          res.splice(pillarsIdx, 0, id);
+          return;
+        }
+      }
       res.push(id);
     }
   });
@@ -219,6 +237,11 @@ const SECTION_META: Record<
     label: 'Les Nouveautés de la boutique',
     description:
       'Bloc entièrement configurable pour présenter tes nouveautés, prix en balancier, descriptions et fiches produits.',
+  },
+  club_formulas: {
+    label: 'Les deux formules du club du mois',
+    description:
+      'Présente tes deux formules d’abonnement du mois avec leurs visuels, tarifs, contenus et liens d’inscription.',
   },
   hero: {
     label: 'Bannière Présentation (Texte & Photo)',
@@ -792,6 +815,7 @@ const AdaptiveHeroImage: React.FC<{
 
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
+  mailClubSettings,
   currentUserEmail,
   isSubscriber,
   adventDays = [],
@@ -1030,10 +1054,45 @@ export const HomePage: React.FC<HomePageProps> = ({
     ? openableAdventDaysForNav.indexOf(selectedAdventDayNum)
     : -1;
 
-  const activeData: HomePageSettings =
-    editMode && previewDraft
-      ? draft
-      : { ...DEFAULT_HOME_SETTINGS, ...settings };
+  const inheritedClubFormulas = useMemo<MailClubFormula[]>(() => {
+    const srcFormulas =
+      mailClubSettings?.formulas && mailClubSettings.formulas.length > 0
+        ? mailClubSettings.formulas
+        : DEFAULT_MAIL_CLUB_SETTINGS.formulas;
+    return srcFormulas.map((f, idx) => ({
+      ...f,
+      id: f.id || `club-formula-${idx + 1}`,
+      contents: Array.isArray(f.contents) ? [...f.contents] : [],
+    }));
+  }, [mailClubSettings]);
+
+  const defaultClubFormulasBlock = useMemo<HomeCustomBlock>(
+    () => ({
+      ...DEFAULT_CLUB_FORMULAS_BLOCK,
+      clubFormulas: inheritedClubFormulas.map((f) => ({
+        ...f,
+        contents: [...(f.contents || [])],
+      })),
+    }),
+    [inheritedClubFormulas]
+  );
+
+  const activeData: HomePageSettings = useMemo(() => {
+    const base: HomePageSettings =
+      editMode && previewDraft
+        ? draft
+        : { ...DEFAULT_HOME_SETTINGS, ...settings };
+    const baseCustom = Array.isArray(base.customBlocks)
+      ? base.customBlocks
+      : [];
+    if (!baseCustom.some((b) => b.id === 'club_formulas')) {
+      return {
+        ...base,
+        customBlocks: [...baseCustom, defaultClubFormulasBlock],
+      };
+    }
+    return base;
+  }, [editMode, previewDraft, draft, settings, defaultClubFormulasBlock]);
 
   const activeSeasonalTheme: HomeSeasonalTheme =
     activeData.seasonalTheme || 'christmas_winter';
@@ -1053,16 +1112,32 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   const cloneSettingsForDraft = (src: HomePageSettings): HomePageSettings => {
-    const customBlocks = Array.isArray(src.customBlocks)
+    const customBlocks: HomeCustomBlock[] = Array.isArray(src.customBlocks)
       ? src.customBlocks.map((b) => ({
           ...b,
           products: b.products ? b.products.map((p) => ({ ...p })) : undefined,
           noveltiesProducts: b.noveltiesProducts
             ? b.noveltiesProducts.map((p) => ({ ...p }))
             : undefined,
+          clubFormulas: b.clubFormulas
+            ? b.clubFormulas.map((f) => ({
+                ...f,
+                contents: Array.isArray(f.contents) ? [...f.contents] : [],
+              }))
+            : undefined,
           pillars: b.pillars ? b.pillars.map((p) => ({ ...p })) : undefined,
         }))
       : [];
+
+    if (!customBlocks.some((b) => b.id === 'club_formulas')) {
+      customBlocks.push({
+        ...defaultClubFormulasBlock,
+        clubFormulas: inheritedClubFormulas.map((f) => ({
+          ...f,
+          contents: [...(f.contents || [])],
+        })),
+      });
+    }
 
     return {
       ...DEFAULT_HOME_SETTINGS,
@@ -1114,6 +1189,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
+  const cleanClubFormulasList = (
+    rawList?: MailClubFormula[],
+    idPrefix = 'club-formula'
+  ): MailClubFormula[] =>
+    (rawList || []).map((f, idx) => ({
+      id: f.id || `${idPrefix}-${Date.now()}-${idx}`,
+      badge: (f.badge || '').trim(),
+      name: (f.name || '').trim() || `Formule ${idx + 1}`,
+      priceLabel: (f.priceLabel || '').trim() || 'Sur abonnement',
+      billingNote: (f.billingNote || '').trim(),
+      description: (f.description || '').trim(),
+      imageUrl: (f.imageUrl || '').trim(),
+      contents: Array.isArray(f.contents)
+        ? f.contents.map((c) => c.trim()).filter(Boolean)
+        : [],
+      ctaLabel: (f.ctaLabel || '').trim() || 'Choisir cette formule',
+      ctaUrl: (f.ctaUrl || '').trim() || 'https://stickyandkawaii.eu',
+      highlighted: Boolean(f.highlighted),
+      hideImage: Boolean(f.hideImage),
+    }));
+
   const buildCleanedPayload = (raw: HomePageSettings): HomePageSettings => {
     const cleanedProducts = (raw.products || []).map((p, idx) => ({
       ...p,
@@ -1145,7 +1241,14 @@ export const HomePage: React.FC<HomePageProps> = ({
       hideImage: Boolean(p.hideImage),
     }));
 
-    const cleanedCustomBlocks: HomeCustomBlock[] = (raw.customBlocks || []).map(
+    const rawCustomList = Array.isArray(raw.customBlocks)
+      ? raw.customBlocks
+      : [];
+    const customWithClub = rawCustomList.some((b) => b.id === 'club_formulas')
+      ? rawCustomList
+      : [...rawCustomList, defaultClubFormulasBlock];
+
+    const cleanedCustomBlocks: HomeCustomBlock[] = customWithClub.map(
       (b) => ({
         ...b,
         products: b.products
@@ -1178,6 +1281,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               tagColor: p.tagColor || 'rose',
               hideImage: Boolean(p.hideImage),
             }))
+          : undefined,
+        clubFormulas: b.clubFormulas
+          ? cleanClubFormulasList(b.clubFormulas, `cclub-${b.id}`)
+          : b.type === 'club_formulas'
+          ? cleanClubFormulasList(inheritedClubFormulas, `cclub-${b.id}`)
           : undefined,
       })
     );
@@ -1227,6 +1335,17 @@ export const HomePage: React.FC<HomePageProps> = ({
     customBlock?: HomeCustomBlock;
     label: string;
   } | null => {
+    if (secId === 'club_formulas') {
+      const foundClub = (source.customBlocks || []).find(
+        (b) => b.id === 'club_formulas'
+      );
+      return {
+        type: 'club_formulas',
+        isDuplicate: false,
+        customBlock: foundClub || defaultClubFormulasBlock,
+        label: SECTION_META.club_formulas.label,
+      };
+    }
     if (isCoreSectionId(secId)) {
       return {
         type: secId,
@@ -1241,6 +1360,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       found.adminLabel ||
       found.heroTitle ||
       found.noveltiesTitle ||
+      found.clubFormulasTitle ||
       found.vitrineTitle ||
       found.adventBlockTitle ||
       found.pillarsTitle ||
@@ -1344,6 +1464,30 @@ export const HomePage: React.FC<HomePageProps> = ({
           id: `${newId}-n-${i}`,
         })),
       };
+    } else if (resolved.type === 'club_formulas') {
+      const fList = srcObj.clubFormulas || inheritedClubFormulas;
+      newBlock = {
+        ...newBlock,
+        adminLabel: `Copie Formules du Club`,
+        clubFormulasEyebrow:
+          srcObj.clubFormulasEyebrow ??
+          defaultClubFormulasBlock.clubFormulasEyebrow,
+        clubFormulasTitle:
+          srcObj.clubFormulasTitle ??
+          defaultClubFormulasBlock.clubFormulasTitle ??
+          'Les deux formules du club du mois',
+        clubFormulasSubtitle:
+          srcObj.clubFormulasSubtitle ??
+          defaultClubFormulasBlock.clubFormulasSubtitle,
+        clubFormulasCtaLabel:
+          srcObj.clubFormulasCtaLabel ??
+          defaultClubFormulasBlock.clubFormulasCtaLabel,
+        clubFormulas: fList.map((f, i) => ({
+          ...f,
+          id: `${newId}-f-${i}`,
+          contents: Array.isArray(f.contents) ? [...f.contents] : [],
+        })),
+      };
     } else if (resolved.type === 'pillars') {
       const pil = srcObj.pillars || source.pillars || [];
       newBlock = {
@@ -1400,6 +1544,23 @@ export const HomePage: React.FC<HomePageProps> = ({
     updater: (current: Record<string, any>) => Record<string, any>
   ) => {
     setDraft((prev) => {
+      if (secId === 'club_formulas') {
+        const list = Array.isArray(prev.customBlocks) ? prev.customBlocks : [];
+        const exists = list.some((b) => b.id === 'club_formulas');
+        const baseBlock =
+          list.find((b) => b.id === 'club_formulas') || defaultClubFormulasBlock;
+        const updated = {
+          ...(updater(baseBlock) as HomeCustomBlock),
+          id: 'club_formulas',
+          type: 'club_formulas' as const,
+        };
+        return {
+          ...prev,
+          customBlocks: exists
+            ? list.map((b) => (b.id === 'club_formulas' ? updated : b))
+            : [...list, updated],
+        };
+      }
       if (isCoreSectionId(secId)) {
         return updater(prev) as HomePageSettings;
       }
@@ -1416,6 +1577,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     secId: string,
     source: HomePageSettings
   ): Record<string, any> => {
+    if (secId === 'club_formulas') {
+      return (
+        (source.customBlocks || []).find((b) => b.id === 'club_formulas') ||
+        defaultClubFormulasBlock
+      );
+    }
     if (isCoreSectionId(secId)) return source;
     return (
       (source.customBlocks || []).find((b) => b.id === secId) || {}
@@ -1689,6 +1856,35 @@ export const HomePage: React.FC<HomePageProps> = ({
         [`novelty-${secId}-${index}`]: false,
       }));
       showToast('Photo de nouveauté mise à jour.');
+    } catch (err) {
+      console.error(err);
+      showToast('Impossible de traiter cette image.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadClubFormulaImage = async (
+    secId: string,
+    index: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 900, 0.84);
+      updateBlock(secId, (b) => ({
+        ...b,
+        clubFormulas: (b.clubFormulas || inheritedClubFormulas).map(
+          (f: MailClubFormula, idx: number) =>
+            idx === index ? { ...f, imageUrl: dataUrl, hideImage: false } : f
+        ),
+      }));
+      setBrokenImages((prev) => ({
+        ...prev,
+        [`club-${secId}-${index}`]: false,
+      }));
+      showToast('Photo de la formule mise à jour.');
     } catch (err) {
       console.error(err);
       showToast('Impossible de traiter cette image.');
@@ -2786,6 +2982,209 @@ export const HomePage: React.FC<HomePageProps> = ({
     </section>
   );
 
+  const renderClubFormulasSection = (
+    secId: string,
+    blockData: Record<string, any>
+  ) => {
+    const formulas: MailClubFormula[] =
+      Array.isArray(blockData.clubFormulas) && blockData.clubFormulas.length > 0
+        ? blockData.clubFormulas
+        : inheritedClubFormulas;
+
+    return (
+      <section
+        className={`rounded-[24px] border p-4 sm:p-6 shadow-sm space-y-5 scroll-mt-8 ${
+          isWinter
+            ? 'bg-gradient-to-b from-[#F4F9F7] via-[#FFFFFF] to-[#EDF4F0] border-[#D4E0DC]'
+            : 'bg-gradient-to-b from-[#FCF7F1] to-[#F7EFE6] border-[#E5DDD0]'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+          <div className="flex-1 min-w-0 space-y-0.5">
+            {blockData.clubFormulasEyebrow && (
+              <p
+                className={`text-xs font-semibold ${
+                  isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
+                }`}
+              >
+                {blockData.clubFormulasEyebrow}
+              </p>
+            )}
+            <h2
+              className={`font-editorial text-xl sm:text-2xl font-bold ${
+                isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
+              }`}
+            >
+              {blockData.clubFormulasTitle ||
+                'Les deux formules du club du mois'}
+            </h2>
+            {blockData.clubFormulasSubtitle && (
+              <p className="text-sm text-[#5C534A]">
+                {blockData.clubFormulasSubtitle}
+              </p>
+            )}
+          </div>
+
+          {blockData.clubFormulasCtaLabel && (
+            <div className="shrink-0">
+              <button
+                type="button"
+                onClick={onSwitchToMailClub}
+                className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
+                  isWinter
+                    ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                    : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+                }`}
+              >
+                <span>{blockData.clubFormulasCtaLabel}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`grid grid-cols-1 ${
+            formulas.length > 1 ? 'lg:grid-cols-2' : 'max-w-2xl mx-auto'
+          } gap-4 sm:gap-6 items-stretch`}
+        >
+          {formulas.map((formula, idx) => {
+            const defaultImg =
+              idx === 0
+                ? DEFAULT_MAIL_CLUB_IMAGES.formula1
+                : DEFAULT_MAIL_CLUB_IMAGES.formula2;
+            const imgKey = `club-${secId}-${idx}`;
+            const imgSrc =
+              !formula.hideImage &&
+              !brokenImages[imgKey] &&
+              (formula.imageUrl || defaultImg);
+            const safeHref = normalizeShopHref(
+              formula.ctaUrl,
+              'https://stickyandkawaii.eu'
+            );
+
+            return (
+              <article
+                key={formula.id || idx}
+                className={`bg-white rounded-2xl overflow-hidden flex flex-col justify-between transition-colors shadow-2xs ${
+                  formula.highlighted
+                    ? isWinter
+                      ? 'border-2 border-[#21463A]'
+                      : 'border-2 border-[#C83E4D]'
+                    : isWinter
+                    ? 'border border-[#D4E0DC]'
+                    : 'border border-[#E5DDD0]'
+                }`}
+              >
+                <div>
+                  {imgSrc && (
+                    <div className="aspect-[16/10] w-full bg-[#FAF7F2] border-b border-[#EFEAE1] overflow-hidden relative">
+                      <img
+                        src={imgSrc}
+                        alt={formula.name}
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setBrokenImages((prev) => ({
+                            ...prev,
+                            [imgKey]: true,
+                          }))
+                        }
+                        className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <div>
+                        {formula.badge && (
+                          <p
+                            className={`text-xs font-semibold ${
+                              isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
+                            }`}
+                          >
+                            {formula.badge}
+                          </p>
+                        )}
+                        <h3 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E1B18] mt-0.5 leading-snug">
+                          {formula.name}
+                        </h3>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <div
+                          className={`font-postal-mono text-xl sm:text-2xl font-bold tabular-nums ${
+                            isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
+                          }`}
+                        >
+                          {formula.priceLabel}
+                        </div>
+                        {formula.billingNote && (
+                          <p className="text-xs text-[#6E655B]">
+                            {formula.billingNote}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {formula.description && (
+                      <p className="text-sm text-[#5C534A] leading-relaxed">
+                        {formula.description}
+                      </p>
+                    )}
+
+                    {formula.contents && formula.contents.length > 0 && (
+                      <div className="pt-3 border-t border-[#EFEAE1] space-y-2">
+                        <p className="text-xs font-semibold text-[#37322D]">
+                          Contenu du courrier chaque mois :
+                        </p>
+                        <ul className="space-y-1.5">
+                          {formula.contents.map((line, cIdx) => (
+                            <li
+                              key={cIdx}
+                              className="flex items-start gap-2 text-[13px] sm:text-sm text-[#37322D]"
+                            >
+                              <Check
+                                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                  isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
+                                }`}
+                              />
+                              <span className="leading-snug">{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-1">
+                  <a
+                    href={safeHref}
+                    target={externalLinkTarget}
+                    rel={externalLinkRel}
+                    className={`w-full py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 min-h-[42px] ${
+                      formula.highlighted
+                        ? isWinter
+                          ? 'bg-[#21463A] hover:bg-[#B82E3D] text-white shadow-2xs'
+                          : 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
+                        : isWinter
+                        ? 'bg-[#1E1B18] hover:bg-[#21463A] text-white'
+                        : 'bg-[#1E1B18] hover:bg-[#C83E4D] text-white'
+                    }`}
+                  >
+                    <span>{formula.ctaLabel || 'Choisir cette formule'}</span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
   const renderPublicSection = (secId: string) => {
     const resolved = resolveBlockTypeAndData(secId, activeData);
     if (!resolved) return null;
@@ -2798,6 +3197,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         return renderAdventSection(blockData);
       case 'novelties':
         return renderNoveltiesSection(secId, blockData);
+      case 'club_formulas':
+        return renderClubFormulasSection(secId, blockData);
       case 'hero':
         return renderHeroSection(secId, blockData);
       case 'pillars':
@@ -4025,6 +4426,443 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
+  const renderClubFormulasEditor = (secId: string) => {
+    const b = getBlockFields(secId, draft);
+    const formulas: MailClubFormula[] =
+      Array.isArray(b.clubFormulas) && b.clubFormulas.length > 0
+        ? b.clubFormulas
+        : inheritedClubFormulas;
+
+    const updateFormulaItem = (
+      index: number,
+      patch: Partial<MailClubFormula>
+    ) => {
+      updateBlock(secId, (prev) => {
+        const list =
+          Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
+            ? prev.clubFormulas
+            : inheritedClubFormulas;
+        return {
+          ...prev,
+          clubFormulas: list.map((f: MailClubFormula, i: number) =>
+            i === index ? { ...f, ...patch } : f
+          ),
+        };
+      });
+    };
+
+    const addFormulaItem = () => {
+      if (formulas.length >= 4) return;
+      updateBlock(secId, (prev) => {
+        const list =
+          Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
+            ? prev.clubFormulas
+            : inheritedClubFormulas;
+        return {
+          ...prev,
+          clubFormulas: [
+            ...list,
+            {
+              id: `club-formula-${Date.now()}`,
+              badge: `Formule 0${list.length + 1}`,
+              name: 'Nouvelle formule du club',
+              priceLabel: '14 € / mois',
+              billingNote: 'Frais d’envoi inclus · Sans engagement',
+              description:
+                'Décris cette formule d’abonnement mensuelle.',
+              imageUrl: DEFAULT_MAIL_CLUB_IMAGES.formula1,
+              contents: ['La lettre illustrée du mois', 'Planches de stickers exclusives'],
+              ctaLabel: 'Choisir cette formule',
+              ctaUrl: 'https://stickyandkawaii.eu',
+              highlighted: false,
+              hideImage: false,
+            },
+          ],
+        };
+      });
+    };
+
+    const removeFormulaItem = (index: number) => {
+      if (formulas.length <= 1) return;
+      updateBlock(secId, (prev) => {
+        const list =
+          Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
+            ? prev.clubFormulas
+            : inheritedClubFormulas;
+        return {
+          ...prev,
+          clubFormulas: list.filter((_: MailClubFormula, i: number) => i !== index),
+        };
+      });
+    };
+
+    const syncFromMailClubPage = () => {
+      updateBlock(secId, (prev) => ({
+        ...prev,
+        clubFormulas: inheritedClubFormulas.map((f, idx) => ({
+          ...f,
+          id: f.id || `club-formula-${idx + 1}`,
+          contents: [...(f.contents || [])],
+        })),
+      }));
+      showToast('Formules importées depuis ta page Mail Club !');
+    };
+
+    return (
+      <div className="space-y-5">
+        <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-[#21463A] font-medium">
+            Tu peux modifier ces deux formules ici ou importer directement celles configurées sur ta page Mail Club.
+          </span>
+          <button
+            type="button"
+            onClick={syncFromMailClubPage}
+            className="px-3 py-1.5 bg-[#21463A] hover:bg-[#19372D] text-white font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Importer depuis la page Mail Club</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Sur-titre (optionnel)
+            </label>
+            <input
+              type="text"
+              value={b.clubFormulasEyebrow || ''}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  clubFormulasEyebrow: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Bouton vers la page Mail Club (laisser vide pour masquer)
+            </label>
+            <input
+              type="text"
+              value={b.clubFormulasCtaLabel ?? 'Découvrir tout le Mail Club'}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  clubFormulasCtaLabel: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Titre de la section
+            </label>
+            <input
+              type="text"
+              value={b.clubFormulasTitle ?? 'Les deux formules du club du mois'}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  clubFormulasTitle: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold text-[#1E1B18]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Sous-titre
+            </label>
+            <input
+              type="text"
+              value={b.clubFormulasSubtitle || ''}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  clubFormulasSubtitle: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFEAE1]">
+          <span className="text-xs font-bold text-[#1E1B18]">
+            Formules affichées ({formulas.length})
+          </span>
+          {formulas.length < 4 && (
+            <button
+              type="button"
+              onClick={addFormulaItem}
+              className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Ajouter une formule</span>
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          {formulas.map((formula, idx) => {
+            const defaultImg =
+              idx === 0
+                ? DEFAULT_MAIL_CLUB_IMAGES.formula1
+                : DEFAULT_MAIL_CLUB_IMAGES.formula2;
+            const previewSrc = formula.imageUrl || defaultImg;
+
+            return (
+              <div
+                key={formula.id || idx}
+                className="p-4 sm:p-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    Formule #{idx + 1} · {formula.name || 'Sans nom'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C83E4D] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formula.highlighted)}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, {
+                            highlighted: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 rounded accent-[#C83E4D]"
+                      />
+                      <span>Mettre en avant (bordure)</span>
+                    </label>
+                    {formulas.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeFormulaItem(idx)}
+                        className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-[#C83E4D] border border-rose-200 rounded-lg text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Retirer</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-4 space-y-2.5">
+                    {!formula.hideImage && previewSrc && (
+                      <div className="aspect-[16/10] w-full max-w-[240px] rounded-xl overflow-hidden border border-[#D6CEC2] bg-white">
+                        <img
+                          src={previewSrc}
+                          alt={formula.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer">
+                        <ImagePlus className="w-3.5 h-3.5 text-[#C83E4D]" />
+                        <span>Importer une photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) =>
+                            handleUploadClubFormulaImage(secId, idx, e)
+                          }
+                          className="hidden"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formula.hideImage)}
+                          onChange={(e) =>
+                            updateFormulaItem(idx, {
+                              hideImage: e.target.checked,
+                            })
+                          }
+                          className="w-3.5 h-3.5 rounded accent-[#C83E4D]"
+                        />
+                        <span>Masquer photo</span>
+                      </label>
+                    </div>
+                    <input
+                      type="url"
+                      placeholder="ou URL de l’image..."
+                      value={formula.imageUrl || ''}
+                      onChange={(e) =>
+                        updateFormulaItem(idx, { imageUrl: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[11px] font-postal-mono text-[#1E1B18]"
+                    />
+                  </div>
+
+                  <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Sur-titre / badge
+                      </label>
+                      <input
+                        type="text"
+                        value={formula.badge || ''}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, { badge: e.target.value })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Nom de la formule *
+                      </label>
+                      <input
+                        type="text"
+                        value={formula.name}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, { name: e.target.value })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Prix affiché
+                      </label>
+                      <input
+                        type="text"
+                        value={formula.priceLabel}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, { priceLabel: e.target.value })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-bold text-[#C83E4D]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Note sous le prix
+                      </label>
+                      <input
+                        type="text"
+                        value={formula.billingNote || ''}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, {
+                            billingNote: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Description courte
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={formula.description}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, {
+                            description: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-2 pt-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-[#37322D]">
+                          Contenu de l’enveloppe ({formula.contents.length})
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateFormulaItem(idx, {
+                              contents: [
+                                ...formula.contents,
+                                'Nouvelle surprise incluse',
+                              ],
+                            })
+                          }
+                          className="px-2.5 py-1 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Ajouter une ligne</span>
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        {formula.contents.map((line, lineIdx) => (
+                          <div key={lineIdx} className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={line}
+                              onChange={(e) =>
+                                updateFormulaItem(idx, {
+                                  contents: formula.contents.map((c, cIdx) =>
+                                    cIdx === lineIdx ? e.target.value : c
+                                  ),
+                                })
+                              }
+                              className="flex-1 px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateFormulaItem(idx, {
+                                  contents: formula.contents.filter(
+                                    (_, cIdx) => cIdx !== lineIdx
+                                  ),
+                                })
+                              }
+                              className="p-1.5 text-[#C83E4D] hover:bg-rose-50 rounded-lg cursor-pointer"
+                              aria-label="Supprimer cette ligne"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Texte du bouton
+                      </label>
+                      <input
+                        type="text"
+                        value={formula.ctaLabel}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, { ctaLabel: e.target.value })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Lien d’abonnement (URL) *
+                      </label>
+                      <input
+                        type="url"
+                        value={formula.ctaUrl}
+                        onChange={(e) =>
+                          updateFormulaItem(idx, { ctaUrl: e.target.value })
+                        }
+                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-postal-mono text-[#1E1B18]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const renderUniversesEditor = (secId: string) => {
     const b = getBlockFields(secId, draft);
     return (
@@ -4498,6 +5336,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {info.type === 'vitrine' && renderVitrineEditor(secId)}
                       {info.type === 'advent' && renderAdventEditor(secId)}
                       {info.type === 'novelties' && renderNoveltiesEditor(secId)}
+                      {info.type === 'club_formulas' &&
+                        renderClubFormulasEditor(secId)}
                       {info.type === 'hero' && renderHeroEditor(secId)}
                       {info.type === 'pillars' && renderPillarsEditor(secId)}
                       {info.type === 'universes' && renderUniversesEditor(secId)}

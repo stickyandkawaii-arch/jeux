@@ -513,7 +513,14 @@ export interface HomeReassuranceItem {
   description: string;
 }
 
-export type HomeBaseBlockType = 'hero' | 'vitrine' | 'novelties' | 'advent' | 'pillars' | 'universes';
+export type HomeBaseBlockType =
+  | 'hero'
+  | 'vitrine'
+  | 'novelties'
+  | 'club_formulas'
+  | 'advent'
+  | 'pillars'
+  | 'universes';
 
 export type HomeSectionId = string;
 
@@ -546,6 +553,11 @@ export interface HomeCustomBlock {
   noveltiesCtaLabel?: string;
   noveltiesCtaUrl?: string;
   noveltiesProducts?: HomeNoveltyProduct[];
+  clubFormulasEyebrow?: string;
+  clubFormulasTitle?: string;
+  clubFormulasSubtitle?: string;
+  clubFormulasCtaLabel?: string;
+  clubFormulas?: MailClubFormula[];
   adventBlockBadge?: string;
   adventBlockTitle?: string;
   adventBlockCtaLabel?: string;
