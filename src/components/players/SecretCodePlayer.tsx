@@ -438,7 +438,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
         {!isCompleted && !isFailed && (
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <div className="text-xs font-black text-slate-700 text-center flex items-center justify-center gap-1.5">
-              <span>Sélectionnez un pion pour remplir votre ligne ({currentGuess.length}/{codeLength}) :</span>
+              <span>Sélectionne un pion pour remplir ta ligne ({currentGuess.length}/{codeLength}) :</span>
             </div>
 
             <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap p-2 bg-slate-50 rounded-2xl border border-slate-200">

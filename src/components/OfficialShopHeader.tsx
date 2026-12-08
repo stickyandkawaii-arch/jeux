@@ -8,6 +8,7 @@ export interface OfficialShopHeaderProps {
   onOpenGames?: () => void;
   onOpenPostOffice?: () => void;
   onOpenAdvent?: () => void;
+  onOpenHome?: () => void;
 }
 
 export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
@@ -42,6 +43,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   isSubscriber,
   onOpenMailClub,
   onOpenAdvent,
+  onOpenHome,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
@@ -68,6 +70,18 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       (window as any).__onOpenAdvent();
     } else {
       window.location.hash = '#avent';
+    }
+  };
+
+  const handleGoHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    if (onOpenHome) {
+      onOpenHome();
+    } else if ((window as any).__onOpenHome) {
+      (window as any).__onOpenHome();
+    } else {
+      window.location.hash = '#accueil';
     }
   };
 
@@ -134,6 +148,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-6 pt-3 font-menu-jost text-[12px] lg:text-[14px] font-bold tracking-wider text-[#3D2E39]">
         <a
           href="https://stickyandkawaii.eu"
+          onClick={handleGoHome}
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           ACCUEIL
@@ -209,6 +224,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in font-menu-jost text-[14px] font-bold text-stone-800">
           <a
             href="https://stickyandkawaii.eu"
+            onClick={handleGoHome}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882]"
           >
             ACCUEIL

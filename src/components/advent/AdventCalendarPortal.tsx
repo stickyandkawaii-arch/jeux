@@ -6,11 +6,9 @@ import {
   Lock,
   Check,
   Gamepad2,
-  Mail,
   Settings,
   BarChart3,
   Edit3,
-  User,
   ImagePlus,
   RotateCcw,
   X,
@@ -42,6 +40,7 @@ import { ScrollToTopButton } from '../ScrollToTopButton';
 import { AdventDayModal } from './AdventDayModal';
 import { AdventDayEditor } from './AdventDayEditor';
 import { AdventJsonImportModal } from './AdventJsonImportModal';
+import { AdventPatienceModal } from './AdventPatienceModal';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import {
@@ -105,44 +104,44 @@ const DOOR_STYLE_MAP: Record<
   }
 > = {
   rose: {
-    outerBg: 'bg-[#FFF0F6] hover:bg-[#FFE4EF]',
-    outerBorder: 'border-[#F9A8D4]',
-    stitch: 'border-[#F472B6]/45',
-    tape: 'bg-[#FBCFE8]',
-    num: 'text-[#9D174D]',
-    accent: 'text-[#BE185D]',
+    outerBg: 'bg-[#FDF2F4] hover:bg-[#FCE7EB]',
+    outerBorder: 'border-[#E8B4BE]',
+    stitch: 'border-[#C5384B]/35',
+    tape: 'bg-[#F2CBD2]',
+    num: 'text-[#9E2436]',
+    accent: 'text-[#B5354B]',
   },
   crimson: {
-    outerBg: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]',
-    outerBorder: 'border-[#FDA4AF]',
-    stitch: 'border-[#FB7185]/45',
-    tape: 'bg-[#FECDD3]',
-    num: 'text-[#9F1239]',
-    accent: 'text-[#BE123C]',
+    outerBg: 'bg-[#FCEBED] hover:bg-[#F9D8DE]',
+    outerBorder: 'border-[#DE8B97]',
+    stitch: 'border-[#B5354B]/40',
+    tape: 'bg-[#EBB6BF]',
+    num: 'text-[#8F1D2C]',
+    accent: 'text-[#B5354B]',
   },
   forest: {
-    outerBg: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]',
-    outerBorder: 'border-[#86EFAC]',
-    stitch: 'border-[#34D399]/50',
-    tape: 'bg-[#A7F3D0]',
-    num: 'text-[#065F46]',
-    accent: 'text-[#047857]',
+    outerBg: 'bg-[#EBF4EF] hover:bg-[#DCECE3]',
+    outerBorder: 'border-[#9CC3B0]',
+    stitch: 'border-[#2E6450]/40',
+    tape: 'bg-[#B8D7C7]',
+    num: 'text-[#1B4332]',
+    accent: 'text-[#215847]',
   },
   gold: {
-    outerBg: 'bg-[#FFFBEB] hover:bg-[#FEF3C7]',
-    outerBorder: 'border-[#FCD34D]',
-    stitch: 'border-[#F59E0B]/45',
-    tape: 'bg-[#FDE68A]',
-    num: 'text-[#92400E]',
+    outerBg: 'bg-[#FDF6E7] hover:bg-[#FBECC9]',
+    outerBorder: 'border-[#E5BD60]',
+    stitch: 'border-[#C8962E]/45',
+    tape: 'bg-[#F4D98D]',
+    num: 'text-[#854D0E]',
     accent: 'text-[#B45309]',
   },
   navy: {
-    outerBg: 'bg-[#EFF6FF] hover:bg-[#DBEAFE]',
-    outerBorder: 'border-[#93C5FD]',
-    stitch: 'border-[#60A5FA]/50',
-    tape: 'bg-[#BFDBFE]',
-    num: 'text-[#1E40AF]',
-    accent: 'text-[#1D4ED8]',
+    outerBg: 'bg-[#EEF4F8] hover:bg-[#DFECF4]',
+    outerBorder: 'border-[#9EBBD0]',
+    stitch: 'border-[#477394]/40',
+    tape: 'bg-[#BDD3E3]',
+    num: 'text-[#1E3A5F]',
+    accent: 'text-[#284B78]',
   },
 };
 
@@ -224,6 +223,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   const [editingDay, setEditingDay] = useState<AdventDay | null>(null);
   const [showJsonImportModal, setShowJsonImportModal] = useState(false);
   const [shakingDay, setShakingDay] = useState<number | null>(null);
+  const [patienceDay, setPatienceDay] = useState<AdventDay | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // Admin global settings modal
@@ -291,15 +291,17 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
     const isToday = todayKey === doorKey;
     const isPast = todayKey > doorKey;
     const isFuture = todayKey < doorKey;
-    const isOpened = openedDays.includes(dayItem.day);
+    const rawIsOpened = openedDays.includes(dayItem.day);
+    const isOpened =
+      rawIsOpened && (!isFuture || settings.unlockMode === 'preview_all');
 
     let isDateOpenable = false;
     if (settings.unlockMode === 'preview_all') {
       isDateOpenable = true;
     } else if (settings.unlockMode === 'strict_date') {
-      isDateOpenable = isToday || isOpened;
+      isDateOpenable = !isFuture && (isToday || isOpened);
     } else {
-      isDateOpenable = isToday || isPast;
+      isDateOpenable = !isFuture && (isToday || isPast);
     }
 
     const canVisitorOpen = isDateOpenable && !dayItem.isDraft;
@@ -321,16 +323,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
     if (!avail.canClick) {
       setShakingDay(dayItem.day);
       setTimeout(() => setShakingDay(null), 420);
-      if (dayItem.isDraft) {
-        setStatusNotice(
-          `La case du ${dayItem.day === 1 ? '1er' : dayItem.day} ${monthLabel} est en cours de préparation.`
-        );
-      } else {
-        setStatusNotice(
-          `Patience ! La case n° ${dayItem.day} s’ouvrira le ${dayItem.day === 1 ? '1er' : dayItem.day} ${monthLabel}.`
-        );
-      }
-      setTimeout(() => setStatusNotice(null), 3500);
+      setPatienceDay(dayItem);
       return;
     }
 
@@ -347,7 +340,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
             particleCount: 52,
             spread: 68,
             origin: { y: 0.6 },
-            colors: ['#F472B6', '#FB7185', '#FDE047', '#86EFAC', '#FFF1F2'],
+            colors: ['#C5384B', '#DFB342', '#215847', '#FDF3DF', '#FFFFFF'],
           });
         } catch {}
       }
@@ -440,7 +433,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#4A2E35] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#F4F8F6] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -450,134 +443,20 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         onOpenAdvent={() => setAdminView('calendar')}
       />
 
-      {/* 3-Zone Responsive Top Navigation Bar */}
-      <div className="bg-white border-b border-[#E5DDD0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          {/* Zone 1: Brand */}
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
-            Calendrier de l’Avent
-          </span>
-
-          {/* Zone 3: Right Action (stays on Row 1 on mobile, moves to right on lg+) */}
-          <div className="shrink-0 order-2 lg:order-3">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={openSettingsEditor}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1B4332] hover:bg-[#143325] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Settings className="w-3.5 h-3.5 shrink-0" />
-                <span>Paramètres</span>
-              </button>
-            ) : currentUserEmail ? (
-              <span
-                title={currentUserEmail}
-                className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
-              >
-                <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                <span className="truncate">{currentUserEmail}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenLoginModal}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Mon Compte
-              </button>
-            )}
-          </div>
-
-          {/* Zone 2: Navigation Links */}
-          <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
-            <button
-              type="button"
-              onClick={() => setAdminView('calendar')}
-              className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
-                adminView === 'calendar'
-                  ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                  : 'hover:text-[#1E1B18]'
-              }`}
-            >
-              Calendrier (1–24)
-            </button>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setAdminView('configure')}
-                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors flex items-center gap-1.5 ${
-                  adminView === 'configure'
-                    ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                    : 'hover:text-[#1E1B18]'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span>Configurer (1–24)</span>
-              </button>
-            )}
-
-            {onSwitchToMailClub && (
-              <button
-                type="button"
-                onClick={onSwitchToMailClub}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Le Mail Club</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onSwitchToGames}
-              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
-            >
-              <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Salon des Jeux</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSwitchToPostOffice}
-              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span>Bureau de Poste</span>
-            </button>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setAdminView('stats')}
-                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors flex items-center gap-1.5 ${
-                  adminView === 'stats'
-                    ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                    : 'hover:text-[#1E1B18]'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                <span>Ouvertures ({logs.length})</span>
-              </button>
-            )}
-          </nav>
-        </div>
-      </div>
-
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-8">
         {statusNotice && (
           <div
             role="status"
-            className="bg-white border-2 border-[#F9A8D4] rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold text-[#9D174D] flex items-center justify-between gap-3 shadow-xs"
+            className="bg-white border-2 border-[#DFB342] rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold text-[#215847] flex items-center justify-between gap-3 shadow-xs"
           >
             <span className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#DB2777] shrink-0" />
+              <Sparkles className="w-4 h-4 text-[#B5354B] shrink-0" />
               <span>{statusNotice}</span>
             </span>
             <button
               type="button"
               onClick={() => setStatusNotice(null)}
-              className="text-[#7D5A63] hover:text-[#4A2E35] cursor-pointer"
+              className="text-[#6E655B] hover:text-[#1E1B18] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -587,15 +466,15 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         {isAdmin && adminView === 'configure' ? (
           /* ADMIN 1–24 CONFIGURATOR VIEW */
           <section className="space-y-6">
-            <div className="bg-white border-2 border-[#F5D0DC] rounded-3xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="bg-white border-2 border-[#DFD5C5] rounded-3xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
               <div className="space-y-1">
-                <h1 className="font-editorial text-2xl font-semibold text-[#4A2E35]">
+                <h1 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
                   Configuration des 24 cases (01 à 24)
                 </h1>
-                <p className="text-xs sm:text-sm text-[#7D5A63]">
+                <p className="text-xs sm:text-sm text-[#5C534A]">
                   Cliquez sur « Configurer » pour personnaliser le texte, l’image, le code promo, le cadeau à télécharger ou la couleur de chaque journée.
                 </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold text-[#6B4A53]">
+                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold text-[#5C534A]">
                   <span>{publishedCount}/24 publiées</span>
                   <span aria-hidden="true">·</span>
                   <span>{24 - publishedCount} brouillon{24 - publishedCount > 1 ? 's' : ''}</span>
@@ -608,9 +487,9 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                 <button
                   type="button"
                   onClick={openSettingsEditor}
-                  className="px-4 py-2.5 rounded-xl border border-[#F5D0DC] bg-[#FFF5F8] hover:bg-[#FFE4EF] text-[#9D174D] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl border border-[#DFD5C5] bg-[#FAF7F2] hover:bg-[#FDF3DF] text-[#1E1B18] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
+                  <Edit3 className="w-3.5 h-3.5 text-[#B5354B]" />
                   <span>Modifier le texte & la bannière</span>
                 </button>
                 <button
@@ -625,7 +504,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     );
                     setTimeout(() => setStatusNotice(null), 4000);
                   }}
-                  className="px-4 py-2.5 rounded-xl border border-[#B6D0C0] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl border border-[#B8D2C5] bg-[#EEF5F1] hover:bg-[#DFEDE5] text-[#215847] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Exporter JSON</span>
@@ -633,7 +512,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowJsonImportModal(true)}
-                  className="px-4 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl bg-[#B5354B] hover:bg-[#992330] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Importer JSON</span>
@@ -641,7 +520,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                 <button
                   type="button"
                   onClick={handleShuffleGridOrder}
-                  className="px-4 py-2.5 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#9D174D] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl border border-[#DFB342] bg-[#FDF6E8] hover:bg-[#FBECC9] text-[#854D0E] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Shuffle className="w-3.5 h-3.5" />
                   <span>Mélanger l’ordre</span>
@@ -649,7 +528,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                 <button
                   type="button"
                   onClick={() => setAdminView('calendar')}
-                  className="px-4 py-2.5 rounded-xl bg-[#4A2E35] hover:bg-[#372026] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Voir le calendrier</span>
@@ -785,22 +664,22 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F5D0DC]/70">
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5DDD0]">
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedDayNum(dayItem.day);
                             onSelectDayHash?.(dayItem.day);
                           }}
-                          className="px-3 py-2 rounded-xl border border-[#E5BAC8] bg-white hover:bg-[#FFF5F8] text-xs font-semibold text-[#4A2E35] flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-2 rounded-xl border border-[#DFD5C5] bg-white hover:bg-[#FAF7F2] text-xs font-semibold text-[#1E1B18] flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5 text-[#7D5A63]" />
+                          <Eye className="w-3.5 h-3.5 text-[#215847]" />
                           <span>Aperçu</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingDay(dayItem)}
-                          className="flex-1 px-4 py-2 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                          className="flex-1 px-4 py-2 rounded-xl bg-[#B5354B] hover:bg-[#992330] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Configurer la case {dayItem.day}</span>
@@ -815,19 +694,37 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         ) : isAdmin && adminView === 'stats' ? (
           /* ADMIN STATS VIEW */
           <section className="space-y-6">
-            <div className="bg-white border-2 border-[#F5D0DC] rounded-3xl p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#F5D0DC] pb-4">
+            <div className="bg-white border-2 border-[#DFD5C5] rounded-3xl p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5DDD0] pb-4">
                 <div>
-                  <h2 className="font-editorial text-xl font-semibold text-[#4A2E35]">
+                  <h2 className="font-editorial text-xl font-semibold text-[#1E1B18]">
                     Statistiques par case (1 à 24)
                   </h2>
-                  <p className="text-xs text-[#7D5A63] mt-0.5">
+                  <p className="text-xs text-[#6E655B] mt-0.5">
                     Nombre d’ouvertures enregistrées pour chaque jour du calendrier. Cliquez sur un jour pour l’éditer.
                   </p>
                 </div>
-                <span className="font-postal-mono text-sm font-semibold text-[#065F46]">
-                  {logs.length} ouverture{logs.length > 1 ? 's' : ''} au total
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-postal-mono text-sm font-semibold text-[#215847] mr-1">
+                    {logs.length} ouverture{logs.length > 1 ? 's' : ''} au total
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAdminView('configure')}
+                    className="px-3.5 py-2 rounded-xl border border-[#DFD5C5] bg-[#FAF7F2] hover:bg-[#FDF3DF] text-[#1E1B18] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#B5354B]" />
+                    <span>Configurer (1–24)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdminView('calendar')}
+                    className="px-3.5 py-2 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Voir le calendrier</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-2.5">
@@ -838,13 +735,13 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       key={d.day}
                       type="button"
                       onClick={() => setEditingDay(d)}
-                      className="p-3 rounded-2xl border border-[#F5D0DC] bg-[#FFF5F8] hover:bg-white text-center transition-colors cursor-pointer"
+                      className="p-3 rounded-2xl border border-[#DFD5C5] bg-[#FAF7F2] hover:bg-white text-center transition-colors cursor-pointer"
                       title={`Configurer la case ${d.day}`}
                     >
-                      <div className="font-postal-mono text-xs font-bold text-[#BE185D]">
+                      <div className="font-postal-mono text-xs font-bold text-[#B5354B]">
                         #{String(d.day).padStart(2, '0')}
                       </div>
-                      <div className="font-postal-mono text-base font-bold text-[#4A2E35] mt-0.5">
+                      <div className="font-postal-mono text-base font-bold text-[#1E1B18] mt-0.5">
                         {c}
                       </div>
                     </button>
@@ -853,24 +750,24 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               </div>
             </div>
 
-            <div className="bg-white border-2 border-[#F5D0DC] rounded-3xl overflow-hidden">
-              <div className="p-6 border-b border-[#F5D0DC]">
-                <h3 className="font-editorial text-lg font-semibold text-[#4A2E35]">
+            <div className="bg-white border-2 border-[#DFD5C5] rounded-3xl overflow-hidden">
+              <div className="p-6 border-b border-[#E5DDD0]">
+                <h3 className="font-editorial text-lg font-semibold text-[#1E1B18]">
                   Journal récent des ouvertures
                 </h3>
               </div>
 
               {logs.length === 0 ? (
                 <div className="p-10 text-center space-y-2">
-                  <Calendar className="w-8 h-8 text-[#D8B4C0] mx-auto" />
-                  <p className="text-sm font-semibold text-[#6B4A53]">
+                  <Calendar className="w-8 h-8 text-[#C9B99F] mx-auto" />
+                  <p className="text-sm font-semibold text-[#5C534A]">
                     Aucune ouverture enregistrée pour le moment
                   </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#FFF5F8] text-[#7D5A63] border-b border-[#F5D0DC]">
+                    <thead className="bg-[#FAF7F2] text-[#6E655B] border-b border-[#E5DDD0]">
                       <tr>
                         <th className="py-3 px-5 font-semibold">Date & heure</th>
                         <th className="py-3 px-5 font-semibold">Case</th>
@@ -878,10 +775,10 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         <th className="py-3 px-5 font-semibold">Visiteur / Membre</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#FCE7F3]">
+                    <tbody className="divide-y divide-[#EFEAE1]">
                       {logs.slice(0, 150).map((log) => (
-                        <tr key={log.id} className="hover:bg-[#FFF9FB]">
-                          <td className="py-3 px-5 font-postal-mono text-[#7D5A63]">
+                        <tr key={log.id} className="hover:bg-[#FFFDF9]">
+                          <td className="py-3 px-5 font-postal-mono text-[#6E655B]">
                             {new Date(log.openedAt).toLocaleString('fr-FR', {
                               day: '2-digit',
                               month: '2-digit',
@@ -890,13 +787,13 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                               minute: '2-digit',
                             })}
                           </td>
-                          <td className="py-3 px-5 font-postal-mono font-bold text-[#BE185D]">
+                          <td className="py-3 px-5 font-postal-mono font-bold text-[#B5354B]">
                             Jour {String(log.day).padStart(2, '0')}
                           </td>
-                          <td className="py-3 px-5 font-semibold text-[#4A2E35]">
+                          <td className="py-3 px-5 font-semibold text-[#1E1B18]">
                             {log.dayTitle || `Case ${log.day}`}
                           </td>
-                          <td className="py-3 px-5 text-[#6B4A53]">
+                          <td className="py-3 px-5 text-[#5C534A]">
                             {log.visitorEmail}
                           </td>
                         </tr>
@@ -908,10 +805,10 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
             </div>
           </section>
         ) : (
-          /* PUBLIC + ADMIN KAWAII CALENDAR GRID */
+          /* PUBLIC + ADMIN CHRISTMAS CALENDAR GRID */
           <>
             {/* HERO BANNER */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border-2 border-[#F5D0DC] rounded-3xl overflow-hidden shadow-xs">
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border-2 border-[#DFD5C5] rounded-3xl overflow-hidden shadow-xs">
               <div
                 className={`${
                   settings.heroImageUrl ? 'lg:col-span-7' : 'lg:col-span-12'
@@ -920,15 +817,15 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                   <div className="space-y-3 max-w-2xl">
                     {settings.eyebrow && (
-                      <p className="text-xs font-semibold text-[#DB2777]">
+                      <p className="text-xs font-semibold text-[#215847]">
                         {settings.eyebrow}
                       </p>
                     )}
-                    <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#4A2E35] leading-tight text-balance">
+                    <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
                       {settings.heroTitle ||
                         'Le Calendrier de l’Avent de l’Atelier'}
                     </h1>
-                    <p className="text-sm sm:text-base text-[#6B4A53] leading-relaxed">
+                    <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
                       {settings.heroSubtitle}
                     </p>
                   </div>
@@ -937,9 +834,9 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     <button
                       type="button"
                       onClick={openSettingsEditor}
-                      className="self-start px-3.5 py-2 bg-[#FFF5F8] hover:bg-[#FFE4EF] border border-[#F9A8D4] text-[#9D174D] text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="self-start px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#FDF3DF] border border-[#DFD5C5] text-[#1E1B18] text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3.5 h-3.5 text-[#B5354B]" />
                       <span>Modifier le texte & l’image</span>
                     </button>
                   )}
@@ -947,7 +844,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               </div>
 
               {settings.heroImageUrl && (
-                <div className="relative lg:col-span-5 min-h-[230px] lg:min-h-full bg-[#FFF5F8] border-t lg:border-t-0 lg:border-l border-[#F5D0DC]">
+                <div className="relative lg:col-span-5 min-h-[230px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFD5C5]">
                   <img
                     src={settings.heroImageUrl}
                     alt="Couverture du Calendrier de l'Avent Sticky & Kawaii"
@@ -958,7 +855,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     <button
                       type="button"
                       onClick={openSettingsEditor}
-                      className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#4A2E35]/90 hover:bg-[#DB2777] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                      className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#215847] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
                       <span>Modifier le texte & l’image</span>
@@ -968,17 +865,17 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               )}
             </section>
 
-            {/* 24-DAY SCRAMBLED KAWAII CALENDAR GRID */}
+            {/* 24-DAY SCRAMBLED CHRISTMAS CALENDAR GRID */}
             <section className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F5D0DC] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D4E0DC] pb-4">
                 <div>
-                  <h2 className="font-editorial text-2xl font-semibold text-[#4A2E35]">
+                  <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
                     Les 24 pochettes de {monthLabel} {targetYear}
                   </h2>
-                  <p className="text-xs text-[#7D5A63] mt-0.5">
+                  <p className="text-xs text-[#5C534A] mt-0.5">
                     {isAdmin
                       ? 'Les cases sont mélangées pour les visiteurs. Utilisez « Configurer » sur chaque pochette ou l’onglet Configurer (1–24).'
-                      : 'Les numéros sont mélangés comme sur un vrai calendrier de l’Avent : repérez la date du jour pour ouvrir votre surprise !'}
+                      : 'Les numéros sont mélangés comme sur un vrai calendrier de l’Avent : repère la date du jour pour ouvrir ta surprise !'}
                   </p>
                 </div>
 
@@ -987,8 +884,24 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     <>
                       <button
                         type="button"
+                        onClick={openSettingsEditor}
+                        className="px-3.5 py-2 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        <span>Paramètres</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdminView('stats')}
+                        className="px-3.5 py-2 rounded-xl border border-[#DFD5C5] bg-white hover:bg-[#FAF7F2] text-xs font-semibold text-[#1E1B18] flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5 text-[#215847]" />
+                        <span>Ouvertures ({logs.length})</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleShuffleGridOrder}
-                        className="px-3.5 py-2 rounded-xl border border-[#F9A8D4] bg-white hover:bg-[#FFF0F6] text-xs font-semibold text-[#9D174D] flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-3.5 py-2 rounded-xl border border-[#DFB342] bg-white hover:bg-[#FDF6E8] text-xs font-semibold text-[#854D0E] flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Shuffle className="w-3.5 h-3.5" />
                         <span>Mélanger l’ordre</span>
@@ -996,7 +909,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       <button
                         type="button"
                         onClick={() => setAdminView('configure')}
-                        className="px-3.5 py-2 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-3.5 py-2 rounded-xl bg-[#B5354B] hover:bg-[#992330] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <SlidersHorizontal className="w-3.5 h-3.5" />
                         <span>Configurer les 24 cases</span>
@@ -1004,7 +917,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     </>
                   )}
                   {!isAdmin && (
-                    <span className="text-xs text-[#7D5A63]">
+                    <span className="text-xs text-[#5C534A]">
                       {settings.unlockMode === 'strict_date'
                         ? 'Ouverture le jour même'
                         : settings.unlockMode === 'preview_all'
@@ -1031,16 +944,16 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         isShaking ? 'animate-advent-shake' : ''
                       } ${
                         avail.isToday
-                          ? 'bg-white border-[#DB2777] ring-4 ring-[#FBCFE8]/60 shadow-lg -translate-y-0.5'
+                          ? 'bg-white border-[#B5354B] ring-4 ring-[#FBE192]/75 shadow-lg -translate-y-0.5'
                           : `${theme.outerBg} ${theme.outerBorder} hover:-translate-y-0.5 shadow-2xs`
                       }`}
                     >
-                      {/* Cute Pastel Washi Tape on Top Edge */}
+                      {/* Festive Washi Tape on Top Edge */}
                       <div
                         aria-hidden="true"
                         className={`pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3.5 rounded-sm opacity-90 -rotate-2 shadow-2xs ${
                           avail.isToday
-                            ? 'bg-[#F472B6]'
+                            ? 'bg-[#DFB342]'
                             : theme.tape
                         }`}
                       />
@@ -1049,37 +962,37 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDoorClick(dayItem)}
-                        className={`flex-1 w-full min-h-[144px] rounded-[18px] border-2 border-dashed p-3.5 flex flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#DB2777] transition-colors ${
+                        className={`flex-1 w-full min-h-[144px] rounded-[18px] border-2 border-dashed p-3.5 flex flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#B5354B] transition-colors ${
                           avail.isToday
-                            ? 'border-[#F472B6] bg-[#FFF5F8]/60'
+                            ? 'border-[#DFB342] bg-[#FDF6E8]/70'
                             : `${theme.stitch} bg-white/55`
                         }`}
                       >
                         {/* Top row: Tiny Status Icon */}
                         <div className="flex items-center justify-end pt-0.5">
                           {avail.isToday ? (
-                            <Sparkles className="w-4 h-4 text-[#DB2777] shrink-0" />
+                            <Sparkles className="w-4 h-4 text-[#DFB342] shrink-0" />
                           ) : avail.isOpened ? (
-                            <span className="w-5 h-5 rounded-full bg-[#D1FAE5] text-[#047857] flex items-center justify-center shrink-0">
+                            <span className="w-5 h-5 rounded-full bg-[#DCECE3] text-[#215847] flex items-center justify-center shrink-0">
                               <Check className="w-3 h-3" />
                             </span>
                           ) : isLockedForVisitor ? (
-                            <Lock className="w-3.5 h-3.5 text-[#B497A0] shrink-0" />
+                            <Lock className="w-3.5 h-3.5 text-[#8B8175] shrink-0" />
                           ) : (
                             <Gift className={`w-4 h-4 shrink-0 ${theme.accent}`} />
                           )}
                         </div>
 
-                        {/* Center Kawaii Day Number */}
+                        {/* Center Festive Day Number */}
                         <div className="my-1.5 flex items-center justify-center">
                           <span
                             className={`font-postal-mono text-3xl sm:text-4xl font-bold leading-none transition-transform duration-200 group-hover:scale-105 ${
                               avail.isToday
-                                ? 'text-[#DB2777]'
+                                ? 'text-[#B5354B]'
                                 : isLockedForVisitor
-                                  ? 'text-[#A68992]'
+                                  ? 'text-[#7A7167]'
                                   : avail.isOpened
-                                    ? 'text-[#4A2E35]'
+                                    ? 'text-[#1E1B18]'
                                     : theme.num
                             }`}
                           >
@@ -1091,10 +1004,10 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         <div className="space-y-0.5 text-center">
                           {avail.isToday ? (
                             <>
-                              <p className="text-[11px] font-bold text-[#BE185D]">
+                              <p className="text-[11px] font-bold text-[#B5354B]">
                                 Aujourd’hui !
                               </p>
-                              <p className="text-[11px] font-semibold text-[#4A2E35] line-clamp-1">
+                              <p className="text-[11px] font-semibold text-[#1E1B18] line-clamp-1">
                                 {avail.isOpened
                                   ? dayItem.title
                                   : 'Ouvrir ma surprise'}
@@ -1102,10 +1015,10 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                             </>
                           ) : avail.isOpened ? (
                             <>
-                              <p className="text-[11px] font-semibold text-[#047857]">
+                              <p className="text-[11px] font-semibold text-[#215847]">
                                 Découverte
                               </p>
-                              <p className="text-[11px] font-medium text-[#4A2E35] line-clamp-1">
+                              <p className="text-[11px] font-medium text-[#1E1B18] line-clamp-1">
                                 {dayItem.title}
                               </p>
                             </>
@@ -1116,7 +1029,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                               >
                                 À décacheter
                               </p>
-                              <p className="text-[11px] font-medium text-[#6B4A53] line-clamp-1">
+                              <p className="text-[11px] font-medium text-[#5C534A] line-clamp-1">
                                 {dayItem.accessType === 'subscribers'
                                   ? 'Surprise Club'
                                   : 'Cliquer pour ouvrir'}
@@ -1129,17 +1042,17 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                                   ? 'Brouillon'
                                   : `Le ${dayItem.day} ${monthLabel}`}
                               </p>
-                              <p className="text-[11px] text-[#6B4A53] line-clamp-1">
+                              <p className="text-[11px] text-[#5C534A] line-clamp-1">
                                 {dayItem.title}
                               </p>
                             </>
                           ) : (
                             <>
-                              <p className="text-[11px] font-semibold text-[#9D7B84]">
+                              <p className="text-[11px] font-semibold text-[#6E655B]">
                                 Le {dayItem.day === 1 ? '1er' : dayItem.day}{' '}
                                 {monthLabel}
                               </p>
-                              <p className="text-[10px] text-[#B497A0]">
+                              <p className="text-[10px] text-[#8B8175]">
                                 Patience...
                               </p>
                             </>
@@ -1152,7 +1065,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditingDay(dayItem)}
-                          className="mt-1.5 w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-[#DB2777] text-[#4A2E35] hover:text-white border border-[#F5D0DC] hover:border-[#DB2777] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="mt-1.5 w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-[#B5354B] text-[#1E1B18] hover:text-white border border-[#DFD5C5] hover:border-[#B5354B] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>Configurer</span>
@@ -1246,6 +1159,18 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         />
       )}
 
+      {patienceDay && (
+        <AdventPatienceModal
+          dayNum={patienceDay.day}
+          monthLabel={monthLabel}
+          targetYear={targetYear}
+          targetMonthIndex={targetMonthIndex}
+          isDraft={Boolean(patienceDay.isDraft)}
+          itemNoun="case"
+          onClose={() => setPatienceDay(null)}
+        />
+      )}
+
       {/* ADMIN BULK JSON IMPORT MODAL */}
       {isAdmin && showJsonImportModal && (
         <AdventJsonImportModal
@@ -1283,16 +1208,16 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#FFF9FB] border-2 border-[#F5D0DC] rounded-3xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+            className="bg-[#FFFDF9] border-2 border-[#DFB342] rounded-3xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
           >
-            <div className="bg-white border-b border-[#F5D0DC] px-6 py-4 flex items-center justify-between">
-              <h3 className="font-editorial text-lg font-semibold text-[#4A2E35]">
+            <div className="bg-white border-b border-[#E5DDD0] px-6 py-4 flex items-center justify-between">
+              <h3 className="font-editorial text-lg font-semibold text-[#1E1B18]">
                 Paramètres du Calendrier de l’Avent
               </h3>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="p-1.5 rounded-lg border border-[#F5D0DC] bg-white text-[#4A2E35] cursor-pointer"
+                className="p-1.5 rounded-lg border border-[#E5DDD0] bg-white text-[#1E1B18] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1306,7 +1231,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-[#4A2E35] mb-1">
+                <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
                   Surtitre
                 </label>
                 <input
@@ -1315,12 +1240,12 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   onChange={(e) =>
                     setDraftSettings((p) => ({ ...p, eyebrow: e.target.value }))
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-[#E5BAC8] rounded-xl text-sm text-[#4A2E35]"
+                  className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#4A2E35] mb-1">
+                <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
                   Titre principal
                 </label>
                 <input
@@ -1329,12 +1254,12 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   onChange={(e) =>
                     setDraftSettings((p) => ({ ...p, heroTitle: e.target.value }))
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-[#E5BAC8] rounded-xl text-sm text-[#4A2E35]"
+                  className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#4A2E35] mb-1">
+                <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
                   Description d’accueil
                 </label>
                 <textarea
@@ -1346,13 +1271,13 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       heroSubtitle: e.target.value,
                     }))
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-[#E5BAC8] rounded-xl text-sm text-[#4A2E35]"
+                  className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A2E35] mb-1">
+                  <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
                     Année
                   </label>
                   <input
@@ -1366,12 +1291,12 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         year: Number(e.target.value) || 2026,
                       }))
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-[#E5BAC8] rounded-xl text-sm font-postal-mono text-[#4A2E35]"
+                    className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono text-[#1E1B18]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A2E35] mb-1">
+                  <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
                     Règle d’ouverture des cases
                   </label>
                   <select
@@ -1382,7 +1307,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         unlockMode: e.target.value as AdventUnlockMode,
                       }))
                     }
-                    className="w-full px-3 py-2 bg-white border border-[#E5BAC8] rounded-xl text-xs font-semibold text-[#4A2E35]"
+                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
                   >
                     <option value="allow_past_days">
                       Jour J + rattrapage des jours passés
@@ -1396,9 +1321,9 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
               </div>
 
               {/* Door Order Shuffle Control */}
-              <div className="bg-white border border-[#F5D0DC] rounded-2xl p-4 space-y-2.5">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#4A2E35]">
+                  <span className="text-xs font-semibold text-[#1E1B18]">
                     Ordre des 24 cases sur le calendrier
                   </span>
                   <div className="flex items-center gap-2">
@@ -1410,7 +1335,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                           doorOrder: shuffleAdventOrder(),
                         }))
                       }
-                      className="px-3 py-1.5 bg-[#FFF0F6] hover:bg-[#FFE4EF] border border-[#F9A8D4] rounded-lg text-xs font-semibold text-[#9D174D] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 bg-[#FDF6E8] hover:bg-[#FBECC9] border border-[#DFB342] rounded-lg text-xs font-semibold text-[#854D0E] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Shuffle className="w-3.5 h-3.5" />
                       <span>Mélanger l’ordre</span>
@@ -1423,26 +1348,26 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                           doorOrder: DEFAULT_ADVENT_ORDER,
                         }))
                       }
-                      className="px-2.5 py-1.5 border border-[#E5BAC8] rounded-lg text-xs font-semibold text-[#7D5A63] hover:text-[#4A2E35] inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Défaut</span>
                     </button>
                   </div>
                 </div>
-                <p className="font-postal-mono text-[11px] text-[#7D5A63] leading-relaxed">
+                <p className="font-postal-mono text-[11px] text-[#6E655B] leading-relaxed">
                   {normalizeDoorOrder(draftSettings.doorOrder).join(' · ')}
                 </p>
               </div>
 
-              <div className="bg-white border border-[#F5D0DC] rounded-2xl p-4 space-y-3">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#4A2E35]">
+                  <span className="text-xs font-semibold text-[#1E1B18]">
                     Illustration de couverture
                   </span>
                   <div className="flex items-center gap-2">
-                    <label className="px-3 py-1.5 bg-[#FFF5F8] hover:bg-[#FFE4EF] border border-[#F9A8D4] rounded-lg text-xs font-semibold text-[#4A2E35] cursor-pointer inline-flex items-center gap-1.5">
-                      <ImagePlus className="w-3.5 h-3.5 text-[#DB2777]" />
+                    <label className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#FDF6E8] border border-[#DFD5C5] rounded-lg text-xs font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5">
+                      <ImagePlus className="w-3.5 h-3.5 text-[#B5354B]" />
                       <span>Importer</span>
                       <input
                         type="file"
@@ -1457,7 +1382,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                         onClick={() =>
                           setDraftSettings((p) => ({ ...p, heroImageUrl: '' }))
                         }
-                        className="px-2.5 py-1.5 border border-[#E5BAC8] rounded-lg text-xs font-semibold text-[#7D5A63] hover:text-[#4A2E35] inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Retirer</span>
@@ -1469,12 +1394,12 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   <img
                     src={draftSettings.heroImageUrl}
                     alt="Aperçu couverture"
-                    className="w-full max-h-40 object-cover rounded-xl border border-[#F5D0DC]"
+                    className="w-full max-h-40 object-cover rounded-xl border border-[#E5DDD0]"
                   />
                 )}
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#4A2E35] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1E1B18] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draftSettings.soundEnabled !== false}
@@ -1484,17 +1409,17 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                       soundEnabled: e.target.checked,
                     }))
                   }
-                  className="rounded border-[#E5BAC8]"
+                  className="rounded border-[#D6CEC2]"
                 />
                 <span>Activer le petit carillon à l’ouverture d’une case</span>
               </label>
             </div>
 
-            <div className="bg-white border-t border-[#F5D0DC] px-6 py-4 flex items-center justify-end gap-3">
+            <div className="bg-white border-t border-[#E5DDD0] px-6 py-4 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="px-4 py-2 rounded-xl border border-[#E5BAC8] text-xs font-semibold text-[#4A2E35] cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-[#D6CEC2] text-xs font-semibold text-[#1E1B18] cursor-pointer"
               >
                 Annuler
               </button>
@@ -1508,7 +1433,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   });
                   setShowSettingsModal(false);
                 }}
-                className="px-5 py-2 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold cursor-pointer"
               >
                 Enregistrer
               </button>

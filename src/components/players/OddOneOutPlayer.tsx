@@ -27,7 +27,7 @@ interface OddOneOutPlayerProps {
 
 const DEFAULT_ROUNDS: OddOneOutRound[] = [
   {
-    question: "Trouvez l'intrus parmi ces éléments du jardin !",
+    question: "Trouve l'intrus parmi ces éléments du jardin !",
     items: [
       { id: '1', label: 'Escargot', emoji: '🐌' },
       { id: '2', label: 'Limace', emoji: '🪱' },
@@ -51,7 +51,7 @@ const DEFAULT_ROUNDS: OddOneOutRound[] = [
     explanation: "Le brocoli 🥦 est un légume vert, alors que tous les autres sont de délicieux fruits rouges sucrés !"
   },
   {
-    question: "Trouvez l'intrus météorologique !",
+    question: "Trouve l'intrus météorologique !",
     items: [
       { id: '1', label: 'Goutte de pluie', emoji: '💧' },
       { id: '2', label: 'Nuage d\'averse', emoji: '🌧️' },
@@ -74,7 +74,7 @@ const DEFAULT_ROUNDS: OddOneOutRound[] = [
     explanation: "Le marteau 🔨 est un outil de chantier bruyant, pas un instrument de musique mélodieux !"
   },
   {
-    question: "Trouvez l'intrus parmi les boissons réconfortantes !",
+    question: "Trouve l'intrus parmi les boissons réconfortantes !",
     items: [
       { id: '1', label: 'Chocolat chaud', emoji: '☕' },
       { id: '2', label: 'Thé à la menthe', emoji: '🍵' },
@@ -166,7 +166,7 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
           <HelpCircle className="w-3.5 h-3.5" /> Jeu de l'Intrus
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Repérez l'élément qui n'a rien à faire dans la liste !"}</p>
+        <p className="text-xs text-slate-500">{description || "Repère l'élément qui n'a rien à faire dans la liste !"}</p>
       </div>
 
       {/* STATS & PROGRESS */}
@@ -184,7 +184,7 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
       {/* QUESTION PROMPT */}
       <div className="p-3.5 bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl border border-purple-100 text-center">
         <p className="font-extrabold text-sm sm:text-base text-slate-800">
-          {currentRound?.question || "Trouvez l'intrus !"}
+          {currentRound?.question || "Trouve l'intrus !"}
         </p>
       </div>
 

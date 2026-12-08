@@ -83,7 +83,7 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
     const unfound = differences.filter(d => !foundIds.includes(d.id));
     if (unfound.length === 0) return;
     const target = unfound[0];
-    setHintMessage(`Regardez vers : "${target.name}" !`);
+    setHintMessage(`Regarde vers : "${target.name}" !`);
     setTimeout(() => setHintMessage(null), 3000);
   };
 
@@ -233,7 +233,7 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez directement l'anomalie sur l'une des deux illustrations pour l'entourer.
+        Touche directement l'anomalie sur l'une des deux illustrations pour l'entourer.
       </p>
 
       {isCompleted && (

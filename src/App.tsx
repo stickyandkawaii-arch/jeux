@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings } from './types';
+import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings, HomePageSettings } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
@@ -19,9 +19,12 @@ import { PostOfficePortal } from './components/postoffice/PostOfficePortal';
 import { AdventCalendarPortal } from './components/advent/AdventCalendarPortal';
 import { MailClubPage } from './components/mailclub/MailClubPage';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
+import { HomePage } from './components/home/HomePage';
+import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import { extractMailClubRoute } from './utils/mailClubRoute';
+import { extractHomeRoute } from './utils/homeRoute';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
@@ -263,7 +266,7 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
     return null;
   }
   const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
-  if (extractPostRouteFromUrl().isPostOffice || extractAdventRouteFromUrl().isAdvent || hash.toLowerCase().includes('mailclub') || pathname.toLowerCase().includes('mailclub')) {
+  if (extractPostRouteFromUrl().isPostOffice || extractAdventRouteFromUrl().isAdvent || extractHomeRoute() || hash.toLowerCase().includes('mailclub') || pathname.toLowerCase().includes('mailclub')) {
     return null;
   }
 
@@ -284,7 +287,7 @@ function extractGameCodeFromUrl(): { code: string; payload: string } | null {
       else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
       else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
       else if (rawHash.startsWith('game-')) code = rawHash;
-      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', 'avent', 'mailclub', 'mail-club', 'presentation', 'formules', ''].includes(rawHash.toLowerCase())) {
+      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', 'avent', 'mailclub', 'mail-club', 'presentation', 'formules', 'accueil', 'home', 'boutique-accueil', ''].includes(rawHash.toLowerCase())) {
         code = rawHash;
       }
     }
@@ -437,11 +440,12 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [showChangelogModal, setShowChangelogModal] = useState(false);
-  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub'>(() => {
+  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub' | 'home'>(() => {
     if (typeof window !== 'undefined') {
       if (extractPostRouteFromUrl().isPostOffice) return 'poste';
       if (extractAdventRouteFromUrl().isAdvent) return 'avent';
       if (extractMailClubRoute()) return 'mailclub';
+      if (extractHomeRoute()) return 'home';
     }
     return 'games';
   });
@@ -738,6 +742,44 @@ export default function App() {
       }
     }
   };
+
+  const [homeSettings, setHomeSettings] = useState<HomePageSettings>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_home_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_HOME_SETTINGS, ...parsed };
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_HOME_SETTINGS;
+  });
+
+  const handleSaveHomeSettings = async (nextSettings: HomePageSettings) => {
+    const withTs: HomePageSettings = {
+      ...nextSettings,
+      updatedAt: Date.now(),
+    };
+    setHomeSettings(withTs);
+    try {
+      localStorage.setItem('mailclub_home_settings', JSON.stringify(withTs));
+    } catch (e) {}
+    try {
+      await fetch('/api/home-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: withTs }),
+      });
+    } catch (e) {}
+    if (isFirebaseAuthed) {
+      try {
+        await setDoc(doc(db, 'home_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
+      } catch (e) {
+        console.warn("Could not save home_settings to Firestore:", e);
+      }
+    }
+  };
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -795,6 +837,8 @@ export default function App() {
         : 'Calendrier de l’Avent - Sticky and Kawaii';
     } else if (subApp === 'mailclub') {
       nextTitle = 'Le Mail Club - Sticky and Kawaii';
+    } else if (subApp === 'home') {
+      nextTitle = 'Boutique & Accueil - Sticky and Kawaii';
     } else if (playingGame?.title) {
       nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
     }
@@ -880,7 +924,7 @@ export default function App() {
   const handleUnlockWithCode = async (code: string): Promise<{ success: boolean; game?: GameItem; error?: string }> => {
     const clean = code.trim().replace(/^#?g=/, '');
     if (!clean) {
-      return { success: false, error: "Veuillez saisir un code de jeu." };
+      return { success: false, error: "Saisis un code de jeu." };
     }
 
     // 1. Check local games synchronously
@@ -917,7 +961,7 @@ export default function App() {
       console.error("Error finding game by code:", e);
     }
 
-    return { success: false, error: "Code non reconnu. Vérifiez le code présent sur votre courrier." };
+    return { success: false, error: "Code non reconnu. Vérifie le code présent sur ton courrier." };
   };
 
   // Sync user unlocks from Firestore when logging in
@@ -1421,6 +1465,30 @@ export default function App() {
           }
         })());
 
+        // 5c. Storefront Home page settings sync
+        tasks.push((async () => {
+          const [dataHome, fsHomeSnap] = await Promise.all([
+            fetchApiJson('/api/home-settings'),
+            getDoc(doc(db, 'home_settings', 'default')).catch(() => null),
+          ]);
+          let remoteHome: HomePageSettings | null = dataHome?.settings || null;
+          if (fsHomeSnap && fsHomeSnap.exists()) {
+            const fsData = deserializeFromFirestore(fsHomeSnap.data()) as HomePageSettings;
+            if (fsData && (fsData.updatedAt || 0) >= (remoteHome?.updatedAt || 0)) {
+              remoteHome = fsData;
+            }
+          }
+          if (remoteHome && isMounted) {
+            setHomeSettings((prev) => {
+              const chosen = (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
+                ? { ...DEFAULT_HOME_SETTINGS, ...remoteHome }
+                : prev;
+              try { localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen)); } catch (e) {}
+              return chosen;
+            });
+          }
+        })());
+
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
         if (isAdmin && isFirebaseAuthed) {
           tasks.push((async () => {
@@ -1851,6 +1919,16 @@ export default function App() {
         setActivePostInteraction(null);
         setActiveAdventDayNum(null);
         setSubApp('mailclub');
+        return;
+      }
+
+      // 0d. Handle Storefront Home Page URLs (#accueil, /accueil, ?accueil)
+      if (extractHomeRoute()) {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setSubApp('home');
         return;
       }
 
@@ -2634,11 +2712,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
+  const handleOpenHome = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('home');
+    window.location.hash = '#accueil';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
   // Expose global navigators for Header components
   if (typeof window !== 'undefined') {
     (window as any).__onOpenMailClub = handleOpenMailClub;
     (window as any).__onOpenPostOffice = handleOpenPostOffice;
     (window as any).__onOpenAdvent = handleOpenAdvent;
+    (window as any).__onOpenHome = handleOpenHome;
     (window as any).__onOpenGames = () => {
       setSubApp('games');
       setPlayingGame(null);
@@ -2778,6 +2867,16 @@ export default function App() {
   };
 
   const handleRecordAdventOpen = async (dayItem: AdventDay) => {
+    const now = new Date();
+    const todayKey =
+      now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+    const targetYear = adventSettings.year || 2026;
+    const targetMonth = adventSettings.month || 12;
+    const doorKey = targetYear * 10000 + targetMonth * 100 + dayItem.day;
+    if (adventSettings.unlockMode !== 'preview_all' && todayKey < doorKey) {
+      return;
+    }
+
     const alreadyOpened = openedAdventDays.includes(dayItem.day);
     if (alreadyOpened) return;
 
@@ -2898,6 +2997,66 @@ export default function App() {
         onSwitchToAdvent={handleOpenAdvent}
         onOpenLoginModal={() => setShowPostLoginModal(true)}
       />
+    );
+  }
+
+  if (subApp === 'home') {
+    return (
+      <>
+        <HomePage
+          settings={homeSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          adventDays={adventDays}
+          adventSettings={adventSettings}
+          adventOpenedDays={openedAdventDays}
+          games={games}
+          onOpenAdventDay={handleRecordAdventOpen}
+          onSaveAdventDay={handleSaveAdventDay}
+          onPlayGame={(game) => {
+            setSubApp('games');
+            setPlayingGame(game);
+            window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+          }}
+          onSaveSettings={handleSaveHomeSettings}
+          onSwitchToGames={() => {
+            setSubApp('games');
+            window.location.hash = '';
+          }}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToAdvent={handleOpenAdvent}
+          onOpenLoginModal={() => setShowPostLoginModal(true)}
+        />
+        {showPostLoginModal && (
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
+            onClick={() => setShowPostLoginModal(false)}
+          >
+            <div
+              className="w-full max-w-md cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <LoginScreen
+                initialMode="login"
+                onLogin={(email, _isNew, firstName) => {
+                  const cleanEmail = email.trim().toLowerCase();
+                  setCurrentUserEmail(cleanEmail);
+                  try {
+                    localStorage.setItem('gazette_user_email', cleanEmail);
+                    if (firstName) {
+                      setUserFirstName(firstName);
+                      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                    }
+                  } catch (e) {}
+                  setShowPostLoginModal(false);
+                }}
+                onClose={() => setShowPostLoginModal(false)}
+              />
+            </div>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -3028,7 +3187,7 @@ export default function App() {
         isUnlocked={isUnlocked}
         onLoginOrRegister={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
-          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux.`);
+          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de te revoir au Salon des Jeux.`);
           setTimeout(() => setLoginSuccessToast(null), 5000);
           if (firstName) {
             setUserFirstName(firstName);
@@ -3371,7 +3530,7 @@ export default function App() {
         scores={scores}
         onLogin={(email, isNewAccount, firstName) => {
           setCurrentUserEmail(email);
-          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de vous revoir au Salon des Jeux Sticky & Kawaii.`);
+          setLoginSuccessToast(`✨ Bienvenue, ${firstName || email.split('@')[0]} ! Ravie de te revoir au Salon des Jeux Sticky & Kawaii.`);
           setTimeout(() => setLoginSuccessToast(null), 5000);
           const cleanEmail = email.trim().toLowerCase();
           try {
@@ -3468,6 +3627,7 @@ export default function App() {
         onSwitchToPostOffice={handleOpenPostOffice}
         onSwitchToAdvent={handleOpenAdvent}
         onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToHome={handleOpenHome}
         onOpenChangelog={() => setShowChangelogModal(true)}
         onManualCloudSync={handleManualCloudSync}
         onManualCloudRestore={handleManualCloudRestore}

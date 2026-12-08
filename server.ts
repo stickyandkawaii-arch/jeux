@@ -19,6 +19,7 @@ const ADVENT_DAYS_FILE = path.join(process.cwd(), "shared_advent_days.json");
 const ADVENT_LOGS_FILE = path.join(process.cwd(), "shared_advent_logs.json");
 const ADVENT_SETTINGS_FILE = path.join(process.cwd(), "shared_advent_settings.json");
 const MAIL_CLUB_SETTINGS_FILE = path.join(process.cwd(), "shared_mail_club_settings.json");
+const HOME_SETTINGS_FILE = path.join(process.cwd(), "shared_home_settings.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -75,6 +76,30 @@ function saveSharedMailClubSettings(settings: any) {
     return merged;
   } catch (e) {
     console.error("Error writing shared_mail_club_settings.json:", e);
+    return settings;
+  }
+}
+
+function loadSharedHomeSettings() {
+  try {
+    if (fs.existsSync(HOME_SETTINGS_FILE)) {
+      const content = fs.readFileSync(HOME_SETTINGS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === "object") {
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveSharedHomeSettings(settings: any) {
+  try {
+    const merged = { ...(settings || {}), updatedAt: Date.now() };
+    fs.writeFileSync(HOME_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    return merged;
+  } catch (e) {
+    console.error("Error writing shared_home_settings.json:", e);
     return settings;
   }
 }
@@ -1108,6 +1133,32 @@ async function startServer() {
   app.get("/api/mailclub-settings", handleGetMailClubSettings);
   app.post("/api/mail-club-settings", handlePostMailClubSettings);
   app.post("/api/mailclub-settings", handlePostMailClubSettings);
+
+  const handleGetHomeSettings = (_req: any, res: any) => {
+    try {
+      const settings = loadSharedHomeSettings();
+      res.json({ success: true, settings });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  };
+
+  const handlePostHomeSettings = (req: any, res: any) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres d'accueil invalides." });
+      }
+      const saved = saveSharedHomeSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      console.error("Error in POST /api/home-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  };
+
+  app.get("/api/home-settings", handleGetHomeSettings);
+  app.post("/api/home-settings", handlePostHomeSettings);
 
   // =========================================================================
   // CALENDRIER DE L'AVENT ENDPOINTS

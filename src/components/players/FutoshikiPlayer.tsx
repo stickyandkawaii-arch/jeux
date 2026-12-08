@@ -138,7 +138,7 @@ export const FutoshikiPlayer: React.FC<FutoshikiPlayerProps> = ({
 
       {/* Rules banner */}
       <div className="w-full bg-amber-50/70 border border-amber-200 p-3 rounded-2xl mb-4 text-[11px] text-amber-900 space-y-0.5">
-        <span className="font-bold">Règle :</span> Remplissez la grille avec les chiffres 1 à {size} sans répétition par ligne/colonne, en respectant les signes plus grand (&gt;) et plus petit (&lt;).
+        <span className="font-bold">Règle :</span> Remplis la grille avec les chiffres 1 à {size} sans répétition par ligne/colonne, en respectant les signes plus grand (&gt;) et plus petit (&lt;).
       </div>
 
       {/* Stats bar */}

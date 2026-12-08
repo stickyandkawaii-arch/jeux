@@ -154,11 +154,70 @@ img {
   animation: advent-door-unwrap 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes price-tag-swing {
+  0%, 100% {
+    transform: rotate(-4.5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+.animate-price-tag-swing {
+  transform-origin: top center;
+  animation: price-tag-swing 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.group:hover .animate-price-tag-swing {
+  animation-duration: 1.5s;
+}
+
+@keyframes winter-snowfall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 28px), 108vh, 0) rotate(180deg);
+    opacity: 0;
+  }
+}
+
+.animate-winter-snow {
+  animation: winter-snowfall linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes festive-twinkle {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-festive-twinkle {
+  animation: festive-twinkle 2.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-advent-shake,
   .animate-advent-unwrap,
-  .animate-vault-result {
+  .animate-vault-result,
+  .animate-price-tag-swing,
+  .animate-winter-snow,
+  .animate-festive-twinkle {
     animation: none !important;
   }
 }
+
 

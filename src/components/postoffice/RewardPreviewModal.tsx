@@ -267,7 +267,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
   // Start speech with provided full text
   const startSpeechWithText = useCallback((fullText: string) => {
     if (!('speechSynthesis' in window)) {
-      alert('La synthèse vocale n’est pas supportée par votre navigateur.');
+      alert('La synthèse vocale n’est pas supportée par ton navigateur.');
       return;
     }
 
@@ -351,7 +351,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
         const header = `Document intitulé : ${docName}. `;
         const toSpeak = trimmed.length > 0
           ? header + trimmed
-          : header + 'Ce document PDF ne contient pas de texte numérisé directement lisible. Vous pouvez le consulter à l’écran ou le télécharger.';
+          : header + 'Ce document PDF ne contient pas de texte numérisé directement lisible. Tu peux le consulter à l’écran ou le télécharger.';
         startSpeechWithText(toSpeak);
       }
     } catch (err) {
@@ -365,7 +365,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
   // Handle click on the Audio Description button
   const handleToggleSpeech = () => {
     if (!('speechSynthesis' in window)) {
-      alert('La synthèse vocale n’est pas supportée par votre navigateur.');
+      alert('La synthèse vocale n’est pas supportée par ton navigateur.');
       return;
     }
 
@@ -404,7 +404,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
         textToRead += availableText;
       } else {
         textToRead +=
-          'Ce document PDF ne contient pas de texte numérisé directement lisible (fichier image ou document scanné). Vous pouvez le consulter à l’écran ou le télécharger sur votre appareil.';
+          'Ce document PDF ne contient pas de texte numérisé directement lisible (fichier image ou document scanné). Tu peux le consulter à l’écran ou le télécharger sur ton appareil.';
       }
     } else if (textContent) {
       textToRead += textContent;
@@ -804,7 +804,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
           {loading ? (
             <div className="py-24 flex flex-col items-center justify-center gap-3 text-[#6E655B]">
               <Loader2 className="w-8 h-8 animate-spin text-[#C83E4D]" />
-              <p className="text-sm font-medium">Chargement de votre document…</p>
+              <p className="text-sm font-medium">Chargement de ton document…</p>
             </div>
           ) : error ? (
             <div className="max-w-md mx-auto my-12 bg-white border border-[#FECACA] rounded-2xl p-6 text-center space-y-4 shadow-sm">
@@ -895,7 +895,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#1E1B18]">{fileName}</p>
                 <p className="text-xs text-[#6E655B]">
-                  Ce fichier est hébergé sur un lien externe. Vous pouvez l’ouvrir dans un nouvel onglet.
+                  Ce fichier est hébergé sur un lien externe. Tu peux l’ouvrir dans un nouvel onglet.
                 </p>
               </div>
               <a
@@ -914,7 +914,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#1E1B18]">{fileName}</p>
                 <p className="text-xs text-[#6E655B]">
-                  Ce format de fichier ne peut pas être prévisualisé directement dans le navigateur. Téléchargez-le pour l’ouvrir sur votre appareil.
+                  Ce format de fichier ne peut pas être prévisualisé directement dans le navigateur. Télécharge-le pour l’ouvrir sur ton appareil.
                 </p>
               </div>
               <button

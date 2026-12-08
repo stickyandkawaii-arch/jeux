@@ -20,6 +20,8 @@ import { AdventDay, GameItem, PostResultPage } from '../../types';
 import { RewardPreviewModal } from '../postoffice/RewardPreviewModal';
 import { FortuneWheelPlayer } from '../players/FortuneWheelPlayer';
 import { AdventSurpriseRenderer } from './AdventSurpriseRenderer';
+import { FestiveModalGarland, FestiveCornerHolly } from './FestiveDecors';
+import { RichTextRenderer } from '../common/RichTextRenderer';
 import {
   isSafeHttpOrRelativeUrl,
   resolveRewardFile,
@@ -174,22 +176,29 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-[#FFF9FB] border-2 border-[#F5D0DC] rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-advent-unwrap"
+        className="bg-gradient-to-b from-[#FFFDF9] via-[#FAF6EE] to-[#F5ECE1] border-2 sm:border-[3px] border-[#1B4D3B] ring-2 ring-inset ring-[#DFB342]/75 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-advent-unwrap relative"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Top Festive Pine Garland running across the frame */}
+        <div className="relative w-full overflow-hidden bg-gradient-to-r from-[#143B2D] via-[#1B4D3B] to-[#143B2D] select-none">
+          <FestiveModalGarland />
+        </div>
+
         {/* Top Modal Header */}
-        <div className="bg-white border-b border-[#F5D0DC] px-4 sm:px-7 py-3.5 sm:py-4 flex items-start sm:items-center justify-between gap-3 shrink-0">
+        <div className="bg-gradient-to-r from-[#FAF5EC] via-[#FFFDF9] to-[#FAF5EC] border-b-2 border-[#DFB342]/40 px-4 sm:px-7 py-3 sm:py-3.5 flex items-start sm:items-center justify-between gap-3 shrink-0 relative">
+          <FestiveCornerHolly position="top-right" size={38} className="absolute top-1 right-1 opacity-70 pointer-events-none hidden md:block" />
+
           <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#FFF0F6] border-2 border-dashed border-[#F9A8D4] flex items-center justify-center font-postal-mono text-sm sm:text-base font-bold text-[#BE185D] shrink-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#C83E4D] via-[#B82E3D] to-[#871A26] border-2 border-[#DFB342] flex items-center justify-center font-postal-mono text-sm sm:text-base font-bold text-white shadow-xs shrink-0 ring-1 ring-white/40">
               {String(dayItem.day).padStart(2, '0')}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#7D5A63]">
-                <span className="font-postal-mono font-bold text-[#BE185D]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E655B]">
+                <span className="font-postal-mono font-bold text-[#1B4D3B]">
                   Case {String(dayItem.day).padStart(2, '0')}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#9D174D]">
+                <span className="text-[#DFB342]" aria-hidden="true">✦</span>
+                <span className="font-semibold text-[#B82E3D]">
                   {dayItem.day === 1 ? '1er' : dayItem.day} {monthLabel}
                 </span>
                 {isEarlyAdminPreview && (
@@ -209,7 +218,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
               </div>
               <h3
                 id="advent-day-modal-title"
-                className="font-editorial text-base sm:text-xl font-semibold text-[#4A2E35] leading-snug break-words mt-0.5"
+                className="font-editorial text-base sm:text-xl font-bold text-[#1E1B18] leading-snug break-words mt-0.5"
               >
                 {dayItem.title}
               </h3>
@@ -221,17 +230,17 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
               <button
                 type="button"
                 onClick={() => onEditDay(dayItem)}
-                className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#E5BAC8] bg-[#FFF9FB] hover:bg-[#FFF0F6] text-xs font-semibold text-[#4A2E35] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#DFB342] bg-[#FAF5EC] hover:bg-[#FDF3DF] text-xs font-semibold text-[#1B4D3B] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors shadow-2xs"
                 aria-label="Modifier cette case"
               >
-                <Edit3 className="w-3.5 h-3.5 text-[#DB2777]" />
+                <Edit3 className="w-3.5 h-3.5 text-[#1B4D3B]" />
                 <span className="hidden sm:inline">Modifier</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl border border-[#F5D0DC] bg-white hover:bg-[#FFF5F8] text-[#4A2E35] cursor-pointer"
+              className="p-2 rounded-xl border border-[#DFB342]/50 bg-white hover:bg-[#FDF2F4] text-[#1E1B18] hover:text-[#B82E3D] cursor-pointer transition-colors shadow-2xs"
               aria-label="Fermer la surprise"
             >
               <X className="w-4 h-4" />
@@ -254,7 +263,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                   {dayItem.title}
                 </h4>
                 <p className="text-sm text-[#5C534A] leading-relaxed max-w-md mx-auto">
-                  Cette case du calendrier est réservée aux membres du Club des Mousquetaires. Connectez-vous pour découvrir la surprise du jour.
+                  Cette case du calendrier est réservée aux membres du Club des Mousquetaires. Connecte-toi pour découvrir la surprise du jour.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
@@ -292,17 +301,19 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
 
                {/* Story / Message Card (Only for standard or promo code surprises without structured views) */}
               {getEffectiveAdventSurpriseType(dayItem) === 'standard' && (dayItem.subtitle || dayItem.message) && (
-                <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3">
+                <div className="bg-white/95 border-2 border-[#DFB342]/60 rounded-2xl p-6 space-y-3 relative shadow-xs overflow-hidden">
+                  <FestiveCornerHolly position="top-right" size={36} className="absolute top-1.5 right-1.5 opacity-70 pointer-events-none" />
                   {dayItem.subtitle && (
-                    <p className="text-xs font-semibold text-[#1B4332] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                    <p className="text-xs font-bold text-[#1B4D3B] flex items-center gap-1.5 uppercase tracking-wide">
+                      <Sparkles className="w-3.5 h-3.5 text-[#DFB342]" />
                       <span>{dayItem.subtitle}</span>
                     </p>
                   )}
                   {dayItem.message && (
-                    <p className="text-sm sm:text-base text-[#2D2620] leading-relaxed whitespace-pre-line">
-                      {dayItem.message}
-                    </p>
+                    <RichTextRenderer
+                      content={dayItem.message}
+                      paragraphClassName="text-sm sm:text-base text-[#2D2620] leading-relaxed"
+                    />
                   )}
                 </div>
               )}
@@ -328,7 +339,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                       <button
                         type="button"
                         onClick={handleResetAdminWheelTest}
-                        className="px-3 py-1.5 rounded-lg border border-[#E5BAC8] bg-white hover:bg-[#FFF0F6] text-[11px] font-semibold text-[#7D5A63] hover:text-[#4A2E35] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#DFD5C5] bg-white hover:bg-[#FDF3DF] text-[11px] font-semibold text-[#6E655B] hover:text-[#1E1B18] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Réinitialiser mon essai (test admin)</span>
@@ -340,24 +351,24 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
 
               {/* Optional Promo / Gift Code */}
               {dayItem.rewardCode && (
-                <div className="bg-[#FDFBF7] border border-[#D97706]/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-gradient-to-r from-[#FFFDF9] via-[#FAF5EC] to-[#FDF6E8] border-2 border-[#DFB342] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-[#B45309] flex items-center gap-1.5">
-                      <Gift className="w-3.5 h-3.5" />
+                    <p className="text-xs font-bold text-[#B82E3D] flex items-center gap-1.5 uppercase tracking-wider">
+                      <Gift className="w-3.5 h-3.5 text-[#B82E3D]" />
                       <span>{dayItem.rewardLabel || 'Code surprise du jour'}</span>
                     </p>
-                    <p className="font-postal-mono text-lg font-bold tracking-wider text-[#1E1B18]">
+                    <p className="font-postal-mono text-lg font-bold tracking-wider text-[#1E1B18] bg-white px-3 py-1 rounded-lg border border-[#DFB342]/60 inline-block shadow-2xs">
                       {dayItem.rewardCode}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="px-4 py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                    className="px-4 py-2 bg-[#1B4D3B] hover:bg-[#143D2E] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0 border border-[#DFB342]/40 shadow-xs"
                   >
                     {copiedCode ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-300" />
                         <span>Copié</span>
                       </>
                     ) : (
@@ -372,10 +383,10 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
 
               {/* Optional Downloadable File (Popup Preview + Download) */}
               {hasDownloadableReward && (
-                <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+                <div className="bg-white border-2 border-[#DFB342]/60 rounded-2xl p-5 space-y-3 shadow-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#1B4332]">
+                      <p className="text-xs font-bold text-[#1B4D3B] uppercase tracking-wide">
                         {dayItem.rewardFileLabel || 'Cadeau numérique à découvrir'}
                       </p>
                       <p className="text-xs text-[#6E655B] font-postal-mono truncate mt-0.5">
@@ -386,16 +397,16 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowRewardPreview(true)}
-                        className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-4 py-2 bg-[#FAF5EC] hover:bg-[#F3EAD9] border border-[#DFB342]/60 text-[#1E1B18] text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-2xs"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#B91C1C]" />
+                        <Eye className="w-3.5 h-3.5 text-[#B82E3D]" />
                         <span>Consulter</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleDownloadReward}
                         disabled={isDownloading}
-                        className="px-4 py-2 bg-[#1B4332] hover:bg-[#143325] disabled:opacity-60 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-4 py-2 bg-[#1B4D3B] hover:bg-[#143D2E] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-xs"
                       >
                         {isDownloading ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -422,7 +433,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                         onClose();
                         onPlayGame(linkedGame);
                       }}
-                      className="px-5 py-2.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2"
+                      className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#991B1B] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border border-[#DFB342]/40 shadow-xs"
                     >
                       <Gamepad2 className="w-4 h-4" />
                       <span>Jouer : {linkedGame.title}</span>
@@ -434,10 +445,10 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                       href={dayItem.ctaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 py-2.5 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-2"
+                      className="px-5 py-2.5 bg-[#1B4D3B] hover:bg-[#143D2E] text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-2 border border-[#DFB342]/40 shadow-xs"
                     >
                       <span>{dayItem.ctaLabel || 'Découvrir la surprise'}</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-3.5 h-3.5 text-[#DFB342]" />
                     </a>
                   )}
                 </div>
@@ -447,12 +458,12 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
         </div>
 
         {/* Modal Footer Navigation */}
-        <div className="bg-white border-t border-[#F5D0DC] px-3.5 sm:px-7 py-3 sm:py-3.5 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-gradient-to-r from-[#FAF5EC] via-[#FFFDF9] to-[#FAF5EC] border-t-2 border-[#DFB342]/40 px-3.5 sm:px-7 py-3 sm:py-3.5 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onPrev}
             disabled={!canGoPrev}
-            className="px-3 sm:px-3.5 py-2 rounded-xl border border-[#E5BAC8] bg-[#FFF9FB] hover:bg-[#FFF0F6] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-[#4A2E35] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#DFB342]/70 bg-white hover:bg-[#1B4D3B] hover:text-white hover:border-[#1B4D3B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-[#1B4D3B] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" />
             <span className="sm:hidden">Précédente</span>
@@ -462,7 +473,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold text-[#7D5A63] hover:text-[#4A2E35] cursor-pointer whitespace-nowrap shrink-0"
+            className="px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold text-[#6E655B] hover:text-[#B82E3D] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             Fermer
           </button>
@@ -471,7 +482,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
             type="button"
             onClick={onNext}
             disabled={!canGoNext}
-            className="px-3 sm:px-3.5 py-2 rounded-xl border border-[#E5BAC8] bg-[#FFF9FB] hover:bg-[#FFF0F6] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-[#4A2E35] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#DFB342]/70 bg-white hover:bg-[#1B4D3B] hover:text-white hover:border-[#1B4D3B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-[#1B4D3B] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
           >
             <span className="sm:hidden">Suivante</span>
             <span className="hidden sm:inline">Case suivante</span>

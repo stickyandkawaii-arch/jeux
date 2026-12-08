@@ -157,7 +157,7 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
 
       {/* Rules */}
       <div className="w-full bg-indigo-50/70 border border-indigo-200 p-3 rounded-2xl mb-4 text-[11px] text-indigo-900 space-y-0.5">
-        <span className="font-bold">Règle :</span> Reliez les points pour former une unique boucle fermée continue sans croisement. Les chiffres indiquent combien de côtés de la case font partie de la boucle.
+        <span className="font-bold">Règle :</span> Relie les points pour former une unique boucle fermée continue sans croisement. Les chiffres indiquent combien de côtés de la case font partie de la boucle.
       </div>
 
       {/* Stats bar */}
@@ -300,7 +300,7 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez un segment pour cycler : Ligne ━ → Croix × → Vide.
+        Touche un segment pour cycler : Ligne ━ → Croix × → Vide.
       </p>
 
       {isCompleted && (

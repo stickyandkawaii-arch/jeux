@@ -207,7 +207,7 @@ export const AssociationPlayer: React.FC<AssociationPlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez un élément à gauche, puis sa correspondance correspondante à droite pour les relier.
+        Touche un élément à gauche, puis sa correspondance à droite pour les relier.
       </p>
 
       {isCompleted && (

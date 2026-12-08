@@ -334,7 +334,7 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
             <Sparkles className="w-3.5 h-3.5" /> Nonogramme Kawaii
           </div>
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-          <p className="text-xs text-slate-500">{description || "Noircissez les bonnes cases selon les indices numériques !"}</p>
+          <p className="text-xs text-slate-500">{description || "Noircis les bonnes cases selon les indices numériques !"}</p>
         </div>
       )}
 
@@ -458,7 +458,7 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
 
       {/* QUICK INSTRUCTION */}
       <p className="text-[11px] text-center text-slate-400">
-        💡 Astuce : Clic gauche pour noircir / marquer, ou utilisez les boutons ci-dessus !
+        💡 Astuce : Clic gauche pour noircir / marquer, ou utilise les boutons ci-dessus !
       </p>
 
       {/* ACTION CONTROLS */}

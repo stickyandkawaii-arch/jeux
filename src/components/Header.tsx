@@ -14,6 +14,8 @@ interface HeaderProps {
   onSwitchToPostOffice?: () => void;
   onSwitchToAdvent?: () => void;
   onSwitchToMailClub?: () => void;
+  onSwitchToHome?: () => void;
+  onOpenChangelog?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -31,6 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSwitchToPostOffice,
   onSwitchToAdvent,
   onSwitchToMailClub,
+  onSwitchToHome,
   onManualCloudSync,
   onManualCloudRestore,
   isSyncingCloud = false,
@@ -149,6 +152,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* 1. OFFICIAL SHOP HEADER (BANNER + LARGE LOGO + SHOP MENU) */}
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
+        onOpenHome={onSwitchToHome}
         onOpenMailClub={onSwitchToMailClub}
         onOpenPostOffice={onSwitchToPostOffice}
         onOpenAdvent={onSwitchToAdvent}
@@ -286,6 +290,16 @@ export const Header: React.FC<HeaderProps> = ({
                 className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#4C2882] hover:text-[#6E3BB5] flex items-center gap-1.5 font-bold transition-colors"
               >
                 <span>💌 Le Mail Club</span>
+              </button>
+            )}
+
+            {onSwitchToHome && (
+              <button
+                type="button"
+                onClick={onSwitchToHome}
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#C83E4D] hover:text-[#a82e3c] flex items-center gap-1.5 font-bold transition-colors"
+              >
+                <span>🏠 Page d’accueil</span>
               </button>
             )}
           </nav>

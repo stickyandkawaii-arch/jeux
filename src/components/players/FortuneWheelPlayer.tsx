@@ -421,7 +421,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     setValidationError(null);
 
     if (requireEmailTiming === 'before' && (!email || !email.includes('@'))) {
-      setValidationError('Veuillez renseigner votre adresse e-mail pour lancer la roue.');
+      setValidationError('Renseigne ton adresse e-mail pour lancer la roue.');
       return;
     }
 
@@ -701,14 +701,14 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
       {/* HEADER BANNER */}
       {embedded ? (
         (title || description) && (
-          <div className="bg-gradient-to-br from-[#FFF0F3] via-white to-[#FFE3E8] p-4 rounded-2xl border border-[#F5D0DC] text-center space-y-1">
+          <div className="bg-gradient-to-br from-[#FDF6E8] via-white to-[#EEF5F1] p-4 rounded-2xl border border-[#E2D5C0] text-center space-y-1">
             {title && (
-              <h4 className="font-editorial text-lg sm:text-xl font-semibold text-[#4A2E35]">
+              <h4 className="font-editorial text-lg sm:text-xl font-semibold text-[#1E1B18]">
                 {title}
               </h4>
             )}
             {description && (
-              <p className="text-xs text-[#6B4A53] max-w-lg mx-auto">
+              <p className="text-xs text-[#5C534A] max-w-lg mx-auto">
                 {description}
               </p>
             )}
@@ -898,7 +898,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                         type="text"
                         value={firstName}
                         onChange={e => setFirstName(e.target.value)}
-                        placeholder="Votre prénom"
+                        placeholder="Ton prénom"
                         className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-1 focus:ring-[#FF758F]"
                       />
                       <input
@@ -908,7 +908,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                           setEmail(e.target.value);
                           if (validationError) setValidationError(null);
                         }}
-                        placeholder="votre-email@example.com"
+                        placeholder="ton-email@example.com"
                         className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-1 focus:ring-[#FF758F]"
                       />
                     </div>

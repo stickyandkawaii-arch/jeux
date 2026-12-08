@@ -259,6 +259,54 @@
         "read": "allow",
         "write": "isAdmin()"
       }
+    },
+    "home_settings": {
+      "fields": {
+        "seasonalTheme": { "type": "string" },
+        "showSnowfall": { "type": "boolean" },
+        "heroEyebrow": { "type": "string" },
+        "heroTitle": { "type": "string", "required": true },
+        "heroSubtitle": { "type": "string", "required": true },
+        "heroPrimaryCtaLabel": { "type": "string" },
+        "heroPrimaryCtaUrl": { "type": "string" },
+        "heroSecondaryCtaLabel": { "type": "string" },
+        "heroSecondaryCtaAction": { "type": "string" },
+        "heroSecondaryCtaUrl": { "type": "string" },
+        "heroImageUrl": { "type": "string" },
+        "hideHeroImage": { "type": "boolean" },
+        "heroImagePosition": { "type": "string" },
+        "vitrineEyebrow": { "type": "string" },
+        "vitrineTitle": { "type": "string", "required": true },
+        "vitrineSubtitle": { "type": "string" },
+        "showGarland": { "type": "boolean" },
+        "enablePriceTagSwing": { "type": "boolean" },
+        "products": { "type": "array" },
+        "shopAllLabel": { "type": "string" },
+        "shopAllUrl": { "type": "string" },
+        "noveltiesEyebrow": { "type": "string" },
+        "noveltiesTitle": { "type": "string" },
+        "noveltiesSubtitle": { "type": "string" },
+        "noveltiesColumns": { "type": "number" },
+        "noveltiesCtaLabel": { "type": "string" },
+        "noveltiesCtaUrl": { "type": "string" },
+        "noveltiesProducts": { "type": "array" },
+        "adventBlockBadge": { "type": "string" },
+        "adventBlockTitle": { "type": "string" },
+        "adventBlockCtaLabel": { "type": "string" },
+        "adventDoorSequence": { "type": "string" },
+        "pillarsTitle": { "type": "string" },
+        "pillars": { "type": "array" },
+        "spacesTitle": { "type": "string" },
+        "spacesSubtitle": { "type": "string" },
+        "customBlocks": { "type": "array" },
+        "sectionsOrder": { "type": "array" },
+        "hiddenSections": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
     }
   }
 }

@@ -42,6 +42,7 @@ import {
   FileDown,
   Loader2,
 } from 'lucide-react';
+import { FestiveCornerHolly } from './FestiveDecors';
 
 interface AdventSurpriseRendererProps {
   dayItem: AdventDay;
@@ -61,7 +62,7 @@ function renderInlineRichText(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
-        <strong key={`b-${keyIdx++}`} className="font-bold text-[#4A2E35]">
+        <strong key={`b-${keyIdx++}`} className="font-bold text-[#1E1B18]">
           {token.slice(2, -2)}
         </strong>
       );
@@ -88,7 +89,7 @@ function RichArticleContent({ content }: { content: string }) {
   const flushList = (keyPrefix: string) => {
     if (listBuffer.length === 0) return;
     blocks.push(
-      <ul key={`${keyPrefix}-ul`} className="list-disc pl-5 space-y-1.5 text-sm sm:text-base text-[#4A2E35]">
+      <ul key={`${keyPrefix}-ul`} className="list-disc pl-5 space-y-1.5 text-sm sm:text-base text-[#2D2620]">
         {listBuffer.map((item, idx) => (
           <li key={idx} className="leading-relaxed">
             {renderInlineRichText(item)}
@@ -112,13 +113,13 @@ function RichArticleContent({ content }: { content: string }) {
     flushList(`b-${idx}`);
     if (trimmed.startsWith('### ')) {
       blocks.push(
-        <h5 key={`h3-${idx}`} className="font-editorial text-base sm:text-lg font-semibold text-[#9D174D] pt-2">
+        <h5 key={`h3-${idx}`} className="font-editorial text-base sm:text-lg font-semibold text-[#B5354B] pt-2">
           {renderInlineRichText(trimmed.slice(4))}
         </h5>
       );
     } else if (trimmed.startsWith('## ')) {
       blocks.push(
-        <h4 key={`h2-${idx}`} className="font-editorial text-lg sm:text-xl font-semibold text-[#4A2E35] pt-2">
+        <h4 key={`h2-${idx}`} className="font-editorial text-lg sm:text-xl font-semibold text-[#1E1B18] pt-2">
           {renderInlineRichText(trimmed.slice(3))}
         </h4>
       );
@@ -139,17 +140,19 @@ const ArticleSurpriseView: React.FC<{ data: AdventArticleData }> = ({ data }) =>
   const images = Array.isArray(data.images) ? data.images.filter((img) => img?.url) : [];
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-start gap-3 border-b border-[#F5D0DC]/70 pb-3.5">
-        <div className="w-9 h-9 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] text-[#DB2777] flex items-center justify-center shrink-0">
+    <div className="bg-white/95 border-2 border-[#DFB342]/60 rounded-2xl p-5 sm:p-6 space-y-5 relative shadow-xs overflow-hidden">
+      <FestiveCornerHolly position="top-right" size={38} className="absolute top-1 right-1 opacity-60 pointer-events-none" />
+      <div className="flex items-start gap-3 border-b border-[#E5DDD0] pb-3.5">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1B4D3B] to-[#123629] border-2 border-[#DFB342] text-white flex items-center justify-center shrink-0 shadow-xs">
           <BookOpen className="w-4 h-4" />
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#BE185D]">
-            Article & Découverte
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#1B4D3B] flex items-center gap-1">
+            <span className="text-[#DFB342]">✦</span>
+            <span>Article & Découverte</span>
           </p>
           {data.innerTitle && (
-            <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#4A2E35] leading-snug mt-0.5">
+            <h4 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E1B18] leading-snug mt-0.5">
               {data.innerTitle}
             </h4>
           )}
@@ -163,7 +166,7 @@ const ArticleSurpriseView: React.FC<{ data: AdventArticleData }> = ({ data }) =>
           {images.map((img, idx) => (
             <figure
               key={idx}
-              className="rounded-2xl overflow-hidden border border-[#F5D0DC] bg-[#FFF9FB]"
+              className="rounded-2xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]"
             >
               <img
                 src={img.url}
@@ -172,7 +175,7 @@ const ArticleSurpriseView: React.FC<{ data: AdventArticleData }> = ({ data }) =>
                 className="w-full max-h-72 object-cover"
               />
               {img.caption && (
-                <figcaption className="px-3.5 py-2 text-xs text-[#6B4A53] italic text-center">
+                <figcaption className="px-3.5 py-2 text-xs text-[#5C534A] italic text-center">
                   {img.caption}
                 </figcaption>
               )}
@@ -210,17 +213,19 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
   };
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl overflow-hidden space-y-5 p-5 sm:p-6">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#F5D0DC]/70 pb-4">
+    <div className="bg-white/95 border-2 border-[#DFB342]/60 rounded-2xl overflow-hidden space-y-5 p-5 sm:p-6 relative shadow-xs">
+      <FestiveCornerHolly position="top-right" size={38} className="absolute top-1 right-1 opacity-60 pointer-events-none" />
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#E5DDD0] pb-4">
         <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] text-[#B45309] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#D97706] to-[#B45309] border-2 border-[#DFB342] text-white flex items-center justify-center shrink-0 shadow-xs">
             <ChefHat className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
-              Recette de l’atelier
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B45309] flex items-center gap-1">
+              <span className="text-[#DFB342]">✦</span>
+              <span>Recette festive de l’atelier</span>
             </p>
-            <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#4A2E35] leading-snug mt-0.5 break-words">
+            <h4 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E1B18] leading-snug mt-0.5 break-words">
               {data.name}
             </h4>
           </div>
@@ -230,7 +235,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
           type="button"
           onClick={handleExportPdf}
           disabled={isExportingPdf}
-          className="self-start px-3.5 py-2 rounded-xl border border-[#F9A8D4] bg-[#FFF0F6] hover:bg-[#FFE4EF] disabled:opacity-60 text-[#BE185D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+          className="self-start px-3.5 py-2 rounded-xl border-2 border-[#DFB342]/60 bg-[#FAF5EC] hover:bg-[#1B4D3B] hover:text-white hover:border-[#1B4D3B] disabled:opacity-60 text-[#1B4D3B] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 whitespace-nowrap shadow-2xs"
           title="Télécharger la fiche recette au format PDF pour l’imprimer"
         >
           {isExportingPdf ? (
@@ -249,7 +254,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
       )}
 
       {data.photoUrl && (
-        <div className="rounded-2xl overflow-hidden border border-[#F5D0DC]">
+        <div className="rounded-2xl overflow-hidden border border-[#E5DDD0]">
           <img
             src={data.photoUrl}
             alt={data.name}
@@ -262,29 +267,29 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
       {/* Info strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {data.servings && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC] flex items-center gap-2.5 text-xs">
-            <Users className="w-4 h-4 text-[#DB2777] shrink-0" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center gap-2.5 text-xs">
+            <Users className="w-4 h-4 text-[#B5354B] shrink-0" />
             <div>
-              <span className="text-[10px] uppercase font-bold text-[#7D5A63] block">Portions</span>
-              <span className="font-semibold text-[#4A2E35]">{data.servings}</span>
+              <span className="text-[10px] uppercase font-bold text-[#6E655B] block">Portions</span>
+              <span className="font-semibold text-[#1E1B18]">{data.servings}</span>
             </div>
           </div>
         )}
         {data.prepTime && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC] flex items-center gap-2.5 text-xs">
-            <Clock className="w-4 h-4 text-[#047857] shrink-0" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center gap-2.5 text-xs">
+            <Clock className="w-4 h-4 text-[#215847] shrink-0" />
             <div>
-              <span className="text-[10px] uppercase font-bold text-[#7D5A63] block">Préparation</span>
-              <span className="font-semibold text-[#4A2E35]">{data.prepTime}</span>
+              <span className="text-[10px] uppercase font-bold text-[#6E655B] block">Préparation</span>
+              <span className="font-semibold text-[#1E1B18]">{data.prepTime}</span>
             </div>
           </div>
         )}
         {data.cookTime && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC] flex items-center gap-2.5 text-xs">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center gap-2.5 text-xs">
             <Clock className="w-4 h-4 text-[#B45309] shrink-0" />
             <div>
-              <span className="text-[10px] uppercase font-bold text-[#7D5A63] block">Cuisson</span>
-              <span className="font-semibold text-[#4A2E35]">{data.cookTime}</span>
+              <span className="text-[10px] uppercase font-bold text-[#6E655B] block">Cuisson</span>
+              <span className="font-semibold text-[#1E1B18]">{data.cookTime}</span>
             </div>
           </div>
         )}
@@ -293,7 +298,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
       {/* Ingredients */}
       {data.ingredients.length > 0 && (
         <div className="space-y-2.5">
-          <h5 className="font-editorial text-base font-semibold text-[#4A2E35]">
+          <h5 className="font-editorial text-base font-semibold text-[#1E1B18]">
             Ingrédients
           </h5>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -306,15 +311,15 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
                   onClick={() => toggleIngredient(idx)}
                   className={`px-3 py-2 rounded-xl border text-left text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
                     checked
-                      ? 'bg-[#ECFDF5] border-[#86EFAC] text-[#065F46] line-through'
-                      : 'bg-[#FFF9FB] border-[#F5D0DC] text-[#4A2E35] hover:bg-[#FFF0F6]'
+                      ? 'bg-[#EEF5F1] border-[#84B89E] text-[#1E4D3B] line-through'
+                      : 'bg-[#FAF7F2] border-[#E5DDD0] text-[#1E1B18] hover:bg-[#FDF6E8]'
                   }`}
                 >
                   <span
                     className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                       checked
-                        ? 'bg-[#047857] border-[#047857] text-white'
-                        : 'bg-white border-[#E5BAC8]'
+                        ? 'bg-[#215847] border-[#215847] text-white'
+                        : 'bg-white border-[#C9B99F]'
                     }`}
                   >
                     {checked && <Check className="w-3 h-3" />}
@@ -335,19 +340,19 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
       {/* Steps */}
       {data.steps.length > 0 && (
         <div className="space-y-3">
-          <h5 className="font-editorial text-base font-semibold text-[#4A2E35]">
+          <h5 className="font-editorial text-base font-semibold text-[#1E1B18]">
             Étapes de préparation
           </h5>
           <ol className="space-y-2.5">
             {data.steps.map((step, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC]"
+                className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]"
               >
-                <span className="w-6 h-6 rounded-full bg-[#DB2777] text-white font-postal-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-6 h-6 rounded-full bg-[#B5354B] ring-2 ring-[#DFB342]/60 text-white font-postal-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                   {idx + 1}
                 </span>
-                <p className="text-xs sm:text-sm text-[#4A2E35] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#1E1B18] leading-relaxed">
                   {step}
                 </p>
               </li>
@@ -358,7 +363,7 @@ const RecipeSurpriseView: React.FC<{ data: AdventRecipeData; dayNumber?: number 
 
       {/* Tips */}
       {data.tips && (
-        <div className="p-4 rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] flex items-start gap-3">
+        <div className="p-4 rounded-2xl bg-[#FDF6E8] border border-[#DFB342] flex items-start gap-3">
           <Lightbulb className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <p className="text-xs font-bold text-[#92400E]">Conseil de l’atelier</p>
@@ -399,18 +404,18 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
     if (percentage >= 80) {
       return {
         title: 'Excellent résultat !',
-        message: 'Bravo ! Vous avez presque tout juste sur ce quiz de l’Avent.',
+        message: 'Bravo ! Tu as presque tout juste sur ce quiz de l’Avent.',
       };
     }
     if (percentage >= 50) {
       return {
         title: 'Bien joué !',
-        message: 'Un joli score festif ! Vous pouvez retenter pour viser le sans-faute.',
+        message: 'Un joli score festif ! Tu peux retenter pour viser le sans-faute.',
       };
     }
     return {
       title: 'Belle participation !',
-      message: 'Recommencez le quiz pour améliorer votre score !',
+      message: 'Recommence le quiz pour améliorer ton score !',
     };
   }, [data.resultMessages, percentage]);
 
@@ -422,28 +427,28 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
 
   if (questions.length === 0) {
     return (
-      <div className="bg-white border border-[#F5D0DC] rounded-2xl p-5 text-xs text-[#7D5A63]">
+      <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 text-xs text-[#6E655B]">
         Aucune question configurée pour ce quiz.
       </div>
     );
   }
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3 border-b border-[#F5D0DC]/70 pb-3.5">
+    <div className="bg-white border-2 border-[#E2D5C0] rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] text-[#DB2777] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#FDF3DF] border border-[#DFB342] text-[#B5354B] flex items-center justify-center shrink-0">
             <HelpCircle className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#BE185D]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#215847]">
               Quiz de l’Avent
             </p>
-            {data.intro && <p className="text-xs text-[#6B4A53]">{data.intro}</p>}
+            {data.intro && <p className="text-xs text-[#5C534A]">{data.intro}</p>}
           </div>
         </div>
         {!isFinished && (
-          <span className="font-postal-mono text-xs font-bold text-[#BE185D] shrink-0">
+          <span className="font-postal-mono text-xs font-bold text-[#B5354B] shrink-0">
             {currentIndex + 1} / {questions.length}
           </span>
         )}
@@ -451,24 +456,24 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
 
       {isFinished ? (
         <div className="text-center space-y-4 py-3">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFF0F6] border-2 border-dashed border-[#F472B6] flex items-center justify-center text-[#DB2777]">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FDF3DF] border-2 border-dashed border-[#DFB342] flex items-center justify-center text-[#B5354B]">
             <Award className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
-            <p className="font-postal-mono text-2xl font-bold text-[#DB2777]">
+            <p className="font-postal-mono text-2xl font-bold text-[#215847]">
               {score} / {questions.length} ({percentage}%)
             </p>
-            <h4 className="font-editorial text-xl font-semibold text-[#4A2E35]">
+            <h4 className="font-editorial text-xl font-semibold text-[#1E1B18]">
               {resultFeedback.title}
             </h4>
-            <p className="text-sm text-[#6B4A53] max-w-md mx-auto leading-relaxed">
+            <p className="text-sm text-[#5C534A] max-w-md mx-auto leading-relaxed">
               {resultFeedback.message}
             </p>
           </div>
           <button
             type="button"
             onClick={handleRestart}
-            className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Recommencer le quiz</span>
@@ -476,14 +481,14 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="h-1.5 w-full bg-[#FFF0F6] rounded-full overflow-hidden">
+          <div className="h-1.5 w-full bg-[#EFEAE1] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#DB2777] transition-all duration-300"
+              className="h-full bg-[#215847] transition-all duration-300"
               style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
             />
           </div>
 
-          <h4 className="font-editorial text-lg font-semibold text-[#4A2E35] leading-snug">
+          <h4 className="font-editorial text-lg font-semibold text-[#1E1B18] leading-snug">
             {currentQuestion.question}
           </h4>
 
@@ -492,15 +497,15 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
               const isSelected = selectedForCurrent === optIdx;
               const isCorrect = currentQuestion.correctIndex === optIdx;
               let btnStyle =
-                'bg-[#FFF9FB] border-[#F5D0DC] text-[#4A2E35] hover:bg-[#FFF0F6] hover:border-[#F472B6]';
+                'bg-[#FAF7F2] border-[#E5DDD0] text-[#1E1B18] hover:bg-[#FDF6E8] hover:border-[#DFB342]';
 
               if (hasAnsweredCurrent) {
                 if (isCorrect) {
-                  btnStyle = 'bg-[#ECFDF5] border-[#34D399] text-[#065F46] font-semibold';
+                  btnStyle = 'bg-[#EEF5F1] border-[#34A874] text-[#1B4332] font-semibold';
                 } else if (isSelected && !isCorrect) {
                   btnStyle = 'bg-[#FEF2F2] border-[#F87171] text-[#991B1B]';
                 } else {
-                  btnStyle = 'bg-white border-[#F5D0DC]/60 text-[#9D7B84]';
+                  btnStyle = 'bg-white border-[#E5DDD0]/60 text-[#8B8175]';
                 }
               }
 
@@ -518,7 +523,7 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
                 >
                   <span>{opt}</span>
                   {hasAnsweredCurrent && isCorrect && (
-                    <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-[#215847] shrink-0" />
                   )}
                   {hasAnsweredCurrent && isSelected && !isCorrect && (
                     <XCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
@@ -533,8 +538,8 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
               <div
                 className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
                   selectedForCurrent === currentQuestion.correctIndex
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                    : 'bg-[#FFF5F8] border-[#FBCFE8] text-[#4A2E35]'
+                    ? 'bg-[#EEF5F1] border-[#B8D2C5] text-[#1B4332]'
+                    : 'bg-[#FDF2F4] border-[#E8BAC2] text-[#1E1B18]'
                 }`}
               >
                 <p className="font-bold mb-0.5">
@@ -555,7 +560,7 @@ const QuizSurpriseView: React.FC<{ data: AdventQuizData }> = ({ data }) => {
                       setIsFinished(true);
                     }
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold cursor-pointer transition-colors"
+                  className="px-5 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold cursor-pointer transition-colors"
                 >
                   {currentIndex < questions.length - 1 ? 'Question suivante →' : 'Voir mon score →'}
                 </button>
@@ -600,28 +605,28 @@ const PersonalityTestSurpriseView: React.FC<{ data: AdventPersonalityTestData }>
 
   if (questions.length === 0 || data.profiles.length === 0) {
     return (
-      <div className="bg-white border border-[#F5D0DC] rounded-2xl p-5 text-xs text-[#7D5A63]">
+      <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 text-xs text-[#6E655B]">
         Ce test de personnalité est en cours de préparation.
       </div>
     );
   }
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3 border-b border-[#F5D0DC]/70 pb-3.5">
+    <div className="bg-white border-2 border-[#E2D5C0] rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] text-[#DB2777] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#EEF5F1] border border-[#B8D2C5] text-[#215847] flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#BE185D]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#215847]">
               Test de personnalité
             </p>
-            {data.intro && <p className="text-xs text-[#6B4A53]">{data.intro}</p>}
+            {data.intro && <p className="text-xs text-[#5C534A]">{data.intro}</p>}
           </div>
         </div>
         {!isFinished && (
-          <span className="font-postal-mono text-xs font-bold text-[#BE185D] shrink-0">
+          <span className="font-postal-mono text-xs font-bold text-[#B5354B] shrink-0">
             {currentIndex + 1} / {questions.length}
           </span>
         )}
@@ -629,14 +634,14 @@ const PersonalityTestSurpriseView: React.FC<{ data: AdventPersonalityTestData }>
 
       {isFinished && winner ? (
         <div className="space-y-4 text-center py-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#047857]">
-            Votre profil dominant
+          <p className="text-xs font-bold uppercase tracking-wider text-[#215847]">
+            Ton profil dominant
           </p>
-          <h4 className="font-editorial text-2xl font-semibold text-[#4A2E35]">
+          <h4 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
             {winner.title}
           </h4>
           {winner.imageUrl && (
-            <div className="rounded-2xl overflow-hidden border border-[#F5D0DC] max-w-md mx-auto">
+            <div className="rounded-2xl overflow-hidden border border-[#E5DDD0] max-w-md mx-auto">
               <img
                 src={winner.imageUrl}
                 alt={winner.title}
@@ -645,13 +650,13 @@ const PersonalityTestSurpriseView: React.FC<{ data: AdventPersonalityTestData }>
               />
             </div>
           )}
-          <p className="text-sm text-[#4A2E35] leading-relaxed max-w-lg mx-auto">
+          <p className="text-sm text-[#2D2620] leading-relaxed max-w-lg mx-auto">
             {winner.description}
           </p>
           <button
             type="button"
             onClick={handleRestart}
-            className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-[#B5354B] hover:bg-[#992330] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Recommencer le test</span>
@@ -659,14 +664,14 @@ const PersonalityTestSurpriseView: React.FC<{ data: AdventPersonalityTestData }>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="h-1.5 w-full bg-[#FFF0F6] rounded-full overflow-hidden">
+          <div className="h-1.5 w-full bg-[#EFEAE1] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#DB2777] transition-all duration-300"
+              className="h-full bg-[#B5354B] transition-all duration-300"
               style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
             />
           </div>
 
-          <h4 className="font-editorial text-lg font-semibold text-[#4A2E35] leading-snug">
+          <h4 className="font-editorial text-lg font-semibold text-[#1E1B18] leading-snug">
             {currentQuestion.question}
           </h4>
 
@@ -676,7 +681,7 @@ const PersonalityTestSurpriseView: React.FC<{ data: AdventPersonalityTestData }>
                 key={opt.id}
                 type="button"
                 onClick={() => handleChooseOption(opt.id)}
-                className="w-full px-4 py-3 rounded-xl border-2 border-[#F5D0DC] bg-[#FFF9FB] hover:bg-[#FFF0F6] hover:border-[#DB2777] text-left text-xs sm:text-sm font-medium text-[#4A2E35] transition-all cursor-pointer"
+                className="w-full px-4 py-3 rounded-xl border-2 border-[#E5DDD0] bg-[#FAF7F2] hover:bg-[#FDF6E8] hover:border-[#DFB342] text-left text-xs sm:text-sm font-medium text-[#1E1B18] transition-all cursor-pointer"
               >
                 {opt.text}
               </button>
@@ -732,28 +737,28 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
 
   if (items.length === 0) {
     return (
-      <div className="bg-white border border-[#F5D0DC] rounded-2xl p-5 text-xs text-[#7D5A63]">
+      <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 text-xs text-[#6E655B]">
         Aucune devinette en émojis configurée.
       </div>
     );
   }
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3 border-b border-[#F5D0DC]/70 pb-3.5">
+    <div className="bg-white border-2 border-[#E2D5C0] rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] text-[#DB2777] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#FDF3DF] border border-[#DFB342] text-[#B5354B] flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#BE185D]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B5354B]">
               Devinettes en émojis
             </p>
-            {data.intro && <p className="text-xs text-[#6B4A53]">{data.intro}</p>}
+            {data.intro && <p className="text-xs text-[#5C534A]">{data.intro}</p>}
           </div>
         </div>
         {!isFinished && (
-          <span className="font-postal-mono text-xs font-bold text-[#BE185D] shrink-0">
+          <span className="font-postal-mono text-xs font-bold text-[#215847] shrink-0">
             {currentIndex + 1} / {items.length}
           </span>
         )}
@@ -762,12 +767,12 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
       {isFinished ? (
         <div className="space-y-4 py-2">
           <div className="text-center space-y-1.5">
-            <p className="font-postal-mono text-2xl font-bold text-[#DB2777]">
+            <p className="font-postal-mono text-2xl font-bold text-[#215847]">
               Score final : {score} / {items.length}
             </p>
-            <p className="text-sm text-[#6B4A53]">
+            <p className="text-sm text-[#5C534A]">
               {score === items.length
-                ? 'Carton plein ! Vous avez décodé toutes les suites d’émojis.'
+                ? 'Carton plein ! Tu as décodé toutes les suites d’émojis.'
                 : 'Voici le récapitulatif des réponses :'}
             </p>
           </div>
@@ -780,8 +785,8 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
                   key={item.id || idx}
                   className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
                     r?.isCorrect
-                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                      : 'bg-[#FFF5F8] border-[#FBCFE8] text-[#4A2E35]'
+                      ? 'bg-[#EEF5F1] border-[#B8D2C5] text-[#1B4332]'
+                      : 'bg-[#FDF2F4] border-[#E8BAC2] text-[#1E1B18]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
@@ -792,13 +797,13 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
                       </p>
                       {r && !r.isCorrect && (
                         <p className="text-[11px] text-[#991B1B]">
-                          Votre proposition : « {r.userAnswer} »
+                          Ta proposition : « {r.userAnswer} »
                         </p>
                       )}
                     </div>
                   </div>
                   {r?.isCorrect ? (
-                    <CheckCircle2 className="w-4 h-4 text-[#047857]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#215847]" />
                   ) : (
                     <XCircle className="w-4 h-4 text-[#DC2626]" />
                   )}
@@ -811,7 +816,7 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
             <button
               type="button"
               onClick={handleRestart}
-              className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Rejouer</span>
@@ -820,21 +825,21 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="p-6 rounded-2xl bg-[#FFF9FB] border-2 border-dashed border-[#F9A8D4] text-center space-y-2">
+          <div className="p-6 rounded-2xl bg-[#FAF7F2] border-2 border-dashed border-[#DFB342] text-center space-y-2">
             <p className="text-4xl sm:text-5xl tracking-widest select-none">
               {currentItem.emojis}
             </p>
             {currentItem.hint && (
               <div>
                 {showHint ? (
-                  <p className="text-xs font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-lg px-3 py-1.5 inline-block mt-2">
+                  <p className="text-xs font-medium text-[#92400E] bg-[#FDF6E8] border border-[#DFB342] rounded-lg px-3 py-1.5 inline-block mt-2">
                     Indice : {currentItem.hint}
                   </p>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setShowHint(true)}
-                    className="text-xs font-semibold text-[#BE185D] hover:underline inline-flex items-center gap-1 mt-2 cursor-pointer"
+                    className="text-xs font-semibold text-[#B5354B] hover:underline inline-flex items-center gap-1 mt-2 cursor-pointer"
                   >
                     <Lightbulb className="w-3.5 h-3.5" />
                     <span>Afficher un indice</span>
@@ -850,13 +855,13 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
                 type="text"
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
-                placeholder="Tapez votre réponse…"
-                className="flex-1 px-4 py-2.5 bg-white border-2 border-[#E5BAC8] rounded-xl text-sm text-[#4A2E35] focus:outline-none focus:border-[#DB2777]"
+                placeholder="Tape ta réponse…"
+                className="flex-1 px-4 py-2.5 bg-white border-2 border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18] focus:outline-none focus:border-[#215847]"
               />
               <button
                 type="submit"
                 disabled={!inputVal.trim()}
-                className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="px-5 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Valider</span>
@@ -867,7 +872,7 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
               <div
                 className={`p-4 rounded-xl border text-xs space-y-1 ${
                   currentResult.isCorrect
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                    ? 'bg-[#EEF5F1] border-[#B8D2C5] text-[#1B4332]'
                     : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
                 }`}
               >
@@ -885,7 +890,7 @@ const EmojiGameSurpriseView: React.FC<{ data: AdventEmojiGameData }> = ({ data }
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-semibold cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-[#215847] hover:bg-[#184336] text-white text-xs font-semibold cursor-pointer"
                 >
                   {currentIndex < items.length - 1
                     ? 'Devinette suivante →'
@@ -921,23 +926,23 @@ const OrderGiftSurpriseView: React.FC<{ data: AdventOrderGiftData }> = ({ data }
   }, [data.validFrom, data.validTo, data.validityLabel]);
 
   return (
-    <div className="bg-white border-2 border-[#F5D0DC] rounded-2xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-start gap-3 border-b border-[#F5D0DC]/70 pb-3.5">
-        <div className="w-9 h-9 rounded-xl bg-[#FFF0F6] border border-[#F9A8D4] text-[#DB2777] flex items-center justify-center shrink-0">
+    <div className="bg-white border-2 border-[#E2D5C0] rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-start gap-3 border-b border-[#E5DDD0] pb-3.5">
+        <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#E8BAC2] text-[#B5354B] flex items-center justify-center shrink-0">
           <Gift className="w-4 h-4" />
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#BE185D]">
-            Cadeau avec votre commande
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#B5354B]">
+            Cadeau avec ta commande
           </p>
-          <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#4A2E35] leading-snug mt-0.5">
+          <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-snug mt-0.5">
             {data.giftName}
           </h4>
         </div>
       </div>
 
       {data.giftImageUrl && (
-        <div className="rounded-2xl overflow-hidden border border-[#F5D0DC]">
+        <div className="rounded-2xl overflow-hidden border border-[#E5DDD0]">
           <img
             src={data.giftImageUrl}
             alt={data.giftName}
@@ -953,36 +958,36 @@ const OrderGiftSurpriseView: React.FC<{ data: AdventOrderGiftData }> = ({ data }
         </p>
       )}
 
-      <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#86EFAC] text-[#065F46] text-xs sm:text-sm font-semibold flex items-start gap-2.5">
-        <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />
+      <div className="p-4 rounded-2xl bg-[#EEF5F1] border border-[#B8D2C5] text-[#1B4332] text-xs sm:text-sm font-semibold flex items-start gap-2.5">
+        <CheckCircle2 className="w-4 h-4 text-[#215847] shrink-0 mt-0.5" />
         <span>
-          Aucun code promotionnel nécessaire : ce cadeau sera ajouté manuellement à votre commande !
+          Aucun code promotionnel nécessaire : ce cadeau sera ajouté manuellement à ta commande !
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {data.minOrderAmount && (
-          <div className="p-3.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC] space-y-0.5 text-xs">
-            <span className="text-[10px] uppercase font-bold text-[#7D5A63] block">
+          <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-0.5 text-xs">
+            <span className="text-[10px] uppercase font-bold text-[#6E655B] block">
               Minimum d’achat
             </span>
-            <span className="font-bold text-[#4A2E35]">{data.minOrderAmount}</span>
+            <span className="font-bold text-[#1E1B18]">{data.minOrderAmount}</span>
           </div>
         )}
 
         {validityText && (
-          <div className="p-3.5 rounded-xl bg-[#FFF9FB] border border-[#F5D0DC] space-y-0.5 text-xs">
-            <span className="text-[10px] uppercase font-bold text-[#7D5A63] flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-[#DB2777]" />
+          <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-0.5 text-xs">
+            <span className="text-[10px] uppercase font-bold text-[#6E655B] flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-[#B5354B]" />
               <span>Dates de validité</span>
             </span>
-            <span className="font-bold text-[#4A2E35]">{validityText}</span>
+            <span className="font-bold text-[#1E1B18]">{validityText}</span>
           </div>
         )}
       </div>
 
       {data.conditions && (
-        <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] text-xs text-[#78350F] space-y-1">
+        <div className="p-3.5 rounded-xl bg-[#FDF6E8] border border-[#DFB342] text-xs text-[#78350F] space-y-1">
           <p className="font-bold text-[#92400E]">Conditions d’obtention</p>
           <p className="leading-relaxed whitespace-pre-line">{data.conditions}</p>
         </div>
@@ -993,7 +998,7 @@ const OrderGiftSurpriseView: React.FC<{ data: AdventOrderGiftData }> = ({ data }
           href={shopUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="px-5 py-3 bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2 shadow-xs"
+          className="px-5 py-3 bg-[#B5354B] hover:bg-[#992330] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2 shadow-xs"
         >
           <ShoppingBag className="w-4 h-4" />
           <span>{data.shopButtonLabel || 'Accéder à la boutique Sticky & Kawaii'}</span>

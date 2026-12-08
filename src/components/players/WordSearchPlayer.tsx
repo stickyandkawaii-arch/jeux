@@ -277,7 +277,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       // Trigger festive confetti animation!
       triggerMysteryWordConfetti();
     } else {
-      setHiddenWordError("Ce n'est pas le bon mot mystère. Observez bien les lettres restantes non colorées dans la grille !");
+      setHiddenWordError("Ce n'est pas le bon mot mystère. Observe bien les lettres restantes non colorées dans la grille !");
     }
   };
 
@@ -740,7 +740,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
         // MODE DÉFINITION: Display rich clue cards (Text, Image, Audio)
         <div className="space-y-2.5 pr-1">
           <p className="text-[11px] text-slate-500 italic pb-1">
-            Trouvez les mots associés à chaque indice dans la grille :
+            Trouve les mots associés à chaque indice dans la grille :
           </p>
           {placedWords.map((p, idx) => {
             const pNorm = normalizeWord(p.originalWord || p.word, true).toUpperCase();
@@ -827,7 +827,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
                 {/* 3. TEXT OR CAPTION */}
                 <div className={`text-slate-800 leading-snug font-medium ${found ? 'text-slate-500 text-[11px]' : 'text-xs'}`}>
-                  {m.text || m.definition || m.hint || (mediaType === 'image' ? "Identifiez ce que représente cette image" : mediaType === 'audio' ? "Identifiez ce que tu entends" : "Définition mystère")}
+                  {m.text || m.definition || m.hint || (mediaType === 'image' ? "Identifie ce que représente cette image" : mediaType === 'audio' ? "Identifie ce que tu entends" : "Définition mystère")}
                 </div>
 
                 {/* REVEALED WORD WHEN FOUND */}
@@ -1135,7 +1135,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
                     setHiddenWordGuess(e.target.value.toUpperCase());
                     setHiddenWordError(null);
                   }}
-                  placeholder="Tapez le mot mystère ici..."
+                  placeholder="Tape le mot mystère ici..."
                   className="flex-1 min-w-[200px] max-w-sm px-4 py-2 bg-white border-2 border-purple-300 rounded-xl text-sm font-black uppercase tracking-wider text-purple-950 focus:ring-2 focus:ring-purple-400 focus:outline-none shadow-2xs"
                 />
                 <button
@@ -1421,7 +1421,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               <span>💡</span>
               <span>Astuce :</span>
             </span>
-            <span>Glissez pour surligner un mot, ou cliquez sur sa 1ère puis dernière lettre !</span>
+            <span>Glisse pour surligner un mot, ou clique sur sa 1ère puis dernière lettre !</span>
           </div>
         </div>
 

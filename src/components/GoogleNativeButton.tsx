@@ -31,7 +31,7 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
       }
       if (err?.code === 'auth/popup-blocked') {
         if (onError) {
-          onError(new Error("La fenêtre Google a été bloquée par le navigateur. Veuillez autoriser les pop-ups."));
+          onError(new Error("La fenêtre Google a été bloquée par le navigateur. Autorise les pop-ups pour continuer."));
         }
         return;
       }
@@ -39,7 +39,7 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
         setUnauthorizedHost(currentHost || null);
         if (onError) {
-          onError(new Error(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connectez-vous sur jeux.stickyandkawaii.eu avec Google, ou utilisez votre e-mail et mot de passe ici.`));
+          onError(new Error(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur jeux.stickyandkawaii.eu avec Google, ou utilise ton e-mail et ton mot de passe ici.`));
         }
         return;
       }

@@ -233,7 +233,7 @@ export const KakuroPlayer: React.FC<KakuroPlayerProps> = ({
           <Sparkles className="w-3.5 h-3.5" /> Kakuro Mathématique
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Remplissez les cases avec des chiffres de 1 à 9 sans répétition pour atteindre chaque somme !"}</p>
+        <p className="text-xs text-slate-500">{description || "Remplis les cases avec des chiffres de 1 à 9 sans répétition pour atteindre chaque somme !"}</p>
       </div>
 
       {/* STATS */}
@@ -331,7 +331,7 @@ export const KakuroPlayer: React.FC<KakuroPlayerProps> = ({
       {/* NUMERIC KEYPAD */}
       <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
         <div className="text-[11px] font-bold text-slate-500 text-center">
-          Sélectionnez une case puis tapez un chiffre (1 à 9) :
+          Sélectionne une case puis tape un chiffre (1 à 9) :
         </div>
         <div className="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => (

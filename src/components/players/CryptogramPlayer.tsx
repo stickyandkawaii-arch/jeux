@@ -213,7 +213,7 @@ export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
           {selectedCipherNum !== null ? (
             <span>Attribuer une lettre au chiffre <span className="text-amber-600 font-black">{selectedCipherNum}</span> :</span>
           ) : (
-            <span>Cliquez sur une case chiffrée ci-dessus pour la décoder :</span>
+            <span>Clique sur une case chiffrée ci-dessus pour la décoder :</span>
           )}
         </div>
         <div className="flex flex-wrap justify-center gap-1 max-w-lg">

@@ -230,7 +230,7 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez une case pour alterner : Bateau 🚢 → Eau 🌊 → Vide.
+        Touche une case pour alterner : Bateau 🚢 → Eau 🌊 → Vide.
       </p>
 
       {isCompleted && (

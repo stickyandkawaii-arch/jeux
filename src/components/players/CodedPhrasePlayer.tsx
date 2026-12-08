@@ -451,7 +451,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
             <span>Tableau des Symboles ({codedLetters.length})</span>
           </span>
           <span className="text-[10px] text-slate-500">
-            Cliquez pour sélectionner
+            Clique pour sélectionner
           </span>
         </div>
 
@@ -505,7 +505,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                   Attribuer une lettre au symbole {symbolMap[selectedLetter]}
                 </span>
                 <span className="text-[10px] text-amber-800 font-medium block">
-                  {userGuesses[selectedLetter] ? `Lettre actuelle : "${userGuesses[selectedLetter]}"` : "Touchez une lettre pour la placer"}
+                  {userGuesses[selectedLetter] ? `Lettre actuelle : "${userGuesses[selectedLetter]}"` : "Touche une lettre pour la placer"}
                 </span>
               </div>
             </div>
@@ -541,7 +541,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                   <span>Lettres non encore placées ({remainingPhraseLetters.length}) :</span>
                 </span>
                 <span className="text-[10px] text-amber-700 font-normal">
-                  (Touchez pour remplir)
+                  (Touche pour remplir)
                 </span>
               </div>
 
@@ -560,7 +560,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
                 </div>
               ) : (
                 <div className="text-xs text-emerald-800 font-bold py-1">
-                  Toutes les lettres sont attribuées ! Vérifiez vos correspondances ou cliquez sur "Tout l'alphabet" pour modifier.
+                  Toutes les lettres sont attribuées ! Vérifie tes correspondances ou clique sur "Tout l'alphabet" pour modifier.
                 </div>
               )}
             </div>
@@ -711,7 +711,7 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
 
           {/* INSTRUCTIONS */}
           <div className={`${exportFormat === 'a5' ? 'p-2.5 text-[11px]' : 'p-3 text-xs'} bg-[#FAF8F5] rounded-xl border border-stone-200 font-medium text-slate-700`}>
-            <strong>Consigne :</strong> Remplacez chaque symbole par la bonne lettre pour reconstituer la phrase secrète ! Utilisez les lettres déjà données et le tableau ci-dessous.
+            <strong>Consigne :</strong> Remplace chaque symbole par la bonne lettre pour reconstituer la phrase secrète ! Utilise les lettres déjà données et le tableau ci-dessous.
           </div>
 
           {/* PHRASE A DECODER */}

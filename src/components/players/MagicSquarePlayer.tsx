@@ -242,7 +242,7 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
           {selectedCell ? (
             <span>Placer un chiffre dans la case sélectionnée :</span>
           ) : (
-            <span>Touchez d'abord une case vide à remplir :</span>
+            <span>Touche d'abord une case vide à remplir :</span>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">

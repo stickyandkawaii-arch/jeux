@@ -74,9 +74,9 @@ export function getSurpriseTypeAdminLabel(type: AdventRewardType): string {
 
 export function createDefaultArticleData(): AdventArticleData {
   return {
-    innerTitle: 'Petit secret d’atelier pour illuminer votre journée',
+    innerTitle: 'Petit secret d’atelier pour illuminer ta journée',
     richContent:
-      '## Une pause douce et inspirante\n\nPrenez quelques minutes pour découvrir nos astuces créatives de saison.\n\n- **Astuce 1** : Choisissez un joli papier épais pour vos cartes.\n- **Astuce 2** : Associez deux couleurs pastel et une touche dorée.\n\nBelle découverte !',
+      '## Une pause douce et inspirante\n\nPrends quelques minutes pour découvrir nos astuces créatives de saison.\n\n- **Astuce 1** : Choisis un joli papier épais pour tes cartes.\n- **Astuce 2** : Associe deux couleurs pastel et une touche dorée.\n\nBelle découverte !',
     images: [],
   };
 }
@@ -95,24 +95,24 @@ export function createDefaultRecipeData(): AdventRecipeData {
       { quantity: '1 poignée', name: 'Mini guimauves' },
     ],
     steps: [
-      'Faites chauffer doucement le lait dans une petite casserole avec la cannelle.',
-      'Hors du feu, ajoutez le chocolat coupé en morceaux et mélangez jusqu’à obtenir une texture onctueuse.',
-      'Versez dans vos plus jolies tasses et ajoutez les mini guimauves juste avant de servir.',
+      'Fais chauffer doucement le lait dans une petite casserole avec la cannelle.',
+      'Hors du feu, ajoute le chocolat coupé en morceaux et mélange jusqu’à obtenir une texture onctueuse.',
+      'Verse dans tes plus jolies tasses et ajoute les mini guimauves juste avant de servir.',
     ],
-    tips: 'Pour encore plus de gourmandise, saupoudrez un nuage de cacao ou ajoutez un sucre d’orge en guise de cuillère !',
+    tips: 'Pour encore plus de gourmandise, saupoudre un nuage de cacao ou ajoute un sucre d’orge en guise de cuillère !',
   };
 }
 
 export function createDefaultQuizData(): AdventQuizData {
   return {
-    intro: 'Testez vos connaissances sur l’univers hivernal et kawaii !',
+    intro: 'Teste tes connaissances sur l’univers hivernal et kawaii !',
     questions: [
       {
         id: 'q1',
         question: 'Quel petit compagnon accompagne souvent les lettres du Mail Club ?',
         options: ['Un escargot facteur', 'Un pingouin aviateur', 'Un koala facteur'],
         correctIndex: 0,
-        explanation: 'Notre escargot facteur adore prendre son temps pour livrer vos jolies enveloppes !',
+        explanation: 'Notre escargot facteur adore prendre son temps pour livrer tes jolies enveloppes !',
       },
       {
         id: 'q2',
@@ -133,17 +133,17 @@ export function createDefaultQuizData(): AdventQuizData {
       {
         minPercentage: 80,
         title: 'Sans faute étincelant !',
-        message: 'Bravo, vous connaissez tous les secrets de l’atelier par cœur !',
+        message: 'Bravo, tu connais tous les secrets de l’atelier par cœur !',
       },
       {
         minPercentage: 50,
         title: 'Joli score festif !',
-        message: 'Vous êtes sur la bonne voie, encore un petit chocolat chaud et ce sera parfait !',
+        message: 'Tu es sur la bonne voie, encore un petit chocolat chaud et ce sera parfait !',
       },
       {
         minPercentage: 0,
         title: 'Belle tentative !',
-        message: 'L’essentiel est de s’amuser : vous pouvez recommencer le quiz autant de fois que vous le souhaitez.',
+        message: 'L’essentiel est de t’amuser : tu peux recommencer le quiz autant de fois que tu le souhaites.',
       },
     ],
   };
@@ -151,31 +151,31 @@ export function createDefaultQuizData(): AdventQuizData {
 
 export function createDefaultPersonalityTestData(): AdventPersonalityTestData {
   return {
-    intro: 'Répondez spontanément à ces quelques questions pour découvrir votre profil d’hiver !',
+    intro: 'Réponds spontanément à ces quelques questions pour découvrir ton profil d’hiver !',
     profiles: [
       {
         id: 'p_cocoon',
         title: 'Écureuil Cocooning',
-        description: 'Vous adorez les plaids moelleux, les boissons chaudes et les moments créatifs bien au chaud.',
+        description: 'Tu adores les plaids moelleux, les boissons chaudes et les moments créatifs bien au chaud.',
         imageUrl: '',
       },
       {
         id: 'p_artist',
         title: 'Lutin Créatif',
-        description: 'Carnets, stickers, paillettes et courriers personnalisés : vous transformez chaque détail en magie !',
+        description: 'Carnets, stickers, paillettes et courriers personnalisés : tu transformes chaque détail en magie !',
         imageUrl: '',
       },
       {
         id: 'p_gourmet',
         title: 'Ourson Gourmand',
-        description: 'Pour vous, décembre rime avant tout avec sablés dorés, épices douces et plaisirs partagés.',
+        description: 'Pour toi, décembre rime avant tout avec sablés dorés, épices douces et plaisirs partagés.',
         imageUrl: '',
       },
     ],
     questions: [
       {
         id: 'pt_q1',
-        question: 'Votre programme idéal un dimanche après-midi de décembre ?',
+        question: 'Ton programme idéal un dimanche après-midi de décembre ?',
         options: [
           {
             id: 'pt_q1_a',
@@ -196,7 +196,7 @@ export function createDefaultPersonalityTestData(): AdventPersonalityTestData {
       },
       {
         id: 'pt_q2',
-        question: 'Quel petit objet emporteriez-vous partout avec vous ?',
+        question: 'Quel petit objet emporterais-tu partout avec toi ?',
         options: [
           {
             id: 'pt_q2_a',
@@ -221,7 +221,7 @@ export function createDefaultPersonalityTestData(): AdventPersonalityTestData {
 
 export function createDefaultEmojiGameData(): AdventEmojiGameData {
   return {
-    intro: 'Saurez-vous deviner les mots ou expressions cachés derrière ces suites d’émojis ?',
+    intro: 'Sauras-tu deviner les mots ou expressions cachés derrière ces suites d’émojis ?',
     items: [
       {
         id: 'eg_1',
@@ -252,7 +252,7 @@ export function createDefaultOrderGiftData(): AdventOrderGiftData {
   return {
     giftName: 'Planche de mini-stickers Collector Hiver',
     giftDescription:
-      'Pour célébrer cette journée de l’Avent, nous glissons une planche exclusive de stickers hivernaux dans votre colis.',
+      'Pour célébrer cette journée de l’Avent, nous glissons une planche exclusive de stickers hivernaux dans ton colis.',
     giftImageUrl: '',
     minOrderAmount: '20 €',
     conditions: 'Offre valable une fois par commande sur la boutique en ligne, dans la limite des stocks disponibles.',

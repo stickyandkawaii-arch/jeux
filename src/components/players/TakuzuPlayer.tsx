@@ -175,7 +175,7 @@ export const TakuzuPlayer: React.FC<TakuzuPlayerProps> = ({
     } else if (res.error) {
       setErrorMessage(res.error);
     } else {
-      setErrorMessage("La grille n'est pas encore complète ou comporte des erreurs. Continuez !");
+      setErrorMessage("La grille n'est pas encore complète ou comporte des erreurs. Continue !");
     }
   };
 
@@ -224,7 +224,7 @@ export const TakuzuPlayer: React.FC<TakuzuPlayerProps> = ({
           <Sparkles className="w-3.5 h-3.5" /> Takuzu & Binero
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || `Remplissez la grille avec autant de 0 que de 1 (ou ☀️ et 🌙), sans 3 identiques consécutifs !`}</p>
+        <p className="text-xs text-slate-500">{description || `Remplis la grille avec autant de 0 que de 1 (ou ☀️ et 🌙), sans 3 identiques consécutifs !`}</p>
       </div>
 
       {/* STATS & THEME TOGGLE */}

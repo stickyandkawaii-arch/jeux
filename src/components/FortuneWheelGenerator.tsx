@@ -209,7 +209,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
     setCurrentWheelId(newId);
     setCurrentShortCode(newShort);
     setTitle('Nouvelle Roue de la Fortune');
-    setDescription('Faites tourner la roue pour remporter de superbes cadeaux !');
+    setDescription('Fais tourner la roue pour remporter de superbes cadeaux !');
     setSegments(DEFAULT_SEGMENTS);
     setFrequencyLimit('once_per_day');
     setIsSurpriseMode(true);

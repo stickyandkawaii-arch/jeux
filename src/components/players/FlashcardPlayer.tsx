@@ -97,7 +97,7 @@ export const FlashcardPlayer: React.FC<FlashcardPlayerProps> = ({
           </p>
         </div>
         <div className="text-center text-xs opacity-70">
-          Cliquez sur la carte pour retourner
+          Clique sur la carte pour retourner
         </div>
       </div>
 

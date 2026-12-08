@@ -268,7 +268,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 Pli en préparation au guichet
               </h2>
               <p className="text-sm text-[#5C534A]">
-                Cette interaction est encore en cours de préparation. Revenez bientôt au Bureau de Poste.
+                Cette interaction est encore en cours de préparation. Reviens bientôt au Bureau de Poste.
               </p>
               <button
                 type="button"
@@ -365,7 +365,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   {activeInteraction.title}
                 </h2>
                 <p className="text-sm text-[#5C534A] leading-relaxed">
-                  Ce guichet postal est réservé aux abonnés du Mail Club. Connectez-vous avec votre compte ou rejoignez le Club sur Patreon.
+                  Ce guichet postal est réservé aux abonnés du Mail Club. Connecte-toi avec ton compte ou rejoins le Club sur Patreon.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
@@ -617,8 +617,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
                     </h1>
                     <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                      {settings.heroSubtitle ||
-                        'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
+                      {(settings.heroSubtitle ===
+                        'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
+                        ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
+                        : settings.heroSubtitle) ||
+                        'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
                     </p>
                   </div>
 
@@ -629,7 +632,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5"
                     >
                       <label className="block text-xs font-semibold text-[#37322D]">
-                        Vous avez un code inscrit sur votre courrier ?
+                        Tu as un code inscrit sur ton courrier ?
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -679,8 +682,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                         {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
                       </h1>
                       <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                        {settings.heroSubtitle ||
-                          'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'}
+                        {(settings.heroSubtitle ===
+                          'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
+                          ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
+                          : settings.heroSubtitle) ||
+                          'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
                       </p>
                     </div>
 
@@ -690,7 +696,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 max-w-lg"
                     >
                       <label className="block text-xs font-semibold text-[#37322D]">
-                        Vous avez un code inscrit sur votre courrier ?
+                        Tu as un code inscrit sur ton courrier ?
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input

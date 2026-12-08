@@ -115,7 +115,7 @@ export const HitoriPlayer: React.FC<HitoriPlayerProps> = ({
       {/* Rules pill */}
       <div className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl mb-4 text-[11px] text-slate-600 space-y-1">
         <div className="font-black text-slate-800">Règles du Hitori :</div>
-        <p>1. Noircissez les doublons pour qu'aucun chiffre ne se répète sur une même ligne ou colonne.</p>
+        <p>1. Noircis les doublons pour qu'aucun chiffre ne se répète sur une même ligne ou colonne.</p>
         <p>2. Deux cases noires ne peuvent pas se toucher par un côté.</p>
         <p>3. Toutes les cases blanches restantes doivent être connectées entre elles.</p>
       </div>
@@ -184,7 +184,7 @@ export const HitoriPlayer: React.FC<HitoriPlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez une case pour cycler : Noircir ⬛ → Entourer 🟢 → Neutre ⬜.
+        Touche une case pour cycler : Noircir ⬛ → Entourer 🟢 → Neutre ⬜.
       </p>
 
       {isCompleted && (

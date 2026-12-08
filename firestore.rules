@@ -333,6 +333,78 @@ service cloud.firestore {
         isValidPostSettings(request.resource.data);
       allow delete: if isAdmin() && request.auth.token.email_verified == true;
     }
+
+    // Storefront Home Page settings (vitrine products, novelties, custom duplicated blocks & storefront presentation)
+    function isValidHomeSettings(data) {
+      return data.keys().hasAll([
+          'heroTitle', 'heroSubtitle', 'vitrineTitle', 'products'
+        ]) &&
+        data.keys().hasOnly([
+          'seasonalTheme', 'showSnowfall',
+          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'heroPrimaryCtaLabel',
+          'heroPrimaryCtaUrl', 'heroSecondaryCtaLabel', 'heroSecondaryCtaAction',
+          'heroSecondaryCtaUrl', 'heroImageUrl', 'hideHeroImage', 'heroImagePosition',
+          'vitrineEyebrow', 'vitrineTitle', 'vitrineSubtitle', 'showGarland',
+          'enablePriceTagSwing', 'products', 'shopAllLabel', 'shopAllUrl',
+          'noveltiesEyebrow', 'noveltiesTitle', 'noveltiesSubtitle',
+          'noveltiesColumns', 'noveltiesCtaLabel', 'noveltiesCtaUrl', 'noveltiesProducts',
+          'adventBlockBadge', 'adventBlockTitle', 'adventBlockCtaLabel', 'adventDoorSequence',
+          'pillarsTitle', 'pillars', 'spacesTitle', 'spacesSubtitle',
+          'customBlocks', 'sectionsOrder', 'hiddenSections', 'updatedAt'
+        ]) &&
+        data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
+        data.vitrineTitle is string && data.vitrineTitle.size() > 0 && data.vitrineTitle.size() <= 240 &&
+        data.products is list && data.products.size() >= 1 && data.products.size() <= 12 &&
+        data.products[0] is map &&
+        (!('seasonalTheme' in data) || data.seasonalTheme in ['christmas_winter', 'classic']) &&
+        (!('showSnowfall' in data) || data.showSnowfall is bool) &&
+        (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160)) &&
+        (!('heroPrimaryCtaLabel' in data) || (data.heroPrimaryCtaLabel is string && data.heroPrimaryCtaLabel.size() <= 120)) &&
+        (!('heroPrimaryCtaUrl' in data) || (data.heroPrimaryCtaUrl is string && data.heroPrimaryCtaUrl.size() <= 600)) &&
+        (!('heroSecondaryCtaLabel' in data) || (data.heroSecondaryCtaLabel is string && data.heroSecondaryCtaLabel.size() <= 120)) &&
+        (!('heroSecondaryCtaAction' in data) || data.heroSecondaryCtaAction in ['mailclub', 'poste', 'games', 'advent', 'url', 'none']) &&
+        (!('heroSecondaryCtaUrl' in data) || (data.heroSecondaryCtaUrl is string && data.heroSecondaryCtaUrl.size() <= 600)) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('hideHeroImage' in data) || data.hideHeroImage is bool) &&
+        (!('heroImagePosition' in data) || data.heroImagePosition in ['right', 'left']) &&
+        (!('vitrineEyebrow' in data) || (data.vitrineEyebrow is string && data.vitrineEyebrow.size() <= 160)) &&
+        (!('vitrineSubtitle' in data) || (data.vitrineSubtitle is string && data.vitrineSubtitle.size() <= 600)) &&
+        (!('showGarland' in data) || data.showGarland is bool) &&
+        (!('enablePriceTagSwing' in data) || data.enablePriceTagSwing is bool) &&
+        (!('shopAllLabel' in data) || (data.shopAllLabel is string && data.shopAllLabel.size() <= 160)) &&
+        (!('shopAllUrl' in data) || (data.shopAllUrl is string && data.shopAllUrl.size() <= 600)) &&
+        (!('noveltiesEyebrow' in data) || (data.noveltiesEyebrow is string && data.noveltiesEyebrow.size() <= 160)) &&
+        (!('noveltiesTitle' in data) || (data.noveltiesTitle is string && data.noveltiesTitle.size() <= 240)) &&
+        (!('noveltiesSubtitle' in data) || (data.noveltiesSubtitle is string && data.noveltiesSubtitle.size() <= 600)) &&
+        (!('noveltiesColumns' in data) || (data.noveltiesColumns is number && data.noveltiesColumns >= 2 && data.noveltiesColumns <= 4)) &&
+        (!('noveltiesCtaLabel' in data) || (data.noveltiesCtaLabel is string && data.noveltiesCtaLabel.size() <= 160)) &&
+        (!('noveltiesCtaUrl' in data) || (data.noveltiesCtaUrl is string && data.noveltiesCtaUrl.size() <= 600)) &&
+        (!('noveltiesProducts' in data) || (data.noveltiesProducts is list && data.noveltiesProducts.size() <= 12)) &&
+        (!('adventBlockBadge' in data) || (data.adventBlockBadge is string && data.adventBlockBadge.size() <= 160)) &&
+        (!('adventBlockTitle' in data) || (data.adventBlockTitle is string && data.adventBlockTitle.size() <= 300)) &&
+        (!('adventBlockCtaLabel' in data) || (data.adventBlockCtaLabel is string && data.adventBlockCtaLabel.size() <= 160)) &&
+        (!('adventDoorSequence' in data) || data.adventDoorSequence in ['sequential', 'scrambled']) &&
+        (!('pillarsTitle' in data) || (data.pillarsTitle is string && data.pillarsTitle.size() <= 240)) &&
+        (!('pillars' in data) || (data.pillars is list && data.pillars.size() <= 6)) &&
+        (!('spacesTitle' in data) || (data.spacesTitle is string && data.spacesTitle.size() <= 240)) &&
+        (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 600)) &&
+        (!('customBlocks' in data) || (data.customBlocks is list && data.customBlocks.size() <= 12)) &&
+        (!('sectionsOrder' in data) || (data.sectionsOrder is list && data.sectionsOrder.size() <= 20)) &&
+        (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 20)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /home_settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.auth.token.email_verified == true &&
+        settingId is string &&
+        settingId.size() <= 64 &&
+        settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidHomeSettings(request.resource.data);
+      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+    }
   }
 }
 

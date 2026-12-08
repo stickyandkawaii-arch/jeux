@@ -88,7 +88,7 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
 
   const handleHint = () => {
     if (!selectedCell) {
-      setHintMessage("Touchez d’abord une case vide !");
+      setHintMessage("Touche d’abord une case vide !");
       setTimeout(() => setHintMessage(null), 2500);
       return;
     }

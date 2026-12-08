@@ -480,3 +480,123 @@ export interface MailClubPageSettings {
   updatedAt?: number;
 }
 
+export type HomeTagColor = 'emerald' | 'rose' | 'teal' | 'amber';
+export type HomeSeasonalTheme = 'christmas_winter' | 'classic';
+
+export interface HomeFeaturedProduct {
+  id: string;
+  name: string;
+  subtitle: string;
+  priceLabel: string;
+  imageUrl?: string;
+  productUrl: string;
+  tagColor?: HomeTagColor;
+  elevated?: boolean;
+  hideImage?: boolean;
+}
+
+export interface HomeNoveltyProduct {
+  id: string;
+  name: string;
+  kicker?: string;
+  description: string;
+  priceLabel: string;
+  imageUrl?: string;
+  productUrl: string;
+  ctaLabel?: string;
+  tagColor?: HomeTagColor;
+  hideImage?: boolean;
+}
+
+export interface HomeReassuranceItem {
+  title: string;
+  description: string;
+}
+
+export type HomeBaseBlockType = 'hero' | 'vitrine' | 'novelties' | 'advent' | 'pillars' | 'universes';
+
+export type HomeSectionId = string;
+
+export interface HomeCustomBlock {
+  id: string;
+  type: HomeBaseBlockType;
+  adminLabel?: string;
+  heroEyebrow?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  heroPrimaryCtaLabel?: string;
+  heroPrimaryCtaUrl?: string;
+  heroSecondaryCtaLabel?: string;
+  heroSecondaryCtaAction?: 'mailclub' | 'poste' | 'games' | 'advent' | 'url' | 'none';
+  heroSecondaryCtaUrl?: string;
+  heroImageUrl?: string;
+  hideHeroImage?: boolean;
+  heroImagePosition?: 'right' | 'left';
+  vitrineEyebrow?: string;
+  vitrineTitle?: string;
+  vitrineSubtitle?: string;
+  showGarland?: boolean;
+  products?: HomeFeaturedProduct[];
+  shopAllLabel?: string;
+  shopAllUrl?: string;
+  noveltiesEyebrow?: string;
+  noveltiesTitle?: string;
+  noveltiesSubtitle?: string;
+  noveltiesColumns?: 2 | 3 | 4;
+  noveltiesCtaLabel?: string;
+  noveltiesCtaUrl?: string;
+  noveltiesProducts?: HomeNoveltyProduct[];
+  adventBlockBadge?: string;
+  adventBlockTitle?: string;
+  adventBlockCtaLabel?: string;
+  adventDoorSequence?: 'sequential' | 'scrambled';
+  pillarsTitle?: string;
+  pillars?: HomeReassuranceItem[];
+  spacesTitle?: string;
+  spacesSubtitle?: string;
+}
+
+export interface HomePageSettings {
+  seasonalTheme?: HomeSeasonalTheme;
+  showSnowfall?: boolean;
+  heroEyebrow?: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroPrimaryCtaLabel?: string;
+  heroPrimaryCtaUrl?: string;
+  heroSecondaryCtaLabel?: string;
+  heroSecondaryCtaAction?: 'mailclub' | 'poste' | 'games' | 'advent' | 'url' | 'none';
+  heroSecondaryCtaUrl?: string;
+  heroImageUrl?: string;
+  hideHeroImage?: boolean;
+  heroImagePosition?: 'right' | 'left';
+  vitrineEyebrow?: string;
+  vitrineTitle: string;
+  vitrineSubtitle?: string;
+  showGarland?: boolean;
+  enablePriceTagSwing?: boolean;
+  products: HomeFeaturedProduct[];
+  shopAllLabel?: string;
+  shopAllUrl?: string;
+  noveltiesEyebrow?: string;
+  noveltiesTitle?: string;
+  noveltiesSubtitle?: string;
+  noveltiesColumns?: 2 | 3 | 4;
+  noveltiesCtaLabel?: string;
+  noveltiesCtaUrl?: string;
+  noveltiesProducts?: HomeNoveltyProduct[];
+  adventBlockBadge?: string;
+  adventBlockTitle?: string;
+  adventBlockCtaLabel?: string;
+  adventDoorSequence?: 'sequential' | 'scrambled';
+  pillarsTitle?: string;
+  pillars?: HomeReassuranceItem[];
+  spacesTitle?: string;
+  spacesSubtitle?: string;
+  customBlocks?: HomeCustomBlock[];
+  sectionsOrder?: HomeSectionId[];
+  hiddenSections?: HomeSectionId[];
+  updatedAt?: number;
+}
+
+

@@ -4,7 +4,7 @@ export const DEFAULT_POST_OFFICE_SETTINGS: PostOfficeSettings = {
   eyebrow: 'Mail Club · Sticky & Kawaii',
   heroTitle: 'Le Bureau de Poste Virtuel du Mail Club',
   heroSubtitle:
-    'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.',
+    'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.',
   heroImageUrl: '',
 };
 
@@ -15,7 +15,7 @@ export const DEFAULT_POST_INTERACTIONS: PostInteraction[] = [
     title: 'Le Coffre de Janvier',
     monthLabel: 'Janvier',
     description:
-      'Saisissez le code secret à 4 chiffres décrypté dans votre courrier de Janvier pour déverrouiller le coffre et vérifier votre résultat.',
+      'Saisis le code secret à 4 chiffres décrypté dans ton courrier de Janvier pour déverrouiller le coffre et vérifier ton résultat.',
     interactionType: 'vault_code',
     accessType: 'public',
     isDraft: false,
@@ -25,13 +25,13 @@ export const DEFAULT_POST_INTERACTIONS: PostInteraction[] = [
       codeLength: 4,
       secretCode: '2026',
       maxAttempts: 0,
-      wrongCodeMessage: 'Ce code ne correspond pas au coffre de Janvier. Vérifiez votre décryptage et réessayez.',
+      wrongCodeMessage: 'Ce code ne correspond pas au coffre de Janvier. Vérifie ton décryptage et réessaie.',
       soundEnabled: true,
     },
     resultPage: {
       headline: 'Le coffre de Janvier est ouvert !',
       subtitle: 'Courrier du Mail Club · Édition de Janvier',
-      body: "Félicitations ! Vous avez trouvé la bonne combinaison du coffre postal.\n\nVoici votre contenu exclusif réservé aux lecteurs attentifs du Mail Club.",
+      body: "Félicitations ! Tu as trouvé la bonne combinaison du coffre postal.\n\nVoici ton contenu exclusif réservé aux lecteurs attentifs du Mail Club.",
       ctaLabel: 'Visiter la boutique Sticky & Kawaii',
       ctaUrl: 'https://stickyandkawaii.eu',
       stampTitle: 'Bureau de Poste Sticky & Kawaii · Janvier',
@@ -47,7 +47,7 @@ export const DEFAULT_POST_INTERACTIONS: PostInteraction[] = [
     title: 'La Lettre Cachetée de Février',
     monthLabel: 'Février',
     description:
-      'Brisez le sceau de cire pour ouvrir l’enveloppe confidentielle déposée au guichet de Février.',
+      'Brise le sceau de cire pour ouvrir l’enveloppe confidentielle déposée au guichet de Février.',
     interactionType: 'envelope_reveal',
     accessType: 'subscribers',
     isDraft: true,
@@ -55,15 +55,15 @@ export const DEFAULT_POST_INTERACTIONS: PostInteraction[] = [
     updatedAt: 1769904000000,
     config: {
       sealColor: 'crimson',
-      envelopePrompt: 'Cliquez sur le cachet de cire rouge pour décacheter votre lettre du mois.',
+      envelopePrompt: 'Clique sur le cachet de cire rouge pour décacheter ta lettre du mois.',
       requireCodeForEnvelope: false,
       secretCode: '',
       soundEnabled: true,
     },
     resultPage: {
-      headline: 'Votre pli confidentiel est décacheté',
+      headline: 'Ton pli confidentiel est décacheté',
       subtitle: 'Courrier du Mail Club · Édition de Février',
-      body: "Bienvenue dans les coulisses du mois de Février ! Vous pouvez personnaliser ce message, ajouter une illustration ou un lien de téléchargement depuis votre espace créateur.",
+      body: "Bienvenue dans les coulisses du mois de Février ! Tu peux personnaliser ce message, ajouter une illustration ou un lien de téléchargement depuis ton espace créateur.",
       stampTitle: 'Cachet Officiel · Février',
     },
     stats: {

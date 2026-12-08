@@ -153,7 +153,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
             <span className="text-xl sm:text-2xl">🧩</span> {title || "Logigramme"}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {description || "Deduisez les correspondances exactes grâce aux indices fournis."}
+            {description || "Déduis les correspondances exactes grâce aux indices fournis."}
           </p>
         </div>
 
@@ -266,7 +266,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
               Grille de Déduction
             </h3>
             <p className="text-[11px] text-slate-500">
-              Cliquez pour basculer : <strong>Neutre</strong> → <strong className="text-rose-600">❌ (Non)</strong> → <strong className="text-emerald-600">🟢 (Oui)</strong>
+              Clique pour basculer : <strong>Neutre</strong> → <strong className="text-rose-600">❌ (Non)</strong> → <strong className="text-emerald-600">🟢 (Oui)</strong>
             </p>
           </div>
 

@@ -176,7 +176,7 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
 
       {/* Rules */}
       <div className="w-full bg-sky-50/70 border border-sky-200 p-3 rounded-2xl mb-4 text-[11px] text-sky-900 space-y-0.5">
-        <span className="font-bold">Règle :</span> Reliez les îles par des ponts horizontaux ou verticaux (1 ou 2 ponts par passage). Le chiffre sur chaque île indique le nombre exact de ponts connectés.
+        <span className="font-bold">Règle :</span> Relie les îles par des ponts horizontaux ou verticaux (1 ou 2 ponts par passage). Le chiffre sur chaque île indique le nombre exact de ponts connectés.
       </div>
 
       {/* Stats bar */}
@@ -290,7 +290,7 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-400 text-center font-medium">
-        Touchez l'espace entre deux îles pour alterner : 1 pont → 2 ponts → 0.
+        Touche l'espace entre deux îles pour alterner : 1 pont → 2 ponts → 0.
       </p>
 
       {isCompleted && (

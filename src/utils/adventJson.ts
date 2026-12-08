@@ -619,7 +619,7 @@ export function buildCompleteExampleAdventBundle(
       title: 'Bienvenue dans notre Calendrier de l’Avent',
       subtitle: '1er décembre · Mot doux & ouverture',
       message:
-        'Toute l’équipe vous souhaite un doux mois de décembre ! Chaque matin, ouvrez une nouvelle pochette illustrée pour découvrir une surprise créative, gourmande ou ludique.',
+        'Toute l’équipe te souhaite un doux mois de décembre ! Chaque matin, ouvre une nouvelle pochette illustrée pour découvrir une surprise créative, gourmande ou ludique.',
       imageUrl: '/assets/logo.png',
       rewardType: 'standard',
       surpriseType: 'standard',
@@ -635,7 +635,7 @@ export function buildCompleteExampleAdventBundle(
       title: 'Code privilège de l’atelier',
       subtitle: '2 décembre · Réduction sur la boutique',
       message:
-        'Profitez aujourd’hui d’un code promotionnel valable sur vos commandes de papeterie et stickers !',
+        'Profite aujourd’hui d’un code promotionnel valable sur tes commandes de papeterie et stickers !',
       rewardType: 'promo_code',
       surpriseType: 'promo_code',
       rewardCode: 'AVENT15',
@@ -651,13 +651,13 @@ export function buildCompleteExampleAdventBundle(
       day: 3,
       title: 'Instant lecture au coin du feu',
       subtitle: '3 décembre · Parenthèse créative',
-      message: 'Installez-vous confortablement avec une boisson chaude pour lire la surprise du jour.',
+      message: 'Installe-toi confortablement avec une boisson chaude pour lire la surprise du jour.',
       rewardType: 'article',
       surpriseType: 'article',
       articleData: {
         innerTitle: '5 rituels papeterie pour savourer l’hiver',
         richContent:
-          '## Ralentir et créer avec le cœur\n\nDécembre file à toute allure, mais un simple carnet peut devenir un véritable cocon.\n\n- **Carnet de gratitude hivernal** : Notez chaque soir une petite chose qui vous a fait sourire.\n- **Enveloppes illustrées** : Ajoutez un timbre fantaisie et une touche de masking tape pastel.\n- **Coin bureau chaleureux** : Une guirlande lumineuse, une bougie douce et vos stickers préférés.\n\nPrenez soin de vos moments créatifs !',
+          '## Ralentir et créer avec le cœur\n\nDécembre file à toute allure, mais un simple carnet peut devenir un véritable cocon.\n\n- **Carnet de gratitude hivernal** : Note chaque soir une petite chose qui t’a fait sourire.\n- **Enveloppes illustrées** : Ajoute un timbre fantaisie et une touche de masking tape pastel.\n- **Coin bureau chaleureux** : Une guirlande lumineuse, une bougie douce et tes stickers préférés.\n\nPrends soin de tes moments créatifs !',
         images: [
           {
             url: '/assets/logo.png',
@@ -674,7 +674,7 @@ export function buildCompleteExampleAdventBundle(
       day: 4,
       title: 'Une pause gourmande de saison',
       subtitle: '4 décembre · Douceur parfumée',
-      message: 'Enfilez votre tablier : une recette facile et réconfortante vous attend ci-dessous.',
+      message: 'Enfile ton tablier : une recette facile et réconfortante t’attend ci-dessous.',
       rewardType: 'recipe',
       surpriseType: 'recipe',
       recipeData: {
@@ -692,12 +692,12 @@ export function buildCompleteExampleAdventBundle(
           { quantity: '1 sachet', name: 'Sucre vanillé' },
         ],
         steps: [
-          'Mélangez le beurre pommade avec les sucres jusqu’à obtenir une crème lisse.',
-          'Incorporez l’œuf, puis ajoutez la farine et la cannelle en formant une boule homogène.',
-          'Étalez la pâte sur 4 mm d’épaisseur et découpez vos biscuits à l’emporte-pièce.',
-          'Faites cuire 10 à 12 minutes à 180 °C jusqu’à ce que les bords soient légèrement dorés.',
+          'Mélange le beurre pommade avec les sucres jusqu’à obtenir une crème lisse.',
+          'Incorpore l’œuf, puis ajoute la farine et la cannelle en formant une boule homogène.',
+          'Étale la pâte sur 4 mm d’épaisseur et découpe tes biscuits à l’emporte-pièce.',
+          'Fais cuire 10 à 12 minutes à 180 °C jusqu’à ce que les bords soient légèrement dorés.',
         ],
-        tips: 'Laissez refroidir complètement sur une grille avant de les glisser dans une jolie boîte métallique !',
+        tips: 'Laisse refroidir complètement sur une grille avant de les glisser dans une jolie boîte métallique !',
       },
       accessType: 'public',
       isDraft: false,
@@ -708,7 +708,7 @@ export function buildCompleteExampleAdventBundle(
       day: 5,
       title: 'Petit défi de l’atelier',
       subtitle: '5 décembre · Jeu du jour',
-      message: 'Testez vos connaissances sur l’hiver et l’univers postal de la boutique !',
+      message: 'Teste tes connaissances sur l’hiver et l’univers postal de la boutique !',
       rewardType: 'quiz',
       surpriseType: 'quiz',
       quizData: {
@@ -740,17 +740,17 @@ export function buildCompleteExampleAdventBundle(
           {
             minPercentage: 90,
             title: 'Score parfait !',
-            message: 'Bravo, vous êtes incollable sur l’univers de l’atelier !',
+            message: 'Bravo, tu es incollable sur l’univers de l’atelier !',
           },
           {
             minPercentage: 50,
             title: 'Très joli résultat !',
-            message: 'Encore un petit effort et le 100% sera à vous !',
+            message: 'Encore un petit effort et le 100% sera à toi !',
           },
           {
             minPercentage: 0,
             title: 'Bien essayé !',
-            message: 'N’hésitez pas à retenter votre chance pour découvrir toutes les explications.',
+            message: 'N’hésite pas à retenter ta chance pour découvrir toutes les explications.',
           },
         ],
       },
@@ -763,38 +763,38 @@ export function buildCompleteExampleAdventBundle(
       day: 6,
       title: 'Portrait secret d’hiver',
       subtitle: '6 décembre · Découverte intérieure',
-      message: 'Répondez en toute spontanéité pour révéler votre personnalité de saison !',
+      message: 'Réponds en toute spontanéité pour révéler ta personnalité de saison !',
       rewardType: 'personality_test',
       surpriseType: 'personality_test',
       personalityTestData: {
-        intro: 'Quel compagnon hivernal sommeille en vous ?',
+        intro: 'Quel compagnon hivernal sommeille en toi ?',
         profiles: [
           {
             id: 'p_chouette',
             title: 'Chouette Rêveuse',
             description:
-              'Calme, observatrice et poétique, vous aimez les nuits étoilées, les lettres manuscrites et les carnets secrets.',
+              'Calme, observatrice et poétique, tu aimes les nuits étoilées, les lettres manuscrites et les carnets secrets.',
             imageUrl: '',
           },
           {
             id: 'p_renard',
             title: 'Renard Créatif',
             description:
-              'Curieux et pétillant, vous regorgez d’idées pour customiser vos cadeaux, colis et pages de planner !',
+              'Curieux et pétillant, tu regorges d’idées pour customiser tes cadeaux, colis et pages de planner !',
             imageUrl: '',
           },
           {
             id: 'p_ourson',
             title: 'Ourson Cocooning',
             description:
-              'Doux et chaleureux, votre bonheur absolu tient dans un plaid moelleux et des sablés tout juste sortis du four.',
+              'Doux et chaleureux, ton bonheur absolu tient dans un plaid moelleux et des sablés tout juste sortis du four.',
             imageUrl: '',
           },
         ],
         questions: [
           {
             id: 'ex-pt1',
-            question: 'Lorsqu’il neige dehors, que faites-vous en premier ?',
+            question: 'Lorsqu’il neige dehors, que fais-tu en premier ?',
             options: [
               {
                 id: 'ex-pt1-a',
@@ -815,7 +815,7 @@ export function buildCompleteExampleAdventBundle(
           },
           {
             id: 'ex-pt2',
-            question: 'Quel détail remarquez-vous toujours en ouvrant un joli colis ?',
+            question: 'Quel détail remarques-tu toujours en ouvrant un joli colis ?',
             options: [
               {
                 id: 'ex-pt2-a',
@@ -845,11 +845,11 @@ export function buildCompleteExampleAdventBundle(
       day: 7,
       title: 'Énigme illustrée de décembre',
       subtitle: '7 décembre · Jeu d’observation',
-      message: 'Saurez-vous traduire ces suites de symboles ? Pas d’inquiétude pour les accents ou petites fautes !',
+      message: 'Sauras-tu traduire ces suites de symboles ? Pas d’inquiétude pour les accents ou petites fautes !',
       rewardType: 'emoji_game',
       surpriseType: 'emoji_game',
       emojiGameData: {
-        intro: 'Trouvez les 3 mots ou expressions d’hiver cachés :',
+        intro: 'Trouve les 3 mots ou expressions d’hiver cachés :',
         items: [
           {
             id: 'ex-eg1',
@@ -881,15 +881,15 @@ export function buildCompleteExampleAdventBundle(
     {
       id: 'day-8',
       day: 8,
-      title: 'Une attention glissée dans votre colis',
+      title: 'Une attention glissée dans ton colis',
       subtitle: '8 décembre · Offre boutique',
-      message: 'Découvrez la petite attention spéciale prévue pour vos commandes du moment !',
+      message: 'Découvre la petite attention spéciale prévue pour tes commandes du moment !',
       rewardType: 'order_gift',
       surpriseType: 'order_gift',
       orderGiftData: {
         giftName: 'Planche de mini-stickers Collector Hiver',
         giftDescription:
-          'Une planche inédite de mini-stickers illustrés est glissée manuellement dans votre commande pendant la période de validité.',
+          'Une planche inédite de mini-stickers illustrés est glissée manuellement dans ta commande pendant la période de validité.',
         giftImageUrl: '',
         minOrderAmount: '20 €',
         conditions:
@@ -909,11 +909,11 @@ export function buildCompleteExampleAdventBundle(
       day: 9,
       title: 'La roue mystère du 9 décembre',
       subtitle: '9 décembre · Tirage exclusif',
-      message: 'Faites tourner et découvrez immédiatement quel lot vous remporte cette case !',
+      message: 'Fais tourner la roue et découvre immédiatement quel lot t’offre cette case !',
       rewardType: 'fortune_wheel',
       surpriseType: 'fortune_wheel',
       wheelEnabled: true,
-      wheelTitle: 'Tentez votre chance du 9 décembre',
+      wheelTitle: 'Tente ta chance du 9 décembre',
       wheelDescription: 'Un tour offert par participant — certains lots ont un nombre de gagnants limité !',
       wheelData: baseWheel,
       accessType: 'public',

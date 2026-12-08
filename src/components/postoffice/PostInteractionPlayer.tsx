@@ -192,7 +192,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
       setErrorMessage(
         msg ||
           interaction.config?.wrongCodeMessage ||
-          'Code incorrect. Vérifiez votre courrier et essayez à nouveau.'
+          'Code incorrect. Vérifie ton courrier et essaie à nouveau.'
       );
       setTimeout(() => setIsShaking(false), 380);
     },
@@ -229,7 +229,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
   const handleSubmitVault = useCallback(() => {
     if (unlockedResult || isLockedOut || vaultUnlockPhase !== 'idle') return;
     if (digits.length !== codeLength) {
-      setErrorMessage(`Veuillez saisir les ${codeLength} chiffres du code.`);
+      setErrorMessage(`Saisis les ${codeLength} chiffres du code.`);
       return;
     }
     const entered = digits.join('');
@@ -293,7 +293,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
     if (unlockedResult || isLockedOut) return;
     const clean = textInput.trim();
     if (!clean) {
-      setErrorMessage('Veuillez saisir votre réponse.');
+      setErrorMessage('Saisis ta réponse.');
       return;
     }
     const matched = resolveCodeMatch(clean);
@@ -509,7 +509,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
               <div className="border border-[#E5DDD0] bg-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#6E655B]">
-                    {unlockedResult.rewardLabel || 'Votre code secret'}
+                    {unlockedResult.rewardLabel || 'Ton code secret'}
                   </p>
                   <p className="font-postal-mono text-xl sm:text-2xl font-bold text-[#1E1B18] tracking-wider">
                     {unlockedResult.rewardCode}
@@ -907,7 +907,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                   </h2>
                   <p className="text-sm text-[#5C534A]">
                     {interaction.config?.envelopePrompt ||
-                      'Brisez le sceau de cire pour ouvrir cette enveloppe et découvrir votre résultat.'}
+                      'Brise le sceau de cire pour ouvrir cette enveloppe et découvrir ton résultat.'}
                   </p>
                 </div>
 
@@ -920,7 +920,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                         setTextInput(e.target.value);
                         setErrorMessage(null);
                       }}
-                      placeholder="Saisissez le code du pli..."
+                      placeholder="Saisis le code du pli..."
                       className="w-full px-4 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono text-center text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
                     />
                   </div>
@@ -957,7 +957,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                       Mot secret du courrier
                     </h2>
                     <p className="text-xs text-[#6E655B]">
-                      {interaction.config?.envelopePrompt || 'Écrivez le mot ou code secret découvert dans votre lettre.'}
+                      {interaction.config?.envelopePrompt || 'Écris le mot ou code secret découvert dans ta lettre.'}
                     </p>
                   </div>
                 </div>
@@ -969,7 +969,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                     setTextInput(e.target.value);
                     setErrorMessage(null);
                   }}
-                  placeholder="Entrez le mot secret..."
+                  placeholder="Entre le mot secret..."
                   className="w-full px-4 py-3 bg-white border border-[#D6CEC2] rounded-xl text-base font-medium text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
                 />
 
@@ -1002,7 +1002,7 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                     Tampon du Guichet · {interaction.monthLabel}
                   </h2>
                   <p className="text-sm text-[#5C534A]">
-                    {interaction.config?.envelopePrompt || 'Apposez le tampon postal pour enregistrer votre passage et révéler votre carte.'}
+                    {interaction.config?.envelopePrompt || 'Appose le tampon postal pour enregistrer ton passage et révéler ta carte.'}
                   </p>
                 </div>
 

@@ -146,7 +146,7 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
             type="text"
             value={userInput}
             onChange={e => setUserInput(e.target.value)}
-            placeholder="Tapez le mot corrigé ici..."
+            placeholder="Tape le mot corrigé ici..."
             disabled={feedback === 'correct'}
             className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-center font-bold text-lg uppercase tracking-wider"
             autoFocus
@@ -168,7 +168,7 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
 
         {feedback === 'incorrect' && (
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-center text-sm font-medium">
-            Ce n'est pas tout à fait ça. Réessayez !
+            Ce n'est pas tout à fait ça. Réessaie !
           </div>
         )}
 

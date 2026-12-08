@@ -231,7 +231,7 @@ export const LoginScreen: React.FC<{
     const trimmedPwd = password.trim();
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setAuthError("Veuillez saisir une adresse e-mail valide.");
+      setAuthError("Saisis une adresse e-mail valide.");
       return;
     }
 
@@ -246,7 +246,7 @@ export const LoginScreen: React.FC<{
       // 1. If this is an ADMIN email:
       if (isAdminEmail(trimmedEmail)) {
         if (mode === 'signup') {
-          setAuthError("Cette adresse est réservée à l'administration du site. La création publique de compte est désactivée. Rendez-vous sur l'onglet 'Me connecter'.");
+          setAuthError("Cette adresse est réservée à l'administration du site. La création publique de compte est désactivée. Rends-toi sur l'onglet 'Me connecter'.");
           setIsLoggingIn(false);
           return;
         }
@@ -331,7 +331,7 @@ export const LoginScreen: React.FC<{
         }
 
         if (accountPassword === 'google-oauth') {
-          setAuthError("Ce compte est sécurisé avec Google. Veuillez utiliser le bouton 'Continuer avec Google' ci-dessous pour vous identifier avec votre compte Google.");
+          setAuthError("Ce compte est sécurisé avec Google. Utilise le bouton 'Continuer avec Google' ci-dessous pour t'identifier avec ton compte Google.");
           setIsLoggingIn(false);
           return;
         }
@@ -531,7 +531,7 @@ export const LoginScreen: React.FC<{
                   setPassword(e.target.value);
                   if (authError) setAuthError(null);
                 }}
-                placeholder={isAdminEmail(email) ? "Entrez le mot de passe admin..." : "••••••••"}
+                placeholder={isAdminEmail(email) ? "Entre le mot de passe admin..." : "••••••••"}
                 className={`w-full bg-[#FFFBFB] rounded-2xl px-3.5 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:outline-none text-xs font-bold transition-all ${
                   isAdminEmail(email)
                     ? 'border-2 border-purple-400 focus:border-purple-600 bg-purple-50/20'

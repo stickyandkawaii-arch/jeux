@@ -35,7 +35,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         <div className="text-left min-w-0 flex-1 overflow-hidden">
           <div className="text-xs font-black text-slate-800 line-clamp-2 leading-tight break-words">{game.title}</div>
           <div className="text-[11px] font-bold text-[#FF758F] mt-0.5 truncate">Illustration & Jeu interactif</div>
-          <div className="text-[10px] text-slate-500 font-medium mt-1 truncate">Cliquez sur un mode pour jouer !</div>
+          <div className="text-[10px] text-slate-500 font-medium mt-1 truncate">Clique sur un mode pour jouer !</div>
         </div>
       </div>
     );
@@ -124,7 +124,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
             </span>
           ))}
         </div>
-        <div className="text-[10px] font-medium text-slate-500 text-center mt-1 truncate">Devinez le mot mystère</div>
+        <div className="text-[10px] font-medium text-slate-500 text-center mt-1 truncate">Devine le mot mystère</div>
       </div>
     );
   }
@@ -264,7 +264,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-extrabold text-emerald-900 truncate">Labyrinthe Interactif</div>
-          <div className="text-[10px] font-medium text-slate-500 truncate">Guidez l’escargot vers sa gourmandise</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Guide l’escargot vers sa gourmandise</div>
         </div>
       </div>
     );
@@ -389,7 +389,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-extrabold text-indigo-900 truncate">Suite Logique</div>
-          <div className="text-[10px] font-medium text-slate-500 truncate">Trouvez l'élément suivant dans la série</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Trouve l'élément suivant dans la série</div>
         </div>
       </div>
     );
@@ -491,7 +491,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-extrabold text-sky-900 truncate">Hashi (Ponts)</div>
-          <div className="text-[10px] font-medium text-slate-500 truncate">Reliez les îles avec 1 ou 2 ponts</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Relie les îles avec 1 ou 2 ponts</div>
         </div>
       </div>
     );
@@ -505,7 +505,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-extrabold text-indigo-900 truncate">Slitherlink</div>
-          <div className="text-[10px] font-medium text-slate-500 truncate">Tracez une boucle unique continue</div>
+          <div className="text-[10px] font-medium text-slate-500 truncate">Trace une boucle unique continue</div>
         </div>
       </div>
     );

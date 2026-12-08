@@ -455,7 +455,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             className="w-full p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#F3ECE2]/80 transition-colors"
           >
             <span className="text-xs font-semibold text-[#37322D]">
-              Ce que vous aimez dans le courrier du mois
+              Ce que tu aimes dans le courrier du mois
             </span>
             <span className="w-7 h-7 rounded-lg bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 shadow-2xs">
               <ChevronDown
@@ -488,7 +488,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         {/* TABLETTE & ORDINATEUR (md+) : toujours affiché */}
         <div className="hidden md:block p-5 sm:p-6 space-y-3.5">
           <p className="text-sm font-semibold text-[#37322D]">
-            Ce que vous aimez dans le courrier du mois
+            Ce que tu aimes dans le courrier du mois
           </p>
           <ul className="space-y-2.5">
             {activeData.whatIsHighlights.map((highlight, idx) => (

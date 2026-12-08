@@ -66,7 +66,7 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     id: "game-valbrume01",
     shortCode: "VALBRU",
     title: "Phrase Codée : Valbrume, le village caché",
-    description: "Déchiffrez les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
+    description: "Déchiffre les symboles mystérieux pour découvrir Valbrume, le village caché entre montagne et forêt !",
     gameType: "coded_phrase",
     category: "Mots",
     creatorName: "Sticky & Kawaii",

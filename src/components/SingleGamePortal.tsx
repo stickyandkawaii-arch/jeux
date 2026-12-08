@@ -236,7 +236,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     // Check if admin email
     if (isAdminEmail(cleanEmail)) {
       if (isRegistering) {
-        setAuthError("Cette adresse est réservée à l'administration. Veuillez vous connecter avec le mot de passe admin.");
+        setAuthError("Cette adresse est réservée à l'administration. Connecte-toi avec le mot de passe admin.");
         return;
       }
       const adminRes = await loginAdminWithPassword(cleanEmail, cleanPwd);
@@ -268,7 +268,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           accounts[cleanEmail] = cleanPwd;
           localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
         } else if (accounts[cleanEmail] === 'google-oauth') {
-          setAuthError("Ce compte est associé à Google. Veuillez cliquer sur 'Continuer avec Google' pour vous connecter avec votre mot de passe Google.");
+          setAuthError("Ce compte est associé à Google. Clique sur 'Continuer avec Google' pour te connecter avec ton mot de passe Google.");
           return;
         } else if (accounts[cleanEmail] !== cleanPwd) {
           setAuthError("Mot de passe incorrect.");
@@ -290,7 +290,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     const cleanPwd = saveModalPassword.trim();
 
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setSaveModalError("Veuillez saisir une adresse e-mail valide.");
+      setSaveModalError("Saisis une adresse e-mail valide.");
       return;
     }
 
@@ -338,7 +338,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
           onLoginOrRegister(cleanEmail, true);
         } else if (accounts[cleanEmail] === 'google-oauth') {
-          setSaveModalError("Ce compte est associé à Google. Veuillez cliquer sur 'Continuer avec Google' pour vous identifier avec votre mot de passe Google.");
+          setSaveModalError("Ce compte est associé à Google. Clique sur 'Continuer avec Google' pour t'identifier avec ton mot de passe Google.");
           return;
         } else if (accounts[cleanEmail] !== cleanPwd) {
           setSaveModalError("Mot de passe incorrect pour cette adresse.");
@@ -408,7 +408,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         onGameCompleted(gameResult.score, gameResult.maxScore, gameResult.timeSpent, gameResult.moves);
       }
 
-      setSaveSuccessToast("✨ Connecté avec votre compte Google vérifié ! Progression sauvegardée.");
+      setSaveSuccessToast("✨ Connecté avec ton compte Google vérifié ! Progression sauvegardée.");
       setTimeout(() => {
         setSaveSuccessToast(null);
       }, 4000);
@@ -423,7 +423,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
         setAuthError(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur jeux.stickyandkawaii.eu avec Google, ou utilise ton e-mail ici.`);
       } else {
-        setAuthError("Connexion Google impossible. Veuillez autoriser les popups ou utiliser l'e-mail.");
+        setAuthError("Connexion Google impossible. Autorise les popups ou utilise l'e-mail.");
       }
     }
   };
@@ -945,7 +945,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <span>1. Jouer en Invité</span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                    Jouez immédiatement et librement sans création de compte.
+                    Joue immédiatement et librement sans création de compte.
                   </p>
                 </div>
 
@@ -1985,7 +1985,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       gameData={{
                         questions: [
                           {
-                            question: `Valider votre participation au jeu "${game.title}" (${game.gameType})`,
+                            question: `Valider ta participation au jeu "${game.title}" (${game.gameType})`,
                             options: ["Terminer la partie avec succès", "Enregistrer mon score", "Valider", "Terminer"],
                             correctIndex: 0,
                             explanation: "Partie complétée en ligne avec succès !"
@@ -2065,7 +2065,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             <div className="space-y-1 max-w-xs">
               <h3 className="text-lg font-black text-slate-800">Partie en pause</h3>
               <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                Le chronomètre est suspendu. Reprenez le jeu à tout moment pour continuer !
+                Le chronomètre est suspendu. Reprends le jeu à tout moment pour continuer !
               </p>
             </div>
 
@@ -2075,7 +2075,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   👑
                 </div>
                 <div>
-                  <div className="text-[9px] uppercase font-black tracking-wider text-purple-500 leading-none">Votre record actuel</div>
+                  <div className="text-[9px] uppercase font-black tracking-wider text-purple-500 leading-none">Ton record actuel</div>
                   <div className="text-xs font-black text-slate-800 mt-0.5">{previousBestScore} points</div>
                 </div>
               </div>

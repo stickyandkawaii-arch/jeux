@@ -143,7 +143,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
             <Sparkles className="w-3.5 h-3.5" /> Labyrinthe Aventure
           </div>
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-          <p className="text-xs text-slate-500">{description || `Guidez le petit escargot ${playerEmoji} à travers les méandres jusqu'à la salade dorée ${goalEmoji} !`}</p>
+          <p className="text-xs text-slate-500">{description || `Guide le petit escargot ${playerEmoji} à travers les méandres jusqu'à la salade dorée ${goalEmoji} !`}</p>
         </div>
       )}
 
@@ -246,7 +246,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
       </div>
 
       <p className="text-[11px] text-center text-slate-400">
-        💡 Astuce : Utilisez les touches fléchées ou ZQSD / WASD de votre clavier sur ordinateur !
+        💡 Astuce : Utilise les touches fléchées ou ZQSD / WASD de ton clavier sur ordinateur !
       </p>
 
       {/* CONTROLS */}
