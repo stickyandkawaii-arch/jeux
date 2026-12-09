@@ -703,12 +703,80 @@ export default function App() {
     return DEFAULT_HOME_SETTINGS;
   });
 
+  const [isHomeSettingsHydrated, setIsHomeSettingsHydrated] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_home_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 0) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  });
+
+  // High-priority immediate sync of home_settings on mount so disabled blocks never flash
+  useEffect(() => {
+    let active = true;
+    const fallbackTimer = window.setTimeout(() => {
+      if (active) setIsHomeSettingsHydrated(true);
+    }, 1500);
+
+    (async () => {
+      try {
+        const [apiData, fsSnap] = await Promise.all([
+          fetch('/api/home-settings')
+            .then(async (r) => {
+              const ct = r.headers.get('content-type') || '';
+              if (!r.ok || ct.includes('text/html')) return null;
+              return await r.json();
+            })
+            .catch(() => null),
+          getDoc(doc(db, 'home_settings', 'default')).catch(() => null),
+        ]);
+
+        let remoteHome: HomePageSettings | null = apiData?.settings || null;
+        if (fsSnap && fsSnap.exists()) {
+          const fsData = deserializeFromFirestore(fsSnap.data()) as HomePageSettings;
+          if (fsData && (fsData.updatedAt || 0) >= (remoteHome?.updatedAt || 0)) {
+            remoteHome = fsData;
+          }
+        }
+
+        if (remoteHome && active) {
+          setHomeSettings((prev) => {
+            const chosen =
+              (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
+                ? { ...DEFAULT_HOME_SETTINGS, ...remoteHome }
+                : prev;
+            try {
+              localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
+            } catch (e) {}
+            return chosen;
+          });
+        }
+      } catch (e) {
+        // Ignore and fall back to local/default settings
+      } finally {
+        window.clearTimeout(fallbackTimer);
+        if (active) setIsHomeSettingsHydrated(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+      window.clearTimeout(fallbackTimer);
+    };
+  }, []);
+
   const handleSaveHomeSettings = async (nextSettings: HomePageSettings) => {
     const withTs: HomePageSettings = {
       ...nextSettings,
       updatedAt: Date.now(),
     };
     setHomeSettings(withTs);
+    setIsHomeSettingsHydrated(true);
     try {
       localStorage.setItem('mailclub_home_settings', JSON.stringify(withTs));
     } catch (e) {}
@@ -1560,6 +1628,9 @@ export default function App() {
               try { localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen)); } catch (e) {}
               return chosen;
             });
+          }
+          if (isMounted) {
+            setIsHomeSettingsHydrated(true);
           }
         })());
 
@@ -3662,6 +3733,7 @@ export default function App() {
       <>
         <HomePage
           settings={homeSettings}
+          isSettingsLoading={!isHomeSettingsHydrated}
           mailClubSettings={mailClubSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}

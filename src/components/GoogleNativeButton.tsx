@@ -39,7 +39,7 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
         setUnauthorizedHost(currentHost || null);
         if (onError) {
-          onError(new Error(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur jeux.stickyandkawaii.eu avec Google, ou utilise ton e-mail et ton mot de passe ici.`));
+          onError(new Error(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur stickyandkawaii.eu avec Google, ou utilise ton e-mail et ton mot de passe ici.`));
         }
         return;
       }
@@ -71,14 +71,14 @@ export const GoogleNativeButton: React.FC<GoogleNativeButtonProps> = ({
               : "Continuer avec Google"}
         </span>
       </button>
-      {unauthorizedHost && unauthorizedHost !== 'jeux.stickyandkawaii.eu' && (
+      {unauthorizedHost && !['stickyandkawaii.eu', 'www.stickyandkawaii.eu', 'jeux.stickyandkawaii.eu'].includes(unauthorizedHost) && (
         <a
-          href={`https://jeux.stickyandkawaii.eu/${typeof window !== 'undefined' ? window.location.hash : ''}`}
+          href={`https://stickyandkawaii.eu/${typeof window !== 'undefined' ? window.location.hash : ''}`}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-xl text-[11px] font-extrabold transition-colors text-center"
         >
-          Ouvrir sur jeux.stickyandkawaii.eu →
+          Ouvrir sur stickyandkawaii.eu →
         </a>
       )}
     </div>

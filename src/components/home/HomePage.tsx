@@ -76,6 +76,7 @@ import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 
 interface HomePageProps {
   settings: HomePageSettings;
+  isSettingsLoading?: boolean;
   mailClubSettings?: MailClubPageSettings;
   currentUserEmail: string;
   isSubscriber: boolean;
@@ -950,6 +951,7 @@ const ClubFormulaTopDecor: React.FC<{ theme: 'crimson' | 'pine' }> = ({
 
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
+  isSettingsLoading = false,
   mailClubSettings,
   currentUserEmail,
   isSubscriber,
@@ -6520,6 +6522,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
             </div>
           </form>
+        ) : isSettingsLoading ? (
+          <div className="space-y-6 sm:space-y-8 animate-pulse" aria-busy="true">
+            <div className="h-[420px] sm:h-[480px] rounded-[28px] bg-white/75 border border-[#D4E0DC]" />
+            <div className="h-[260px] rounded-[28px] bg-white/65 border border-[#D4E0DC]" />
+          </div>
         ) : (
           <div className="space-y-6 sm:space-y-8">
             {visibleActiveOrder.map((secId) => {

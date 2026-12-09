@@ -92,7 +92,7 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   seasonalTheme: 'christmas_winter',
   showSnowfall: false,
   sectionsOrder: DEFAULT_HOME_SECTION_ORDER,
-  hiddenSections: [],
+  hiddenSections: ['vitrine'],
   heroEyebrow: '',
   heroTitle: 'Des créations papier douces et joyeuses, dessinées à l’atelier pour illuminer ton quotidien.',
   heroSubtitle:

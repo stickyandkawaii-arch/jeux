@@ -421,7 +421,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       console.warn("Google Auth notice:", err);
       if (err?.code === 'auth/unauthorized-domain') {
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
-        setAuthError(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur jeux.stickyandkawaii.eu avec Google, ou utilise ton e-mail ici.`);
+        setAuthError(`Le domaine « ${currentHost} » n'est pas autorisé dans Firebase Auth. Connecte-toi sur stickyandkawaii.eu avec Google, ou utilise ton e-mail ici.`);
       } else {
         setAuthError("Connexion Google impossible. Autorise les popups ou utilise l'e-mail.");
       }
@@ -978,14 +978,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         <AlertCircle className="w-3 h-3 shrink-0" />
                         <span>{authError}</span>
                       </div>
-                      {authError.includes('Firebase Auth') && typeof window !== 'undefined' && window.location.hostname !== 'jeux.stickyandkawaii.eu' && (
+                      {authError.includes('Firebase Auth') && typeof window !== 'undefined' && !['stickyandkawaii.eu', 'www.stickyandkawaii.eu', 'jeux.stickyandkawaii.eu'].includes(window.location.hostname) && (
                         <a
-                          href={`https://jeux.stickyandkawaii.eu/${window.location.hash}`}
+                          href={`https://stickyandkawaii.eu/${window.location.hash}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-block text-purple-700 underline font-extrabold"
                         >
-                          Ouvrir sur jeux.stickyandkawaii.eu →
+                          Ouvrir sur stickyandkawaii.eu →
                         </a>
                       )}
                     </div>

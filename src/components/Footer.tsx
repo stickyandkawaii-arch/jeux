@@ -1,14 +1,25 @@
 import React from 'react';
 import { ShopLegalPageSlug } from '../types';
 import { FestivePineGarland } from './common/ChristmasThemeDecor';
+import { MAIN_HOME_URL, isGamesSubdomainHost } from '../utils/appRouter';
 
 interface FooterProps {
   // Kept optional for backward-compatible callers; intentionally never rendered in footer.
   onAdminClick?: () => void;
 }
 
+const footerHref = (hash: string) => `${MAIN_HOME_URL}${hash}`;
+
 export const Footer: React.FC<FooterProps> = () => {
+  const shouldNavigateToMainDomain = () => {
+    if (typeof window === 'undefined') return false;
+    return isGamesSubdomainHost(window.location.hostname);
+  };
+
   const openLegal = (e: React.MouseEvent, slug: ShopLegalPageSlug) => {
+    if (shouldNavigateToMainDomain()) {
+      return;
+    }
     e.preventDefault();
     if ((window as any).__onOpenLegalPage) {
       (window as any).__onOpenLegalPage(slug);
@@ -19,6 +30,9 @@ export const Footer: React.FC<FooterProps> = () => {
   };
 
   const openRoute = (e: React.MouseEvent, fnName: string, hash: string) => {
+    if (shouldNavigateToMainDomain()) {
+      return;
+    }
     e.preventDefault();
     if (typeof (window as any)[fnName] === 'function') {
       (window as any)[fnName]();
@@ -55,18 +69,18 @@ export const Footer: React.FC<FooterProps> = () => {
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href="#mentions-legales" onClick={(e) => openLegal(e, 'mentions-legales')} className={linkCls}>
+                <a href={footerHref('#mentions-legales')} onClick={(e) => openLegal(e, 'mentions-legales')} className={linkCls}>
                   Mentions légales
                 </a>
               </li>
               <li>
-                <a href="#cgv" onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
+                <a href={footerHref('#cgv')} onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
                   Conditions Générales de Vente (CGV)
                 </a>
               </li>
               <li>
                 <a
-                  href="#politique-confidentialite"
+                  href={footerHref('#politique-confidentialite')}
                   onClick={(e) => openLegal(e, 'politique-confidentialite')}
                   className={linkCls}
                 >
@@ -74,7 +88,7 @@ export const Footer: React.FC<FooterProps> = () => {
                 </a>
               </li>
               <li>
-                <a href="#politique-cookies" onClick={(e) => openLegal(e, 'politique-cookies')} className={linkCls}>
+                <a href={footerHref('#politique-cookies')} onClick={(e) => openLegal(e, 'politique-cookies')} className={linkCls}>
                   Politique de cookies
                 </a>
               </li>
@@ -88,18 +102,18 @@ export const Footer: React.FC<FooterProps> = () => {
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href="#contact" onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
+                <a href={footerHref('#contact')} onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
                   Me contacter
                 </a>
               </li>
               <li>
-                <a href="#livraison-retours" onClick={(e) => openLegal(e, 'livraison-retours')} className={linkCls}>
+                <a href={footerHref('#livraison-retours')} onClick={(e) => openLegal(e, 'livraison-retours')} className={linkCls}>
                   Livraison et retours
                 </a>
               </li>
               <li>
                 <a
-                  href="#suivi-commande"
+                  href={footerHref('#suivi-commande')}
                   onClick={(e) => openRoute(e, '__onOpenTracking', '#suivi-commande')}
                   className={linkCls}
                 >
@@ -108,7 +122,7 @@ export const Footer: React.FC<FooterProps> = () => {
               </li>
               <li>
                 <a
-                  href="#retractation"
+                  href={footerHref('#retractation')}
                   onClick={(e) => openRoute(e, '__onOpenRetraction', '#retractation')}
                   className={`${linkCls} font-semibold`}
                 >
@@ -126,7 +140,7 @@ export const Footer: React.FC<FooterProps> = () => {
             <ul className="space-y-1.5">
               <li>
                 <a
-                  href="#mon-compte"
+                  href={footerHref('#mon-compte')}
                   onClick={(e) => openRoute(e, '__onOpenAccount', '#mon-compte')}
                   className={linkCls}
                 >
