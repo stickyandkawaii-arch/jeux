@@ -331,13 +331,16 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <span>Le Mail Club</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onSwitchToGames}
+              <a
+                href="https://jeux.stickyandkawaii.eu/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSwitchToGames();
+                }}
                 className="text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] cursor-pointer whitespace-nowrap"
               >
                 Salon des Jeux
-              </button>
+              </a>
               {!currentUserEmail && (
                 <button
                   type="button"
@@ -435,37 +438,31 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             Bureau de Poste
           </span>
 
-          <div className="shrink-0 order-2 lg:order-3">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingInteraction(null);
-                  setAdminView('create');
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>Nouvelle interaction</span>
-              </button>
-            ) : currentUserEmail ? (
-              <span
-                title={currentUserEmail}
-                className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
-              >
-                <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                <span className="truncate">{currentUserEmail}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenLoginModal}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Mon Compte
-              </button>
-            )}
-          </div>
+          {(isAdmin || currentUserEmail) && (
+            <div className="shrink-0 order-2 lg:order-3">
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingInteraction(null);
+                    setAdminView('create');
+                  }}
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Nouvelle interaction</span>
+                </button>
+              ) : (
+                <span
+                  title={currentUserEmail}
+                  className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
+                >
+                  <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                  <span className="truncate">{currentUserEmail}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
             <button
@@ -527,14 +524,17 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onSwitchToGames}
+            <a
+              href="https://jeux.stickyandkawaii.eu/"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
               className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5"
             >
               <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
               <span>Salon des Jeux</span>
-            </button>
+            </a>
           </nav>
         </div>
       </div>

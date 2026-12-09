@@ -23,8 +23,11 @@ import { HomePage } from './components/home/HomePage';
 import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
-import { extractMailClubRoute } from './utils/mailClubRoute';
-import { extractHomeRoute } from './utils/homeRoute';
+import {
+  resolveAppRoute,
+  navigateToMainHome,
+  navigateToGamesSalon,
+} from './utils/appRouter';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
@@ -62,112 +65,7 @@ const GAZETTE_178868_GAME: GameItem = {
   stats: { playsCount: 0, completionsCount: 0 }
 };
 
-function extractPostRouteFromUrl(): { isPostOffice: boolean; code: string | null } {
-  if (typeof window === 'undefined') return { isPostOffice: false, code: null };
-  const hash = window.location.hash || '';
-  const search = window.location.search || '';
-  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
-  const rawHash = hash.replace(/^#\/?/, '').trim();
 
-  if (rawHash) {
-    const low = rawHash.toLowerCase();
-    if (low === 'poste') {
-      return { isPostOffice: true, code: null };
-    }
-    if (low.startsWith('poste/')) {
-      const code = decodeURIComponent(rawHash.slice(6)).trim();
-      return { isPostOffice: true, code: code || null };
-    }
-    if (rawHash.includes('=')) {
-      const p = new URLSearchParams(rawHash);
-      const hasGameParam = p.has('g') || p.has('play') || p.has('game') || p.has('id') || p.has('i') || p.has('img');
-      if (!hasGameParam) {
-        const postCode = p.get('p') || p.get('poste');
-        if (postCode !== null) {
-          return { isPostOffice: true, code: postCode.trim() || null };
-        }
-      }
-    }
-  }
-
-  if (pathname) {
-    const lowPath = pathname.toLowerCase();
-    if (lowPath === 'poste') {
-      return { isPostOffice: true, code: null };
-    }
-    if (lowPath.startsWith('poste/')) {
-      const code = decodeURIComponent(pathname.slice(6)).trim();
-      return { isPostOffice: true, code: code || null };
-    }
-  }
-
-  if (search) {
-    const s = new URLSearchParams(search);
-    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
-    if (!hasGameParam) {
-      const postCode = s.get('poste') || s.get('p');
-      if (postCode !== null) {
-        return { isPostOffice: true, code: postCode.trim() || null };
-      }
-    }
-  }
-
-  return { isPostOffice: false, code: null };
-}
-
-function extractAdventRouteFromUrl(): { isAdvent: boolean; day: number | null } {
-  if (typeof window === 'undefined') return { isAdvent: false, day: null };
-  const hash = window.location.hash || '';
-  const search = window.location.search || '';
-  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
-  const rawHash = hash.replace(/^#\/?/, '').trim();
-
-  const parseDayNum = (val: string | null): number | null => {
-    if (!val) return null;
-    const n = Number(val.trim());
-    return Number.isInteger(n) && n >= 1 && n <= 24 ? n : null;
-  };
-
-  if (rawHash) {
-    const low = rawHash.toLowerCase();
-    if (low === 'avent') {
-      return { isAdvent: true, day: null };
-    }
-    if (low.startsWith('avent/')) {
-      return { isAdvent: true, day: parseDayNum(rawHash.slice(6)) };
-    }
-    if (rawHash.includes('=')) {
-      const p = new URLSearchParams(rawHash);
-      const hasGameParam = p.has('g') || p.has('play') || p.has('game') || p.has('id') || p.has('i') || p.has('img');
-      if (!hasGameParam) {
-        const aventParam = p.get('avent');
-        if (aventParam !== null) {
-          return { isAdvent: true, day: parseDayNum(aventParam) };
-        }
-      }
-    }
-  }
-
-  if (pathname) {
-    const lowPath = pathname.toLowerCase();
-    if (lowPath === 'avent') {
-      return { isAdvent: true, day: null };
-    }
-    if (lowPath.startsWith('avent/')) {
-      return { isAdvent: true, day: parseDayNum(pathname.slice(6)) };
-    }
-  }
-
-  if (search) {
-    const s = new URLSearchParams(search);
-    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
-    if (!hasGameParam && s.has('avent')) {
-      return { isAdvent: true, day: parseDayNum(s.get('avent')) };
-    }
-  }
-
-  return { isAdvent: false, day: null };
-}
 
 function loadInitialAdventDays(): AdventDay[] {
   const map = new Map<number, AdventDay>();
@@ -256,55 +154,7 @@ function resolvePostInteractionSynchronously(codeOrId: string, list: PostInterac
   );
 }
 
-function extractGameCodeFromUrl(): { code: string; payload: string } | null {
-  if (typeof window === 'undefined') return null;
-  const hash = window.location.hash || '';
-  const search = window.location.search || '';
 
-  // If this is an image link or a Post Office link, don't treat it as a game
-  if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
-    return null;
-  }
-  const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim();
-  if (extractPostRouteFromUrl().isPostOffice || extractAdventRouteFromUrl().isAdvent || extractHomeRoute() || hash.toLowerCase().includes('mailclub') || pathname.toLowerCase().includes('mailclub')) {
-    return null;
-  }
-
-  // 1. Check hash
-  let rawHash = hash.replace(/^#\/?/, '').trim();
-  let code = '';
-  let payload = '';
-
-  if (rawHash) {
-    if (rawHash.includes('&') || rawHash.includes('=')) {
-      const p = new URLSearchParams(rawHash);
-      code = p.get('g') || p.get('play') || p.get('game') || p.get('id') || '';
-      payload = p.get('p') || '';
-    }
-    if (!code) {
-      if (rawHash.startsWith('g=')) code = rawHash.replace('g=', '');
-      else if (rawHash.startsWith('play=')) code = rawHash.replace('play=', '');
-      else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
-      else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
-      else if (rawHash.startsWith('game-')) code = rawHash;
-      else if (!['dashboard', 'create', 'stats', 'uploader', 'generator', 'portal', 'login', 'poste', 'avent', 'mailclub', 'mail-club', 'presentation', 'formules', 'accueil', 'home', 'boutique-accueil', ''].includes(rawHash.toLowerCase())) {
-        code = rawHash;
-      }
-    }
-  }
-
-  // 2. Check search params
-  if (!code && search) {
-    const s = new URLSearchParams(search);
-    code = s.get('g') || s.get('play') || s.get('game') || s.get('id') || '';
-    payload = payload || s.get('p') || '';
-  }
-
-  if (code && code.trim()) {
-    return { code: code.trim(), payload: payload.trim() };
-  }
-  return null;
-}
 
 function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentGames: GameItem[]): GameItem | null {
   if (!codeOrId) return null;
@@ -440,20 +290,7 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [showChangelogModal, setShowChangelogModal] = useState(false);
-  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub' | 'home'>(() => {
-    if (typeof window !== 'undefined') {
-      const host = (window.location.hostname || '').toLowerCase();
-      const path = (window.location.pathname || '').replace(/\/+$/, '');
-      if ((host === 'stickyandkawaii.eu' || host === 'www.stickyandkawaii.eu') && (path === '' || path === '/')) {
-        return 'home';
-      }
-      if (extractPostRouteFromUrl().isPostOffice) return 'poste';
-      if (extractAdventRouteFromUrl().isAdvent) return 'avent';
-      if (extractMailClubRoute()) return 'mailclub';
-      if (extractHomeRoute()) return 'home';
-    }
-    return 'games';
-  });
+  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub' | 'home'>(() => resolveAppRoute().subApp);
   const [games, setGames] = useState<GameItem[]>(() => {
     const map = new Map<string, GameItem>();
 
@@ -668,7 +505,7 @@ export default function App() {
 
   // INITIALIZE playingGame SYNCHRONOUSLY SO URLS LIKE #g=178868 RENDER THE GAME IMMEDIATELY!
   const [playingGame, setPlayingGame] = useState<GameItem | null>(() => {
-    const urlCode = extractGameCodeFromUrl();
+    const urlCode = resolveAppRoute().gameCode;
     if (urlCode) {
       return resolveGameSynchronously(urlCode.code, urlCode.payload, games);
     }
@@ -690,9 +527,9 @@ export default function App() {
     return [];
   });
   const [activePostInteraction, setActivePostInteraction] = useState<PostInteraction | null>(() => {
-    const route = extractPostRouteFromUrl();
-    if (route.isPostOffice && route.code) {
-      return resolvePostInteractionSynchronously(route.code, loadInitialPostInteractions());
+    const route = resolveAppRoute();
+    if (route.subApp === 'poste' && route.postCode) {
+      return resolvePostInteractionSynchronously(route.postCode, loadInitialPostInteractions());
     }
     return null;
   });
@@ -821,8 +658,8 @@ export default function App() {
     return [];
   });
   const [activeAdventDayNum, setActiveAdventDayNum] = useState<number | null>(() => {
-    const route = extractAdventRouteFromUrl();
-    return route.isAdvent ? route.day : null;
+    const route = resolveAppRoute();
+    return route.subApp === 'avent' ? route.adventDay : null;
   });
 
   const postInteractionsRef = useRef<PostInteraction[]>(postInteractions);
@@ -1329,9 +1166,9 @@ export default function App() {
                 });
                 const mergedList = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 try { localStorage.setItem('mailclub_post_interactions', JSON.stringify(mergedList)); } catch (e) {}
-                const postRoute = extractPostRouteFromUrl();
-                if (postRoute.isPostOffice && postRoute.code) {
-                  const foundActive = resolvePostInteractionSynchronously(postRoute.code, mergedList);
+                const route = resolveAppRoute();
+                if (route.subApp === 'poste' && route.postCode) {
+                  const foundActive = resolvePostInteractionSynchronously(route.postCode, mergedList);
                   if (foundActive) setActivePostInteraction(foundActive);
                 }
                 return mergedList;
@@ -1878,15 +1715,16 @@ export default function App() {
         }
       } catch (e) {}
 
+      const resolved = resolveAppRoute();
+
       // 0. Handle Bureau de Poste Virtuel URLs (#poste, #p=JANVIER, #poste/JANVIER)
-      const postRoute = extractPostRouteFromUrl();
-      if (postRoute.isPostOffice) {
+      if (resolved.subApp === 'poste') {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActiveAdventDayNum(null);
         setSubApp('poste');
-        if (postRoute.code) {
-          const foundLocal = resolvePostInteractionSynchronously(postRoute.code, postInteractionsRef.current);
+        if (resolved.postCode) {
+          const foundLocal = resolvePostInteractionSynchronously(resolved.postCode, postInteractionsRef.current);
           setActivePostInteraction(foundLocal);
           if (!foundLocal) {
             try {
@@ -1894,7 +1732,7 @@ export default function App() {
               if (res.ok) {
                 const data = await res.json();
                 if (data && Array.isArray(data.interactions)) {
-                  const foundRemote = resolvePostInteractionSynchronously(postRoute.code, data.interactions);
+                  const foundRemote = resolvePostInteractionSynchronously(resolved.postCode, data.interactions);
                   if (foundRemote) setActivePostInteraction(foundRemote);
                 }
               }
@@ -1907,18 +1745,17 @@ export default function App() {
       }
 
       // 0b. Handle Calendrier de l'Avent URLs (#avent, #avent/1, /avent, ?avent)
-      const adventRoute = extractAdventRouteFromUrl();
-      if (adventRoute.isAdvent) {
+      if (resolved.subApp === 'avent') {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActivePostInteraction(null);
-        setActiveAdventDayNum(adventRoute.day);
+        setActiveAdventDayNum(resolved.adventDay);
         setSubApp('avent');
         return;
       }
 
-      // 0c. Handle Mail Club presentation URLs (#mailclub, ?mailclub)
-      if (extractMailClubRoute()) {
+      // 0c. Handle Mail Club presentation URLs (#mailclub, /mailclub, ?mailclub)
+      if (resolved.subApp === 'mailclub') {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActivePostInteraction(null);
@@ -1927,8 +1764,8 @@ export default function App() {
         return;
       }
 
-      // 0d. Handle Storefront Home Page URLs (#accueil, /accueil, ?accueil)
-      if (extractHomeRoute()) {
+      // 0d. Handle Storefront Home Page URLs (stickyandkawaii.eu/, www.stickyandkawaii.eu/, /accueil, #accueil)
+      if (resolved.subApp === 'home') {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActivePostInteraction(null);
@@ -1942,7 +1779,7 @@ export default function App() {
       setActiveAdventDayNum(null);
 
       // 1. Handle Shortened Image URL
-      if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+      if (resolved.isImageHash) {
         const shortId = hash.replace('#i=', '').replace('#img=', '').replace('#i_', '') || new URLSearchParams(search).get('i') || '';
         if (shortId) {
           try {
@@ -1967,7 +1804,7 @@ export default function App() {
       }
 
       // 2. Handle Game Direct URL
-      const urlCode = extractGameCodeFromUrl();
+      const urlCode = resolved.gameCode;
       if (urlCode) {
         // Optimistic local resolve
         const found = resolveGameSynchronously(urlCode.code, urlCode.payload, gamesRef.current);
@@ -2718,13 +2555,25 @@ export default function App() {
   };
 
   const handleOpenHome = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('home');
-    window.location.hash = '#accueil';
-    window.scrollTo({ top: 0, behavior: 'instant' as any });
+    navigateToMainHome(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('home');
+      window.scrollTo({ top: 0, behavior: 'instant' as any });
+    });
+  };
+
+  const handleOpenGames = () => {
+    navigateToGamesSalon(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('games');
+      window.scrollTo({ top: 0, behavior: 'instant' as any });
+    });
   };
 
   // Expose global navigators for Header components
@@ -2733,11 +2582,7 @@ export default function App() {
     (window as any).__onOpenPostOffice = handleOpenPostOffice;
     (window as any).__onOpenAdvent = handleOpenAdvent;
     (window as any).__onOpenHome = handleOpenHome;
-    (window as any).__onOpenGames = () => {
-      setSubApp('games');
-      setPlayingGame(null);
-      window.location.hash = '';
-    };
+    (window as any).__onOpenGames = handleOpenGames;
   }
 
   const stripUndefinedFields = <T extends Record<string, any>>(obj: T): T => {
@@ -2940,11 +2785,7 @@ export default function App() {
           onSaveDay={handleSaveAdventDay}
           onImportDays={handleImportAdventDays}
           onSaveSettings={handleSaveAdventSettings}
-          onSwitchToGames={() => {
-            setActiveAdventDayNum(null);
-            setSubApp('games');
-            window.location.hash = '';
-          }}
+          onSwitchToGames={handleOpenGames}
           onSwitchToPostOffice={handleOpenPostOffice}
           onSwitchToMailClub={handleOpenMailClub}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
@@ -2994,10 +2835,7 @@ export default function App() {
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         onSaveSettings={handleSaveMailClubSettings}
-        onSwitchToGames={() => {
-          setSubApp('games');
-          window.location.hash = '';
-        }}
+        onSwitchToGames={handleOpenGames}
         onSwitchToPostOffice={handleOpenPostOffice}
         onSwitchToAdvent={handleOpenAdvent}
         onOpenLoginModal={() => setShowPostLoginModal(true)}
@@ -3025,10 +2863,7 @@ export default function App() {
             window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
           }}
           onSaveSettings={handleSaveHomeSettings}
-          onSwitchToGames={() => {
-            setSubApp('games');
-            window.location.hash = '';
-          }}
+          onSwitchToGames={handleOpenGames}
           onSwitchToPostOffice={handleOpenPostOffice}
           onSwitchToMailClub={handleOpenMailClub}
           onSwitchToAdvent={handleOpenAdvent}
@@ -3089,11 +2924,7 @@ export default function App() {
           onToggleDraft={handleTogglePostDraft}
           onRecordUnlock={handleRecordPostUnlock}
           onSaveSettings={handleSavePostSettings}
-          onSwitchToGames={() => {
-            setActivePostInteraction(null);
-            setSubApp('games');
-            window.location.hash = '';
-          }}
+          onSwitchToGames={handleOpenGames}
           onSwitchToAdvent={handleOpenAdvent}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
         />

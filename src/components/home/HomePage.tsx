@@ -2872,11 +2872,25 @@ export const HomePage: React.FC<HomePageProps> = ({
         );
       }
 
+      if (secondaryAction === 'games') {
+        return (
+          <a
+            href="https://jeux.stickyandkawaii.eu/"
+            onClick={(e) => {
+              e.preventDefault();
+              onSwitchToGames();
+            }}
+            className="px-4 py-2 sm:px-5 sm:py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px]"
+          >
+            <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#532989]" />
+            <span>{secondaryLabel}</span>
+          </a>
+        );
+      }
+
       const handleClick =
         secondaryAction === 'poste'
           ? onSwitchToPostOffice
-          : secondaryAction === 'games'
-          ? onSwitchToGames
           : secondaryAction === 'advent' && onSwitchToAdvent
           ? onSwitchToAdvent
           : onSwitchToMailClub;
@@ -3416,6 +3430,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                     target={externalLinkTarget}
                     rel={externalLinkRel}
                     className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                  >
+                    <span>{card.ctaLabel || 'Découvrir'}</span>
+                    <ChevronRight className="w-4 h-4 shrink-0" />
+                  </a>
+                ) : card.action === 'games' ? (
+                  <a
+                    href="https://jeux.stickyandkawaii.eu/"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      triggerUniverseCardAction(card);
+                    }}
+                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
                   >
                     <span>{card.ctaLabel || 'Découvrir'}</span>
                     <ChevronRight className="w-4 h-4 shrink-0" />
@@ -6742,6 +6768,20 @@ export const HomePage: React.FC<HomePageProps> = ({
                       rel={externalLinkRel}
                       onClick={() => setActiveUniversePopup(null)}
                       className={`w-full py-2.5 px-5 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-2 min-h-[44px]`}
+                    >
+                      <span>{activeUniversePopup.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </a>
+                  ) : activeUniversePopup.action === 'games' ? (
+                    <a
+                      href="https://jeux.stickyandkawaii.eu/"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const chosen = activeUniversePopup;
+                        setActiveUniversePopup(null);
+                        triggerUniverseCardAction(chosen);
+                      }}
+                      className={`w-full py-2.5 px-5 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-2 min-h-[44px]`}
                     >
                       <span>{activeUniversePopup.ctaLabel || 'Découvrir'}</span>
                       <ChevronRight className="w-4 h-4" />

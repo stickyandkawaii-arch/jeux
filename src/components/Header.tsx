@@ -282,26 +282,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>Bureau de Poste</span>
               </button>
             )}
-
-            {onSwitchToMailClub && (
-              <button
-                type="button"
-                onClick={onSwitchToMailClub}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#4C2882] hover:text-[#6E3BB5] flex items-center gap-1.5 font-bold transition-colors"
-              >
-                <span>💌 Le Mail Club</span>
-              </button>
-            )}
-
-            {onSwitchToHome && (
-              <button
-                type="button"
-                onClick={onSwitchToHome}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#C83E4D] hover:text-[#a82e3c] flex items-center gap-1.5 font-bold transition-colors"
-              >
-                <span>🏠 Page d’accueil</span>
-              </button>
-            )}
           </nav>
         </div>
       </div>

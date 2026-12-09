@@ -1,0 +1,452 @@
+export type SubAppRoute = 'games' | 'poste' | 'avent' | 'mailclub' | 'home';
+
+export const MAIN_HOME_HOSTS = new Set(['stickyandkawaii.eu', 'www.stickyandkawaii.eu']);
+export const GAMES_SUBDOMAIN_HOSTS = new Set(['jeux.stickyandkawaii.eu', 'www.jeux.stickyandkawaii.eu']);
+
+export const MAIN_HOME_URL = 'https://stickyandkawaii.eu/';
+export const GAMES_HUB_URL = 'https://jeux.stickyandkawaii.eu/';
+
+export interface LocationInput {
+  hostname?: string;
+  pathname?: string;
+  hash?: string;
+  search?: string;
+}
+
+export interface ResolvedAppRoute {
+  subApp: SubAppRoute;
+  postCode: string | null;
+  adventDay: number | null;
+  gameCode: { code: string; payload: string } | null;
+  isImageHash: boolean;
+}
+
+const RESERVED_NON_GAME_HASHES = new Set([
+  '',
+  '_=_',
+  'dashboard',
+  'create',
+  'stats',
+  'uploader',
+  'generator',
+  'portal',
+  'login',
+  'poste',
+  'avent',
+  'mailclub',
+  'mail-club',
+  'presentation',
+  'presentation-formules',
+  'presentation-mailclub',
+  'formules',
+  'formules-mail-club',
+  'accueil',
+  'home',
+  'boutique-accueil',
+  'jeux',
+  'games',
+]);
+
+const GAMES_TAB_HASHES = new Set([
+  'dashboard',
+  'create',
+  'stats',
+  'uploader',
+  'generator',
+  'portal',
+  'login',
+  'jeux',
+  'games',
+]);
+
+function readLocation(loc?: LocationInput): Required<LocationInput> {
+  if (loc) {
+    return {
+      hostname: (loc.hostname || '').toLowerCase().trim(),
+      pathname: loc.pathname || '',
+      hash: loc.hash || '',
+      search: loc.search || '',
+    };
+  }
+  if (typeof window === 'undefined') {
+    return { hostname: '', pathname: '', hash: '', search: '' };
+  }
+  return {
+    hostname: (window.location.hostname || '').toLowerCase().trim(),
+    pathname: window.location.pathname || '',
+    hash: window.location.hash || '',
+    search: window.location.search || '',
+  };
+}
+
+export function isMainHomeHost(hostname?: string): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .toLowerCase()
+    .trim();
+  return MAIN_HOME_HOSTS.has(host);
+}
+
+export function isGamesSubdomainHost(hostname?: string): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .toLowerCase()
+    .trim();
+  return GAMES_SUBDOMAIN_HOSTS.has(host);
+}
+
+export function parsePostRoute(loc?: LocationInput): { isPostOffice: boolean; code: string | null } {
+  const { pathname, hash, search } = readLocation(loc);
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+
+  if (rawHash) {
+    const low = rawHash.toLowerCase();
+    if (low === 'poste') {
+      return { isPostOffice: true, code: null };
+    }
+    if (low.startsWith('poste/')) {
+      const code = decodeURIComponent(rawHash.slice(6)).trim();
+      return { isPostOffice: true, code: code || null };
+    }
+    if (rawHash.includes('=')) {
+      const p = new URLSearchParams(rawHash);
+      const hasGameParam = p.has('g') || p.has('play') || p.has('game') || p.has('id') || p.has('i') || p.has('img');
+      if (!hasGameParam) {
+        const postCode = p.get('p') || p.get('poste');
+        if (postCode !== null) {
+          return { isPostOffice: true, code: postCode.trim() || null };
+        }
+      }
+    }
+  }
+
+  if (cleanPath) {
+    const lowPath = cleanPath.toLowerCase();
+    if (lowPath === 'poste') {
+      return { isPostOffice: true, code: null };
+    }
+    if (lowPath.startsWith('poste/')) {
+      const code = decodeURIComponent(cleanPath.slice(6)).trim();
+      return { isPostOffice: true, code: code || null };
+    }
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
+    if (!hasGameParam) {
+      const postCode = s.get('poste') || s.get('p');
+      if (postCode !== null) {
+        return { isPostOffice: true, code: postCode.trim() || null };
+      }
+    }
+  }
+
+  return { isPostOffice: false, code: null };
+}
+
+export function parseAdventRoute(loc?: LocationInput): { isAdvent: boolean; day: number | null } {
+  const { pathname, hash, search } = readLocation(loc);
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+
+  const parseDayNum = (val: string | null): number | null => {
+    if (!val) return null;
+    const n = Number(val.trim());
+    return Number.isInteger(n) && n >= 1 && n <= 24 ? n : null;
+  };
+
+  if (rawHash) {
+    const low = rawHash.toLowerCase();
+    if (low === 'avent') {
+      return { isAdvent: true, day: null };
+    }
+    if (low.startsWith('avent/')) {
+      return { isAdvent: true, day: parseDayNum(rawHash.slice(6)) };
+    }
+    if (rawHash.includes('=')) {
+      const p = new URLSearchParams(rawHash);
+      const hasGameParam = p.has('g') || p.has('play') || p.has('game') || p.has('id') || p.has('i') || p.has('img');
+      if (!hasGameParam) {
+        const aventParam = p.get('avent');
+        if (aventParam !== null) {
+          return { isAdvent: true, day: parseDayNum(aventParam) };
+        }
+      }
+    }
+  }
+
+  if (cleanPath) {
+    const lowPath = cleanPath.toLowerCase();
+    if (lowPath === 'avent') {
+      return { isAdvent: true, day: null };
+    }
+    if (lowPath.startsWith('avent/')) {
+      return { isAdvent: true, day: parseDayNum(cleanPath.slice(6)) };
+    }
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
+    if (!hasGameParam && s.has('avent')) {
+      return { isAdvent: true, day: parseDayNum(s.get('avent')) };
+    }
+  }
+
+  return { isAdvent: false, day: null };
+}
+
+export function parseMailClubRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  if (
+    cleanHash === 'mailclub' ||
+    cleanHash === 'mail-club' ||
+    cleanHash === 'presentation' ||
+    cleanHash === 'presentation-formules' ||
+    cleanHash === 'presentation-mailclub' ||
+    cleanHash.startsWith('mailclub') ||
+    cleanHash.startsWith('mail-club') ||
+    lowPath === 'mailclub' ||
+    lowPath === 'mail-club'
+  ) {
+    return true;
+  }
+  if (
+    search.includes('mailclub') ||
+    search.includes('mail-club') ||
+    search.includes('presentation-mailclub')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function parseExplicitHomeRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  if (
+    cleanHash === 'accueil' ||
+    cleanHash === 'home' ||
+    cleanHash === 'boutique-accueil' ||
+    cleanHash.startsWith('accueil/') ||
+    cleanHash.startsWith('home/') ||
+    lowPath === 'accueil' ||
+    lowPath === 'home' ||
+    lowPath === 'boutique-accueil' ||
+    lowPath.startsWith('accueil/') ||
+    lowPath.startsWith('home/')
+  ) {
+    return true;
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    if (s.has('accueil') || s.has('home')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function parseGameOrImageRoute(loc?: LocationInput): {
+  isExplicitGamesRoute: boolean;
+  isImageHash: boolean;
+  gameCode: { code: string; payload: string } | null;
+} {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+  const cleanHash = rawHash.toLowerCase().split('?')[0].split('&')[0];
+
+  if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+    return { isExplicitGamesRoute: true, isImageHash: true, gameCode: null };
+  }
+
+  let code = '';
+  let payload = '';
+
+  if (rawHash) {
+    if (rawHash.includes('&') || rawHash.includes('=')) {
+      const p = new URLSearchParams(rawHash);
+      code = p.get('g') || p.get('play') || p.get('game') || p.get('id') || '';
+      payload = p.get('p') || '';
+    }
+    if (!code) {
+      if (rawHash.startsWith('g=')) code = rawHash.replace('g=', '');
+      else if (rawHash.startsWith('play=')) code = rawHash.replace('play=', '');
+      else if (rawHash.startsWith('g_')) code = rawHash.replace('g_', '');
+      else if (rawHash.startsWith('game=')) code = rawHash.replace('game=', '');
+      else if (rawHash.startsWith('game-')) code = rawHash;
+      else if (!RESERVED_NON_GAME_HASHES.has(rawHash.toLowerCase())) {
+        code = rawHash;
+      }
+    }
+  }
+
+  if (!code && search) {
+    const s = new URLSearchParams(search);
+    code = s.get('g') || s.get('play') || s.get('game') || s.get('id') || '';
+    payload = payload || s.get('p') || '';
+  }
+
+  const gameCode = code && code.trim() ? { code: code.trim(), payload: payload.trim() } : null;
+  const isExplicitGamesRoute =
+    Boolean(gameCode) ||
+    lowPath === 'jeux' ||
+    lowPath === 'games' ||
+    GAMES_TAB_HASHES.has(cleanHash);
+
+  return { isExplicitGamesRoute, isImageHash: false, gameCode };
+}
+
+/**
+ * Single centralized route resolver combining hostname + pathname + hash + search.
+ * Rules:
+ * - stickyandkawaii.eu/ and www.stickyandkawaii.eu/ -> 'home'
+ * - jeux.stickyandkawaii.eu/ -> 'games'
+ * - jeux.stickyandkawaii.eu/accueil -> 'home'
+ * - Explicit sub-routes (/poste, /avent, /mailclub, #g=...) work cleanly on any domain.
+ */
+export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
+  const current = readLocation(loc);
+
+  const postRoute = parsePostRoute(current);
+  if (postRoute.isPostOffice) {
+    return {
+      subApp: 'poste',
+      postCode: postRoute.code,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  const adventRoute = parseAdventRoute(current);
+  if (adventRoute.isAdvent) {
+    return {
+      subApp: 'avent',
+      postCode: null,
+      adventDay: adventRoute.day,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  if (parseMailClubRoute(current)) {
+    return {
+      subApp: 'mailclub',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  if (parseExplicitHomeRoute(current)) {
+    return {
+      subApp: 'home',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  const gameOrImg = parseGameOrImageRoute(current);
+  if (gameOrImg.isExplicitGamesRoute) {
+    return {
+      subApp: 'games',
+      postCode: null,
+      adventDay: null,
+      gameCode: gameOrImg.gameCode,
+      isImageHash: gameOrImg.isImageHash,
+    };
+  }
+
+  // Domain + pathname default when no explicit sub-route matched:
+  // stickyandkawaii.eu/ and www.stickyandkawaii.eu/ -> Accueil ('home')
+  // jeux.stickyandkawaii.eu/ (and preview hosts) -> Salon des Jeux ('games')
+  if (isMainHomeHost(current.hostname)) {
+    return {
+      subApp: 'home',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  return {
+    subApp: 'games',
+    postCode: null,
+    adventDay: null,
+    gameCode: null,
+    isImageHash: false,
+  };
+}
+
+/**
+ * Navigates to the main Home storefront (https://stickyandkawaii.eu/).
+ * - On jeux.stickyandkawaii.eu or www.stickyandkawaii.eu: performs a real navigation to https://stickyandkawaii.eu/.
+ * - On stickyandkawaii.eu: updates history cleanly to "/" without hash and runs the SPA state callback.
+ * - On preview/localhost hosts: updates history to "/accueil" and runs the SPA state callback.
+ */
+export function navigateToMainHome(onSpaOpen?: () => void): void {
+  if (typeof window === 'undefined') {
+    onSpaOpen?.();
+    return;
+  }
+
+  const host = (window.location.hostname || '').toLowerCase().trim();
+
+  if (host === 'stickyandkawaii.eu') {
+    if (window.location.pathname !== '/' || window.location.hash || window.location.search) {
+      window.history.pushState(null, '', '/');
+    }
+    onSpaOpen?.();
+    return;
+  }
+
+  if (isGamesSubdomainHost(host) || host === 'www.stickyandkawaii.eu') {
+    window.location.assign(MAIN_HOME_URL);
+    return;
+  }
+
+  // Local dev / AI Studio preview fallback so preview stays inside the app
+  if (window.location.pathname !== '/accueil' || window.location.hash) {
+    window.history.pushState(null, '', '/accueil');
+  }
+  onSpaOpen?.();
+}
+
+/**
+ * Navigates to the Games Salon (https://jeux.stickyandkawaii.eu/).
+ * - On stickyandkawaii.eu or www.stickyandkawaii.eu: performs a real navigation to https://jeux.stickyandkawaii.eu/.
+ * - On jeux.stickyandkawaii.eu or preview/localhost: updates history cleanly to "/" and runs the SPA state callback.
+ */
+export function navigateToGamesSalon(onSpaOpen?: () => void): void {
+  if (typeof window === 'undefined') {
+    onSpaOpen?.();
+    return;
+  }
+
+  const host = (window.location.hostname || '').toLowerCase().trim();
+
+  if (isMainHomeHost(host)) {
+    window.location.assign(GAMES_HUB_URL);
+    return;
+  }
+
+  if (window.location.pathname !== '/' || window.location.hash || window.location.search) {
+    window.history.pushState(null, '', '/');
+  }
+  onSpaOpen?.();
+}

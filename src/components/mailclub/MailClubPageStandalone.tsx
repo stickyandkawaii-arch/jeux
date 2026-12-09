@@ -69,14 +69,17 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
               <span>Bureau de Poste</span>
             </button>
-            <button
-              type="button"
-              onClick={onSwitchToGames}
+            <a
+              href="https://jeux.stickyandkawaii.eu/"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
               className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Gamepad2 className="w-3.5 h-3.5 text-[#532989]" />
               <span>Salon des Jeux</span>
-            </button>
+            </a>
           </nav>
         </div>
       </div>
@@ -267,14 +270,17 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               <Mail className="w-4 h-4 text-[#C83E4D]" />
               <span>Entrer au Bureau de Poste</span>
             </button>
-            <button
-              type="button"
-              onClick={onSwitchToGames}
+            <a
+              href="https://jeux.stickyandkawaii.eu/"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
               className="px-6 py-3.5 bg-white hover:bg-stone-50 border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl shadow-2xs transition-all cursor-pointer inline-flex items-center gap-2"
             >
               <Gamepad2 className="w-4 h-4 text-[#532989]" />
               <span>Ouvrir le Salon des Jeux</span>
-            </button>
+            </a>
           </div>
         </section>
       </main>

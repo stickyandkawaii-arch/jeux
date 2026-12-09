@@ -133,7 +133,6 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   onSwitchToGames,
   onSwitchToPostOffice,
   onSwitchToAdvent,
-  onOpenLoginModal,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
 
@@ -394,14 +393,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C83E4D]" />
               <span>Bureau de Poste</span>
             </button>
-            <button
-              type="button"
-              onClick={onSwitchToGames}
+            <a
+              href="https://jeux.stickyandkawaii.eu/"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
               className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
             >
               <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#532989]" />
               <span>Salon des Jeux</span>
-            </button>
+            </a>
           </div>
         </div>
 
@@ -734,14 +736,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               Retrouve les jeux de mots, mots croisés, puzzles et énigmes gratuits ainsi que tous les jeux exclusifs débloqués avec ton abonnement.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onSwitchToGames}
+          <a
+            href="https://jeux.stickyandkawaii.eu/"
+            onClick={(e) => {
+              e.preventDefault();
+              onSwitchToGames();
+            }}
             className="w-full py-2.5 px-2.5 sm:py-3 sm:px-4 bg-[#532989] hover:bg-[#411F6E] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap antialiased shadow-2xs"
           >
             <span>Salon des Jeux</span>
             <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          </button>
+          </a>
         </div>
       </div>
     </section>
@@ -1543,47 +1548,41 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             Le Mail Club
           </span>
 
-          <div className="shrink-0 order-2 lg:order-3">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => (editMode ? setEditMode(false) : startEditing())}
-                className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                  editMode
-                    ? 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2]'
-                    : 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
-                }`}
-              >
-                {editMode ? (
-                  <>
-                    <Eye className="w-3.5 h-3.5 shrink-0" />
-                    <span>Voir la page</span>
-                  </>
-                ) : (
-                  <>
-                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Modifier la page</span>
-                  </>
-                )}
-              </button>
-            ) : currentUserEmail ? (
-              <span
-                title={currentUserEmail}
-                className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
-              >
-                <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                <span className="truncate">{currentUserEmail}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenLoginModal}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Mon Compte
-              </button>
-            )}
-          </div>
+          {(isAdmin || currentUserEmail) && (
+            <div className="shrink-0 order-2 lg:order-3">
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => (editMode ? setEditMode(false) : startEditing())}
+                  className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    editMode
+                      ? 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2]'
+                      : 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
+                  }`}
+                >
+                  {editMode ? (
+                    <>
+                      <Eye className="w-3.5 h-3.5 shrink-0" />
+                      <span>Voir la page</span>
+                    </>
+                  ) : (
+                    <>
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Modifier la page</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <span
+                  title={currentUserEmail}
+                  className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
+                >
+                  <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                  <span className="truncate">{currentUserEmail}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
             <button
@@ -1610,14 +1609,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               <span>Bureau de Poste</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onSwitchToGames}
+            <a
+              href="https://jeux.stickyandkawaii.eu/"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
               className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
             >
               <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
               <span>Salon des Jeux</span>
-            </button>
+            </a>
 
             {isAdmin && (
               <button

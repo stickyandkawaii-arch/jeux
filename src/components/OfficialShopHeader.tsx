@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Search, ShoppingCart, ChevronDown, Menu, X } from 'lucide-react';
+import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS } from '../utils/appRouter';
 
 export interface OfficialShopHeaderProps {
   currentUserEmail?: string | null;
@@ -74,15 +75,46 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   };
 
   const handleGoHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
     setMobileMenuOpen(false);
+    const host =
+      typeof window !== 'undefined'
+        ? (window.location.hostname || '').toLowerCase().trim()
+        : '';
+
+    if (host === 'stickyandkawaii.eu') {
+      e.preventDefault();
+      if (
+        window.location.pathname !== '/' ||
+        window.location.hash ||
+        window.location.search
+      ) {
+        window.history.pushState(null, '', '/');
+      }
+      if (onOpenHome) {
+        onOpenHome();
+      } else if ((window as any).__onOpenHome) {
+        (window as any).__onOpenHome();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (GAMES_SUBDOMAIN_HOSTS.has(host) || host === 'www.stickyandkawaii.eu') {
+      // Navigate directly to https://stickyandkawaii.eu/
+      return;
+    }
+
+    // Local dev / preview hosts: keep navigation inside preview SPA
+    e.preventDefault();
+    if (window.location.pathname !== '/accueil' || window.location.hash) {
+      window.history.pushState(null, '', '/accueil');
+    }
     if (onOpenHome) {
       onOpenHome();
     } else if ((window as any).__onOpenHome) {
       (window as any).__onOpenHome();
-    } else {
-      window.location.hash = '#accueil';
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -115,7 +147,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         {/* CENTER MASCOT LOGO */}
         <a
-          href="https://stickyandkawaii.eu"
+          href={MAIN_HOME_URL}
+          onClick={handleGoHome}
           className="flex flex-col items-center group transition-transform hover:scale-105 my-1"
           title="Sticky & Kawaii"
         >
@@ -147,7 +180,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
       <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-6 pt-3 font-menu-jost text-[12px] lg:text-[14px] font-bold tracking-wider text-[#3D2E39]">
         <a
-          href="https://stickyandkawaii.eu"
+          href={MAIN_HOME_URL}
           onClick={handleGoHome}
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
@@ -223,7 +256,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       {mobileMenuOpen && (
         <nav className="md:hidden bg-[#FAF6F0] border-t border-stone-200 p-4 space-y-2 animate-fade-in font-menu-jost text-[14px] font-bold text-stone-800">
           <a
-            href="https://stickyandkawaii.eu"
+            href={MAIN_HOME_URL}
             onClick={handleGoHome}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#4C2882]"
           >
