@@ -442,6 +442,11 @@ export default function App() {
   const [showChangelogModal, setShowChangelogModal] = useState(false);
   const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub' | 'home'>(() => {
     if (typeof window !== 'undefined') {
+      const host = (window.location.hostname || '').toLowerCase();
+      const path = (window.location.pathname || '').replace(/\/+$/, '');
+      if ((host === 'stickyandkawaii.eu' || host === 'www.stickyandkawaii.eu') && (path === '' || path === '/')) {
+        return 'home';
+      }
       if (extractPostRouteFromUrl().isPostOffice) return 'poste';
       if (extractAdventRouteFromUrl().isAdvent) return 'avent';
       if (extractMailClubRoute()) return 'mailclub';

@@ -1,0 +1,76 @@
+;;
+;; Domain:     stickyandkawaii.eu.
+;; Exported:   2026-12-09 08:55:56
+;;
+;; This file is intended for use for informational and archival
+;; purposes ONLY and MUST be edited before use on a production
+;; DNS server.  In particular, you must:
+;;   -- update the SOA record with the correct authoritative name server
+;;   -- update the SOA record with the contact e-mail address information
+;;   -- update the NS record(s) with the authoritative name servers for this domain.
+;;
+;; For further information, please consult the BIND documentation
+;; located on the following website:
+;;
+;; http://www.isc.org/
+;;
+;; And RFC 1035:
+;;
+;; http://www.ietf.org/rfc/rfc1035.txt
+;;
+;; Please note that we do NOT offer technical support for any use
+;; of this zone data, the BIND name server, or any other third-party
+;; DNS software.
+;;
+;; Use at your own risk.
+;; SOA Record
+stickyandkawaii.eu	3600	IN	SOA	ace.ns.cloudflare.com. dns.cloudflare.com. 2054847315 10000 2400 604800 3600
+
+;; NS Records
+stickyandkawaii.eu.	86400	IN	NS	ace.ns.cloudflare.com.
+stickyandkawaii.eu.	86400	IN	NS	treasure.ns.cloudflare.com.
+
+;; A Records
+autoconfig.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+autodiscover.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+cpanel.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+cpcalendars.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+cpcontacts.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+stickyandkawaii.eu.	1	IN	A	108.128.115.77 ; cf_tags=cf-proxied:false
+webdisk.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+webmail.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+whm.stickyandkawaii.eu.	1	IN	A	109.234.160.159 ; cf_tags=cf-proxied:true
+
+;; CNAME Records
+auth.stickyandkawaii.eu.	1	IN	CNAME	jeux-4ec9e.web.app. ; cf_tags=cf-proxied:false
+blog.stickyandkawaii.eu.	1	IN	CNAME	stickyandkawaii-arch.github.io. ; cf_tags=cf-proxied:false
+www.stickyandkawaii.eu.	1	IN	CNAME	stickyandkawaii.eu. ; cf_tags=cf-proxied:true
+
+;; MX Records
+stickyandkawaii.eu.	1	IN	MX	6 route3.mx.cloudflare.net.
+stickyandkawaii.eu.	1	IN	MX	41 route2.mx.cloudflare.net.
+stickyandkawaii.eu.	1	IN	MX	11 route1.mx.cloudflare.net.
+
+;; SRV Records
+_autodiscover._tcp.stickyandkawaii.eu.	1	IN	SRV	0 0 443 cpanelemaildiscovery.cpanel.net.
+_caldavs._tcp.stickyandkawaii.eu.	1	IN	SRV	0 0 2080 stickyandkawaii.eu.
+_caldav._tcp.stickyandkawaii.eu.	1	IN	SRV	0 0 2079 stickyandkawaii.eu.
+_carddavs._tcp.stickyandkawaii.eu.	1	IN	SRV	0 0 2080 stickyandkawaii.eu.
+_carddav._tcp.stickyandkawaii.eu.	1	IN	SRV	0 0 2079 stickyandkawaii.eu.
+
+;; TXT Records
+_acme-challenge.auth.stickyandkawaii.eu.	1	IN	TXT	"Zw_k5P3OhBKh8v3W8uP1yIczPT5oC54VXrMIrA48fRg"
+_acme-challenge.mail.stickyandkawaii.eu.	1	IN	TXT	"2Xq10mOp4w4GP3ira0zQvIK3uKhk0yhXTO8E8RFuy2c"
+_acme-challenge.stickyandkawaii.eu.	1	IN	TXT	"muL9JsARcz239_ID4ChwUtzNoO5eDCIDLVs-uIgVZEg"
+_acme-challenge.www.stickyandkawaii.eu.	1	IN	TXT	"1DRk6SzfP8ROyLDNTzzppCOzXoCgukEV4lsmUl5liZk"
+auth.stickyandkawaii.eu.	1	IN	TXT	"hosting-site=jeux-4ec9e"
+_caldavs._tcp.stickyandkawaii.eu.	1	IN	TXT	"path=/"
+_caldav._tcp.stickyandkawaii.eu.	1	IN	TXT	"path=/"
+_carddavs._tcp.stickyandkawaii.eu.	1	IN	TXT	"path=/"
+_carddav._tcp.stickyandkawaii.eu.	1	IN	TXT	"path=/"
+cf2024-1._domainkey.stickyandkawaii.eu.	1	IN	TXT	"v=DKIM1; h=sha256; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiweykoi+o48IOGuP7GR3X0MOExCUDY/BCRHoWBnh3rChl7WhdyCxW3jgq1daEjPPqoi7sJvdg5hEQVsgVRQP4DcnQDVjGMbASQtrY4WmB1VebF+RPJB2ECPsEDTpeiI5ZyUAwJaVX7r6bznU67g7LvFq35yIo4sdlmtZGV+i0H4cpYH9+3JJ78k" "m4KXwaf9xUJCWF6nxeD+qG6Fyruw1Qlbds2r85U9dkNDVAS3gioCvELryh1TxKGiVTkg4wqHTyHfWsp7KD3WQHYJn0RyfJJu6YEmL77zonn7p2SRMvTMP3ZEXibnC9gz3nnhR6wcYL8Q7zXypKTMD58bTixDSJwIDAQAB"
+default._domainkey.stickyandkawaii.eu.	1	IN	TXT	"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxFVUISC14y8LhFFD3ol0en6/EXr/a334uG7RtPdmom7xi+hOE1LvVvAx3FM/Zs4TXlIWo0RdwZX3ZbtcwqM5LUKFbOXpjMKKjYj2nHrHqDSw5dC33z7kRHG+G8sh1FzgFe8iUznlJKkLTDxnuVEcfEmG2eMFDFUt6qgeWR1ZecDE1DVYj2hTT0oSo2GsoCZwf" "Kw07e0Anj7RaC97PgeQRA7qK6CKt2Sw4Gg7TKkK8O8V4a72iVPr3Sc+gb9RkhBL3vEfCl7COXm+mjQklyj9svjN4HwILeKLDmZfPYYrZz0DxcuNJg7lHdQ1YIFll/Pp0plqDvoVosoZYF4kb7TGZQIDAQAB;"
+_dmarc.stickyandkawaii.eu.	1	IN	TXT	"v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com"
+mail._domainkey.stickyandkawaii.eu.	1	IN	TXT	"k=rsa;p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDeMVIzrCa3T14JsNY0IRv5/2V1/v2itlviLQBwXsa7shBD6TrBkswsFUToPyMRWC9tbR/5ey0nRBH0ZVxp+lsmTxid2Y2z+FApQ6ra2VsXfbJP3HE6wAO0YTVEJt1TmeczhEd2Jiz/fcabIISgXEdSpTYJhb0ct0VJRxcg4c8c7wIDAQAB"
+stickyandkawaii.eu.	1	IN	TXT	"v=spf1 include:_spf.mx.cloudflare.net ~all"
+stickyandkawaii.eu.	1	IN	TXT	"brevo-code:ffe06cb49dd0b2680a3cd184b262a38c"
