@@ -307,6 +307,133 @@
         "read": "allow",
         "write": "isAdmin()"
       }
+    },
+    "contact_messages": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "email": { "type": "string", "required": true },
+        "topic": { "type": "string", "required": true },
+        "orderNumber": { "type": "string" },
+        "subject": { "type": "string", "required": true },
+        "message": { "type": "string", "required": true },
+        "status": { "type": "string", "required": true },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "allow create; update/delete isAdmin()"
+      }
+    },
+    "contact_settings": {
+      "fields": {
+        "showHeroIntro": { "type": "boolean" },
+        "heroEyebrow": { "type": "string" },
+        "heroTitle": { "type": "string", "required": true },
+        "heroSubtitle": { "type": "string", "required": true },
+        "formTitle": { "type": "string" },
+        "formSubtitle": { "type": "string" },
+        "formResponseNote": { "type": "string" },
+        "atelierImageUrl": { "type": "string" },
+        "hideAtelierImage": { "type": "boolean" },
+        "atelierCaption": { "type": "string" },
+        "coordinatesTitle": { "type": "string" },
+        "coordinatesSubtitle": { "type": "string" },
+        "directEmail": { "type": "string", "required": true },
+        "responseHoursText": { "type": "string" },
+        "locationText": { "type": "string" },
+        "showFaq": { "type": "boolean" },
+        "faqTitle": { "type": "string" },
+        "faqSubtitle": { "type": "string" },
+        "faqItems": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_products": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "slug": { "type": "string", "required": true },
+        "sku": { "type": "string" },
+        "name": { "type": "string", "required": true },
+        "shortDescription": { "type": "string" },
+        "description": { "type": "string", "required": true },
+        "category": { "type": "string", "required": true },
+        "isNew": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "required": true },
+        "priceCents": { "type": "number", "required": true },
+        "compareAtPriceCents": { "type": "number" },
+        "tagColor": { "type": "string" },
+        "badgeLabel": { "type": "string" },
+        "imageUrl": { "type": "string", "required": true },
+        "galleryUrls": { "type": "array" },
+        "weightGrams": { "type": "number" },
+        "stock": { "type": "number", "required": true },
+        "lowStockThreshold": { "type": "number" },
+        "variants": { "type": "array" },
+        "sumupSourceUrl": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "resource.data.status == 'active' || isAdmin()",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_settings": {
+      "fields": {
+        "storeName": { "type": "string", "required": true },
+        "currency": { "type": "string", "required": true },
+        "lowStockDefaultThreshold": { "type": "number", "required": true },
+        "freeShippingGlobalThresholdCents": { "type": "number" },
+        "orderConfirmationNote": { "type": "string" },
+        "sumupStatementDescriptor": { "type": "string" },
+        "shippingRules": { "type": "array", "required": true },
+        "promoCodes": { "type": "array", "required": true },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_orders": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "orderNumber": { "type": "string", "required": true },
+        "items": { "type": "array", "required": true },
+        "subtotalCents": { "type": "number", "required": true },
+        "discountCents": { "type": "number", "required": true },
+        "promoCode": { "type": "string" },
+        "shippingRuleId": { "type": "string" },
+        "shippingLabel": { "type": "string", "required": true },
+        "shippingCents": { "type": "number", "required": true },
+        "totalCents": { "type": "number", "required": true },
+        "currency": { "type": "string", "required": true },
+        "customer": { "type": "object", "required": true },
+        "paymentProvider": { "type": "string", "required": true },
+        "sumupCheckoutId": { "type": "string" },
+        "sumupCheckoutReference": { "type": "string" },
+        "sumupTransactionId": { "type": "string" },
+        "sumupTransactionCode": { "type": "string" },
+        "paymentStatus": { "type": "string", "required": true },
+        "fulfillmentStatus": { "type": "string", "required": true },
+        "trackingNumber": { "type": "string" },
+        "trackingUrl": { "type": "string" },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true },
+        "paidAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "create on verified checkout; update/delete isAdmin()"
+      }
     }
   }
 }

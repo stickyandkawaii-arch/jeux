@@ -290,7 +290,7 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span>⚔️ Abonnés</span>
+              <span>✉️ Mail Club Sticky</span>
               <span className="text-[10px] px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-full font-black">
                 {subscriberLeaderboard.length}
               </span>

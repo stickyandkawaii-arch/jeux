@@ -1,5 +1,19 @@
-import React, { useState, useRef } from 'react';
-import { Sparkles, Play, KeyRound, Heart, ExternalLink, Sword, UserCheck, ChevronDown, ChevronUp, Gift, BookOpen, Layers, Grid, Brain, Compass, Lock, UserPlus, LogIn, LayoutGrid, Puzzle, HelpCircle, Mail, Calendar } from 'lucide-react';
+import React, { useState, useRef, useMemo } from 'react';
+import {
+  Play,
+  KeyRound,
+  Heart,
+  ExternalLink,
+  Mail,
+  Calendar,
+  Search,
+  Lock,
+  UserPlus,
+  LogIn,
+  ChevronRight,
+  X,
+  Gamepad2,
+} from 'lucide-react';
 import { GameItem, PlayerScore } from '../types';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -12,7 +26,9 @@ interface VisitorPortalViewProps {
   games?: GameItem[];
   onLogin: (email: string, isNewAccount?: boolean, firstName?: string) => void;
   onPlayGame?: (game: GameItem) => void;
-  onPlayCode?: (code: string) => void;
+  onPlayCode?: (code: string) => Promise<{ success: boolean; error?: string }> | void;
+  onOpenHome?: () => void;
+  onOpenMailClub?: () => void;
   onOpenPostOffice?: () => void;
   onOpenAdvent?: () => void;
   onManualCloudSync?: () => Promise<void>;
@@ -24,72 +40,115 @@ interface VisitorPortalViewProps {
   scores?: PlayerScore[];
 }
 
-export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({ 
+export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   games = [],
-  onLogin, 
+  onLogin,
   onPlayGame,
   onPlayCode,
+  onOpenHome,
+  onOpenMailClub,
   onOpenPostOffice,
   onOpenAdvent,
-  onManualCloudSync,
-  onManualCloudRestore,
-  isSyncingCloud = false,
-  isRestoringCloud = false,
-  lastSyncTime = null,
-  gamesCount = 0,
-  scores = []
+  scores = [],
 }) => {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
+  const [lockedModalGame, setLockedModalGame] = useState<GameItem | null>(null);
+
   const [gameCodeInput, setGameCodeInput] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [isCheckingCode, setIsCheckingCode] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
+  const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
 
   const codeSectionRef = useRef<HTMLDivElement>(null);
 
-  // Helpers to test public and featured flags safely
-  const isPublicGame = (g: GameItem) => 
-    g.accessType === 'public' || 
+  const isPublicGame = (g: GameItem) =>
+    g.accessType === 'public' ||
     String(g.accessType || '').toLowerCase() === 'public' ||
     Boolean((g as any).isPublic);
 
-  const isFeaturedGame = (g: GameItem) => 
+  const isFeaturedGame = (g: GameItem) =>
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
-  // Only published games are visible to visitors, sorted newest first (chronological order)
-  const publishedGames = React.useMemo(() => {
+  // Published games sorted newest first
+  const publishedGames = useMemo(() => {
     return (games || [])
-      .filter(g => g && !g.isDraft)
+      .filter((g) => g && !g.isDraft)
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [games]);
 
-  // Filter public games safely
-  const publicGames = publishedGames.filter(isPublicGame);
-  
-  // Spotlight game is the top featured public game or the latest public game
-  const spotlightGame = React.useMemo(() => {
-    const featured = publicGames.find(isFeaturedGame);
-    return featured || publicGames[0] || null;
-  }, [publicGames]);
+  const publicGames = useMemo(() => publishedGames.filter(isPublicGame), [publishedGames]);
+  const clubGamesCount = publishedGames.length - publicGames.length;
 
-  // Display all published games in the selection grid (newest first)
-  const homeDisplayGames = React.useMemo(() => {
-    return publishedGames;
+  const availableCategories = useMemo(() => {
+    const cats = new Set<string>();
+    publishedGames.forEach((g) => cats.add(getGameCategory(g)));
+    return ['Toutes', ...Array.from(cats)];
   }, [publishedGames]);
 
+  const spotlightGame = useMemo(() => {
+    const featuredPublic = publicGames.find(isFeaturedGame);
+    if (featuredPublic) return featuredPublic;
+    if (publicGames[0]) return publicGames[0];
+    const featuredAny = publishedGames.find(isFeaturedGame);
+    return featuredAny || publishedGames[0] || null;
+  }, [publicGames, publishedGames]);
+
+  const spotlightIsPublic = spotlightGame ? isPublicGame(spotlightGame) : false;
+
+  const filteredGames = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return publishedGames.filter((game) => {
+      const isPublic = isPublicGame(game);
+      if (accessFilter === 'free' && !isPublic) return false;
+      if (accessFilter === 'club' && isPublic) return false;
+
+      if (selectedCategory !== 'Toutes' && getGameCategory(game) !== selectedCategory) {
+        return false;
+      }
+
+      if (q) {
+        const matchesTitle = game.title.toLowerCase().includes(q);
+        const matchesDesc = (game.description || '').toLowerCase().includes(q);
+        const matchesCode = (game.shortCode || '').toLowerCase().includes(q);
+        if (!matchesTitle && !matchesDesc && !matchesCode) return false;
+      }
+
+      return true;
+    });
+  }, [publishedGames, accessFilter, selectedCategory, searchQuery]);
+
   const handleOpenAuth = (mode: 'login' | 'signup') => {
+    setLockedModalGame(null);
     setAuthMode(mode);
     setShowAuthModal(true);
   };
 
-  const handleLaunchCode = (e: React.FormEvent) => {
+  const handleLaunchCode = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = gameCodeInput.trim();
     if (!clean) return;
-    if (onPlayCode) {
-      onPlayCode(clean);
-    } else {
-      window.location.hash = `#g=${encodeURIComponent(clean)}`;
-      window.location.reload();
+    setCodeError(null);
+    setIsCheckingCode(true);
+
+    try {
+      if (onPlayCode) {
+        const res = await onPlayCode(clean);
+        if (res && !res.success) {
+          setCodeError(
+            res.error || 'Code non reconnu. Vérifie le code indiqué sur ton courrier Mail Club Sticky.'
+          );
+        } else {
+          setLockedModalGame(null);
+        }
+      } else {
+        window.location.hash = `#g=${encodeURIComponent(clean)}`;
+      }
+    } finally {
+      setIsCheckingCode(false);
     }
   };
 
@@ -99,22 +158,26 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
         onPlayGame(game);
       } else {
         window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
-        window.location.reload();
       }
     } else {
-      // Game is reserved for members: redirect to Patreon
-      window.open("https://www.patreon.com/cw/Stickyandkawaii62", "_blank");
+      setCodeError(null);
+      setLockedModalGame(game);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] text-slate-800 font-sans flex flex-col items-center justify-between select-none">
+    <div className="min-h-screen bg-[#F5EEFE] text-[#1E1B18] font-postal-sans flex flex-col justify-between select-none">
       {/* 1. EN-TÊTE BOUTIQUE */}
-      <OfficialShopHeader />
+      <OfficialShopHeader
+        onOpenHome={onOpenHome}
+        onOpenMailClub={onOpenMailClub}
+        onOpenPostOffice={onOpenPostOffice}
+        onOpenAdvent={onOpenAdvent}
+      />
 
-      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (JEUX / POSTE / CALENDRIER / MON COMPTE) */}
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (SALON DES JEUX / BUREAU DE POSTE / MON COMPTE) */}
       <div className="w-full bg-white border-b border-[#E5DDD0] font-postal-sans">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Salon des Jeux
           </span>
@@ -148,74 +211,347 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 <span>Bureau de Poste</span>
               </button>
             )}
-
           </nav>
         </div>
       </div>
 
       {/* 2. CONTENU PRINCIPAL */}
-      <main className="max-w-6xl w-full px-4 my-6 sm:my-10 space-y-8">
+      <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
+        {/* HERO ÉDITORIAL & JEU À LA UNE */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs">
+          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between gap-8">
+            <div className="space-y-4">
+              <p className="text-xs font-semibold text-[#C83E4D]">
+                Salon des Jeux · Sticky & Kawaii
+              </p>
+              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#1E1B18] leading-tight text-balance">
+                Des jeux illustrés & casse-têtes à découvrir en ligne.
+              </h1>
+              <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
+                Lance librement les jeux ouverts à tous, ou rejoins le{' '}
+                <strong className="font-semibold text-[#1E1B18]">Mail Club Sticky</strong> pour
+                débloquer les créations mensuelles exclusives et retrouver tes parties sur ton
+                compte.
+              </p>
 
-        {/* APERÇU DU JEU COUP DE CŒUR DU MOMENT */}
-        {spotlightGame && (
-          <div className="bg-white border-2 border-emerald-200 rounded-3xl p-6 sm:p-8 shadow-sm text-center relative overflow-hidden space-y-4 max-w-2xl mx-auto w-full">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-black">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Coup de cœur du moment</span>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('catalogue-jeux')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
+                >
+                  <span>Parcourir les jeux ({publishedGames.length})</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                {onOpenMailClub ? (
+                  <button
+                    type="button"
+                    onClick={onOpenMailClub}
+                    className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <Heart className="w-4 h-4 text-[#C83E4D]" />
+                    <span>Découvrir le Mail Club Sticky</span>
+                  </button>
+                ) : (
+                  <a
+                    href="https://www.patreon.com/c/Stickyandkawaii62"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2"
+                  >
+                    <Heart className="w-4 h-4 text-[#C83E4D]" />
+                    <span>Mail Club Sticky</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#5C534A]" />
+                  </a>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center text-center space-y-3">
-              <div 
-                className="cursor-pointer max-w-xs w-full mx-auto" 
-                onClick={() => handleLaunchGame(spotlightGame)}
-              >
-                <GameThumbnailVignette game={spotlightGame} />
+            <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-[#E5DDD0]">
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+                <div className="text-lg sm:text-xl font-semibold text-[#1E1B18] tabular-nums">
+                  {publishedGames.length}
+                </div>
+                <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
+                  Jeu{publishedGames.length > 1 ? 'x' : ''} au catalogue
+                </div>
               </div>
-              <div className="space-y-2 max-w-lg mx-auto">
-                <h3 className="text-base sm:text-lg font-black text-slate-800">
-                  {spotlightGame.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 font-medium line-clamp-3 leading-relaxed">
-                  {spotlightGame.description}
-                </p>
-                <div className="pt-2 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => handleLaunchGame(spotlightGame)}
-                    className="inline-flex items-center justify-center gap-2 py-3 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
-                  >
-                    <Play className="w-4 h-4 fill-white" />
-                    <span>Jouer gratuitement à ce jeu</span>
-                  </button>
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+                <div className="text-lg sm:text-xl font-semibold text-[#1B4332] tabular-nums">
+                  {publicGames.length}
+                </div>
+                <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
+                  Accès gratuit
+                </div>
+              </div>
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+                <div className="text-lg sm:text-xl font-semibold text-[#C83E4D] tabular-nums">
+                  {clubGamesCount}
+                </div>
+                <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
+                  Mail Club Sticky
                 </div>
               </div>
             </div>
           </div>
-        )}
 
-        {/* SECTION 2 : 4 JEUX ALÉATOIRES */}
-        <div id="apercu-jeux" className="space-y-6">
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
-              Découvre ma sélection
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-lg mx-auto">
-              Joue directement aux jeux publics ou découvre les aventures réservées aux membres du Club des Mousquetaires.
-            </p>
+          <div className="lg:col-span-5 bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0] p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-5">
+            {spotlightGame ? (
+              <>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span
+                      className={`font-semibold ${
+                        spotlightIsPublic ? 'text-[#1B4332]' : 'text-[#8F2432]'
+                      }`}
+                    >
+                      {spotlightIsPublic ? 'À la une · Gratuit' : 'À l’affiche · Mail Club Sticky'}
+                    </span>
+                    <span className="text-[#5C534A]">{getGameCategory(spotlightGame)}</span>
+                  </div>
+
+                  <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-snug">
+                    {spotlightGame.title}
+                  </h2>
+
+                  {spotlightIsPublic ? (
+                    <div
+                      className="cursor-pointer"
+                      onClick={() => handleLaunchGame(spotlightGame)}
+                    >
+                      <GameThumbnailVignette game={spotlightGame} />
+                    </div>
+                  ) : (
+                    <div
+                      className="relative overflow-hidden rounded-xl cursor-pointer"
+                      onClick={() => handleLaunchGame(spotlightGame)}
+                    >
+                      <div className="filter blur-[1.5px] opacity-70 select-none pointer-events-none">
+                        <GameThumbnailVignette game={spotlightGame} />
+                      </div>
+                      <div className="absolute inset-0 bg-[#1E1B18]/20 rounded-xl flex items-center justify-center p-3">
+                        <div className="inline-flex items-center gap-1.5 bg-white border border-[#E5DDD0] text-[#1E1B18] px-3 py-1.5 rounded-lg text-xs font-semibold shadow-2xs">
+                          <Lock className="w-3.5 h-3.5 text-[#C83E4D]" />
+                          <span>Membre Mail Club Sticky ou code courrier</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="text-xs sm:text-sm text-[#5C534A] line-clamp-2 leading-relaxed">
+                    {spotlightGame.description}
+                  </p>
+                </div>
+
+                {spotlightIsPublic ? (
+                  <button
+                    type="button"
+                    onClick={() => handleLaunchGame(spotlightGame)}
+                    className="w-full py-3 px-5 bg-[#1E1B18] hover:bg-[#37322D] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Jouer gratuitement maintenant</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchGame(spotlightGame)}
+                      className="flex-1 py-3 px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                      <span>Débloquer ce jeu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAuth('login')}
+                      className="py-3 px-4 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                    >
+                      <LogIn className="w-4 h-4 text-[#C83E4D]" />
+                      <span>Me connecter</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-[#532989]">
+                    Accès membre & Code Courrier
+                  </p>
+                  <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-snug">
+                    Débloquer une création par code
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                    Saisis le code imprimé sur ta lettre mensuelle du Mail Club Sticky ou connecte-toi à ton compte membre.
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  <form onSubmit={handleLaunchCode} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={gameCodeInput}
+                      onChange={(e) => {
+                        setGameCodeInput(e.target.value);
+                        if (codeError) setCodeError(null);
+                      }}
+                      placeholder="Code du jeu (ex: 178868)"
+                      className="flex-1 bg-white border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!gameCodeInput.trim() || isCheckingCode}
+                      className="py-2.5 px-4 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {isCheckingCode ? '...' : 'Ouvrir'}
+                    </button>
+                  </form>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAuth('login')}
+                    className="w-full py-2.5 px-4 bg-[#1E1B18] hover:bg-[#37322D] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>Me connecter à mon compte</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
+        </section>
 
-          {/* GRILLE DES CARTES DE JEUX */}
-          {homeDisplayGames.length === 0 ? (
-            <div className="bg-white border border-[#FFE3E8] rounded-3xl p-8 text-center">
-              <p className="text-sm font-bold text-slate-600">
-                Aucun jeu disponible pour le moment.
+        {/* SECTION CATALOGUE AVEC RECHERCHE ET FILTRES FONCTIONNELS */}
+        <section id="catalogue-jeux" className="space-y-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+            <div>
+              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E1B18]">
+                Catalogue des jeux
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5C534A] mt-1">
+                {publicGames.length} jeu{publicGames.length > 1 ? 'x' : ''} ouvert{publicGames.length > 1 ? 's' : ''} à tous
+                {clubGamesCount > 0 && (
+                  <> · {clubGamesCount} création{clubGamesCount > 1 ? 's' : ''} Mail Club Sticky</>
+                )}
               </p>
             </div>
+          </div>
+
+          {/* BARRE DE FILTRES ÉDITORIALE */}
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-3 shadow-2xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Filtres d'accès */}
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: 'all', label: `Tous (${publishedGames.length})` },
+                  { id: 'free', label: `Gratuits (${publicGames.length})` },
+                  { id: 'club', label: `Mail Club Sticky (${clubGamesCount})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAccessFilter(tab.id as any)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                      accessFilter === tab.id
+                        ? 'bg-[#1E1B18] text-white'
+                        : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#5C534A] border border-[#E5DDD0]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Catégorie + Recherche */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 lg:justify-end">
+                {availableCategories.length > 2 && (
+                  <select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    aria-label="Filtrer par catégorie"
+                    className="bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2 text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] cursor-pointer"
+                  >
+                    {availableCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat === 'Toutes' ? 'Toutes les catégories' : cat}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-[#8A8177] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Rechercher un jeu ou un mot-clé..."
+                    className="w-full bg-[#FAF7F2] border border-[#D6CEC2] focus:bg-white rounded-xl pl-9.5 pr-8 py-2 text-xs font-medium text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Effacer la recherche"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A8177] hover:text-[#1E1B18] p-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* GRILLE DE JEUX */}
+          {filteredGames.length === 0 ? (
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-10 text-center space-y-3">
+              <Gamepad2 className="w-10 h-10 text-[#C9BCAF] mx-auto" />
+              <p className="font-editorial text-lg font-semibold text-[#1E1B18]">
+                Aucun jeu ne correspond à ta recherche
+              </p>
+              <p className="text-xs text-[#5C534A]">
+                Modifie les filtres ou réinitialise la recherche pour afficher tout le catalogue.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessFilter('all');
+                  setSelectedCategory('Toutes');
+                  setSearchQuery('');
+                }}
+                className="px-4 py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+              >
+                Tout afficher
+              </button>
+            </div>
+          ) : filteredGames.length === 1 ? (
+            <GameCard
+              key={filteredGames[0].id}
+              game={filteredGames[0]}
+              layout="horizontal"
+              isLocked={!isPublicGame(filteredGames[0])}
+              onPlay={() => handleLaunchGame(filteredGames[0])}
+              onLockedClick={() => handleLaunchGame(filteredGames[0])}
+              onOpenMailClub={onOpenMailClub}
+              patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
+              scores={scores}
+            />
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {homeDisplayGames.map((game) => {
+            <div
+              className={`grid gap-5 ${
+                filteredGames.length === 2
+                  ? 'grid-cols-1 md:grid-cols-2'
+                  : filteredGames.length === 3
+                  ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+              }`}
+            >
+              {filteredGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (
                   <GameCard
@@ -223,198 +559,205 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     game={game}
                     isLocked={!isPublic}
                     onPlay={() => handleLaunchGame(game)}
-                    patreonUrl="https://www.patreon.com/cw/Stickyandkawaii62"
+                    onLockedClick={() => handleLaunchGame(game)}
+                    onOpenMailClub={onOpenMailClub}
+                    patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
                     scores={scores}
                   />
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* SECTION 3 : COMPTE GRATUIT EN VEDETTE & ESPACE CLUB */}
-        <div className="bg-white border border-[#FECDD3]/80 rounded-3xl p-6 sm:p-9 shadow-sm space-y-7">
-          <div className="text-center space-y-2 max-w-xl mx-auto">
-            <span className="inline-block px-3.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-black uppercase tracking-wider">
-              🎮 Salle de Jeux Ouverte à Tous
-            </span>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-800">
-              Joue gratuitement ou rejoins le Club
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed">
-              Crée ton compte joueur 100% gratuit en quelques secondes pour sauvegarder tes parties, ou rejoins les abonnés du Club pour recevoir la gazette papier.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-            {/* CARTE 1 EN VEDETTE : COMPTE GRATUIT */}
-            <div className="bg-gradient-to-b from-[#FFF5F7] to-white border-2 border-[#FF758F]/50 rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-xs relative overflow-hidden">
-              <div className="absolute top-3 right-3">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FF758F] text-white rounded-full text-[10px] font-black uppercase tracking-wider shadow-2xs">
-                  <Sparkles className="w-3 h-3 fill-white" />
-                  100% Gratuit
-                </span>
+        {/* SECTION 3 : COMPTE JOUEUR GRATUIT vs MAIL CLUB STICKY */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+          {/* CARTE 1 : COMPTE JOUEUR GRATUIT */}
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-2xs">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-11 h-11 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center text-[#1E1B18]">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <span className="text-xs font-semibold text-[#1B4332]">100% Gratuit</span>
               </div>
 
-              <div className="space-y-3 pt-2">
-                <div className="w-12 h-12 rounded-2xl bg-white border border-[#FECDD3] flex items-center justify-center text-[#E11D48] shadow-2xs">
-                  <UserPlus className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-800">
-                    Crée ton Compte Joueur
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 font-medium pt-1">
-                    Accède directement aux jeux publics gratuits sans payer :
-                  </p>
-                </div>
-
-                {/* Avantages bien visibles */}
-                <ul className="space-y-2 pt-1 text-xs text-slate-700 font-bold">
-                  <li className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px] font-black">✓</span>
-                    <span>Enregistre tes scores et grimpe dans les classements</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px] font-black">✓</span>
-                    <span>Mets tes jeux préférés en favoris d'un clic</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px] font-black">✓</span>
-                    <span>Aucun paiement requis, inscription en 30 secondes</span>
-                  </li>
-                </ul>
+              <div>
+                <h3 className="font-editorial text-xl font-semibold text-[#1E1B18]">
+                  Compte Joueur Gratuit
+                </h3>
+                <p className="text-xs sm:text-sm text-[#5C534A] mt-1.5 leading-relaxed">
+                  Crée ton espace personnel en quelques secondes pour garder tes scores et retrouver tes jeux préférés sur tous tes appareils.
+                </p>
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-[#FFE4E6]">
-                <button
-                  type="button"
-                  onClick={() => handleOpenAuth('signup')}
-                  className="w-full py-3.5 px-5 bg-gradient-to-r from-[#FF758F] to-[#FF5277] hover:from-[#FF5277] hover:to-[#E11D48] text-white rounded-xl text-sm font-black shadow-sm hover:shadow-md transition-all cursor-pointer active:scale-98 flex items-center justify-center gap-2"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Créer mon compte gratuit</span>
-                </button>
-
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAuth('login')}
-                    className="text-xs font-bold text-slate-500 hover:text-[#E11D48] transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <LogIn className="w-3.5 h-3.5 text-[#E11D48]" />
-                    <span>Déjà un compte ? <strong>Me connecter</strong></span>
-                  </button>
-                </div>
-              </div>
+              <ul className="space-y-2.5 text-xs sm:text-sm text-[#1E1B18]">
+                <li className="flex items-start gap-2.5">
+                  <span className="text-[#1B4332] font-bold">✓</span>
+                  <span>Accès direct à tous les jeux publics du Salon</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="text-[#1B4332] font-bold">✓</span>
+                  <span>Historique des scores et mise en favoris en un clic</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="text-[#1B4332] font-bold">✓</span>
+                  <span>Sauvegarde des jeux débloqués via un code courrier</span>
+                </li>
+              </ul>
             </div>
 
-            {/* CARTE 2 : LE CLUB & CODE GAZETTE PAPIER */}
-            <div ref={codeSectionRef} id="espace-codes-comptes" className="bg-[#FAF7FD] border border-[#E9D5FF] rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-5">
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E9D5FF] flex items-center justify-center text-purple-600 shadow-2xs">
-                    <Heart className="w-6 h-6 fill-purple-100 text-purple-600" />
-                  </div>
-                  <span className="px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-[10px] font-black uppercase tracking-wider">
-                    💌 Courrier & Secrets
-                  </span>
-                </div>
+            <div className="space-y-3 pt-4 border-t border-[#E5DDD0]">
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('signup')}
+                className="w-full py-3 px-5 bg-[#1E1B18] hover:bg-[#37322D] text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Créer mon compte joueur</span>
+              </button>
 
-                <div>
-                  <h3 className="text-lg font-black text-slate-800">
-                    Le Club des Mousquetaires
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 font-medium pt-1 leading-relaxed">
-                    Reçois chaque mois la gazette illustrée imprimée dans ta boîte aux lettres avec des créations inédites et l'accès à tous les jeux secrets.
-                  </p>
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('login')}
+                className="w-full py-2.5 px-4 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+              >
+                <LogIn className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Déjà un compte ? Me connecter</span>
+              </button>
+            </div>
+          </div>
+
+          {/* CARTE 2 : LE MAIL CLUB STICKY & CODE COURRIER */}
+          <div
+            ref={codeSectionRef}
+            id="espace-codes-comptes"
+            className="bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-2xs"
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-11 h-11 rounded-xl bg-[#FAF4EA] border border-[#DFC9AE] flex items-center justify-center text-[#C83E4D]">
+                  <Heart className="w-5 h-5" />
                 </div>
+                <span className="text-xs font-semibold text-[#C83E4D]">Abonnement mensuel</span>
+              </div>
+
+              <div>
+                <h3 className="font-editorial text-xl font-semibold text-[#1E1B18]">
+                  Le Mail Club Sticky
+                </h3>
+                <p className="text-xs sm:text-sm text-[#5C534A] mt-1.5 leading-relaxed">
+                  Pour accéder à l’ensemble des jeux exclusifs, il faut être membre du{' '}
+                  <strong className="font-semibold text-[#1E1B18]">Mail Club Sticky</strong>. Chaque mois,
+                  tu reçois ta lettre illustrée dans ta boîte aux lettres et les accès complets en ligne.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                {onOpenMailClub && (
+                  <button
+                    type="button"
+                    onClick={onOpenMailClub}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    <span>Découvrir le Mail Club Sticky</span>
+                  </button>
+                )}
 
                 <a
-                  href="https://www.patreon.com/cw/Stickyandkawaii62"
+                  href="https://www.patreon.com/c/Stickyandkawaii62"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white font-black rounded-xl text-xs shadow-xs transition-all active:scale-98"
+                  className={`${
+                    onOpenMailClub
+                      ? 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2]'
+                      : 'w-full bg-[#C83E4D] hover:bg-[#A9313F] text-white'
+                  } inline-flex items-center justify-center gap-1.5 py-2.5 px-4 font-semibold rounded-xl text-xs transition-colors`}
                 >
-                  <Heart className="w-3.5 h-3.5 fill-pink-300 text-pink-300" />
-                  <span>Découvrir l'Abonnement Gazette</span>
+                  <span>Rejoindre sur Patreon</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                {onOpenPostOffice && (
+                  <button
+                    type="button"
+                    onClick={onOpenPostOffice}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#FAF4EA] hover:bg-[#F3E7D4] text-[#8F2432] border border-[#DFC9AE] font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Bureau de Poste</span>
+                  </button>
+                )}
 
                 {onOpenAdvent && (
                   <button
                     type="button"
                     onClick={onOpenAdvent}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0] font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-98"
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#F2F7F4] hover:bg-[#E4EFE8] text-[#1B4332] border border-[#B6D0C0] font-semibold rounded-xl text-xs transition-colors cursor-pointer"
                   >
-                    <Calendar className="w-3.5 h-3.5 text-[#B91C1C]" />
-                    <span>Ouvrir le Calendrier de l’Avent</span>
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Calendrier de l’Avent</span>
                   </button>
                 )}
-
-                {onOpenPostOffice && (
-                  <button
-                    type="button"
-                    onClick={onOpenPostOffice}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#FAF4EA] hover:bg-[#F3E7D4] text-[#8F2432] border border-[#DFC9AE] font-black rounded-xl text-xs shadow-2xs transition-all cursor-pointer active:scale-98"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
-                    <span>Accéder au Bureau de Poste Virtuel (Mail Club)</span>
-                  </button>
-                )}
-              </div>
-
-              {/* DÉBLOQUER PAR CODE */}
-              <div className="pt-3 border-t border-purple-200/70 space-y-2">
-                <label className="block text-xs font-black text-slate-700 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Tu as reçu un code dans ta gazette papier ?</span>
-                </label>
-
-                <form onSubmit={handleLaunchCode} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={gameCodeInput}
-                    onChange={(e) => setGameCodeInput(e.target.value)}
-                    placeholder="Code secret (ex: 178868)"
-                    className="flex-1 bg-white border border-purple-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-purple-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!gameCodeInput.trim()}
-                    className="py-2 px-4 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap active:scale-98"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Ouvrir</span>
-                  </button>
-                </form>
               </div>
             </div>
-          </div>
-        </div>
 
+            {/* DÉBLOQUER PAR CODE */}
+            <div className="pt-4 border-t border-[#E5DDD0] space-y-2.5">
+              <label
+                htmlFor="visitor-code-input"
+                className="block text-xs font-semibold text-[#1E1B18] flex items-center gap-1.5"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#532989]" />
+                <span>Tu as un code reçu dans ton courrier Mail Club Sticky ?</span>
+              </label>
+
+              <form onSubmit={handleLaunchCode} className="flex gap-2">
+                <input
+                  id="visitor-code-input"
+                  type="text"
+                  value={gameCodeInput}
+                  onChange={(e) => {
+                    setGameCodeInput(e.target.value);
+                    if (codeError) setCodeError(null);
+                  }}
+                  placeholder="Code du jeu (ex: 178868)"
+                  className="flex-1 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                />
+                <button
+                  type="submit"
+                  disabled={!gameCodeInput.trim() || isCheckingCode}
+                  className="py-2.5 px-4 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <span>{isCheckingCode ? 'Vérification...' : 'Ouvrir'}</span>
+                </button>
+              </form>
+
+              {codeError && (
+                <div className="p-2.5 bg-[#FFF5F5] border border-[#F5C2C7] text-[#991B1B] text-xs rounded-xl font-medium">
+                  {codeError}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       </main>
 
       {/* 3. PIED DE PAGE */}
-      <Footer
-        onAdminClick={() => {
-          handleOpenAuth('login');
-        }}
-      />
+      <Footer onAdminClick={() => handleOpenAuth('login')} />
 
       {/* BOUTON REVENIR EN HAUT */}
       <ScrollToTopButton />
 
       {/* MODAL DE CONNEXION / INSCRIPTION */}
       {showAuthModal && (
-        <div 
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+        <div
+          className="fixed inset-0 bg-[#1E1B18]/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
           onClick={() => setShowAuthModal(false)}
         >
-          <div 
-            className="w-full max-w-md cursor-default"
-            onClick={e => e.stopPropagation()}
-          >
+          <div className="w-full max-w-md cursor-default" onClick={(e) => e.stopPropagation()}>
             <LoginScreen
               initialMode={authMode}
               onLogin={(email, isNewAccount, firstName) => {
@@ -426,7 +769,101 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* MODAL D'ACCÈS MAIL CLUB STICKY (AU CLIC SUR UN JEU RÉSERVÉ) */}
+      {lockedModalGame && (
+        <div
+          className="fixed inset-0 bg-[#1E1B18]/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
+          onClick={() => setLockedModalGame(null)}
+        >
+          <div
+            className="bg-white border border-[#E5DDD0] rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-xl space-y-5 cursor-default relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLockedModalGame(null)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#5C534A] hover:text-[#1E1B18] flex items-center justify-center cursor-pointer"
+              aria-label="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-2 pr-8">
+              <p className="text-xs font-semibold text-[#C83E4D]">
+                Réservé au Mail Club Sticky
+              </p>
+              <h3 className="font-editorial text-xl font-semibold text-[#1E1B18]">
+                {lockedModalGame.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Ce jeu est réservé aux membres du Mail Club Sticky. Connecte-toi avec ton compte membre ou saisis le code reçu dans ton courrier.
+              </p>
+            </div>
+
+            <form onSubmit={handleLaunchCode} className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5">
+              <label className="block text-xs font-semibold text-[#1E1B18]">
+                Tu as le code de ce jeu ?
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={gameCodeInput}
+                  onChange={(e) => {
+                    setGameCodeInput(e.target.value);
+                    if (codeError) setCodeError(null);
+                  }}
+                  placeholder="Ex: 178868"
+                  className="flex-1 bg-white border border-[#D6CEC2] rounded-lg px-3 py-2 text-xs font-semibold text-[#1E1B18] font-postal-mono uppercase focus:outline-none focus:border-[#532989]"
+                />
+                <button
+                  type="submit"
+                  disabled={!gameCodeInput.trim() || isCheckingCode}
+                  className="px-4 py-2 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  {isCheckingCode ? '...' : 'Ouvrir'}
+                </button>
+              </div>
+              {codeError && (
+                <p className="text-xs text-[#991B1B] font-medium">{codeError}</p>
+              )}
+            </form>
+
+            <div className="space-y-2.5">
+              {onOpenMailClub ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLockedModalGame(null);
+                    onOpenMailClub();
+                  }}
+                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Découvrir le Mail Club Sticky
+                </button>
+              ) : (
+                <a
+                  href="https://www.patreon.com/c/Stickyandkawaii62"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                >
+                  <span>Rejoindre le Mail Club Sticky</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('login')}
+                className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Déjà membre ? Me connecter
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-

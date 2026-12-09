@@ -78,11 +78,11 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
     {
       id: 'formule-mousquetaires',
       badge: 'Formule 02 · Complète',
-      name: 'Le Club des Mousquetaires',
+      name: 'Le Mail Club Sticky',
       priceLabel: '16 € / mois',
       billingNote: 'Frais d’envoi inclus · Sans engagement',
       description:
-        'L’expérience complète du Mail Club avec toute la papeterie collector et l’accès intégral aux jeux secrets.',
+        'L’expérience complète du Mail Club Sticky avec toute la papeterie collector et l’accès intégral aux jeux secrets.',
       imageUrl: formulaClubImg,
       contents: [
         'La Gazette imprimée complète et la lettre illustrée du mois',
@@ -90,8 +90,8 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
         '1 tirage d’art, marque-page ou surprise papeterie inédite',
         'Code secret donnant accès à tous les jeux du Salon des Jeux & au Bureau de Poste',
       ],
-      ctaLabel: 'Rejoindre le Club complet',
-      ctaUrl: 'https://www.patreon.com/cw/Stickyandkawaii62',
+      ctaLabel: 'Rejoindre le Mail Club Sticky',
+      ctaUrl: 'https://www.patreon.com/c/Stickyandkawaii62',
       highlighted: true,
     },
   ],

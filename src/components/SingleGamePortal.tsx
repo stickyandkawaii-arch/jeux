@@ -593,7 +593,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 title="Cliquer pour changer le type d'accès"
               >
                 <span>
-                  {game.accessType === 'members' ? '👑 Accès : Club' : game.accessType === 'subscribers' ? '⚔️ Accès : Abonnés' : '🌸 Accès : Gratuit'}
+                  {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : '🌸 Accès : Gratuit'}
                 </span>
               </button>
             )}
@@ -604,7 +604,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     ? 'bg-amber-100 text-amber-900 border border-amber-300' 
                     : 'bg-pink-50 text-[#E11D48] border border-pink-200'
                 }`}>
-                  {isSubscriber ? '⚔️ Abonné' : '🌸 Gratuit'}
+                  {isSubscriber ? '✉️ Mail Club Sticky' : '🌸 Compte gratuit'}
                 </span>
                 <span className="text-[11px] sm:text-sm font-black text-[#E11D48] bg-[#FFF0F3] px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-full border border-[#FECDD3] flex items-center gap-1.5 shadow-xs">
                   <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
@@ -691,7 +691,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   ? (isSubscriber ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-pink-50 text-[#E11D48] border border-pink-200')
                   : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
               }`}>
-                {currentUserEmail ? (isSubscriber ? '⚔️ Abonné' : '🌸 Gratuit') : '👤 Invité'}
+                {currentUserEmail ? (isSubscriber ? '✉️ Mail Club Sticky' : '🌸 Gratuit') : '👤 Invité'}
               </span>
             </div>
 
@@ -753,7 +753,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   }`}
                 >
                   <span>
-                    {game.accessType === 'members' ? '👑 Accès : Club' : game.accessType === 'subscribers' ? '⚔️ Accès : Abonnés' : '🌸 Accès : Gratuit'}
+                    {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : '🌸 Accès : Gratuit'}
                   </span>
                 </button>
               )}
@@ -818,79 +818,78 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             )}
           </div>
         ) : !isPublicGame(game) && !isSubscriber && !isUnlocked && !isAdminEmail(currentUserEmail) ? (
-          <div className="max-w-md w-full bg-white border border-[#FFE3E8] rounded-3xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in">
-            <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner border border-amber-200">
-              🔒
+          <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 shadow-sm text-center space-y-5 animate-fade-in font-postal-sans">
+            <div className="w-12 h-12 bg-[#FAF4EA] text-[#8F2432] rounded-xl flex items-center justify-center mx-auto border border-[#DFC9AE]">
+              <Lock className="w-5 h-5" />
             </div>
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase tracking-wider">
-                <span>⚔️ Club des Mousquetaires</span>
-              </div>
-              <h2 className="text-xl font-black text-slate-800">{game.title}</h2>
-              <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                Ce jeu est une aventure exclusive réservée aux abonnés du Club des Mousquetaires.
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-[#C83E4D]">
+                Réservé au Mail Club Sticky
+              </p>
+              <h2 className="font-editorial text-xl font-semibold text-[#1E1B18]">{game.title}</h2>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Ce jeu est réservé aux membres du Mail Club Sticky. Abonne-toi ou débloque-le avec le code reçu dans ton courrier.
               </p>
             </div>
 
             {/* Lightly blurred thumbnail preview */}
-            <div className="relative overflow-hidden rounded-2xl border border-stone-200 my-3">
-              <div className="blur-xs opacity-75 pointer-events-none scale-105">
+            <div className="relative overflow-hidden rounded-xl border border-[#E5DDD0] my-2">
+              <div className="blur-xs opacity-70 pointer-events-none">
                 <GameThumbnailVignette game={game} />
               </div>
-              <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-2xs flex items-center justify-center">
-                <span className="bg-white/95 text-slate-800 text-[11px] font-black px-3 py-1 rounded-full shadow-md flex items-center gap-1.5">
-                  <Lock className="w-3 h-3 text-amber-600" />
-                  <span>Contenu Réservé</span>
+              <div className="absolute inset-0 bg-[#1E1B18]/25 backdrop-blur-2xs flex items-center justify-center">
+                <span className="bg-white text-[#1E1B18] border border-[#E5DDD0] text-xs font-semibold px-3 py-1 rounded-lg shadow-xs flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>Membre Mail Club Sticky</span>
                 </span>
               </div>
             </div>
 
-            <div className="space-y-3 pt-2">
-              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 text-left">
-                <div className="text-[11px] font-black text-slate-700 mb-1 flex items-center gap-1.5">
-                  <span>📬</span>
-                  <span>Tu as le code de ce jeu ?</span>
+            <div className="space-y-3 pt-1">
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3.5 text-left">
+                <div className="text-xs font-semibold text-[#1E1B18] mb-1">
+                  Tu as reçu un code avec ton courrier ?
                 </div>
-                <p className="text-[10px] text-slate-500 font-medium mb-2.5">
-                  Entre ton code pour le débloquer définitivement sur ton compte et jouer immédiatement :
+                <p className="text-[11px] text-[#5C534A] mb-2.5">
+                  Saisis le code secret du pli pour ouvrir ce jeu immédiatement :
                 </p>
-                <form onSubmit={handleGateUnlock} className="flex gap-1.5">
+                <form onSubmit={handleGateUnlock} className="flex gap-2">
                   <input
                     type="text"
                     value={gateCodeInput}
                     onChange={e => setGateCodeInput(e.target.value)}
                     placeholder="Ex: 178868"
-                    className="flex-1 px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#FF758F] font-mono uppercase"
+                    className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
                   />
                   <button
                     type="submit"
                     disabled={isGateUnlocking || !gateCodeInput.trim()}
-                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
+                    className="px-3.5 py-2 bg-[#1E1B18] hover:bg-[#37322D] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0"
                   >
                     {isGateUnlocking ? "..." : "Valider"}
                   </button>
                 </form>
                 {gateUnlockError && (
-                  <div className="mt-2 text-[10px] font-bold text-rose-600">
-                    ⚠️ {gateUnlockError}
+                  <div className="mt-2 text-[11px] font-medium text-[#991B1B]">
+                    {gateUnlockError}
                   </div>
                 )}
               </div>
 
               <a
-                href="https://www.patreon.com/cw/Stickyandkawaii62"
+                href="https://www.patreon.com/c/Stickyandkawaii62"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-3 bg-[#FF758F] hover:bg-[#FF4D6D] text-white font-black rounded-xl text-xs sm:text-sm shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Découvrir le Club des Mousquetaires</span>
+                <span>Rejoindre le Mail Club Sticky</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
 
               {currentUserEmail ? (
                 <button
                   onClick={onLogout}
-                  className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold text-xs rounded-xl cursor-pointer transition-colors"
+                  className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#5C534A] font-semibold text-xs rounded-xl cursor-pointer transition-colors"
                 >
                   Changer de compte
                 </button>
@@ -900,18 +899,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     if (onOpenMemberDashboard) onOpenMemberDashboard();
                     else window.location.hash = '#login';
                   }}
-                  className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-colors"
+                  className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#1E1B18] font-semibold text-xs rounded-xl cursor-pointer transition-colors"
                 >
-                  Déjà abonné ? Me connecter
+                  Déjà membre du Mail Club ? Me connecter
                 </button>
               )}
 
               {onBackToPortal && (
                 <button
                   onClick={onBackToPortal}
-                  className="text-xs text-slate-400 hover:text-slate-600 font-bold underline pt-2 block mx-auto cursor-pointer"
+                  className="text-xs text-[#5C534A] hover:text-[#1E1B18] font-medium underline pt-1 block mx-auto cursor-pointer"
                 >
-                  Retour aux jeux publics gratuits
+                  Retourner au Salon des Jeux
                 </button>
               )}
             </div>
@@ -2094,52 +2093,42 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       </div>
     )}
 
-        {/* INVITATION À DÉCOUVRIR LE CLUB DES MOUSQUETAIRES (POUR LES JOUEURS EN DESSOUS DU JEU) */}
+        {/* INVITATION À REJOINDRE LE MAIL CLUB STICKY */}
         {!isSubscriber && (
-          <div className="mt-8 w-full max-w-4xl mx-auto bg-gradient-to-br from-white via-[#FFF5F7] to-[#FCE7F3]/70 border-2 border-[#FECDD3] rounded-[32px] p-6 sm:p-8 shadow-sm relative overflow-hidden">
-            {/* Background decorative soft glows */}
-            <div className="absolute -top-10 -right-10 w-44 h-44 rounded-full bg-[#FFE4E6]/50 blur-2xl pointer-events-none" />
-            <div className="absolute -bottom-10 -left-10 w-44 h-44 rounded-full bg-purple-100/40 blur-2xl pointer-events-none" />
-
-            <div className="relative flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-              {/* Snail Mascot badge */}
-              <div className="relative shrink-0">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl overflow-hidden border-4 border-white shadow-md bg-[#FFE4E6]">
+          <div className="mt-8 w-full max-w-4xl mx-auto bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 shadow-2xs font-postal-sans">
+            <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+              <div className="shrink-0">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]">
                   <img
                     src={snailMascotImg}
-                    alt="Mascotte Escargot Mousquetaire"
+                    alt="Mascotte Sticky & Kawaii"
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black shadow-xs border border-white flex items-center gap-1">
-                  ⭐ Club
-                </span>
               </div>
 
-              {/* Text content */}
               <div className="flex-1 space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#E11D48] rounded-full text-xs font-black border border-[#FECDD3] shadow-2xs">
-                  <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-                  <span>The Snail's Gazette • Club Postal Mensuel</span>
-                </div>
+                <p className="text-xs font-semibold text-[#C83E4D]">
+                  Le Mail Club Sticky · Courrier postal mensuel
+                </p>
 
-                <h3 className="text-xl sm:text-2xl font-black text-slate-800">
-                  Tu as aimé ce jeu ? Rejoins le Club des Mousquetaires !
+                <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18]">
+                  Tu as aimé ce jeu ? Rejoins le Mail Club Sticky !
                 </h3>
 
-                <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed max-w-xl">
-                  Chaque mois, les membres reçoivent par la poste une gazette illustrée originale, de nouveaux jeux exclusifs, des stickers et des surprises créatives dans leur boîte aux lettres !
+                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed max-w-xl">
+                  Chaque mois, les membres reçoivent par la poste une enveloppe illustrée, des stickers exclusifs, la gazette imprimée et l’accès complet à tous les jeux du salon.
                 </p>
 
                 <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-3">
                   <a
-                    href="https://www.patreon.com/cw/Stickyandkawaii62"
+                    href="https://www.patreon.com/c/Stickyandkawaii62"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 py-3 px-6 bg-[#FF758F] hover:bg-[#FF5277] text-white font-black rounded-2xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95 group"
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-5 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer"
                   >
-                    <Heart className="w-4 h-4 fill-white text-white group-hover:scale-110 transition-transform" />
-                    <span>Découvrir le Club & s'abonner</span>
+                    <Heart className="w-4 h-4" />
+                    <span>Rejoindre le Mail Club Sticky</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>
 
@@ -2147,10 +2136,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <button
                       type="button"
                       onClick={onBackToPortal}
-                      className="inline-flex items-center justify-center gap-1.5 py-3 px-5 bg-white hover:bg-stone-50 border border-stone-200 text-slate-700 font-extrabold rounded-2xl text-xs sm:text-sm shadow-2xs transition-all cursor-pointer active:scale-95"
+                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer"
                     >
-                      <Home className="w-4 h-4 text-purple-600" />
-                      <span>Retourner à l'accueil</span>
+                      <Home className="w-4 h-4 text-[#532989]" />
+                      <span>Retourner au Salon</span>
                     </button>
                   )}
                 </div>

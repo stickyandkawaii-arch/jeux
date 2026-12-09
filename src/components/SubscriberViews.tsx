@@ -66,12 +66,12 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
             <div className="min-w-0 flex flex-col justify-center">
               <span className="font-extrabold text-slate-800 block text-base sm:text-sm leading-tight truncate">Salon des Jeux</span>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className={`inline-flex items-center w-fit text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shadow-2xs ${
+                <span className={`inline-flex items-center w-fit text-[10px] font-semibold px-2.5 py-0.5 rounded-md whitespace-nowrap border ${
                   isSubscriber 
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300' 
-                    : 'bg-pink-50 text-[#E11D48] border border-pink-200'
+                    ? 'bg-[#FAF4EA] text-[#8F2432] border-[#DFC9AE]' 
+                    : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
                 }`}>
-                  {isSubscriber ? '⚔️ Abonné Club' : '🌸 Non abonné'}
+                  {isSubscriber ? 'Membre Mail Club Sticky' : 'Compte gratuit'}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-bold text-[#E11D48] truncate">{currentUserEmail}</span>
               </div>
@@ -291,7 +291,7 @@ export const LoginScreen: React.FC<{
         accounts[trimmedEmail] = trimmedPwd;
         localStorage.setItem('gazette_registered_users', JSON.stringify(accounts));
         
-        // Sync subscriber to server
+        // Sync new free member account to server (Mail Club Sticky access stays false unless granted/subscribed)
         fetch('/api/subscribers', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -299,8 +299,8 @@ export const LoginScreen: React.FC<{
             subscriber: {
               email: trimmedEmail,
               firstName: firstName.trim() || undefined,
-              role: 'subscriber',
-              isSubscriber: true,
+              role: 'member',
+              isSubscriber: false,
               lastActive: Date.now()
             }
           })
@@ -400,37 +400,35 @@ export const LoginScreen: React.FC<{
   };
 
   return (
-    <div className={`${onClose ? 'w-full flex items-center justify-center p-0' : 'min-h-screen bg-[#F5EEFE] flex items-center justify-center p-4'} font-sans text-slate-800 relative`}>
-      <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-8 shadow-md border border-[#FFE3E8] text-center relative overflow-hidden">
+    <div className={`${onClose ? 'w-full flex items-center justify-center p-0' : 'min-h-screen bg-[#FAF7F2] flex items-center justify-center p-4'} font-postal-sans text-[#1E1B18] relative`}>
+      <div className="max-w-md w-full bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#E5DDD0] text-center relative overflow-hidden">
         {/* CLOSE BUTTON IF MODAL */}
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-black transition-colors cursor-pointer z-10"
+            className="absolute top-4 right-4 w-8 h-8 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#5C534A] hover:text-[#1E1B18] flex items-center justify-center text-sm font-semibold transition-colors cursor-pointer z-10"
             title="Fermer"
           >
             ✕
           </button>
         )}
 
-        {/* DECORATIVE CORNER BADGE */}
-        <div className="absolute -top-10 -right-10 w-28 h-28 bg-[#FFE4E6] rounded-full blur-xl opacity-60 pointer-events-none"></div>
-
         {/* MODE TOGGLE TABS */}
-        <div className="flex bg-[#FFF0F3] p-1 rounded-2xl border border-[#FECDD3] mb-6">
+        <div className="flex bg-[#FAF7F2] p-1 rounded-xl border border-[#E5DDD0] mb-6 mt-1">
           <button
             type="button"
             onClick={() => {
               setMode('signup');
               setAuthError(null);
             }}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               mode === 'signup'
-                ? 'bg-[#FF758F] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1E1B18] text-white'
+                : 'text-[#5C534A] hover:text-[#1E1B18]'
             }`}
           >
-            🌸 Créer mon compte gratuit
+            Créer un compte
           </button>
           <button
             type="button"
@@ -438,63 +436,60 @@ export const LoginScreen: React.FC<{
               setMode('login');
               setAuthError(null);
             }}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               mode === 'login'
-                ? 'bg-[#FF758F] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1E1B18] text-white'
+                : 'text-[#5C534A] hover:text-[#1E1B18]'
             }`}
           >
-            🔑 Me connecter
+            Me connecter
           </button>
         </div>
 
-        <h1 className="text-xl sm:text-2xl font-black text-slate-800 mb-1.5">
-          {mode === 'signup' ? "Création de compte gratuit" : "Connexion à ton espace"}
+        <h1 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] mb-1.5">
+          {mode === 'signup' ? "Créer un compte joueur" : "Connexion à ton espace"}
         </h1>
-        <p className="text-slate-500 text-xs font-medium mb-5 leading-relaxed">
+        <p className="text-[#5C534A] text-xs font-normal mb-5 leading-relaxed">
           {mode === 'signup' 
-            ? "Crée ton compte gratuitement pour sauvegarder tes jeux préférés, conserver ta progression et tes scores."
-            : "Saisis tes identifiants pour retrouver ta progression, tes jeux favoris et ton historique."
+            ? "Enregistre tes favoris, suis tes scores et débloque tes jeux grâce à tes codes courrier."
+            : "Retrouve tes jeux favoris, ton historique de parties et ton accès Mail Club Sticky."
           }
         </p>
 
-        {/* EMAIL & PASSWORD FORM (DEFAULT PRIMARY METHOD) */}
+        {/* EMAIL & PASSWORD FORM */}
         <form onSubmit={handleFormSubmit} className="space-y-3 text-left">
           {authError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-[#E11D48] text-xs font-bold leading-relaxed animate-fade-in">
-              <div className="flex items-start gap-2">
-                <span className="shrink-0 text-sm">⚠️</span>
-                <span>{authError}</span>
-              </div>
+            <div className="p-3 bg-[#FFF5F5] border border-[#F5C2C7] rounded-xl text-[#991B1B] text-xs font-medium leading-relaxed animate-fade-in">
+              {authError}
             </div>
           )}
 
           {mode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-black text-slate-700 uppercase tracking-wider mb-1">
-                Ton Prénom <span className="text-slate-400 font-normal lowercase">(optionnel)</span>
+              <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
+                Prénom <span className="text-[#5C534A] font-normal">(optionnel)</span>
               </label>
               <input
                 type="text"
                 value={firstName}
                 onChange={e => setFirstName(e.target.value)}
                 placeholder="Ex : Camille"
-                className="w-full bg-[#FFFBFB] border border-[#FFE3E8] rounded-2xl px-3.5 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#FF758F] text-xs font-bold transition-all"
+                className="w-full bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none focus:border-[#532989] text-xs font-medium transition-colors"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-[11px] font-black text-slate-700 uppercase tracking-wider mb-1 flex items-center justify-between">
-              <span>Adresse Email</span>
+            <label className="block text-xs font-semibold text-[#1E1B18] mb-1 flex items-center justify-between">
+              <span>Adresse e-mail</span>
               {isAdminEmail(email) && (
-                <span className="text-[10px] text-purple-600 font-extrabold flex items-center gap-1">
-                  👑 Compte Administrateur
+                <span className="text-[11px] text-[#532989] font-semibold">
+                  Studio Admin
                 </span>
               )}
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <User className="w-4 h-4 text-[#8A8177] absolute left-3.5 top-3" />
               <input
                 type="email"
                 value={email}
@@ -503,10 +498,10 @@ export const LoginScreen: React.FC<{
                   if (authError) setAuthError(null);
                 }}
                 placeholder="ton.email@domaine.com"
-                className={`w-full bg-[#FFFBFB] rounded-2xl px-3.5 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:outline-none text-xs font-bold transition-all ${
+                className={`w-full bg-[#FAF7F2] rounded-xl px-3.5 py-2.5 pl-10 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none text-xs font-medium transition-colors ${
                   isAdminEmail(email)
-                    ? 'border-2 border-purple-400 focus:border-purple-600 bg-purple-50/20'
-                    : 'border border-[#FFE3E8] focus:border-[#FF758F]'
+                    ? 'border border-[#532989] bg-[#F5EEFE]/40'
+                    : 'border border-[#D6CEC2] focus:border-[#532989]'
                 }`}
                 required
               />
@@ -514,16 +509,16 @@ export const LoginScreen: React.FC<{
           </div>
 
           <div>
-            <label className="block text-[11px] font-black text-slate-700 uppercase tracking-wider mb-1 flex items-center justify-between">
+            <label className="block text-xs font-semibold text-[#1E1B18] mb-1 flex items-center justify-between">
               <span>{isAdminEmail(email) ? "Mot de passe Administrateur" : "Mot de passe"}</span>
               {isAdminEmail(email) && (
-                <span className="text-[10px] text-amber-600 font-bold">
-                  🔒 Code Secret Requis
+                <span className="text-[11px] text-[#8F2432] font-medium">
+                  Requis
                 </span>
               )}
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-[#8A8177] absolute left-3.5 top-3" />
               <input
                 type="password"
                 value={password}
@@ -531,11 +526,11 @@ export const LoginScreen: React.FC<{
                   setPassword(e.target.value);
                   if (authError) setAuthError(null);
                 }}
-                placeholder={isAdminEmail(email) ? "Entre le mot de passe admin..." : "••••••••"}
-                className={`w-full bg-[#FFFBFB] rounded-2xl px-3.5 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:outline-none text-xs font-bold transition-all ${
+                placeholder={isAdminEmail(email) ? "Mot de passe admin..." : "••••••••"}
+                className={`w-full bg-[#FAF7F2] rounded-xl px-3.5 py-2.5 pl-10 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none text-xs font-medium transition-colors ${
                   isAdminEmail(email)
-                    ? 'border-2 border-purple-400 focus:border-purple-600 bg-purple-50/20'
-                    : 'border border-[#FFE3E8] focus:border-[#FF758F]'
+                    ? 'border border-[#532989] bg-[#F5EEFE]/40'
+                    : 'border border-[#D6CEC2] focus:border-[#532989]'
                 }`}
                 required
               />
@@ -545,39 +540,39 @@ export const LoginScreen: React.FC<{
           <button
             type="submit"
             disabled={isLoggingIn}
-            className={`w-full py-3 text-white font-extrabold rounded-2xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 text-xs sm:text-sm mt-3 disabled:opacity-50 ${
+            className={`w-full py-3 text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm mt-3 disabled:opacity-50 ${
               isAdminEmail(email)
-                ? 'bg-purple-600 hover:bg-purple-700'
-                : 'bg-[#FF758F] hover:bg-[#FF5277]'
+                ? 'bg-[#532989] hover:bg-[#411F6E]'
+                : 'bg-[#C83E4D] hover:bg-[#A9313F]'
             }`}
           >
             {isLoggingIn ? (
               <span className="flex items-center gap-1.5 justify-center">
                 <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                <span>Vérification sécurisée...</span>
+                <span>Vérification...</span>
               </span>
             ) : (
               <span>
                 {isAdminEmail(email)
-                  ? "👑 Déverrouiller le Studio Admin"
-                  : mode === 'signup' ? "🌸 Créer mon compte gratuit" : "🔑 Se connecter"}
+                  ? "Ouvrir le Studio Admin"
+                  : mode === 'signup' ? "Créer mon compte gratuit" : "Me connecter"}
               </span>
             )}
           </button>
 
           {mode === 'signup' && (
-            <p className="text-center text-[10px] text-slate-400 font-medium pt-1">
-              ✓ Inscription 100% gratuite • Accès instantané à tous les jeux
+            <p className="text-center text-[11px] text-[#5C534A] pt-1 leading-relaxed">
+              Compte joueur gratuit pour les jeux publics. Les jeux exclusifs sont inclus dans le Mail Club Sticky.
             </p>
           )}
         </form>
 
         {/* GOOGLE NATIVE BUTTON */}
-        <div className="mt-4 pt-3 border-t border-stone-100">
+        <div className="mt-4 pt-3 border-t border-[#E5DDD0]">
           <div className="flex items-center my-2 mb-3">
-            <div className="flex-1 border-t border-stone-200"></div>
-            <span className="px-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">ou avec Google</span>
-            <div className="flex-1 border-t border-stone-200"></div>
+            <div className="flex-1 border-t border-[#E5DDD0]"></div>
+            <span className="px-3 text-[11px] font-semibold text-[#5C534A] uppercase tracking-wider">ou avec Google</span>
+            <div className="flex-1 border-t border-[#E5DDD0]"></div>
           </div>
 
           <GoogleNativeButton

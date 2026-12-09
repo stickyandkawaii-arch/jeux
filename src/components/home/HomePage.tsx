@@ -91,6 +91,8 @@ interface HomePageProps {
   onSwitchToPostOffice: () => void;
   onSwitchToMailClub: () => void;
   onSwitchToAdvent?: () => void;
+  onSwitchToShop?: () => void;
+  onOpenShopBV?: () => void;
   onOpenLoginModal: () => void;
 }
 
@@ -938,6 +940,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   onSwitchToPostOffice,
   onSwitchToMailClub,
   onSwitchToAdvent,
+  onSwitchToShop,
+  onOpenShopBV,
   onOpenLoginModal,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
@@ -6075,6 +6079,25 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Personnaliser &amp; réorganiser la page</span>
                     </button>
+                    {onSwitchToShop && (
+                      <button
+                        type="button"
+                        onClick={onSwitchToShop}
+                        className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5 text-[#C83E4D]" />
+                        <span>Boutique (aperçu)</span>
+                      </button>
+                    )}
+                    {onOpenShopBV && (
+                      <button
+                        type="button"
+                        onClick={onOpenShopBV}
+                        className="px-3 py-1.5 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <span>Bureau Admin (BV)</span>
+                      </button>
+                    )}
                   </>
                 )}
               </div>

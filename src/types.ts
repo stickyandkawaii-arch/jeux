@@ -116,7 +116,7 @@ export interface GameItem {
   createdAt: number;
   updatedAt?: number;
   accessType?: 'public' | 'members' | 'subscribers'; // 'public' = Gratuit, 'subscribers' = Exclusif abonnés
-  isClubGame?: boolean; // Filtre indépendant : jeu faisant partie du Club des Mousquetaires (peut être gratuit ou abonnés)
+  isClubGame?: boolean; // Filtre indépendant : jeu inclus dans le Mail Club Sticky (peut être gratuit ou abonnés)
   releaseDate?: string; // Date de publication planifiée (ex: '2026-09-20' ou format ISO)
   isDraft?: boolean; // Si vrai, le jeu est en mode brouillon
   featuredInHome?: boolean; // Mise en avant à la une sur l'accueil
@@ -634,4 +634,196 @@ export interface HomePageSettings {
   updatedAt?: number;
 }
 
+export type ContactTopic = 'commande' | 'mailclub' | 'jeux' | 'pro' | 'autre';
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  topic: ContactTopic;
+  orderNumber?: string;
+  subject: string;
+  message: string;
+  status: 'new' | 'replied';
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface ContactFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface ContactPageSettings {
+  showHeroIntro?: boolean;
+  heroEyebrow?: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  formTitle?: string;
+  formSubtitle?: string;
+  formResponseNote?: string;
+  atelierImageUrl?: string;
+  hideAtelierImage?: boolean;
+  atelierCaption?: string;
+  coordinatesTitle?: string;
+  coordinatesSubtitle?: string;
+  directEmail: string;
+  responseHoursText?: string;
+  locationText?: string;
+  showFaq?: boolean;
+  faqTitle?: string;
+  faqSubtitle?: string;
+  faqItems: ContactFaqItem[];
+  updatedAt?: number;
+}
+
+export type ShopCollectionCategory =
+  | 'collections_actuelles'
+  | 'anciennes_collections'
+  | 'hors_collections';
+
+export type ShopShippingZone = 'FR' | 'EU' | 'WORLD';
+
+export type ShopOrderStatus =
+  | 'pending_payment'
+  | 'paid_to_prepare'
+  | 'preparing'
+  | 'shipped'
+  | 'cancelled'
+  | 'refunded';
+
+export interface ShopProductVariant {
+  id: string;
+  label: string;
+  priceCents?: number;
+  stock: number;
+  sku?: string;
+}
+
+export interface ShopProduct {
+  id: string;
+  slug: string;
+  sku?: string;
+  name: string;
+  shortDescription?: string;
+  description: string;
+  category: ShopCollectionCategory;
+  isNew?: boolean;
+  featured?: boolean;
+  status: 'active' | 'draft' | 'archived';
+  priceCents: number;
+  compareAtPriceCents?: number;
+  tagColor?: HomeTagColor;
+  badgeLabel?: string;
+  imageUrl: string;
+  galleryUrls?: string[];
+  weightGrams?: number;
+  stock: number;
+  lowStockThreshold?: number;
+  variants?: ShopProductVariant[];
+  sumupSourceUrl?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopShippingRule {
+  id: string;
+  name: string;
+  description?: string;
+  zone: ShopShippingZone;
+  carrier?: string;
+  priceCents: number;
+  freeThresholdCents?: number;
+  minOrderCents?: number;
+  maxWeightGrams?: number;
+  estimatedDays?: string;
+  active: boolean;
+}
+
+export interface ShopPromoCode {
+  id: string;
+  code: string;
+  description?: string;
+  discountType: 'percent' | 'fixed';
+  value: number;
+  minSubtotalCents?: number;
+  expiresAt?: number;
+  maxUses?: number;
+  usedCount: number;
+  active: boolean;
+  createdAt: number;
+}
+
+export interface ShopStoreSettings {
+  storeName: string;
+  currency: string;
+  lowStockDefaultThreshold: number;
+  freeShippingGlobalThresholdCents?: number;
+  orderConfirmationNote?: string;
+  sumupStatementDescriptor?: string;
+  sumupTestMode?: boolean;
+  shippingRules: ShopShippingRule[];
+  promoCodes: ShopPromoCode[];
+  updatedAt?: number;
+}
+
+export interface ShopCartItem {
+  productId: string;
+  variantId?: string;
+  quantity: number;
+}
+
+export interface ShopCustomerAddress {
+  fullName: string;
+  email: string;
+  phone?: string;
+  addressLine1: string;
+  addressLine2?: string;
+  postalCode: string;
+  city: string;
+  countryCode: 'FR' | 'BE' | 'CH' | 'LU' | 'EU' | 'WORLD';
+  customerNote?: string;
+}
+
+export interface ShopOrderItem {
+  productId: string;
+  variantId?: string;
+  variantLabel?: string;
+  name: string;
+  sku?: string;
+  imageUrl?: string;
+  unitPriceCents: number;
+  quantity: number;
+  lineTotalCents: number;
+}
+
+export interface ShopOrder {
+  id: string;
+  orderNumber: string;
+  items: ShopOrderItem[];
+  subtotalCents: number;
+  discountCents: number;
+  promoCode?: string;
+  shippingRuleId?: string;
+  shippingLabel: string;
+  shippingCents: number;
+  totalCents: number;
+  currency: string;
+  customer: ShopCustomerAddress;
+  paymentProvider: 'sumup';
+  sumupCheckoutId?: string;
+  sumupCheckoutReference?: string;
+  sumupTransactionId?: string;
+  sumupTransactionCode?: string;
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
+  fulfillmentStatus: ShopOrderStatus;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  adminNotes?: string;
+  isTestOrder?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  paidAt?: number;
+}
 

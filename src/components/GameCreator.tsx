@@ -95,8 +95,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
 
   React.useEffect(() => {
     if (showNotifyModal) {
-      setEditedSubject(`[Club des Mousquetaires] ${isEditing ? 'Un jeu a été mis à jour' : 'Nouveau jeu disponible'} : ${title || 'Nouveau jeu'}`);
-      setEditedMessage(`Bonjour à tous les Mousquetaires !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans la salle de jeux du Club des Mousquetaires !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder à la salle de jeux : ${getPublicBaseUrl().replace(/\/$/, '')}\n\nÀ très vite sur The Snail's Gazette !`);
+      setEditedSubject(`[Mail Club Sticky] ${isEditing ? 'Un jeu a été mis à jour' : 'Nouveau jeu disponible'} : ${title || 'Nouveau jeu'}`);
+      setEditedMessage(`Bonjour aux membres du Mail Club Sticky !\n\nLe jeu "${title || 'Nouveau jeu'}" est désormais ${isEditing ? 'mis à jour et disponible' : 'disponible'} dans le Salon des Jeux !\n\nDescription : ${description || 'Rejoignez-nous pour y jouer dès maintenant !'}\n\n👉 Accéder au Salon des Jeux : ${getPublicBaseUrl().replace(/\/$/, '')}\n\nÀ très vite sur Sticky & Kawaii !`);
       setIsSendingNotification(false);
       setNotificationSuccess(null);
       setNotificationError(null);
@@ -1623,13 +1623,13 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      <span>⚔️ Exclusif Abonnés</span>
-                      <span className="text-[10px] text-slate-500 font-normal hidden sm:inline">(Compte requis)</span>
+                      <span>💌 Réservé Mail Club Sticky</span>
+                      <span className="text-[10px] text-slate-500 font-normal hidden sm:inline">(Membre requis)</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Filtre Club des Mousquetaires (Option à part) */}
+                {/* Filtre Mail Club Sticky (Option à part) */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1640,11 +1640,11 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                         : 'bg-white text-slate-600 border-slate-300 hover:bg-rose-50'
                     }`}
                   >
-                    <span>👑 Filtre Club des Mousquetaires :</span>
+                    <span>💌 Sélection Mail Club Sticky :</span>
                     <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-black ${
                       isClubGame ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700'
                     }`}>
-                      {isClubGame ? 'Activé (Visible dans le Club)' : 'Inactif'}
+                      {isClubGame ? 'Activé (Inclus dans le Mail Club)' : 'Inactif'}
                     </span>
                   </button>
                 </div>

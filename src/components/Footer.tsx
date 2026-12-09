@@ -19,7 +19,21 @@ export const Footer: React.FC<FooterProps> = ({ onAdminClick }) => {
         
         {/* HORIZONTAL LINKS AS IN SCREENSHOT */}
         <nav className="flex items-center justify-center flex-wrap gap-x-8 sm:gap-x-12 gap-y-3 text-sm text-center">
-          {links.map((link) => (
+          <a
+            href="#contact"
+            onClick={(e) => {
+              e.preventDefault();
+              if ((window as any).__onOpenContact) {
+                (window as any).__onOpenContact();
+              } else {
+                window.location.hash = '#contact';
+              }
+            }}
+            className="text-[#2D2538] hover:text-[#5B2E91] hover:underline transition-colors leading-snug font-normal cursor-pointer"
+          >
+            Me contacter
+          </a>
+          {links.slice(1).map((link) => (
             <a
               key={link.label}
               href={link.href}

@@ -10,6 +10,7 @@ export interface OfficialShopHeaderProps {
   onOpenPostOffice?: () => void;
   onOpenAdvent?: () => void;
   onOpenHome?: () => void;
+  onOpenContact?: () => void;
 }
 
 export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
@@ -43,8 +44,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   currentUserEmail,
   isSubscriber,
   onOpenMailClub,
-  onOpenAdvent,
   onOpenHome,
+  onOpenContact,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
@@ -62,15 +63,15 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     }
   };
 
-  const handleGoAdvent = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleGoContact = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     setMobileMenuOpen(false);
-    if (onOpenAdvent) {
-      onOpenAdvent();
-    } else if ((window as any).__onOpenAdvent) {
-      (window as any).__onOpenAdvent();
+    if (onOpenContact) {
+      onOpenContact();
+    } else if ((window as any).__onOpenContact) {
+      (window as any).__onOpenContact();
     } else {
-      window.location.hash = '#avent';
+      window.location.hash = '#contact';
     }
   };
 
@@ -187,14 +188,6 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           ACCUEIL
         </a>
 
-        <a
-          href="https://jeux.stickyandkawaii.eu/#avent"
-          onClick={handleGoAdvent}
-          className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
-        >
-          CALENDRIER DE L'AVENT
-        </a>
-
         {/* BOUTIQUE WITH SUBMENU */}
         <div className="relative group">
           <a
@@ -245,7 +238,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         </a>
 
         <a
-          href="https://stickyandkawaii.eu/contact"
+          href="#contact"
+          onClick={handleGoContact}
           className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           ME CONTACTER
@@ -320,14 +314,6 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </button>
 
           <a
-            href="https://jeux.stickyandkawaii.eu/#avent"
-            onClick={handleGoAdvent}
-            className="block py-2.5 px-3 rounded-xl bg-[#FFF0F6] hover:bg-[#FFE4EF] text-[#BE185D] border border-[#F9A8D4] font-bold"
-          >
-            CALENDRIER DE L’AVENT 🎄
-          </a>
-
-          <a
             href="https://blog.stickyandkawaii.eu"
             target="_parent"
             className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
@@ -335,7 +321,8 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             BLOG
           </a>
           <a
-            href="https://stickyandkawaii.eu/contact"
+            href="#contact"
+            onClick={handleGoContact}
             className="block py-2 px-3 rounded-lg hover:bg-white text-stone-800"
           >
             ME CONTACTER

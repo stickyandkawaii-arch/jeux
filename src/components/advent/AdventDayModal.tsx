@@ -278,7 +278,7 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
                   {dayItem.title}
                 </h4>
                 <p className="text-sm text-[#5C534A] leading-relaxed max-w-md mx-auto">
-                  Cette case du calendrier est réservée aux membres du Club des Mousquetaires. Connecte-toi pour découvrir la surprise du jour.
+                  Cette case du calendrier est réservée aux membres du Mail Club Sticky. Connecte-toi pour découvrir la surprise du jour.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">

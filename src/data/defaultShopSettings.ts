@@ -1,0 +1,284 @@
+import {
+  ShopCollectionCategory,
+  ShopOrderStatus,
+  ShopProduct,
+  ShopPromoCode,
+  ShopShippingRule,
+  ShopShippingZone,
+  ShopStoreSettings,
+} from '../types';
+
+/**
+ * Intentionally empty by default: no fabricated or mock products are ever created.
+ * Real products come from the Admin BV (manual creation or SumUp CSV/URL import).
+ */
+export const DEFAULT_SHOP_PRODUCTS: ShopProduct[] = [];
+
+export const SHOP_CATEGORY_LABELS: Record<
+  ShopCollectionCategory,
+  { label: string; shortLabel: string; description: string }
+> = {
+  collections_actuelles: {
+    label: 'Collections actuelles',
+    shortLabel: 'Collections actuelles',
+    description:
+      'Les planches de stickers, blocs-notes, cartes postales et créations de saison actuellement disponibles à l’atelier.',
+  },
+  anciennes_collections: {
+    label: 'Anciennes collections',
+    shortLabel: 'Anciennes collections',
+    description:
+      'Les éditions précédentes et trésors d’archives encore en stock en quantités limitées.',
+  },
+  hors_collections: {
+    label: 'Hors collections',
+    shortLabel: 'Hors collections',
+    description:
+      'Les essentiels intemporels, papeterie permanente, accessoires d’atelier et cartes cadeaux.',
+  },
+};
+
+export const ORDER_STATUS_META: Record<
+  ShopOrderStatus,
+  { label: string; colorClass: string }
+> = {
+  pending_payment: {
+    label: 'Paiement en attente',
+    colorClass: 'text-amber-800 bg-amber-50 border-amber-200',
+  },
+  paid_to_prepare: {
+    label: 'Payée · À préparer',
+    colorClass: 'text-[#C83E4D] bg-rose-50 border-rose-200',
+  },
+  preparing: {
+    label: 'En préparation',
+    colorClass: 'text-[#532989] bg-purple-50 border-purple-200',
+  },
+  shipped: {
+    label: 'Expédiée',
+    colorClass: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+  },
+  cancelled: {
+    label: 'Annulée',
+    colorClass: 'text-[#5C534A] bg-stone-100 border-stone-200',
+  },
+  refunded: {
+    label: 'Remboursée',
+    colorClass: 'text-stone-700 bg-stone-100 border-stone-300',
+  },
+};
+
+export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
+  {
+    id: 'ship-fr-lettre',
+    name: 'Lettre suivie · France',
+    description: 'Enveloppe cartonnée protectrice avec numéro de suivi La Poste (stickers & cartes jusqu’à 250g).',
+    zone: 'FR',
+    carrier: 'La Poste',
+    priceCents: 350,
+    freeThresholdCents: 4500,
+    maxWeightGrams: 250,
+    estimatedDays: '2 à 4 jours ouvrés',
+    active: true,
+  },
+  {
+    id: 'ship-fr-colissimo',
+    name: 'Colissimo Suivi · France',
+    description: 'Colis suivi remis sans signature à domicile pour les commandes volumineuses ou fragiles.',
+    zone: 'FR',
+    carrier: 'Colissimo',
+    priceCents: 690,
+    freeThresholdCents: 6500,
+    estimatedDays: '2 à 3 jours ouvrés',
+    active: true,
+  },
+  {
+    id: 'ship-eu-suivi',
+    name: 'Envoi Suivi · Europe & Suisse',
+    description: 'Expédition suivie vers l’Union Européenne, la Belgique, le Luxembourg et la Suisse.',
+    zone: 'EU',
+    carrier: 'La Poste Internationale',
+    priceCents: 990,
+    freeThresholdCents: 8500,
+    estimatedDays: '4 à 8 jours ouvrés',
+    active: true,
+  },
+  {
+    id: 'ship-world-suivi',
+    name: 'Envoi Suivi · International',
+    description: 'Expédition internationale avec suivi hors Europe.',
+    zone: 'WORLD',
+    carrier: 'La Poste Internationale',
+    priceCents: 1490,
+    estimatedDays: '7 à 14 jours ouvrés',
+    active: true,
+  },
+];
+
+export const DEFAULT_SHOP_SETTINGS: ShopStoreSettings = {
+  storeName: 'Boutique Sticky & Kawaii',
+  currency: 'EUR',
+  lowStockDefaultThreshold: 3,
+  freeShippingGlobalThresholdCents: 4500,
+  orderConfirmationNote:
+    'Merci pour ta commande ! Chaque pli est préparé à la main avec soin à notre atelier de Calais.',
+  sumupStatementDescriptor: 'STICKY AND KAWAII',
+  sumupTestMode: true,
+  shippingRules: DEFAULT_SHIPPING_RULES,
+  promoCodes: [],
+};
+
+export function formatPriceCents(cents: number, currency: string = 'EUR'): string {
+  const safe = Number.isFinite(cents) ? cents / 100 : 0;
+  try {
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: currency || 'EUR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(safe);
+  } catch (e) {
+    return `${safe.toFixed(2).replace('.', ',')} €`;
+  }
+}
+
+export function slugifyProductName(name: string): string {
+  return String(name || 'produit')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || 'produit';
+}
+
+export function getZoneFromCountryCode(countryCode: string): ShopShippingZone {
+  const c = (countryCode || 'FR').toUpperCase();
+  if (c === 'FR') return 'FR';
+  if (['BE', 'CH', 'LU', 'EU'].includes(c)) return 'EU';
+  return 'WORLD';
+}
+
+export function getEffectiveProductUnitPrice(
+  product: ShopProduct,
+  variantId?: string
+): number {
+  if (variantId && Array.isArray(product.variants)) {
+    const v = product.variants.find((item) => item.id === variantId);
+    if (v && typeof v.priceCents === 'number' && v.priceCents > 0) {
+      return v.priceCents;
+    }
+  }
+  return Math.max(0, Math.round(product.priceCents || 0));
+}
+
+export function getEffectiveProductStock(
+  product: ShopProduct,
+  variantId?: string
+): number {
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    if (variantId) {
+      const v = product.variants.find((item) => item.id === variantId);
+      return v ? Math.max(0, Math.round(v.stock || 0)) : 0;
+    }
+    return product.variants.reduce((sum, v) => sum + Math.max(0, Math.round(v.stock || 0)), 0);
+  }
+  return Math.max(0, Math.round(product.stock || 0));
+}
+
+export function getEligibleShippingRules(
+  rules: ShopShippingRule[],
+  countryCode: string,
+  subtotalAfterDiscountCents: number,
+  totalWeightGrams: number
+): ShopShippingRule[] {
+  const zone = getZoneFromCountryCode(countryCode);
+  return (rules || []).filter((rule) => {
+    if (!rule.active) return false;
+    if (rule.zone !== zone) return false;
+    if (
+      typeof rule.minOrderCents === 'number' &&
+      rule.minOrderCents > 0 &&
+      subtotalAfterDiscountCents < rule.minOrderCents
+    ) {
+      return false;
+    }
+    if (
+      typeof rule.maxWeightGrams === 'number' &&
+      rule.maxWeightGrams > 0 &&
+      totalWeightGrams > rule.maxWeightGrams
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function computeRuleShippingCents(
+  rule: ShopShippingRule | undefined,
+  subtotalAfterDiscountCents: number,
+  globalFreeThresholdCents?: number
+): number {
+  if (!rule) return 0;
+  if (
+    rule.zone === 'FR' &&
+    typeof globalFreeThresholdCents === 'number' &&
+    globalFreeThresholdCents > 0 &&
+    subtotalAfterDiscountCents >= globalFreeThresholdCents &&
+    rule.priceCents <= 690
+  ) {
+    return 0;
+  }
+  if (
+    typeof rule.freeThresholdCents === 'number' &&
+    rule.freeThresholdCents > 0 &&
+    subtotalAfterDiscountCents >= rule.freeThresholdCents
+  ) {
+    return 0;
+  }
+  return Math.max(0, Math.round(rule.priceCents || 0));
+}
+
+export function evaluatePromoCode(
+  rawCode: string,
+  promoCodes: ShopPromoCode[],
+  subtotalCents: number
+): { valid: boolean; promo?: ShopPromoCode; discountCents: number; error?: string } {
+  const clean = (rawCode || '').trim().toUpperCase();
+  if (!clean) {
+    return { valid: false, discountCents: 0, error: 'Saisissez un code promo.' };
+  }
+  const found = (promoCodes || []).find(
+    (p) => p.code.trim().toUpperCase() === clean
+  );
+  if (!found || !found.active) {
+    return { valid: false, discountCents: 0, error: 'Ce code promo n’est pas valide ou n’est plus actif.' };
+  }
+  if (found.expiresAt && Date.now() > found.expiresAt) {
+    return { valid: false, discountCents: 0, error: 'Ce code promo a expiré.' };
+  }
+  if (
+    typeof found.maxUses === 'number' &&
+    found.maxUses > 0 &&
+    (found.usedCount || 0) >= found.maxUses
+  ) {
+    return { valid: false, discountCents: 0, error: 'Ce code promo a atteint sa limite d’utilisations.' };
+  }
+  if (
+    typeof found.minSubtotalCents === 'number' &&
+    found.minSubtotalCents > 0 &&
+    subtotalCents < found.minSubtotalCents
+  ) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: `Ce code nécessite un panier d’au moins ${formatPriceCents(found.minSubtotalCents)}.`,
+    };
+  }
+  const rawDiscount =
+    found.discountType === 'percent'
+      ? Math.round((subtotalCents * Math.min(100, Math.max(0, found.value))) / 100)
+      : Math.max(0, Math.round(found.value));
+  const discountCents = Math.min(subtotalCents, rawDiscount);
+  return { valid: true, promo: found, discountCents };
+}

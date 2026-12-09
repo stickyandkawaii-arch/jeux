@@ -20,6 +20,11 @@ const ADVENT_LOGS_FILE = path.join(process.cwd(), "shared_advent_logs.json");
 const ADVENT_SETTINGS_FILE = path.join(process.cwd(), "shared_advent_settings.json");
 const MAIL_CLUB_SETTINGS_FILE = path.join(process.cwd(), "shared_mail_club_settings.json");
 const HOME_SETTINGS_FILE = path.join(process.cwd(), "shared_home_settings.json");
+const CONTACT_MESSAGES_FILE = path.join(process.cwd(), "shared_contact_messages.json");
+const CONTACT_SETTINGS_FILE = path.join(process.cwd(), "shared_contact_settings.json");
+const SHOP_PRODUCTS_FILE = path.join(process.cwd(), "shared_shop_products.json");
+const SHOP_SETTINGS_FILE = path.join(process.cwd(), "shared_shop_settings.json");
+const SHOP_ORDERS_FILE = path.join(process.cwd(), "shared_shop_orders.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -100,6 +105,30 @@ function saveSharedHomeSettings(settings: any) {
     return merged;
   } catch (e) {
     console.error("Error writing shared_home_settings.json:", e);
+    return settings;
+  }
+}
+
+function loadSharedContactSettings() {
+  try {
+    if (fs.existsSync(CONTACT_SETTINGS_FILE)) {
+      const content = fs.readFileSync(CONTACT_SETTINGS_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === "object") {
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveSharedContactSettings(settings: any) {
+  try {
+    const merged = { ...(settings || {}), updatedAt: Date.now() };
+    fs.writeFileSync(CONTACT_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    return merged;
+  } catch (e) {
+    console.error("Error writing shared_contact_settings.json:", e);
     return settings;
   }
 }
@@ -2107,6 +2136,801 @@ async function startServer() {
         configured: true,
         success: false,
         error: err.message || "Erreur de connexion au serveur SMTP."
+      });
+    }
+  });
+
+  // =========================================================================
+  // CONTACTEZ-MOI ENDPOINTS (Persistance JSON + Notification SMTP)
+  // =========================================================================
+  function loadSharedContactMessages(): any[] {
+    try {
+      if (fs.existsSync(CONTACT_MESSAGES_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(CONTACT_MESSAGES_FILE, "utf-8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function saveSharedContactMessages(list: any[]) {
+    try {
+      const clean = Array.isArray(list) ? list.slice(0, 1000) : [];
+      fs.writeFileSync(CONTACT_MESSAGES_FILE, JSON.stringify(clean, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_contact_messages.json:", e);
+    }
+  }
+
+  function escapeContactHtml(str: string): string {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  app.get("/api/contact-settings", (_req, res) => {
+    try {
+      const settings = loadSharedContactSettings();
+      res.json({ success: true, settings });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/contact-settings", (req, res) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres Contact invalides." });
+      }
+      const saved = saveSharedContactSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      console.error("Error in POST /api/contact-settings:", err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/contact-messages", (_req, res) => {
+    try {
+      const messages = loadSharedContactMessages();
+      res.json({ success: true, messages });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/contact", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const cleanName = String(body.name || "").trim().slice(0, 120);
+      const cleanEmail = String(body.email || "").trim().slice(0, 200);
+      const allowedTopics = new Set(["commande", "mailclub", "jeux", "pro", "autre"]);
+      const cleanTopic = allowedTopics.has(body.topic) ? body.topic : "autre";
+      const cleanOrder = String(body.orderNumber || "").trim().slice(0, 80);
+      const cleanSubject = String(body.subject || "").trim().slice(0, 200);
+      const cleanMessage = String(body.message || "").trim().slice(0, 4000);
+
+      if (!cleanName || !cleanEmail || !cleanSubject || cleanMessage.length < 10) {
+        return res.status(400).json({ success: false, error: "Champs de contact incomplets." });
+      }
+
+      const record = {
+        id: String(body.id || `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128),
+        name: cleanName,
+        email: cleanEmail,
+        topic: cleanTopic,
+        ...(cleanOrder ? { orderNumber: cleanOrder } : {}),
+        subject: cleanSubject,
+        message: cleanMessage,
+        status: "new",
+        createdAt: typeof body.createdAt === "number" ? body.createdAt : Date.now(),
+      };
+
+      const list = loadSharedContactMessages();
+      list.unshift(record);
+      saveSharedContactMessages(list);
+
+      let emailSent = false;
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+      const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+      const smtpPass = process.env.SMTP_PASS;
+
+      if (smtpHost && smtpPass) {
+        try {
+          const nodemailer = await import("nodemailer");
+          const transporter = nodemailer.createTransport({
+            host: smtpHost,
+            port: smtpPort,
+            secure: smtpPort === 465,
+            auth: { user: smtpUser, pass: smtpPass },
+          });
+
+          const recipients = [smtpUser, "stickyandkawaii@gmail.com", "karinecrea@gmail.com", "karinecrea62@gmail.com"];
+          const topicLabels: Record<string, string> = {
+            commande: "Commande boutique",
+            mailclub: "Mail Club Sticky",
+            jeux: "Bureau de Poste & Jeux",
+            pro: "Collaboration / Pro",
+            autre: "Autre question",
+          };
+
+          const htmlBody = `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 14px; background: #FAF7F2; color: #1E1B18;">
+              <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Nouveau message · Contactez-moi Sticky &amp; Kawaii</p>
+              <h2 style="margin: 0 0 16px 0; font-size: 20px;">${escapeContactHtml(cleanSubject)}</h2>
+              <div style="background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 10px; padding: 16px; margin-bottom: 16px; font-size: 14px; line-height: 1.6;">
+                <p style="margin: 0 0 6px 0;"><strong>De :</strong> ${escapeContactHtml(cleanName)} (${escapeContactHtml(cleanEmail)})</p>
+                <p style="margin: 0 0 6px 0;"><strong>Sujet :</strong> ${escapeContactHtml(topicLabels[cleanTopic] || cleanTopic)}</p>
+                ${cleanOrder ? `<p style="margin: 0 0 6px 0;"><strong>Référence :</strong> ${escapeContactHtml(cleanOrder)}</p>` : ""}
+                <hr style="border: none; border-top: 1px solid #E5DDD0; margin: 12px 0;" />
+                <div style="white-space: pre-wrap;">${escapeContactHtml(cleanMessage)}</div>
+              </div>
+              <p style="font-size: 12px; color: #5C534A; margin: 0;">Répondez directement à cet e-mail pour écrire à ${escapeContactHtml(cleanName)}.</p>
+            </div>
+          `;
+
+          await transporter.sendMail({
+            from: `"Atelier Sticky & Kawaii" <${smtpUser}>`,
+            to: Array.from(new Set(recipients)).join(","),
+            replyTo: cleanEmail,
+            subject: `[Contact · ${topicLabels[cleanTopic] || cleanTopic}] ${cleanSubject}`,
+            text: `De: ${cleanName} <${cleanEmail}>\nSujet: ${topicLabels[cleanTopic] || cleanTopic}\n${cleanOrder ? `Référence: ${cleanOrder}\n` : ""}\n${cleanMessage}`,
+            html: htmlBody,
+          });
+          emailSent = true;
+        } catch (smtpErr) {
+          console.error("Erreur SMTP contact:", smtpErr);
+        }
+      }
+
+      res.json({ success: true, message: record, emailSent });
+    } catch (err: any) {
+      console.error("Error in POST /api/contact:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur serveur." });
+    }
+  });
+
+  app.patch("/api/contact-messages/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const status = req.body?.status === "replied" ? "replied" : "new";
+      const updatedAt = typeof req.body?.updatedAt === "number" ? req.body.updatedAt : Date.now();
+      const list = loadSharedContactMessages();
+      const next = list.map((m) => (m.id === cleanId ? { ...m, status, updatedAt } : m));
+      saveSharedContactMessages(next);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/contact-messages/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const list = loadSharedContactMessages().filter((m) => m.id !== cleanId);
+      saveSharedContactMessages(list);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // BOUTIQUE, BUREAU ADMIN (BV) & PAIEMENTS OFFICIELS SUMUP
+  // =========================================================================
+  function loadSharedShopProducts(): any[] {
+    try {
+      if (fs.existsSync(SHOP_PRODUCTS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_PRODUCTS_FILE, "utf-8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function saveSharedShopProducts(list: any[]) {
+    try {
+      const clean = Array.isArray(list) ? list : [];
+      fs.writeFileSync(SHOP_PRODUCTS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_products.json:", e);
+    }
+  }
+
+  function loadSharedShopSettings(): any | null {
+    try {
+      if (fs.existsSync(SHOP_SETTINGS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_SETTINGS_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function saveSharedShopSettings(settings: any) {
+    try {
+      const merged = { ...(settings || {}), updatedAt: Date.now() };
+      fs.writeFileSync(SHOP_SETTINGS_FILE, JSON.stringify(merged, null, 2), "utf-8");
+      return merged;
+    } catch (e) {
+      console.error("Error writing shared_shop_settings.json:", e);
+      return settings;
+    }
+  }
+
+  function loadSharedShopOrders(): any[] {
+    try {
+      if (fs.existsSync(SHOP_ORDERS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_ORDERS_FILE, "utf-8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function saveSharedShopOrders(list: any[]) {
+    try {
+      const clean = Array.isArray(list) ? list.slice(0, 5000) : [];
+      fs.writeFileSync(SHOP_ORDERS_FILE, JSON.stringify(clean, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_orders.json:", e);
+    }
+  }
+
+  app.get("/api/shop/products", (_req, res) => {
+    try {
+      res.json({ success: true, products: loadSharedShopProducts() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/products", (req, res) => {
+    try {
+      const incoming = req.body?.products;
+      if (Array.isArray(incoming)) {
+        saveSharedShopProducts(incoming);
+        return res.json({ success: true, products: incoming });
+      }
+      const single = req.body?.product;
+      if (!single || !single.id) {
+        return res.status(400).json({ success: false, error: "Produit invalide." });
+      }
+      const list = loadSharedShopProducts();
+      const idx = list.findIndex((p) => p.id === single.id);
+      if (idx >= 0) list[idx] = single;
+      else list.unshift(single);
+      saveSharedShopProducts(list);
+      res.json({ success: true, product: single });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/shop/products/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const next = loadSharedShopProducts().filter((p) => p.id !== cleanId);
+      saveSharedShopProducts(next);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/shop/settings", (_req, res) => {
+    try {
+      res.json({ success: true, settings: loadSharedShopSettings() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/settings", (req, res) => {
+    try {
+      const incoming = req.body?.settings || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Paramètres boutique invalides." });
+      }
+      const saved = saveSharedShopSettings(incoming);
+      res.json({ success: true, settings: saved });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/shop/orders", (_req, res) => {
+    try {
+      res.json({ success: true, orders: loadSharedShopOrders() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.patch("/api/shop/orders/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const updates = req.body || {};
+      const list = loadSharedShopOrders();
+      const next = list.map((o) =>
+        o.id === cleanId ? { ...o, ...updates, updatedAt: Date.now() } : o
+      );
+      saveSharedShopOrders(next);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/shop/orders/:id", (req, res) => {
+    try {
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const list = loadSharedShopOrders();
+      const next = list.filter((o) => o.id !== cleanId);
+      saveSharedShopOrders(next);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/sumup/status", (_req, res) => {
+    const apiKey = (process.env.SUMUP_API_KEY || "").trim();
+    const merchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
+    const currency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
+    const isTestMode = process.env.SUMUP_TEST_MODE === "true";
+    const hasRealCredentials = Boolean(apiKey && merchantCode);
+    res.json({
+      configured: hasRealCredentials || isTestMode,
+      hasRealCredentials,
+      merchantCodeSet: Boolean(merchantCode),
+      currency,
+      testMode: isTestMode,
+    });
+  });
+
+  app.post("/api/sumup/checkout", async (req, res) => {
+    try {
+      const apiKey = (process.env.SUMUP_API_KEY || "").trim();
+      const merchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
+      const defaultCurrency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
+      const isTestMode = process.env.SUMUP_TEST_MODE === "true";
+
+      const body = req.body || {};
+      const amountCents = Number(body.amountCents);
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Le montant de commande doit être supérieur à 0,00 €.",
+        });
+      }
+
+      const checkoutReference = String(
+        body.checkoutReference || body.orderNumber || `SK-${Date.now()}`
+      ).slice(0, 90);
+
+      // Official SumUp API Call (works in Production AND with official SumUp Sandbox credentials)
+      if (apiKey && merchantCode) {
+        const amount = Number((amountCents / 100).toFixed(2));
+        const currency = String(body.currency || defaultCurrency).toUpperCase().slice(0, 3);
+        const description = String(
+          body.description || `Commande Sticky & Kawaii ${checkoutReference}`
+        ).slice(0, 250);
+
+        const payload: Record<string, any> = {
+          checkout_reference: checkoutReference,
+          amount,
+          currency,
+          merchant_code: merchantCode,
+          description,
+        };
+        if (body.returnUrl && typeof body.returnUrl === "string") {
+          payload.return_url = body.returnUrl;
+        }
+
+        const sumupRes = await fetch("https://api.sumup.com/v0.1/checkouts", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const sumupData: any = await sumupRes.json().catch(() => ({}));
+        if (!sumupRes.ok || !sumupData?.id) {
+          return res.status(sumupRes.status || 502).json({
+            success: false,
+            error:
+              sumupData?.message ||
+              sumupData?.error_message ||
+              "Impossible de créer la session de paiement SumUp auprès de l'API officielle.",
+            details: sumupData,
+          });
+        }
+
+        return res.json({
+          success: true,
+          checkoutId: sumupData.id,
+          checkoutReference: sumupData.checkout_reference || checkoutReference,
+          status: sumupData.status || "PENDING",
+          testMode: isTestMode,
+          isOfficialApi: true,
+        });
+      }
+
+      // Fallback local simulation ONLY if no SumUp keys configured yet AND testMode is true
+      if (isTestMode) {
+        const testCheckoutId = `chk_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+        return res.json({
+          success: true,
+          checkoutId: testCheckoutId,
+          checkoutReference,
+          status: "PENDING",
+          testMode: true,
+          isOfficialApi: false,
+        });
+      }
+
+      return res.status(503).json({
+        success: false,
+        code: "SUMUP_NOT_CONFIGURED",
+        error:
+          "Les identifiants API SumUp (SUMUP_API_KEY et SUMUP_MERCHANT_CODE) ne sont pas encore configurés côté serveur.",
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/checkout:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur serveur SumUp." });
+    }
+  });
+
+  app.post("/api/sumup/verify", async (req, res) => {
+    try {
+      const checkoutId = String(req.body?.checkoutId || "").trim();
+      if (!checkoutId) {
+        return res.status(400).json({ success: false, error: "checkoutId manquant." });
+      }
+
+      const isTestMode = process.env.SUMUP_TEST_MODE === "true";
+      const isLocalSimulation = checkoutId.startsWith("chk_test_");
+      const apiKey = (process.env.SUMUP_API_KEY || "").trim();
+
+      let checkoutData: any = {};
+      let isPaid = false;
+      let firstTx: any = null;
+
+      if (isLocalSimulation) {
+        isPaid = true;
+        checkoutData = {
+          status: "PAID",
+          amount: Number((req.body?.order?.totalCents || 1000) / 100),
+          currency: req.body?.order?.currency || "EUR",
+          transaction_id: `tx_test_${Date.now()}`,
+          transaction_code: `TEST-TR-${Math.floor(Math.random() * 90000 + 10000)}`,
+        };
+        firstTx = { id: checkoutData.transaction_id, transaction_code: checkoutData.transaction_code };
+      } else {
+        if (!apiKey) {
+          return res.status(503).json({
+            success: false,
+            code: "SUMUP_NOT_CONFIGURED",
+            error: "SUMUP_API_KEY manquante côté serveur.",
+          });
+        }
+        const sumupRes = await fetch(
+          `https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`,
+          {
+            headers: { Authorization: `Bearer ${apiKey}` },
+          }
+        );
+        checkoutData = await sumupRes.json().catch(() => ({}));
+        if (!sumupRes.ok) {
+          return res.status(sumupRes.status || 502).json({
+            success: false,
+            error: checkoutData?.message || "Erreur lors de la vérification du paiement auprès de SumUp.",
+          });
+        }
+        const status = String(checkoutData?.status || "").toUpperCase();
+        isPaid = status === "PAID";
+        firstTx = Array.isArray(checkoutData?.transactions)
+          ? checkoutData.transactions.find((t: any) => String(t?.status).toUpperCase() === "SUCCESSFUL") ||
+            checkoutData.transactions[0]
+          : null;
+      }
+
+      if (!isPaid) {
+        return res.json({
+          success: true,
+          paid: false,
+          status: checkoutData?.status || "PENDING",
+        });
+      }
+
+      // If full order payload passed, store order server-side
+      const orderPayload = req.body?.order;
+      if (orderPayload && typeof orderPayload === "object" && orderPayload.id) {
+        const expectedAmountCents = Number(orderPayload.totalCents || 0);
+        const sumupAmountCents = Math.round(Number(checkoutData.amount || 0) * 100);
+        const isTestOrder = isTestMode || isLocalSimulation;
+
+        if (isLocalSimulation || Math.abs(expectedAmountCents - sumupAmountCents) <= 2) {
+          const confirmedOrder = {
+            ...orderPayload,
+            paymentStatus: "PAID",
+            fulfillmentStatus: "paid_to_prepare",
+            isTestOrder: isTestOrder ? true : false,
+            sumupCheckoutId: checkoutId,
+            sumupTransactionId: firstTx?.id || checkoutData.transaction_id || undefined,
+            sumupTransactionCode: firstTx?.transaction_code || checkoutData.transaction_code || undefined,
+            paidAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+
+          const existingOrders = loadSharedShopOrders();
+          if (!existingOrders.some((o) => o.id === confirmedOrder.id || o.sumupCheckoutId === checkoutId)) {
+            existingOrders.unshift(confirmedOrder);
+            saveSharedShopOrders(existingOrders);
+
+            // Decrement physical JSON inventory ONLY for real production orders (never for test orders)
+            if (!isTestOrder) {
+              const products = loadSharedShopProducts();
+              if (products.length > 0 && Array.isArray(confirmedOrder.items)) {
+                const updatedProducts = products.map((prod) => {
+                  const orderedForProd = confirmedOrder.items.filter(
+                    (it: any) => it.productId === prod.id
+                  );
+                  if (orderedForProd.length === 0) return prod;
+                  let nextProd = { ...prod };
+                  orderedForProd.forEach((it: any) => {
+                    const qty = Math.max(1, Number(it.quantity || 1));
+                    if (it.variantId && Array.isArray(nextProd.variants)) {
+                      nextProd.variants = nextProd.variants.map((v: any) =>
+                        v.id === it.variantId
+                          ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) }
+                          : v
+                      );
+                      nextProd.stock = nextProd.variants.reduce(
+                        (acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)),
+                        0
+                      );
+                    } else {
+                      nextProd.stock = Math.max(0, Number(nextProd.stock || 0) - qty);
+                    }
+                  });
+                  nextProd.updatedAt = Date.now();
+                  return nextProd;
+                });
+                saveSharedShopProducts(updatedProducts);
+              }
+            }
+
+            // Optional SMTP order confirmation email
+            const smtpHost = process.env.SMTP_HOST;
+            const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+            const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+            const smtpPass = process.env.SMTP_PASS;
+            if (smtpHost && smtpPass && confirmedOrder.customer?.email) {
+              try {
+                const nodemailer = await import("nodemailer");
+                const transporter = nodemailer.createTransport({
+                  host: smtpHost,
+                  port: smtpPort,
+                  secure: smtpPort === 465,
+                  auth: { user: smtpUser, pass: smtpPass },
+                });
+                const totalFormatted = `${(confirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
+                const itemsHtml = (confirmedOrder.items || [])
+                  .map(
+                    (it: any) =>
+                      `<li>${escapeContactHtml(it.name)}${
+                        it.variantLabel ? ` (${escapeContactHtml(it.variantLabel)})` : ""
+                      } × ${it.quantity} — ${(it.lineTotalCents / 100).toFixed(2).replace(".", ",")} €</li>`
+                  )
+                  .join("");
+
+                await transporter.sendMail({
+                  from: `"Boutique Sticky & Kawaii" <${smtpUser}>`,
+                  to: confirmedOrder.customer.email,
+                  bcc: Array.from(new Set([smtpUser, "stickyandkawaii@gmail.com"])).join(","),
+                  subject: `Confirmation de votre commande ${confirmedOrder.orderNumber} · Sticky & Kawaii`,
+                  html: `
+                    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 16px; background: #FAF7F2; color: #1E1B18;">
+                      <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Boutique Sticky &amp; Kawaii</p>
+                      <h2 style="margin: 0 0 12px 0;">Merci ${escapeContactHtml(confirmedOrder.customer.fullName)} !</h2>
+                      <p style="font-size: 14px; line-height: 1.6;">Votre commande <strong>${escapeContactHtml(confirmedOrder.orderNumber)}</strong> d’un montant de <strong>${totalFormatted}</strong> a bien été réglée via SumUp et est transmise à l’atelier pour préparation.</p>
+                      <ul style="font-size: 14px; line-height: 1.7; background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 12px; padding: 16px 28px;">${itemsHtml}</ul>
+                      <p style="font-size: 13px; color: #5C534A;">Livraison : ${escapeContactHtml(confirmedOrder.shippingLabel)}<br/>${escapeContactHtml(confirmedOrder.customer.addressLine1)}, ${escapeContactHtml(confirmedOrder.customer.postalCode)} ${escapeContactHtml(confirmedOrder.customer.city)}</p>
+                    </div>
+                  `,
+                });
+              } catch (mailErr) {
+                console.warn("Confirmation email error:", mailErr);
+              }
+            }
+          }
+        }
+      }
+
+      res.json({
+        success: true,
+        paid: true,
+        status: "PAID",
+        transactionId: firstTx?.id || checkoutData.transaction_id || null,
+        transactionCode: firstTx?.transaction_code || checkoutData.transaction_code || null,
+        amount: checkoutData.amount,
+        currency: checkoutData.currency,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/verify:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur vérification SumUp." });
+    }
+  });
+
+  function extractSumupProductsFromHtml(html: string, sourceUrl: string) {
+    const found: any[] = [];
+    const seenNames = new Set<string>();
+    const toCents = (val: any): number => {
+      if (typeof val === "number" && Number.isFinite(val)) {
+        return val > 500 && Number.isInteger(val) ? Math.round(val) : Math.round(val * 100);
+      }
+      const cleaned = String(val || "")
+        .replace(/[^\d.,]/g, "")
+        .replace(",", ".");
+      const n = parseFloat(cleaned);
+      return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
+    };
+    const resolveImg = (rawImg: string): string => {
+      if (!rawImg) return "";
+      try {
+        return new URL(rawImg, sourceUrl).toString();
+      } catch (e) {
+        return rawImg;
+      }
+    };
+    const pushCandidate = (cand: any) => {
+      const name = String(cand?.name || "").trim();
+      if (!name || seenNames.has(name.toLowerCase())) return;
+      seenNames.add(name.toLowerCase());
+      found.push({
+        name,
+        description: String(cand?.description || "").trim(),
+        priceCents: toCents(cand?.priceCents ?? cand?.price ?? 0),
+        imageUrl: resolveImg(String(cand?.imageUrl || cand?.image || "")),
+        sumupSourceUrl: cand?.url ? resolveImg(String(cand.url)) : sourceUrl,
+      });
+    };
+
+    // 1. JSON-LD blocks (Product / ItemList)
+    const jsonLdMatches = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+    for (const m of jsonLdMatches) {
+      try {
+        const parsed = JSON.parse(m[1]);
+        const nodes = Array.isArray(parsed) ? parsed : [parsed];
+        for (const node of nodes) {
+          if (node?.["@type"] === "Product") {
+            const offer = Array.isArray(node.offers) ? node.offers[0] : node.offers;
+            const img = Array.isArray(node.image) ? node.image[0] : node.image;
+            pushCandidate({
+              name: node.name,
+              description: node.description,
+              price: offer?.price,
+              image: typeof img === "string" ? img : img?.url,
+              url: offer?.url || node.url || sourceUrl,
+            });
+          } else if (node?.["@type"] === "ItemList" && Array.isArray(node.itemListElement)) {
+            for (const el of node.itemListElement) {
+              const item = el?.item || el;
+              if (item?.name) {
+                const offer = Array.isArray(item.offers) ? item.offers[0] : item.offers;
+                const img = Array.isArray(item.image) ? item.image[0] : item.image;
+                pushCandidate({
+                  name: item.name,
+                  description: item.description,
+                  price: offer?.price,
+                  image: typeof img === "string" ? img : img?.url,
+                  url: item.url || sourceUrl,
+                });
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback OpenGraph meta tags for single SumUp product page
+    if (found.length === 0) {
+      const getMeta = (prop: string) => {
+        const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i");
+        const revRe = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${prop}["']`, "i");
+        return (html.match(re)?.[1] || html.match(revRe)?.[1] || "").trim();
+      };
+      const ogTitle = getMeta("og:title") || html.match(/<title>([^<]+)<\/title>/i)?.[1] || "";
+      const ogDesc = getMeta("og:description") || getMeta("description");
+      const ogImg = getMeta("og:image");
+      const ogPrice = getMeta("product:price:amount") || getMeta("og:price:amount");
+      if (ogTitle && (ogPrice || ogImg)) {
+        pushCandidate({
+          name: ogTitle.replace(/\s*\|\s*Sticky.*$/i, "").trim(),
+          description: ogDesc,
+          price: ogPrice,
+          image: ogImg,
+          url: sourceUrl,
+        });
+      }
+    }
+
+    // Extract discovered product links on catalog pages so Admin can import linked pages one-by-one if needed
+    const linkMatches = html.matchAll(/href=["']([^"']*\/(?:produit|product|products|produits)\/[^"'#?]+)["']/gi);
+    const productUrls = new Set<string>();
+    for (const lm of linkMatches) {
+      try {
+        productUrls.add(new URL(lm[1], sourceUrl).toString());
+      } catch (e) {}
+    }
+
+    return { items: found, discoveredLinks: Array.from(productUrls).slice(0, 60) };
+  }
+
+  app.post("/api/shop/import-sumup", async (req, res) => {
+    try {
+      const rawUrl = String(req.body?.url || "").trim();
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+        return res.status(400).json({
+          success: false,
+          error: "Indiquez une URL valide commençant par https:// (ex : https://stickyandkawaii.eu/produits).",
+        });
+      }
+
+      const fetchPage = async (target: string) => {
+        const r = await fetch(target, {
+          headers: {
+            "User-Agent": "StickyKawaiiShopImporter/1.0 (+https://stickyandkawaii.eu)",
+            Accept: "text/html,application/xhtml+xml",
+          },
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      };
+
+      const html = await fetchPage(rawUrl);
+      const parsed = extractSumupProductsFromHtml(html, rawUrl);
+
+      // If catalog page listed individual product URLs and returned <= 1 item directly, fetch up to 15 linked product pages
+      if (parsed.discoveredLinks.length > 0 && parsed.items.length <= 1) {
+        const batchLinks = parsed.discoveredLinks.slice(0, 15);
+        const subResults = await Promise.all(
+          batchLinks.map(async (link) => {
+            try {
+              const subHtml = await fetchPage(link);
+              return extractSumupProductsFromHtml(subHtml, link).items;
+            } catch (e) {
+              return [];
+            }
+          })
+        );
+        const seen = new Set(parsed.items.map((it) => it.name.toLowerCase()));
+        subResults.flat().forEach((it) => {
+          if (it?.name && !seen.has(it.name.toLowerCase())) {
+            seen.add(it.name.toLowerCase());
+            parsed.items.push(it);
+          }
+        });
+      }
+
+      res.json({
+        success: true,
+        items: parsed.items,
+        discoveredLinks: parsed.discoveredLinks,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: `Impossible de lire cette page SumUp (${err.message}). Vous pouvez aussi importer via un fichier CSV.`,
       });
     }
   });

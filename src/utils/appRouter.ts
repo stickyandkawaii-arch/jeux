@@ -1,4 +1,14 @@
-export type SubAppRoute = 'games' | 'poste' | 'avent' | 'mailclub' | 'home';
+export type SubAppRoute = 'games' | 'poste' | 'avent' | 'mailclub' | 'home' | 'contact' | 'shop';
+
+export type ShopTabRoute =
+  | 'all'
+  | 'collections_actuelles'
+  | 'anciennes_collections'
+  | 'hors_collections'
+  | 'product'
+  | 'cart'
+  | 'checkout'
+  | 'bv';
 
 export const MAIN_HOME_HOSTS = new Set(['stickyandkawaii.eu', 'www.stickyandkawaii.eu']);
 export const GAMES_SUBDOMAIN_HOSTS = new Set(['jeux.stickyandkawaii.eu', 'www.jeux.stickyandkawaii.eu']);
@@ -19,6 +29,8 @@ export interface ResolvedAppRoute {
   adventDay: number | null;
   gameCode: { code: string; payload: string } | null;
   isImageHash: boolean;
+  shopTab?: ShopTabRoute;
+  productSlug?: string | null;
 }
 
 const RESERVED_NON_GAME_HASHES = new Set([
@@ -43,6 +55,17 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'accueil',
   'home',
   'boutique-accueil',
+  'contact',
+  'contactez-moi',
+  'contactezmoi',
+  'boutique',
+  'boutique-tous',
+  'panier',
+  'commande',
+  'bv',
+  'shop',
+  'cart',
+  'checkout',
   'jeux',
   'games',
 ]);
@@ -256,6 +279,86 @@ export function parseExplicitHomeRoute(loc?: LocationInput): boolean {
   return false;
 }
 
+export function parseContactRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  if (
+    cleanHash === 'contact' ||
+    cleanHash === 'contactez-moi' ||
+    cleanHash === 'contactezmoi' ||
+    lowPath === 'contact' ||
+    lowPath === 'contactez-moi' ||
+    lowPath === 'contactezmoi'
+  ) {
+    return true;
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    if (s.has('contact') || s.has('contactez-moi')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function parseShopRoute(loc?: LocationInput): {
+  isShop: boolean;
+  shopTab: ShopTabRoute;
+  productSlug: string | null;
+} {
+  const { pathname, hash } = readLocation(loc);
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  const lowPath = cleanPath.toLowerCase();
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+  const lowHash = rawHash.toLowerCase().split('?')[0].split('&')[0];
+
+  const matchSegment = (raw: string, low: string): { isShop: boolean; shopTab: ShopTabRoute; productSlug: string | null } | null => {
+    if (!low) return null;
+    if (low === 'bv' || low === 'bv-admin') {
+      return { isShop: true, shopTab: 'bv', productSlug: null };
+    }
+    if (low === 'panier' || low === 'cart') {
+      return { isShop: true, shopTab: 'cart', productSlug: null };
+    }
+    if (low === 'commande' || low === 'checkout' || low === 'validation-commande') {
+      return { isShop: true, shopTab: 'checkout', productSlug: null };
+    }
+    if (low.startsWith('produit/') && raw.length > 8) {
+      return {
+        isShop: true,
+        shopTab: 'product',
+        productSlug: decodeURIComponent(raw.slice(8)).trim(),
+      };
+    }
+    if (low === 'boutique' || low === 'shop' || low === 'boutique-tous') {
+      return { isShop: true, shopTab: 'all', productSlug: null };
+    }
+    if (low === 'boutique/collections-actuelles' || low === 'collections-actuelles') {
+      return { isShop: true, shopTab: 'collections_actuelles', productSlug: null };
+    }
+    if (low === 'boutique/anciennes-collections' || low === 'anciennes-collections') {
+      return { isShop: true, shopTab: 'anciennes_collections', productSlug: null };
+    }
+    if (low === 'boutique/hors-collections' || low === 'hors-collections') {
+      return { isShop: true, shopTab: 'hors_collections', productSlug: null };
+    }
+    return null;
+  };
+
+  const byHash = matchSegment(rawHash, lowHash);
+  if (byHash) return byHash;
+
+  const byPath = matchSegment(cleanPath, lowPath);
+  if (byPath) return byPath;
+
+  return { isShop: false, shopTab: 'all', productSlug: null };
+}
+
 export function parseGameOrImageRoute(loc?: LocationInput): {
   isExplicitGamesRoute: boolean;
   isImageHash: boolean;
@@ -357,6 +460,29 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
       adventDay: null,
       gameCode: null,
       isImageHash: false,
+    };
+  }
+
+  if (parseContactRoute(current)) {
+    return {
+      subApp: 'contact',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
+  const shopRoute = parseShopRoute(current);
+  if (shopRoute.isShop) {
+    return {
+      subApp: 'shop',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+      shopTab: shopRoute.shopTab,
+      productSlug: shopRoute.productSlug,
     };
   }
 
