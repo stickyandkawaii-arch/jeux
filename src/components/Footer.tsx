@@ -1,79 +1,151 @@
 import React from 'react';
+import { ShopLegalPageSlug } from '../types';
+import { FestivePineGarland } from './common/ChristmasThemeDecor';
 
 interface FooterProps {
+  // Kept optional for backward-compatible callers; intentionally never rendered in footer.
   onAdminClick?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onAdminClick }) => {
-  const links = [
-    { label: 'Me contacter', href: 'https://stickyandkawaii.eu/contact' },
-    { label: 'Conditions', href: 'https://stickyandkawaii.eu/page/conditions-generales' },
-    { label: 'Politique de confidentialité', href: 'https://stickyandkawaii.eu/page/politique-en-matiere-de-protection-de-la-vie-privee' },
-    { label: 'Politique de cookies', href: 'https://stickyandkawaii.eu/politique-cookies' },
-    { label: "S'inscrire à la newsletter", href: 'https://stickyandkawaii.eu/page/sinscrire-a-la-newsletter' },
-  ];
+export const Footer: React.FC<FooterProps> = () => {
+  const openLegal = (e: React.MouseEvent, slug: ShopLegalPageSlug) => {
+    e.preventDefault();
+    if ((window as any).__onOpenLegalPage) {
+      (window as any).__onOpenLegalPage(slug);
+    } else {
+      window.location.hash = `#${slug}`;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openRoute = (e: React.MouseEvent, fnName: string, hash: string) => {
+    e.preventDefault();
+    if (typeof (window as any)[fnName] === 'function') {
+      (window as any)[fnName]();
+    } else {
+      window.location.hash = hash;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCookies = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (typeof (window as any).__openCookiePreferences === 'function') {
+      (window as any).__openCookiePreferences();
+    } else {
+      window.dispatchEvent(new Event('sk-open-cookie-preferences'));
+    }
+  };
+
+  const linkCls =
+    'text-xs sm:text-sm text-[#E9F1ED] hover:text-[#FBE192] hover:underline transition-colors leading-snug cursor-pointer';
 
   return (
-    <footer className="w-full bg-[#EFE8F6] text-[#2D2538] border-t border-[#E2D6EE] py-8 px-4 sm:px-8 mt-auto select-none">
-      <div className="max-w-6xl mx-auto flex flex-col items-center justify-center gap-5">
-        
-        {/* HORIZONTAL LINKS AS IN SCREENSHOT */}
-        <nav className="flex items-center justify-center flex-wrap gap-x-8 sm:gap-x-12 gap-y-3 text-sm text-center">
-          <a
-            href="#contact"
-            onClick={(e) => {
-              e.preventDefault();
-              if ((window as any).__onOpenContact) {
-                (window as any).__onOpenContact();
-              } else {
-                window.location.hash = '#contact';
-              }
-            }}
-            className="text-[#2D2538] hover:text-[#5B2E91] hover:underline transition-colors leading-snug font-normal cursor-pointer"
-          >
-            Me contacter
-          </a>
-          {links.slice(1).map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#2D2538] hover:text-[#5B2E91] hover:underline transition-colors leading-snug font-normal"
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
+    <footer className="w-full bg-[#1D3B31] text-[#F5EFE6] border-t-2 border-[#C99A3B]/45 mt-auto select-none relative overflow-hidden">
+      <div className="w-full opacity-90 -mt-1">
+        <FestivePineGarland className="h-6 sm:h-8" />
+      </div>
 
-        {/* COPYRIGHT & DISCREET ADMIN / COOKIE PREFERENCES ACCESS */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-stone-500 font-medium">
-          <span>© Sticky and kawaii 2026</span>
-          <span className="hidden sm:inline text-stone-400">•</span>
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== 'undefined' && (window as any).__onOpenCookiePreferences) {
-                (window as any).__onOpenCookiePreferences();
-              }
-            }}
-            className="text-[11px] text-stone-500 hover:text-purple-700 hover:underline cursor-pointer"
-          >
-            Préférences cookies
-          </button>
-          {onAdminClick && (
-            <>
-              <span className="hidden sm:inline text-stone-400">•</span>
-              <button
-                onClick={onAdminClick}
-                className="text-[11px] text-stone-500 hover:text-purple-700 hover:underline cursor-pointer"
-              >
-                Accès Studio Admin
-              </button>
-            </>
-          )}
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-7">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-7 text-center sm:text-left">
+          {/* Colonne 1 : Informations */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+              Informations
+            </h3>
+            <ul className="space-y-1.5">
+              <li>
+                <a href="#mentions-legales" onClick={(e) => openLegal(e, 'mentions-legales')} className={linkCls}>
+                  Mentions légales
+                </a>
+              </li>
+              <li>
+                <a href="#cgv" onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
+                  Conditions Générales de Vente (CGV)
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#politique-confidentialite"
+                  onClick={(e) => openLegal(e, 'politique-confidentialite')}
+                  className={linkCls}
+                >
+                  Politique de confidentialité
+                </a>
+              </li>
+              <li>
+                <a href="#politique-cookies" onClick={(e) => openLegal(e, 'politique-cookies')} className={linkCls}>
+                  Politique de cookies
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Colonne 2 : Service client */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+              Service client
+            </h3>
+            <ul className="space-y-1.5">
+              <li>
+                <a href="#contact" onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
+                  Me contacter
+                </a>
+              </li>
+              <li>
+                <a href="#livraison-retours" onClick={(e) => openLegal(e, 'livraison-retours')} className={linkCls}>
+                  Livraison et retours
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#suivi-commande"
+                  onClick={(e) => openRoute(e, '__onOpenTracking', '#suivi-commande')}
+                  className={linkCls}
+                >
+                  Suivre ma commande
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#retractation"
+                  onClick={(e) => openRoute(e, '__onOpenRetraction', '#retractation')}
+                  className={`${linkCls} font-semibold`}
+                >
+                  Exercer mon droit de rétractation
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Colonne 3 : Mon espace et confidentialité (Newsletter link removed per user request) */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+              Mon espace &amp; confidentialité
+            </h3>
+            <ul className="space-y-1.5">
+              <li>
+                <a
+                  href="#mon-compte"
+                  onClick={(e) => openRoute(e, '__onOpenAccount', '#mon-compte')}
+                  className={linkCls}
+                >
+                  Mon espace client
+                </a>
+              </li>
+              <li>
+                <button type="button" onClick={openCookies} className={linkCls}>
+                  Gérer mes préférences de cookies
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
 
+        <div className="pt-5 border-t border-[#2E5547] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#C7D7CF]">
+          <span>© Sticky &amp; Kawaii 2023-2026 — Tous droits réservés</span>
+          <span>Paiement sécurisé SumUp · Atelier artisanal en France</span>
+        </div>
       </div>
     </footer>
   );

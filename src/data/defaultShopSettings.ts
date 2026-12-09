@@ -1,8 +1,5 @@
 import {
-  ShopAutoReminderRule,
   ShopCollectionCategory,
-  ShopEmailTemplate,
-  ShopFlashSale,
   ShopOrderStatus,
   ShopProduct,
   ShopPromoCode,
@@ -10,7 +7,6 @@ import {
   ShopShippingZone,
   ShopStoreSettings,
 } from '../types';
-import { resolveEffectiveProductPricing } from '../utils/shopPricing';
 
 /**
  * Intentionally empty by default: no fabricated or mock products are ever created.
@@ -44,37 +40,55 @@ export const SHOP_CATEGORY_LABELS: Record<
 
 export const ORDER_STATUS_META: Record<
   ShopOrderStatus,
-  { label: string; colorClass: string; badgeClass: string }
+  { label: string; colorClass: string }
 > = {
   pending_payment: {
     label: 'Paiement en attente',
     colorClass: 'text-amber-800 bg-amber-50 border-amber-200',
-    badgeClass: 'text-amber-800 bg-amber-50 border-amber-200',
   },
   paid_to_prepare: {
     label: 'Payée · À préparer',
-    colorClass: 'text-[#C83E4D] bg-rose-50 border-rose-200',
-    badgeClass: 'text-[#C83E4D] bg-rose-50 border-rose-200',
+    colorClass: 'text-[#B82E3D] bg-rose-50 border-rose-200',
   },
   preparing: {
     label: 'En préparation',
-    colorClass: 'text-[#532989] bg-purple-50 border-purple-200',
-    badgeClass: 'text-[#532989] bg-purple-50 border-purple-200',
+    colorClass: 'text-[#21463A] bg-[#EEF6F3] border-[#CBE0D9]',
   },
   shipped: {
     label: 'Expédiée',
     colorClass: 'text-emerald-800 bg-emerald-50 border-emerald-200',
-    badgeClass: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+  },
+  delivered: {
+    label: 'Livrée',
+    colorClass: 'text-teal-800 bg-teal-50 border-teal-200',
+  },
+  cancellation_requested: {
+    label: 'Annulation demandée',
+    colorClass: 'text-amber-900 bg-amber-50 border-amber-300',
+  },
+  retraction_requested: {
+    label: 'Rétractation demandée',
+    colorClass: 'text-rose-900 bg-rose-50 border-rose-300',
+  },
+  return_in_progress: {
+    label: 'Retour en cours',
+    colorClass: 'text-sky-900 bg-sky-50 border-sky-200',
+  },
+  return_received: {
+    label: 'Retour reçu',
+    colorClass: 'text-indigo-900 bg-indigo-50 border-indigo-200',
+  },
+  partially_refunded: {
+    label: 'Partiellement remboursée',
+    colorClass: 'text-stone-800 bg-stone-100 border-stone-300',
   },
   cancelled: {
     label: 'Annulée',
     colorClass: 'text-[#5C534A] bg-stone-100 border-stone-200',
-    badgeClass: 'text-[#5C534A] bg-stone-100 border-stone-200',
   },
   refunded: {
     label: 'Remboursée',
     colorClass: 'text-stone-700 bg-stone-100 border-stone-300',
-    badgeClass: 'text-stone-700 bg-stone-100 border-stone-300',
   },
 };
 
@@ -125,115 +139,18 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
   },
 ];
 
-const TPL_CART_SOFT_HTML = `<div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #FAF7F2; border: 1px solid #E5DDD0; border-radius: 18px; color: #1E1B18;">
-  <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Atelier Sticky &amp; Kawaii · Papeterie illustrée</p>
-  <h2 style="margin: 0 0 12px 0; color: #6E3B63;">Bonjour {{firstName}},</h2>
-  <p style="font-size: 14px; line-height: 1.6;">Nous avons gardé de côté les créations que vous aviez sélectionnées à l’atelier (pour un total de <strong>{{cartTotal}}</strong>).</p>
-  <div style="background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 14px; padding: 14px 18px; margin: 16px 0;">{{cartItems}}</div>
-  <p style="text-align: center; margin: 22px 0;">
-    <a href="{{cartUrl}}" style="display: inline-block; background: #C83E4D; color: #FFFFFF; text-decoration: none; font-weight: bold; padding: 12px 24px; border-radius: 999px;">Retrouver mon panier →</a>
-  </p>
-  <p style="font-size: 11px; color: #5C534A; margin-top: 20px;">Les stocks et promotions en cours sont recalculés au moment du retour.<br/><a href="{{unsubscribeUrl}}" style="color: #5C534A;">Ne plus recevoir de rappels de panier</a></p>
-</div>`;
-
-const TPL_CART_PROMO_HTML = `<div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #FAF7F2; border: 1px solid #E5DDD0; border-radius: 18px; color: #1E1B18;">
-  <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Atelier Sticky &amp; Kawaii · Papeterie illustrée</p>
-  <h2 style="margin: 0 0 12px 0; color: #6E3B63;">Toujours envie de papeterie {{firstName}} ?</h2>
-  <p style="font-size: 14px; line-height: 1.6;">Votre sélection de <strong>{{cartTotal}}</strong> est toujours disponible sous réserve des stocks.</p>
-  <div style="background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 14px; padding: 14px 18px; margin: 16px 0;">{{cartItems}}</div>
-  <p style="font-size: 14px; background: #FFF7F5; border: 1px dashed #C83E4D; padding: 12px; border-radius: 12px; text-align: center;">Code cadeau utilisable à la caisse : <strong style="color: #C83E4D;">{{promoCode}}</strong></p>
-  <p style="text-align: center; margin: 22px 0;">
-    <a href="{{cartUrl}}" style="display: inline-block; background: #C83E4D; color: #FFFFFF; text-decoration: none; font-weight: bold; padding: 12px 24px; border-radius: 999px;">Reprendre ma commande →</a>
-  </p>
-  <p style="font-size: 11px; color: #5C534A; margin-top: 20px;"><a href="{{unsubscribeUrl}}" style="color: #5C534A;">Me désinscrire des relances panier</a></p>
-</div>`;
-
-export const DEFAULT_SHOP_EMAIL_TEMPLATES: ShopEmailTemplate[] = [
-  {
-    id: 'tpl-cart-soft',
-    name: 'Rappel doux · Panier conservé',
-    subject: 'Votre petit colis Sticky & Kawaii vous attend toujours ✨',
-    htmlBody: TPL_CART_SOFT_HTML,
-    bodyHtml: TPL_CART_SOFT_HTML,
-    updatedAt: 1700000000000,
-  },
-  {
-    id: 'tpl-cart-promo',
-    name: 'Relance avec avantage commercial',
-    subject: 'Un petit coup de pouce pour finaliser votre commande Sticky & Kawaii 💌',
-    htmlBody: TPL_CART_PROMO_HTML,
-    bodyHtml: TPL_CART_PROMO_HTML,
-    updatedAt: 1700000000000,
-  },
-];
-
-export const DEFAULT_AUTO_REMINDER_RULES: ShopAutoReminderRule[] = [
-  {
-    id: 'rem-step-1',
-    name: 'Relance 1 · Rappel doux',
-    enabled: false,
-    active: false,
-    delayMinutes: 120,
-    subject: DEFAULT_SHOP_EMAIL_TEMPLATES[0].subject,
-    templateId: DEFAULT_SHOP_EMAIL_TEMPLATES[0].id,
-    htmlBody: DEFAULT_SHOP_EMAIL_TEMPLATES[0].htmlBody,
-    stepOrder: 1,
-    requireMarketingConsent: true,
-    requireConsent: true,
-    stopOnOrderOrRecovery: true,
-    updatedAt: 1700000000000,
-  },
-  {
-    id: 'rem-step-2',
-    name: 'Relance 2 · Rappel 24h',
-    enabled: false,
-    active: false,
-    delayMinutes: 1440,
-    subject: 'Vos créations Sticky & Kawaii sont toujours prêtes',
-    templateId: DEFAULT_SHOP_EMAIL_TEMPLATES[0].id,
-    htmlBody: DEFAULT_SHOP_EMAIL_TEMPLATES[0].htmlBody,
-    stepOrder: 2,
-    requireMarketingConsent: true,
-    requireConsent: true,
-    stopOnOrderOrRecovery: true,
-    updatedAt: 1700000000000,
-  },
-  {
-    id: 'rem-step-3',
-    name: 'Relance 3 · Dernier rappel + avantage',
-    enabled: false,
-    active: false,
-    delayMinutes: 4320,
-    subject: DEFAULT_SHOP_EMAIL_TEMPLATES[1].subject,
-    templateId: DEFAULT_SHOP_EMAIL_TEMPLATES[1].id,
-    htmlBody: DEFAULT_SHOP_EMAIL_TEMPLATES[1].htmlBody,
-    stepOrder: 3,
-    requireMarketingConsent: true,
-    requireConsent: true,
-    stopOnOrderOrRecovery: true,
-    updatedAt: 1700000000000,
-  },
-];
-
 export const DEFAULT_SHOP_SETTINGS: ShopStoreSettings = {
   storeName: 'Boutique Sticky & Kawaii',
   currency: 'EUR',
   lowStockDefaultThreshold: 3,
   freeShippingGlobalThresholdCents: 4500,
   orderConfirmationNote:
-    'Merci pour ta commande ! Chaque pli est préparé à la main avec soin à notre atelier de Calais.',
+    'Merci pour ta commande ! Chaque pli est préparé à la main par mes soins.',
   sumupStatementDescriptor: 'STICKY AND KAWAII',
   sumupTestMode: true,
-  abandonedCartTimeoutMinutes: 60,
-  maxRemindersPerCart: 3,
-  maxAutoRemindersPerCart: 3,
-  autoRemindersEnabled: false,
-  brevoSyncEnabled: false,
-  emailTemplates: DEFAULT_SHOP_EMAIL_TEMPLATES,
-  autoReminderRules: DEFAULT_AUTO_REMINDER_RULES,
   shippingRules: DEFAULT_SHIPPING_RULES,
   promoCodes: [],
-  hiddenCategories: [],
+  flashSales: [],
 };
 
 export function formatPriceCents(cents: number, currency: string = 'EUR'): string {
@@ -269,10 +186,15 @@ export function getZoneFromCountryCode(countryCode: string): ShopShippingZone {
 
 export function getEffectiveProductUnitPrice(
   product: ShopProduct,
-  variantId?: string,
-  flashSales: ShopFlashSale[] = []
+  variantId?: string
 ): number {
-  return resolveEffectiveProductPricing(product, variantId, flashSales).unitPriceCents;
+  if (variantId && Array.isArray(product.variants)) {
+    const v = product.variants.find((item) => item.id === variantId);
+    if (v && typeof v.priceCents === 'number' && v.priceCents > 0) {
+      return v.priceCents;
+    }
+  }
+  return Math.max(0, Math.round(product.priceCents || 0));
 }
 
 export function getEffectiveProductStock(

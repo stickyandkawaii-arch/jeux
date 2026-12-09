@@ -1,161 +1,169 @@
 /**
- * Strict XSS-safe HTML sanitizer & plain-text extractor for shop product rich descriptions.
- * Uses browser DOMParser when available and regex allowlist fallback for non-DOM environments.
+ * Strict allowlist HTML sanitizer for rich product descriptions and legal pages.
+ * Blocks all scripts, inline event handlers, dangerous protocols, and unsafe elements
+ * without requiring heavy third-party dependencies.
  */
 
 const ALLOWED_TAGS = new Set([
-  'P',
-  'BR',
-  'STRONG',
-  'B',
-  'EM',
-  'I',
-  'U',
-  'H2',
-  'H3',
-  'H4',
-  'UL',
-  'OL',
-  'LI',
-  'A',
-  'SPAN',
-  'DIV',
-  'BLOCKQUOTE',
+  'p',
+  'br',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  's',
+  'h2',
+  'h3',
+  'h4',
+  'ul',
+  'ol',
+  'li',
+  'a',
+  'blockquote',
+  'hr',
+  'span',
+  'div',
 ]);
 
-const ALLOWED_ALIGN = new Set(['left', 'center', 'right', 'justify']);
+const ALLOWED_ALIGN_VALUES = new Set(['left', 'center', 'right', 'justify']);
 
-export function isSafeHref(rawHref: string): boolean {
-  const clean = String(rawHref || '').trim();
-  if (!clean) return false;
-  if (clean.startsWith('/') || clean.startsWith('#')) return true;
-  try {
-    const u = new URL(clean);
-    return u.protocol === 'https:' || u.protocol === 'http:' || u.protocol === 'mailto:';
-  } catch {
-    return false;
-  }
+function isSafeUrl(raw: string): boolean {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('tel:')
+  );
 }
 
-export function sanitizeRichHtml(rawInput: string): string {
-  const input = String(rawInput || '').trim();
-  if (!input) return '';
-
-  // Plain-text auto-upgrade if no HTML tags detected
-  const hasTags = /<[a-zA-Z][\s\S]*?>/.test(input);
-  const normalizedInput = hasTags
-    ? input
-    : input
-        .split(/\n{2,}/)
-        .map((para) => `<p>${escapeHtmlEntities(para).replace(/\n/g, '<br/>')}</p>`)
-        .join('');
-
-  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
-    return normalizedInput
-      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
-      .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/javascript:/gi, '');
-  }
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(normalizedInput, 'text/html');
-
-  const cleanNode = (node: Node): Node | null => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return doc.createTextNode(node.textContent || '');
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return null;
-    }
-
-    const el = node as HTMLElement;
-    const tag = el.tagName.toUpperCase();
-
-    // Strip dangerous blocks completely
-    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME' || tag === 'OBJECT' || tag === 'EMBED' || tag === 'FORM') {
-      return null;
-    }
-
-    if (!ALLOWED_TAGS.has(tag)) {
-      const frag = doc.createDocumentFragment();
-      Array.from(el.childNodes).forEach((child) => {
-        const cleaned = cleanNode(child);
-        if (cleaned) frag.appendChild(cleaned);
-      });
-      return frag;
-    }
-
-    const outTag = tag === 'DIV' ? 'P' : tag;
-    const outEl = doc.createElement(outTag.toLowerCase());
-
-    // Preserve safe text-align style only
-    const textAlign = (el.style?.textAlign || '').toLowerCase();
-    if (textAlign && ALLOWED_ALIGN.has(textAlign)) {
-      outEl.style.textAlign = textAlign;
-    }
-
-    // Preserve safe attributes on links
-    if (outTag === 'A') {
-      const href = el.getAttribute('href') || '';
-      if (isSafeHref(href)) {
-        outEl.setAttribute('href', href.trim());
-        outEl.setAttribute('target', '_blank');
-        outEl.setAttribute('rel', 'noopener noreferrer nofollow');
-      }
-    }
-
-    Array.from(el.childNodes).forEach((child) => {
-      const cleaned = cleanNode(child);
-      if (cleaned) outEl.appendChild(cleaned);
-    });
-
-    return outEl;
-  };
-
-  const container = doc.createElement('div');
-  Array.from(doc.body.childNodes).forEach((child) => {
-    const cleaned = cleanNode(child);
-    if (cleaned) container.appendChild(cleaned);
-  });
-
-  return container.innerHTML.trim();
-}
-
-export function escapeHtmlEntities(raw: string): string {
-  return String(raw || '')
+function escapeText(str: string): string {
+  return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/"/g, '&quot;');
 }
 
-export function extractPlainTextFromHtml(htmlOrText: string): string {
-  const raw = String(htmlOrText || '');
-  if (!raw) return '';
+export function stripHtmlToPlainText(html: string): string {
+  if (!html) return '';
   if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(raw, 'text/html');
-    return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+    } catch {
+      // fall through
+    }
   }
-  return raw
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function extractHeadingsFromHtml(html: string): { h2: string[]; h3: string[]; listCount: number; linkCount: number; paragraphCount: number } {
-  const raw = String(html || '');
-  if (!raw) return { h2: [], h3: [], listCount: 0, linkCount: 0, paragraphCount: 0 };
-  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(raw, 'text/html');
-    const h2 = Array.from(doc.querySelectorAll('h2')).map((n) => (n.textContent || '').trim()).filter(Boolean);
-    const h3 = Array.from(doc.querySelectorAll('h3, h4')).map((n) => (n.textContent || '').trim()).filter(Boolean);
-    const listCount = doc.querySelectorAll('ul, ol').length;
-    const linkCount = doc.querySelectorAll('a[href]').length;
-    const paragraphCount = doc.querySelectorAll('p').length || (doc.body.textContent?.trim() ? 1 : 0);
-    return { h2, h3, listCount, linkCount, paragraphCount };
+export function sanitizeRichHtml(rawHtml: string): string {
+  if (!rawHtml || typeof rawHtml !== 'string') return '';
+
+  // If plain text without any HTML tag, preserve line breaks cleanly
+  if (!/<[a-z][\s\S]*>/i.test(rawHtml)) {
+    return rawHtml
+      .split(/\n{2,}/)
+      .map((para) => `<p>${escapeText(para).replace(/\n/g, '<br />')}</p>`)
+      .join('');
   }
-  return { h2: [], h3: [], listCount: 0, linkCount: 0, paragraphCount: 1 };
+
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    // Server-side regex fallback: strip dangerous tags and attributes
+    return rawHtml
+      .replace(/<(script|style|iframe|object|embed|form|input|svg|math)[\s\S]*?<\/\1>/gi, '')
+      .replace(/<(script|style|iframe|object|embed|input|link|meta)[^>]*\/?>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '');
+  }
+
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(rawHtml, 'text/html');
+
+    const sanitizeNode = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return escapeText(node.textContent || '');
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        return '';
+      }
+      const el = node as HTMLElement;
+      const tag = el.tagName.toLowerCase();
+
+      // Completely drop dangerous subtrees
+      if (
+        tag === 'script' ||
+        tag === 'style' ||
+        tag === 'iframe' ||
+        tag === 'object' ||
+        tag === 'embed' ||
+        tag === 'svg' ||
+        tag === 'math' ||
+        tag === 'form' ||
+        tag === 'textarea' ||
+        tag === 'input' ||
+        tag === 'button'
+      ) {
+        return '';
+      }
+
+      const inner = Array.from(el.childNodes).map(sanitizeNode).join('');
+
+      if (!ALLOWED_TAGS.has(tag)) {
+        return inner;
+      }
+
+      if (tag === 'br' || tag === 'hr') {
+        return `<${tag} />`;
+      }
+
+      const attrs: string[] = [];
+
+      if (tag === 'a') {
+        const href = el.getAttribute('href') || '';
+        if (isSafeUrl(href)) {
+          attrs.push(`href="${escapeText(href.trim())}"`);
+          if (href.trim().startsWith('http://') || href.trim().startsWith('https://')) {
+            attrs.push('target="_blank"');
+            attrs.push('rel="noopener noreferrer"');
+          }
+        }
+      }
+
+      // Preserve safe text-align only
+      const alignStyle = el.style?.textAlign?.toLowerCase();
+      const alignAttr = (el.getAttribute('align') || '').toLowerCase();
+      const chosenAlign = ALLOWED_ALIGN_VALUES.has(alignStyle)
+        ? alignStyle
+        : ALLOWED_ALIGN_VALUES.has(alignAttr)
+        ? alignAttr
+        : '';
+      if (chosenAlign && ['p', 'div', 'h2', 'h3', 'h4', 'li'].includes(tag)) {
+        attrs.push(`style="text-align:${chosenAlign}"`);
+      }
+
+      const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : '';
+      return `<${tag}${attrStr}>${inner}</${tag}>`;
+    };
+
+    return Array.from(doc.body.childNodes).map(sanitizeNode).join('');
+  } catch {
+    return escapeText(rawHtml);
+  }
 }

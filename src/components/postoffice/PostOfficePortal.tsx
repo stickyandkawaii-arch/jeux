@@ -29,6 +29,10 @@ import { PostInteractionPlayer } from './PostInteractionPlayer';
 import { PostInteractionCreator } from './PostInteractionCreator';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+} from '../common/ChristmasThemeDecor';
 import { getPublicBaseUrl, isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import postCounterImg from '../../assets/images/post_office_counter_1795943877340.jpg';
@@ -188,7 +192,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // ==========================================================
   if (isAdmin && adminView === 'create') {
     return (
-      <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col">
+      <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col`}>
         <OfficialShopHeader
           currentUserEmail={currentUserEmail}
           isSubscriber={isSubscriber}
@@ -202,7 +206,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
           onOpenAdvent={onSwitchToAdvent}
         />
 
-        <div className="bg-white border-b border-[#E5DDD0]">
+        <div className="bg-white/95 border-b border-[#D4E0DC]">
           <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
             <button
               type="button"
@@ -221,6 +225,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             </span>
           </div>
         </div>
+
+        <FestivePineGarland />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8">
           <PostInteractionCreator
@@ -252,7 +258,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
     if (activeInteraction.isDraft && !isAdmin) {
       return (
-        <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col">
+        <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans flex flex-col`}>
           <OfficialShopHeader
             currentUserEmail={currentUserEmail}
             isSubscriber={isSubscriber}
@@ -261,10 +267,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             onOpenPostOffice={() => onSelectInteraction(null)}
             onOpenAdvent={onSwitchToAdvent}
           />
+          <FestivePineGarland />
           <main className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center space-y-4">
-              <Mail className="w-10 h-10 text-[#C83E4D] mx-auto" />
-              <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+            <div className="max-w-md w-full bg-white border border-[#D4E0DC] rounded-2xl p-8 text-center space-y-4">
+              <Mail className="w-10 h-10 text-[#B82E3D] mx-auto" />
+              <h2 className="font-editorial text-2xl font-semibold text-[#21463A]">
                 Pli en préparation au guichet
               </h2>
               <p className="text-sm text-[#5C534A]">
@@ -273,7 +280,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectInteraction(null)}
-                className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl cursor-pointer"
+                className="px-5 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
               >
                 Retour au Bureau de Poste
               </button>
@@ -285,7 +292,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
     }
 
     return (
-      <div className="min-h-screen bg-[#F5EEFE] font-postal-sans flex flex-col overflow-x-clip">
+      <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans flex flex-col overflow-x-clip`}>
         <OfficialShopHeader
           currentUserEmail={currentUserEmail}
           isSubscriber={isSubscriber}
@@ -296,7 +303,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
         />
 
         {/* Clean Responsive Top Navigation Bar */}
-        <div className="bg-white border-b border-[#E5DDD0]">
+        <div className="bg-white/95 border-b border-[#D4E0DC]">
           <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <button
               type="button"
@@ -353,6 +360,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             </div>
           </div>
         </div>
+
+        <FestivePineGarland />
 
         <main className="flex-1 px-4 sm:px-8 py-8 sm:py-12">
           {!canAccess ? (
@@ -417,7 +426,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // MAIN BUREAU DE POSTE HUB (VISITOR / MEMBER / ADMIN STUDIO)
   // ==========================================================
   return (
-    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -432,9 +441,9 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
       />
 
       {/* 3-Zone Responsive Top Bar Contract */}
-      <div className="bg-white border-b border-[#E5DDD0]">
+      <div className="bg-white/95 border-b border-[#D4E0DC]">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Bureau de Poste
           </span>
 
@@ -538,6 +547,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
           </nav>
         </div>
       </div>
+
+      <FestivePineGarland />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-10">
         {isAdmin && adminView === 'stats' ? (

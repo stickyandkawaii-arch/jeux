@@ -100,13 +100,13 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     ];
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3 my-2.5 max-w-full overflow-hidden">
-        <div className="grid grid-cols-4 gap-1 w-28 max-w-full mx-auto text-center font-bold text-[10px] text-[#532989]">
+        <div className="grid grid-cols-4 gap-1 w-28 max-w-full mx-auto text-center font-bold text-[10px] text-[#21463A]">
           {gridSample.map((row, r) =>
             row.map((char, c) => (
               <div
                 key={`${r}-${c}`}
                 className={`p-1 rounded-sm ${
-                  r === 0 ? 'bg-[#EFE8F6] text-[#532989]' : 'bg-white border border-[#E5DDD0]/60 text-[#1E1B18]'
+                  r === 0 ? 'bg-[#EEF6F3] text-[#21463A]' : 'bg-white border border-[#E5DDD0]/60 text-[#1E1B18]'
                 }`}
               >
                 {char}
@@ -260,7 +260,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
             <div
               key={i}
               className={`rounded-[2px] font-bold text-[9px] flex items-center justify-center font-postal-mono ${
-                v === '0' ? 'bg-[#532989] text-white' : 'bg-[#C83E4D] text-white'
+                v === '0' ? 'bg-[#21463A] text-white' : 'bg-[#C83E4D] text-white'
               }`}
             >
               {v}
@@ -336,7 +336,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0">
           <span className="text-sm">🐌</span>
           <span className="text-sm">🪱</span>
-          <span className="text-sm bg-[#F5EEFE] rounded px-0.5">🚀</span>
+          <span className="text-sm bg-[#EEF6F3] rounded px-0.5">🚀</span>
           <span className="text-sm">🐞</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -366,10 +366,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="grid grid-cols-2 gap-0.5 w-11 h-11 bg-[#1E1B18] p-1 rounded-lg shrink-0 text-center font-bold text-xs text-white font-postal-mono">
-          <div className="bg-[#532989] rounded-[2px] flex items-center justify-center">1</div>
+          <div className="bg-[#21463A] rounded-[2px] flex items-center justify-center">1</div>
           <div className="bg-white text-[#1E1B18] rounded-[2px] flex items-center justify-center">2</div>
           <div className="bg-white text-[#1E1B18] rounded-[2px] flex items-center justify-center">3</div>
-          <div className="bg-[#532989] rounded-[2px] flex items-center justify-center">4</div>
+          <div className="bg-[#21463A] rounded-[2px] flex items-center justify-center">4</div>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Sudoku</div>
@@ -482,7 +482,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'who_am_i') {
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
-        <div className="w-10 h-10 bg-white border border-[#E5DDD0] rounded-lg flex items-center justify-center text-base font-bold text-[#532989] shrink-0">
+        <div className="w-10 h-10 bg-white border border-[#E5DDD0] rounded-lg flex items-center justify-center text-base font-bold text-[#21463A] shrink-0">
           ?
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -541,7 +541,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'futoshiki') {
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
-        <div className="flex items-center gap-1 shrink-0 font-bold text-xs text-[#532989] font-postal-mono">
+        <div className="flex items-center gap-1 shrink-0 font-bold text-xs text-[#21463A] font-postal-mono">
           <span>2</span>
           <span>&gt;</span>
           <span>1</span>
@@ -558,11 +558,11 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 shrink-0 font-postal-mono">
-          <div className="w-5 h-5 rounded-full bg-[#532989] text-white font-bold text-[10px] flex items-center justify-center">
+          <div className="w-5 h-5 rounded-full bg-[#21463A] text-white font-bold text-[10px] flex items-center justify-center">
             2
           </div>
           <div className="w-3 h-0.5 bg-[#1E1B18]" />
-          <div className="w-5 h-5 rounded-full bg-[#532989] text-white font-bold text-[10px] flex items-center justify-center">
+          <div className="w-5 h-5 rounded-full bg-[#21463A] text-white font-bold text-[10px] flex items-center justify-center">
             3
           </div>
         </div>
@@ -577,7 +577,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'slitherlink') {
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
-        <div className="w-10 h-10 bg-white border-2 border-[#532989] rounded-lg flex items-center justify-center text-xs font-bold text-[#1E1B18] font-postal-mono shrink-0">
+        <div className="w-10 h-10 bg-white border-2 border-[#21463A] rounded-lg flex items-center justify-center text-xs font-bold text-[#1E1B18] font-postal-mono shrink-0">
           3
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -868,7 +868,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           </span>
           <span className="mx-1.5 text-[#D6CEC2]">·</span>
           {isUnlockedByCode && isMailClubExclusive ? (
-            <span className="font-semibold text-[#532989]">Débloqué par code</span>
+            <span className="font-semibold text-[#21463A]">Débloqué par code</span>
           ) : isMailClubExclusive ? (
             <span className="font-semibold text-[#8F2432]">Mail Club Sticky</span>
           ) : (
@@ -1067,7 +1067,7 @@ export const GameCard: React.FC<GameCardProps> = ({
                 <h3 className="font-editorial font-semibold text-[#1E1B18] text-xl sm:text-2xl group-hover:text-[#C83E4D] transition-colors flex items-start justify-between gap-2">
                   <span className="leading-snug flex-1 break-words">{game.title}</span>
                   {canEdit && (
-                    <span className="shrink-0 text-[11px] font-semibold text-[#532989] inline-flex items-center gap-1 mt-1">
+                    <span className="shrink-0 text-[11px] font-semibold text-[#21463A] inline-flex items-center gap-1 mt-1">
                       <Edit3 className="w-3 h-3" />
                       <span>Éditer</span>
                     </span>
@@ -1085,7 +1085,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             </div>
 
             {bestScore && !isLocked && !canEdit && (
-              <div className="pt-2.5 border-t border-[#E5DDD0]/70 flex items-center gap-1.5 text-xs font-semibold text-[#532989] tabular-nums">
+              <div className="pt-2.5 border-t border-[#E5DDD0]/70 flex items-center gap-1.5 text-xs font-semibold text-[#21463A] tabular-nums">
                 <Trophy className="w-3.5 h-3.5 shrink-0 text-[#C83E4D]" />
                 <span>{formatBestRecord(bestScore)}</span>
               </div>
@@ -1094,7 +1094,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             {canEdit && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#5C534A] pt-2.5 border-t border-[#E5DDD0]/70 tabular-nums">
                 <span className="inline-flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5 text-[#532989]" />
+                  <Users className="w-3.5 h-3.5 text-[#21463A]" />
                   {subscriberCount} {subscriberCount > 1 ? 'membres' : 'membre'}
                 </span>
                 <span className="inline-flex items-center gap-1">
@@ -1138,7 +1138,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           <h3 className="font-editorial font-semibold text-[#1E1B18] text-base sm:text-lg mb-1 group-hover:text-[#C83E4D] transition-colors flex items-start justify-between gap-2">
             <span className="line-clamp-2 leading-snug flex-1 break-words">{game.title}</span>
             {canEdit && (
-              <span className="shrink-0 text-[11px] font-semibold text-[#532989] inline-flex items-center gap-1 mt-1">
+              <span className="shrink-0 text-[11px] font-semibold text-[#21463A] inline-flex items-center gap-1 mt-1">
                 <Edit3 className="w-3 h-3" />
                 <span>Éditer</span>
               </span>
@@ -1175,7 +1175,7 @@ export const GameCard: React.FC<GameCardProps> = ({
 
         {/* PERSONAL BEST SCORE (MEMBER VIEW) */}
         {bestScore && !isLocked && !canEdit && (
-          <div className="pt-2.5 mt-auto border-t border-[#E5DDD0]/70 flex items-center gap-1.5 text-[11px] font-semibold text-[#532989] tabular-nums">
+          <div className="pt-2.5 mt-auto border-t border-[#E5DDD0]/70 flex items-center gap-1.5 text-[11px] font-semibold text-[#21463A] tabular-nums">
             <Trophy className="w-3.5 h-3.5 shrink-0 text-[#C83E4D]" />
             <span>{formatBestRecord(bestScore)}</span>
           </div>
@@ -1185,7 +1185,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         {canEdit && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#5C534A] pt-3 mt-auto border-t border-[#E5DDD0]/70 tabular-nums">
             <span className="inline-flex items-center gap-1" title="Membres connectés ayant joué">
-              <Users className="w-3.5 h-3.5 text-[#532989]" />
+              <Users className="w-3.5 h-3.5 text-[#21463A]" />
               {subscriberCount} {subscriberCount > 1 ? 'membres' : 'membre'}
             </span>
             <span className="inline-flex items-center gap-1" title="Parties invités">

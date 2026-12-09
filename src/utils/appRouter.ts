@@ -1,4 +1,19 @@
-export type SubAppRoute = 'games' | 'poste' | 'avent' | 'mailclub' | 'home' | 'contact' | 'shop';
+import { ShopLegalPageSlug } from '../types';
+
+export type SubAppRoute =
+  | 'games'
+  | 'poste'
+  | 'avent'
+  | 'mailclub'
+  | 'home'
+  | 'contact'
+  | 'shop'
+  | 'legal'
+  | 'retraction'
+  | 'tracking'
+  | 'newsletter'
+  | 'account'
+  | 'blog';
 
 export type ShopTabRoute =
   | 'all'
@@ -34,6 +49,8 @@ export interface ResolvedAppRoute {
   isImageHash: boolean;
   shopTab?: ShopTabRoute;
   productSlug?: string | null;
+  legalSlug?: ShopLegalPageSlug | null;
+  blogSlug?: string | null;
 }
 
 const RESERVED_NON_GAME_HASHES = new Set([
@@ -77,6 +94,21 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'ventes-flash',
   'jeux',
   'games',
+  'mentions-legales',
+  'cgv',
+  'conditions-generales',
+  'politique-confidentialite',
+  'politique-cookies',
+  'livraison-retours',
+  'retractation',
+  'droit-de-retractation',
+  'suivi-commande',
+  'newsletter',
+  'mon-compte',
+  'espace-client',
+  'blog',
+  'le-blog',
+  'articles',
 ]);
 
 const GAMES_TAB_HASHES = new Set([
@@ -241,16 +273,18 @@ export function parseMailClubRoute(loc?: LocationInput): boolean {
     cleanHash === 'presentation-formules' ||
     cleanHash === 'presentation-mailclub' ||
     cleanHash.startsWith('mailclub') ||
-    cleanHash.startsWith('mail-club') ||
-    lowPath === 'mailclub' ||
-    lowPath === 'mail-club'
+    cleanHash.startsWith('mail-club')
   ) {
     return true;
   }
+  if (!cleanHash && (lowPath === 'mailclub' || lowPath === 'mail-club')) {
+    return true;
+  }
   if (
-    search.includes('mailclub') ||
-    search.includes('mail-club') ||
-    search.includes('presentation-mailclub')
+    !cleanHash &&
+    (search.includes('mailclub') ||
+      search.includes('mail-club') ||
+      search.includes('presentation-mailclub'))
   ) {
     return true;
   }
@@ -268,17 +302,24 @@ export function parseExplicitHomeRoute(loc?: LocationInput): boolean {
     cleanHash === 'home' ||
     cleanHash === 'boutique-accueil' ||
     cleanHash.startsWith('accueil/') ||
-    cleanHash.startsWith('home/') ||
-    lowPath === 'accueil' ||
-    lowPath === 'home' ||
-    lowPath === 'boutique-accueil' ||
-    lowPath.startsWith('accueil/') ||
-    lowPath.startsWith('home/')
+    cleanHash.startsWith('home/')
   ) {
     return true;
   }
 
-  if (search) {
+  // Only match path-based /accueil or /home when no other hash route (e.g. #boutique/collections-actuelles, #blog, #contact) is active
+  if (
+    !cleanHash &&
+    (lowPath === 'accueil' ||
+      lowPath === 'home' ||
+      lowPath === 'boutique-accueil' ||
+      lowPath.startsWith('accueil/') ||
+      lowPath.startsWith('home/'))
+  ) {
+    return true;
+  }
+
+  if (!cleanHash && search) {
     const s = new URLSearchParams(search);
     if (s.has('accueil') || s.has('home')) {
       return true;
@@ -297,15 +338,19 @@ export function parseContactRoute(loc?: LocationInput): boolean {
   if (
     cleanHash === 'contact' ||
     cleanHash === 'contactez-moi' ||
-    cleanHash === 'contactezmoi' ||
-    lowPath === 'contact' ||
-    lowPath === 'contactez-moi' ||
-    lowPath === 'contactezmoi'
+    cleanHash === 'contactezmoi'
   ) {
     return true;
   }
 
-  if (search) {
+  if (
+    !cleanHash &&
+    (lowPath === 'contact' || lowPath === 'contactez-moi' || lowPath === 'contactezmoi')
+  ) {
+    return true;
+  }
+
+  if (!cleanHash && search) {
     const s = new URLSearchParams(search);
     if (s.has('contact') || s.has('contactez-moi')) {
       return true;
@@ -313,6 +358,86 @@ export function parseContactRoute(loc?: LocationInput): boolean {
   }
 
   return false;
+}
+
+export function parseBlogRoute(loc?: LocationInput): { isBlog: boolean; slug: string | null } {
+  const { pathname, hash, search } = readLocation(loc);
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  const lowPath = cleanPath.toLowerCase();
+  const rawHash = hash.replace(/^#\/?/, '').trim();
+  const lowHash = rawHash.toLowerCase().split('?')[0].split('&')[0];
+
+  if (lowHash === 'blog' || lowHash === 'le-blog' || lowHash === 'articles') {
+    const s = search ? new URLSearchParams(search) : null;
+    const artParam = s?.get('article')?.trim() || null;
+    return { isBlog: true, slug: artParam };
+  }
+  if (lowHash.startsWith('blog/')) {
+    const slugRaw = rawHash.slice(5).split('?')[0].split('&')[0];
+    try {
+      return { isBlog: true, slug: decodeURIComponent(slugRaw).trim() || null };
+    } catch {
+      return { isBlog: true, slug: slugRaw.trim() || null };
+    }
+  }
+  if (lowHash.startsWith('article-')) {
+    const slugRaw = rawHash.slice(8).split('?')[0].split('&')[0];
+    return { isBlog: true, slug: slugRaw.trim() || null };
+  }
+
+  if (lowPath === 'blog' || lowPath === 'le-blog') {
+    const s = search ? new URLSearchParams(search) : null;
+    return { isBlog: true, slug: s?.get('article')?.trim() || null };
+  }
+  if (lowPath.startsWith('blog/')) {
+    const slugRaw = cleanPath.slice(5);
+    try {
+      return { isBlog: true, slug: decodeURIComponent(slugRaw).trim() || null };
+    } catch {
+      return { isBlog: true, slug: slugRaw.trim() || null };
+    }
+  }
+
+  if (search) {
+    const s = new URLSearchParams(search);
+    const hasGameParam = s.has('g') || s.has('play') || s.has('game') || s.has('id') || s.has('i') || s.has('img');
+    if (!hasGameParam && (s.has('article') || s.has('blog'))) {
+      return { isBlog: true, slug: s.get('article')?.trim() || null };
+    }
+  }
+
+  return { isBlog: false, slug: null };
+}
+
+export function parseLegalOrServiceRoute(loc?: LocationInput): {
+  matched: boolean;
+  subApp?: 'legal' | 'retraction' | 'tracking' | 'newsletter' | 'account';
+  legalSlug?: ShopLegalPageSlug | null;
+} {
+  const { pathname, hash } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  const matchOne = (seg: string): { subApp: 'legal' | 'retraction' | 'tracking' | 'newsletter' | 'account'; legalSlug?: ShopLegalPageSlug } | null => {
+    if (!seg) return null;
+    if (seg === 'mentions-legales') return { subApp: 'legal', legalSlug: 'mentions-legales' };
+    if (seg === 'cgv' || seg === 'conditions-generales') return { subApp: 'legal', legalSlug: 'cgv' };
+    if (seg === 'politique-confidentialite') return { subApp: 'legal', legalSlug: 'politique-confidentialite' };
+    if (seg === 'politique-cookies') return { subApp: 'legal', legalSlug: 'politique-cookies' };
+    if (seg === 'livraison-retours') return { subApp: 'legal', legalSlug: 'livraison-retours' };
+    if (seg === 'retractation' || seg === 'droit-de-retractation') return { subApp: 'retraction' };
+    if (seg === 'suivi-commande') return { subApp: 'tracking' };
+    if (seg === 'newsletter') return { subApp: 'newsletter' };
+    if (seg === 'mon-compte' || seg === 'espace-client') return { subApp: 'account' };
+    return null;
+  };
+
+  const byHash = matchOne(cleanHash);
+  if (byHash) return { matched: true, subApp: byHash.subApp, legalSlug: byHash.legalSlug || null };
+  const byPath = matchOne(lowPath);
+  if (byPath) return { matched: true, subApp: byPath.subApp, legalSlug: byPath.legalSlug || null };
+  return { matched: false };
 }
 
 export function parseShopRoute(loc?: LocationInput): {
@@ -353,16 +478,42 @@ export function parseShopRoute(loc?: LocationInput): {
         productSlug: decodeURIComponent(raw.slice(8)).trim(),
       };
     }
-    if (low === 'boutique' || low === 'shop' || low === 'boutique-tous') {
+    const decodedLow = (() => {
+      try {
+        return decodeURIComponent(low);
+      } catch {
+        return low;
+      }
+    })();
+    if (decodedLow === 'boutique' || decodedLow === 'shop' || decodedLow === 'boutique-tous' || decodedLow === 'produits') {
       return { isShop: true, shopTab: 'all', productSlug: null };
     }
-    if (low === 'boutique/collections-actuelles' || low === 'collections-actuelles') {
+    if (
+      decodedLow === 'boutique/collections-actuelles' ||
+      decodedLow === 'collections-actuelles' ||
+      decodedLow === 'nouveautes' ||
+      decodedLow === 'catégorie/nouveautes' ||
+      decodedLow === 'categorie/nouveautes'
+    ) {
       return { isShop: true, shopTab: 'collections_actuelles', productSlug: null };
     }
-    if (low === 'boutique/anciennes-collections' || low === 'anciennes-collections') {
+    if (
+      decodedLow === 'boutique/anciennes-collections' ||
+      decodedLow === 'anciennes-collections' ||
+      decodedLow === 'ancienne-collection' ||
+      decodedLow === 'catégorie/ancienne-collection' ||
+      decodedLow === 'categorie/ancienne-collection' ||
+      decodedLow === 'catégorie/anciennes-collections' ||
+      decodedLow === 'categorie/anciennes-collections'
+    ) {
       return { isShop: true, shopTab: 'anciennes_collections', productSlug: null };
     }
-    if (low === 'boutique/hors-collections' || low === 'hors-collections') {
+    if (
+      decodedLow === 'boutique/hors-collections' ||
+      decodedLow === 'hors-collections' ||
+      decodedLow === 'catégorie/hors-collections' ||
+      decodedLow === 'categorie/hors-collections'
+    ) {
       return { isShop: true, shopTab: 'hors_collections', productSlug: null };
     }
     return null;
@@ -428,14 +579,6 @@ export function parseGameOrImageRoute(loc?: LocationInput): {
   return { isExplicitGamesRoute, isImageHash: false, gameCode };
 }
 
-/**
- * Single centralized route resolver combining hostname + pathname + hash + search.
- * Rules:
- * - stickyandkawaii.eu/ and www.stickyandkawaii.eu/ -> 'home'
- * - jeux.stickyandkawaii.eu/ -> 'games'
- * - jeux.stickyandkawaii.eu/accueil -> 'home'
- * - Explicit sub-routes (/poste, /avent, /mailclub, #g=...) work cleanly on any domain.
- */
 export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
   const current = readLocation(loc);
 
@@ -491,6 +634,30 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
     };
   }
 
+  const blogRoute = parseBlogRoute(current);
+  if (blogRoute.isBlog) {
+    return {
+      subApp: 'blog',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+      blogSlug: blogRoute.slug,
+    };
+  }
+
+  const legalOrService = parseLegalOrServiceRoute(current);
+  if (legalOrService.matched && legalOrService.subApp) {
+    return {
+      subApp: legalOrService.subApp,
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+      legalSlug: legalOrService.legalSlug || null,
+    };
+  }
+
   const shopRoute = parseShopRoute(current);
   if (shopRoute.isShop) {
     return {
@@ -515,9 +682,6 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
     };
   }
 
-  // Domain + pathname default when no explicit sub-route matched:
-  // stickyandkawaii.eu/ and www.stickyandkawaii.eu/ -> Accueil ('home')
-  // jeux.stickyandkawaii.eu/ (and preview hosts) -> Salon des Jeux ('games')
   if (isMainHomeHost(current.hostname)) {
     return {
       subApp: 'home',
@@ -537,12 +701,6 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
   };
 }
 
-/**
- * Navigates to the main Home storefront (https://stickyandkawaii.eu/).
- * - On jeux.stickyandkawaii.eu or www.stickyandkawaii.eu: performs a real navigation to https://stickyandkawaii.eu/.
- * - On stickyandkawaii.eu: updates history cleanly to "/" without hash and runs the SPA state callback.
- * - On preview/localhost hosts: updates history to "/accueil" and runs the SPA state callback.
- */
 export function navigateToMainHome(onSpaOpen?: () => void): void {
   if (typeof window === 'undefined') {
     onSpaOpen?.();
@@ -564,18 +722,12 @@ export function navigateToMainHome(onSpaOpen?: () => void): void {
     return;
   }
 
-  // Local dev / AI Studio preview fallback so preview stays inside the app
   if (window.location.pathname !== '/accueil' || window.location.hash) {
     window.history.pushState(null, '', '/accueil');
   }
   onSpaOpen?.();
 }
 
-/**
- * Navigates to the Games Salon (https://jeux.stickyandkawaii.eu/).
- * - On stickyandkawaii.eu or www.stickyandkawaii.eu: performs a real navigation to https://jeux.stickyandkawaii.eu/.
- * - On jeux.stickyandkawaii.eu or preview/localhost: updates history cleanly to "/" and runs the SPA state callback.
- */
 export function navigateToGamesSalon(onSpaOpen?: () => void): void {
   if (typeof window === 'undefined') {
     onSpaOpen?.();

@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
 import '@fontsource/jetbrains-mono/700.css';
 import App from './App.tsx';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import './index.css';
 
 // Active Cache Purge & Service Worker Unregistration
@@ -40,6 +41,7 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
+      <CookieConsentBanner />
     </StrictMode>,
   );
 }

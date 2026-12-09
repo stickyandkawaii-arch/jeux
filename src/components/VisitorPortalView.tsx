@@ -19,6 +19,11 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+  HollySprigCorner,
+} from './common/ChristmasThemeDecor';
 import { GameThumbnailVignette, GameCard } from './GameCard';
 import { getGameCategory } from '../utils/categoriesAndUrls';
 
@@ -166,7 +171,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] text-[#1E1B18] font-postal-sans flex flex-col justify-between select-none">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} text-[#1E1B18] font-postal-sans flex flex-col justify-between select-none`}>
       {/* 1. EN-TÊTE BOUTIQUE */}
       <OfficialShopHeader
         onOpenHome={onOpenHome}
@@ -176,9 +181,9 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       />
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (SALON DES JEUX / BUREAU DE POSTE / MON COMPTE) */}
-      <div className="w-full bg-white border-b border-[#E5DDD0] font-postal-sans">
+      <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Salon des Jeux
           </span>
 
@@ -186,26 +191,26 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             <button
               type="button"
               onClick={() => handleOpenAuth('login')}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Mon Compte
             </button>
           </div>
 
-          <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
+          <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#D4E0DC]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]"
+              className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]"
             >
-              Catalogue & Jeux
+              Catalogue &amp; Jeux
             </button>
 
             {onOpenPostOffice && (
               <button
                 type="button"
                 onClick={onOpenPostOffice}
-                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors"
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#21463A] flex items-center gap-1.5 transition-colors"
               >
                 <Mail className="w-3.5 h-3.5 shrink-0" />
                 <span>Bureau de Poste</span>
@@ -215,17 +220,20 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
         </div>
       </div>
 
+      <FestivePineGarland />
+
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
         {/* HERO ÉDITORIAL & JEU À LA UNE */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs">
+        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs">
+          <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
           <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between gap-8">
             <div className="space-y-4">
-              <p className="text-xs font-semibold text-[#C83E4D]">
-                Salon des Jeux · Sticky & Kawaii
+              <p className="text-xs font-semibold text-[#B82E3D]">
+                Salon des Jeux · Sticky &amp; Kawaii
               </p>
-              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#1E1B18] leading-tight text-balance">
-                Des jeux illustrés & casse-têtes à découvrir en ligne.
+              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#21463A] leading-tight text-balance">
+                Des jeux illustrés &amp; casse-têtes à découvrir en ligne.
               </h1>
               <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
                 Lance librement les jeux ouverts à tous, ou rejoins le{' '}
@@ -379,7 +387,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             ) : (
               <>
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-[#532989]">
+                  <p className="text-xs font-semibold text-[#21463A]">
                     Accès membre & Code Courrier
                   </p>
                   <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-snug">
@@ -400,12 +408,12 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                         if (codeError) setCodeError(null);
                       }}
                       placeholder="Code du jeu (ex: 178868)"
-                      className="flex-1 bg-white border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                      className="flex-1 bg-white border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
                     />
                     <button
                       type="submit"
                       disabled={!gameCodeInput.trim() || isCheckingCode}
-                      className="py-2.5 px-4 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="py-2.5 px-4 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {isCheckingCode ? '...' : 'Ouvrir'}
                     </button>
@@ -473,7 +481,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
                     aria-label="Filtrer par catégorie"
-                    className="bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2 text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] cursor-pointer"
+                    className="bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2 text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] cursor-pointer"
                   >
                     {availableCategories.map((cat) => (
                       <option key={cat} value={cat}>
@@ -490,7 +498,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Rechercher un jeu ou un mot-clé..."
-                    className="w-full bg-[#FAF7F2] border border-[#D6CEC2] focus:bg-white rounded-xl pl-9.5 pr-8 py-2 text-xs font-medium text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989]"
+                    className="w-full bg-[#FAF7F2] border border-[#D6CEC2] focus:bg-white rounded-xl pl-9.5 pr-8 py-2 text-xs font-medium text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#21463A]"
                   />
                   {searchQuery && (
                     <button
@@ -710,7 +718,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 htmlFor="visitor-code-input"
                 className="block text-xs font-semibold text-[#1E1B18] flex items-center gap-1.5"
               >
-                <KeyRound className="w-3.5 h-3.5 text-[#532989]" />
+                <KeyRound className="w-3.5 h-3.5 text-[#21463A]" />
                 <span>Tu as un code reçu dans ton courrier Mail Club Sticky ?</span>
               </label>
 
@@ -724,12 +732,12 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     if (codeError) setCodeError(null);
                   }}
                   placeholder="Code du jeu (ex: 178868)"
-                  className="flex-1 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                  className="flex-1 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
                 />
                 <button
                   type="submit"
                   disabled={!gameCodeInput.trim() || isCheckingCode}
-                  className="py-2.5 px-4 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="py-2.5 px-4 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>{isCheckingCode ? 'Vérification...' : 'Ouvrir'}</span>
                 </button>
@@ -814,12 +822,12 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     if (codeError) setCodeError(null);
                   }}
                   placeholder="Ex: 178868"
-                  className="flex-1 bg-white border border-[#D6CEC2] rounded-lg px-3 py-2 text-xs font-semibold text-[#1E1B18] font-postal-mono uppercase focus:outline-none focus:border-[#532989]"
+                  className="flex-1 bg-white border border-[#D6CEC2] rounded-lg px-3 py-2 text-xs font-semibold text-[#1E1B18] font-postal-mono uppercase focus:outline-none focus:border-[#21463A]"
                 />
                 <button
                   type="submit"
                   disabled={!gameCodeInput.trim() || isCheckingCode}
-                  className="px-4 py-2 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer"
                 >
                   {isCheckingCode ? '...' : 'Ouvrir'}
                 </button>

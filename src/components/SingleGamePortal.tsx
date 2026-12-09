@@ -538,7 +538,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     : (gameResult && hasMultipleAttempts && currentScoreVal < previousBestScore);
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] text-slate-800 flex flex-col font-sans select-none justify-between">
+    <div className="min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] text-slate-800 flex flex-col font-sans select-none justify-between">
       {/* 1. OFFICIAL STICKY & KAWAII SHOP HEADER - Compact/hidden on mobile during active gameplay to maximize playable game area */}
       <div className={isPlaying ? "hidden md:block" : "block"}>
         <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
@@ -859,7 +859,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     value={gateCodeInput}
                     onChange={e => setGateCodeInput(e.target.value)}
                     placeholder="Ex: 178868"
-                    className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                    className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
                   />
                   <button
                     type="submit"
@@ -2138,7 +2138,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       onClick={onBackToPortal}
                       className="inline-flex items-center justify-center gap-1.5 py-2.5 px-5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer"
                     >
-                      <Home className="w-4 h-4 text-[#532989]" />
+                      <Home className="w-4 h-4 text-[#21463A]" />
                       <span>Retourner au Salon</span>
                     </button>
                   )}

@@ -1,5 +1,29 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings, HomePageSettings, ContactPageSettings, ShopProduct, ShopStoreSettings, ShopOrder, ShopCartItem, ShopFlashSale, ShopCustomerProfile, ShopNewsletterSubscriber, ShopCartRecord, ShopReminderLog, ShopAnalyticsDailyDoc, ShopCartStage, ShopCustomerAddress } from './types';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  GameItem,
+  PlayerScore,
+  GameType,
+  UploadedImage,
+  GameCategory,
+  PostInteraction,
+  PostInteractionLog,
+  PostOfficeSettings,
+  AdventDay,
+  AdventCalendarSettings,
+  AdventOpenLog,
+  MailClubPageSettings,
+  HomePageSettings,
+  ContactPageSettings,
+  ShopProduct,
+  ShopStoreSettings,
+  ShopOrder,
+  ShopCartItem,
+  ShopLegalPageSlug,
+  ShopCustomerProfile,
+  ShopNewsletterSubscriber,
+  ShopSupportTicket,
+  ShopReturnCase,
+} from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
@@ -24,9 +48,26 @@ import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { ContactPage } from './components/contact/ContactPage';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopPortal } from './components/shop/ShopPortal';
-import { DEFAULT_SHOP_PRODUCTS, DEFAULT_SHOP_SETTINGS, DEFAULT_SHOP_EMAIL_TEMPLATES, formatPriceCents } from './data/defaultShopSettings';
-import { resolveEffectiveProductPricing } from './utils/shopPricing';
-import { readStoredConsent, shopAnalytics } from './utils/shopAnalytics';
+import { BlogPortal } from './blog/App';
+import {
+  CustomerAccountView,
+  LegalPageView,
+  NewsletterPageView,
+  OrderTrackingView,
+  RetractionPageView,
+} from './components/shop/CustomerServiceAndAccountViews';
+import {
+  deleteShopTicket,
+  loadShopCustomers,
+  loadShopNewsletter,
+  loadShopReturnCases,
+  loadShopTickets,
+  saveShopCustomer,
+  saveShopNewsletterSubscriber,
+  saveShopReturnCase,
+  saveShopTicket,
+} from './utils/shopDataService';
+import { DEFAULT_SHOP_PRODUCTS, DEFAULT_SHOP_SETTINGS } from './data/defaultShopSettings';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import {
@@ -34,8 +75,9 @@ import {
   navigateToMainHome,
   navigateToGamesSalon,
   ShopTabRoute,
+  SubAppRoute,
 } from './utils/appRouter';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, runTransaction, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { AdminChangelogModal } from './components/AdminChangelogModal';
@@ -301,9 +343,59 @@ function sanitizeGameItem(g: GameItem): GameItem {
 
 export default function App() {
   const [showChangelogModal, setShowChangelogModal] = useState(false);
-  const [subApp, setSubApp] = useState<'games' | 'poste' | 'avent' | 'mailclub' | 'home' | 'contact' | 'shop'>(() => resolveAppRoute().subApp);
+  const [subApp, setSubApp] = useState<SubAppRoute>(() => resolveAppRoute().subApp);
   const [shopTab, setShopTab] = useState<ShopTabRoute>(() => resolveAppRoute().shopTab || 'all');
   const [selectedShopProductSlug, setSelectedShopProductSlug] = useState<string | null>(() => resolveAppRoute().productSlug || null);
+  const [activeLegalSlug, setActiveLegalSlug] = useState<ShopLegalPageSlug>(() => resolveAppRoute().legalSlug || 'mentions-legales');
+  const [activeBlogSlug, setActiveBlogSlug] = useState<string | null>(() => resolveAppRoute().blogSlug || null);
+  const [shopCustomers, setShopCustomers] = useState<ShopCustomerProfile[]>([]);
+  const [shopNewsletter, setShopNewsletter] = useState<ShopNewsletterSubscriber[]>([]);
+  const [shopSupportTickets, setShopSupportTickets] = useState<ShopSupportTicket[]>([]);
+  const [shopReturnCases, setShopReturnCases] = useState<ShopReturnCase[]>([]);
+
+  // Global site-wide right-click protection (anti clic droit) & image drag protection
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+    const handleContextMenu = (e: MouseEvent) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    };
+    const handleDragStart = (e: DragEvent) => {
+      if (e.target instanceof HTMLImageElement) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('dragstart', handleDragStart);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('dragstart', handleDragStart);
+    };
+  }, []);
+
+  // Hydrate shop CRM, newsletter, support tickets & return cases
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      loadShopCustomers(),
+      loadShopNewsletter(),
+      loadShopTickets(),
+      loadShopReturnCases(),
+    ]).then(([custs, news, tkts, rets]) => {
+      if (!active) return;
+      setShopCustomers(custs);
+      setShopNewsletter(news);
+      setShopSupportTickets(tkts);
+      setShopReturnCases(rets);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [games, setGames] = useState<GameItem[]>(() => {
     const map = new Map<string, GameItem>();
 
@@ -727,83 +819,6 @@ export default function App() {
       localStorage.setItem('sticky_shop_cart', JSON.stringify(shopCart));
     } catch (e) {}
   }, [shopCart]);
-
-  const [firebaseUserUid, setFirebaseUserUid] = useState<string>('');
-  const prevFirebaseUidRef = useRef<string>('');
-
-  const [shopFlashSales, setShopFlashSales] = useState<ShopFlashSale[]>(() => {
-    try {
-      const saved = localStorage.getItem('sticky_shop_flash_sales');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [shopCustomers, setShopCustomers] = useState<ShopCustomerProfile[]>(() => {
-    try {
-      const saved = localStorage.getItem('sticky_shop_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [shopNewsletterSubs, setShopNewsletterSubs] = useState<ShopNewsletterSubscriber[]>(() => {
-    try {
-      const saved = localStorage.getItem('sticky_shop_newsletter');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [shopCarts, setShopCarts] = useState<ShopCartRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem('sticky_shop_carts');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [shopReminderLogs, setShopReminderLogs] = useState<ShopReminderLog[]>(() => {
-    try {
-      const saved = localStorage.getItem('sticky_shop_reminder_logs');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [shopAnalyticsDaily, setShopAnalyticsDaily] = useState<ShopAnalyticsDailyDoc[]>([]);
-  const [recoveredFromReminderId, setRecoveredFromReminderId] = useState<string | undefined>(undefined);
-  const [recoveredPromoCode, setRecoveredPromoCode] = useState<string | undefined>(undefined);
-  const [recoveryBannerMsg, setRecoveryBannerMsg] = useState<string | null>(null);
-  const activeCartIdRef = useRef<string>(
-    (() => {
-      try {
-        const existing = localStorage.getItem('sticky_shop_active_cart_id');
-        if (existing) return existing;
-        const created = `cart_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        localStorage.setItem('sticky_shop_active_cart_id', created);
-        return created;
-      } catch {
-        return `cart_${Date.now()}`;
-      }
-    })()
-  );
-  const cartSyncTimerRef = useRef<number | null>(null);
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -865,13 +880,22 @@ export default function App() {
       nextTitle = 'Boutique & Accueil - Sticky and Kawaii';
     } else if (subApp === 'contact') {
       nextTitle = 'Contactez-moi - Sticky and Kawaii';
+    } else if (subApp === 'blog') {
+      nextTitle = 'Le Blog - Sticky and Kawaii';
+    } else if (subApp === 'legal') {
+      nextTitle = 'Informations légales - Sticky and Kawaii';
+    } else if (subApp === 'retraction') {
+      nextTitle = 'Exercer mon droit de rétractation - Sticky and Kawaii';
+    } else if (subApp === 'tracking') {
+      nextTitle = 'Suivre ma commande - Sticky and Kawaii';
+    } else if (subApp === 'newsletter') {
+      nextTitle = 'Newsletter - Sticky and Kawaii';
+    } else if (subApp === 'account') {
+      nextTitle = 'Mon espace client - Sticky and Kawaii';
     } else if (subApp === 'shop') {
       if (shopTab === 'bv') nextTitle = 'Bureau Admin (BV) · Boutique - Sticky and Kawaii';
       else if (shopTab === 'cart') nextTitle = 'Mon Panier · Boutique - Sticky and Kawaii';
       else if (shopTab === 'checkout') nextTitle = 'Validation de commande · Boutique - Sticky and Kawaii';
-      else if (shopTab === 'account') nextTitle = 'Mon Compte Client · Boutique - Sticky and Kawaii';
-      else if (shopTab === 'flash') nextTitle = 'Ventes Flash · Boutique - Sticky and Kawaii';
-      else if (shopTab === 'newsletter_unsub') nextTitle = 'Désinscription Newsletter - Sticky and Kawaii';
       else nextTitle = 'Boutique - Sticky and Kawaii';
     } else if (playingGame?.title) {
       nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
@@ -1105,15 +1129,6 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setIsFirebaseAuthed(!!user);
-      const nextUid = user?.uid || '';
-      setFirebaseUserUid(nextUid);
-      if (user?.email) {
-        const clean = user.email.trim().toLowerCase();
-        setCurrentUserEmail((prev) => prev || clean);
-      } else if (prevFirebaseUidRef.current && !nextUid) {
-        setCurrentUserEmail('');
-      }
-      prevFirebaseUidRef.current = nextUid;
     });
     return () => unsubscribe();
   }, []);
@@ -1579,13 +1594,11 @@ export default function App() {
               ? getDocs(collection(db, 'shop_products')).catch(() => null)
               : getDocs(query(collection(db, 'shop_products'), where('status', '==', 'active'))).catch(() => null);
 
-          const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap, dataFlash, fsFlashSnap] = await Promise.all([
+          const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap] = await Promise.all([
             fetchApiJson('/api/shop/products'),
             productsQuery,
             fetchApiJson('/api/shop/settings'),
             getDoc(doc(db, 'shop_settings', 'default')).catch(() => null),
-            fetchApiJson('/api/shop/flash-sales'),
-            getDocs(collection(db, 'shop_flash_sales')).catch(() => null),
           ]);
 
           const prodMap = new Map<string, ShopProduct>();
@@ -1611,30 +1624,6 @@ export default function App() {
             try { localStorage.setItem('sticky_shop_products', JSON.stringify(mergedList)); } catch (e) {}
           }
 
-          // Flash sales merge
-          const flashMap = new Map<string, ShopFlashSale>();
-          if (dataFlash && Array.isArray(dataFlash.flashSales)) {
-            dataFlash.flashSales.forEach((fs: ShopFlashSale) => {
-              if (fs && fs.id) flashMap.set(fs.id, fs);
-            });
-          }
-          if (fsFlashSnap && !fsFlashSnap.empty) {
-            fsFlashSnap.docs.forEach((d) => {
-              const fsData = deserializeFromFirestore(d.data()) as ShopFlashSale;
-              if (fsData && fsData.id) {
-                const ex = flashMap.get(fsData.id);
-                if (!ex || (fsData.updatedAt || 0) >= (ex.updatedAt || 0)) {
-                  flashMap.set(fsData.id, fsData);
-                }
-              }
-            });
-          }
-          if (isMounted && flashMap.size > 0) {
-            const flashList = Array.from(flashMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-            setShopFlashSales(flashList);
-            try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(flashList)); } catch (e) {}
-          }
-
           let remoteShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
           if (fsShopSetSnap && fsShopSetSnap.exists()) {
             const fsData = deserializeFromFirestore(fsShopSetSnap.data()) as ShopStoreSettings;
@@ -1654,58 +1643,15 @@ export default function App() {
           }
         })());
 
-        // 5f. Authenticated customer own profile & orders
-        if (isFirebaseAuthed && currentUserEmail && !isAdmin) {
-          tasks.push((async () => {
-            const cleanEmail = currentUserEmail.trim().toLowerCase();
-            const [custSnap, custOrdersSnap] = await Promise.all([
-              getDoc(doc(db, 'shop_customers', cleanEmail)).catch(() => null),
-              getDocs(query(collection(db, 'shop_orders'), where('customer.email', '==', cleanEmail))).catch(() => null),
-            ]);
-            if (custSnap && custSnap.exists() && isMounted) {
-              const prof = deserializeFromFirestore(custSnap.data()) as ShopCustomerProfile;
-              setShopCustomers((prev) => {
-                const filtered = prev.filter((c) => c.email.trim().toLowerCase() !== cleanEmail);
-                return [prof, ...filtered];
-              });
-            }
-            if (custOrdersSnap && !custOrdersSnap.empty && isMounted) {
-              const ownOrders = custOrdersSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopOrder);
-              setShopOrders((prev) => {
-                const map = new Map<string, ShopOrder>();
-                prev.forEach((o) => { if (o?.id) map.set(o.id, o); });
-                ownOrders.forEach((o) => { if (o?.id) map.set(o.id, o); });
-                return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-              });
-            }
-          })());
-        }
-
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
         if (isAdmin && isFirebaseAuthed) {
           tasks.push((async () => {
-            const [
-              playsSnap,
-              subSnap,
-              fsLogsSnap,
-              dataOrders,
-              fsOrdersSnap,
-              fsCustomersSnap,
-              fsNewsletterSnap,
-              fsCartsSnap,
-              fsRemindersSnap,
-              fsAnalyticsSnap,
-            ] = await Promise.all([
+            const [playsSnap, subSnap, fsLogsSnap, dataOrders, fsOrdersSnap] = await Promise.all([
               getDocs(collection(db, 'plays')).catch(() => null),
               getDocs(collection(db, 'subscribers')).catch(() => null),
               getDocs(collection(db, 'advent_logs')).catch(() => null),
               fetchApiJson('/api/shop/orders'),
               getDocs(collection(db, 'shop_orders')).catch(() => null),
-              getDocs(collection(db, 'shop_customers')).catch(() => null),
-              getDocs(collection(db, 'shop_newsletter')).catch(() => null),
-              getDocs(collection(db, 'shop_carts')).catch(() => null),
-              getDocs(collection(db, 'shop_reminder_logs')).catch(() => null),
-              getDocs(collection(db, 'shop_analytics_daily')).catch(() => null),
             ]);
 
             if (playsSnap && !playsSnap.empty && isMounted) {
@@ -1772,38 +1718,6 @@ export default function App() {
                 const sortedOrders = Array.from(ordMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 setShopOrders(sortedOrders);
                 try { localStorage.setItem('sticky_shop_orders', JSON.stringify(sortedOrders)); } catch (e) {}
-              }
-
-              if (fsCustomersSnap && !fsCustomersSnap.empty) {
-                const custList = fsCustomersSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopCustomerProfile);
-                setShopCustomers(custList);
-                try { localStorage.setItem('sticky_shop_customers', JSON.stringify(custList)); } catch (e) {}
-              }
-              if (fsNewsletterSnap && !fsNewsletterSnap.empty) {
-                const nlList = fsNewsletterSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopNewsletterSubscriber);
-                setShopNewsletterSubs(nlList);
-                try { localStorage.setItem('sticky_shop_newsletter', JSON.stringify(nlList)); } catch (e) {}
-              }
-              if (fsCartsSnap && !fsCartsSnap.empty) {
-                const cList = fsCartsSnap.docs
-                  .map((d) => deserializeFromFirestore(d.data()) as ShopCartRecord)
-                  .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
-                setShopCarts(cList);
-                try { localStorage.setItem('sticky_shop_carts', JSON.stringify(cList)); } catch (e) {}
-              }
-              if (fsRemindersSnap && !fsRemindersSnap.empty) {
-                const rList = fsRemindersSnap.docs
-                  .map((d) => deserializeFromFirestore(d.data()) as ShopReminderLog)
-                  .sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0));
-                setShopReminderLogs(rList);
-                try { localStorage.setItem('sticky_shop_reminder_logs', JSON.stringify(rList)); } catch (e) {}
-              }
-              if (fsAnalyticsSnap && !fsAnalyticsSnap.empty) {
-                const aList = fsAnalyticsSnap.docs.map((d) => {
-                  const data = deserializeFromFirestore(d.data()) as ShopAnalyticsDailyDoc;
-                  return { ...data, id: d.id, date: data.date || d.id };
-                });
-                setShopAnalyticsDaily(aList);
               }
             }
           })());
@@ -2206,6 +2120,33 @@ export default function App() {
         setActivePostInteraction(null);
         setActiveAdventDayNum(null);
         setSubApp('contact');
+        return;
+      }
+
+      // 0e2. Handle Imported Blog URLs (#blog, #blog/:slug, /blog)
+      if (resolved.subApp === 'blog') {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setActiveBlogSlug(resolved.blogSlug || null);
+        setSubApp('blog');
+        return;
+      }
+
+      if (
+        resolved.subApp === 'legal' ||
+        resolved.subApp === 'retraction' ||
+        resolved.subApp === 'tracking' ||
+        resolved.subApp === 'newsletter' ||
+        resolved.subApp === 'account'
+      ) {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        if (resolved.legalSlug) setActiveLegalSlug(resolved.legalSlug);
+        setSubApp(resolved.subApp);
         return;
       }
 
@@ -3033,6 +2974,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
+  const handleOpenBlog = (slug: string | null = null) => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setActiveBlogSlug(slug);
+    setSubApp('blog');
+    window.location.hash = slug ? `#blog/${encodeURIComponent(slug)}` : '#blog';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
   const handleChangeShopTab = (nextTab: ShopTabRoute, productSlug: string | null = null) => {
     setPlayingGame(null);
     setSharedImageViewing(null);
@@ -3043,9 +2995,6 @@ export default function App() {
     setSubApp('shop');
 
     if (nextTab === 'bv') window.location.hash = '#bv';
-    else if (nextTab === 'account') window.location.hash = '#compte-client';
-    else if (nextTab === 'newsletter_unsub') window.location.hash = '#newsletter-unsub';
-    else if (nextTab === 'flash') window.location.hash = '#vente-flash';
     else if (nextTab === 'cart') window.location.hash = '#panier';
     else if (nextTab === 'checkout') window.location.hash = '#commande';
     else if (nextTab === 'product' && productSlug) window.location.hash = `#produit/${encodeURIComponent(productSlug)}`;
@@ -3059,6 +3008,136 @@ export default function App() {
 
   const handleOpenShop = (tab: ShopTabRoute = 'all') => handleChangeShopTab(tab, null);
   const handleOpenShopBV = () => handleChangeShopTab('bv', null);
+
+  const handleOpenLegalPage = (slug: ShopLegalPageSlug) => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setActiveLegalSlug(slug);
+    setSubApp('legal');
+    window.location.hash = `#${slug}`;
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  const handleOpenRetraction = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('retraction');
+    window.location.hash = '#retractation';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  const handleOpenTracking = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('tracking');
+    window.location.hash = '#suivi-commande';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  const handleOpenNewsletter = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('newsletter');
+    window.location.hash = '#newsletter';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  const handleOpenAccount = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('account');
+    window.location.hash = '#mon-compte';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
+  const handleSaveShopCustomer = async (customer: ShopCustomerProfile) => {
+    setShopCustomers((prev) =>
+      prev.some((c) => c.id === customer.id)
+        ? prev.map((c) => (c.id === customer.id ? customer : c))
+        : [customer, ...prev]
+    );
+    await saveShopCustomer(customer);
+  };
+
+  const handleSaveShopNewsletter = async (sub: ShopNewsletterSubscriber) => {
+    setShopNewsletter((prev) =>
+      prev.some((s) => s.id === sub.id)
+        ? prev.map((s) => (s.id === sub.id ? sub : s))
+        : [sub, ...prev]
+    );
+    await saveShopNewsletterSubscriber(sub);
+  };
+
+  const handleSaveShopTicket = async (ticket: ShopSupportTicket) => {
+    setShopSupportTickets((prev) =>
+      prev.some((t) => t.id === ticket.id)
+        ? prev.map((t) => (t.id === ticket.id ? ticket : t))
+        : [ticket, ...prev]
+    );
+    await saveShopTicket(ticket);
+  };
+
+  const handleDeleteShopTicket = async (ticketId: string) => {
+    setShopSupportTickets((prev) => prev.filter((t) => t.id !== ticketId));
+    await deleteShopTicket(ticketId);
+  };
+
+  const handleSaveShopReturnCase = async (rc: ShopReturnCase) => {
+    setShopReturnCases((prev) =>
+      prev.some((r) => r.id === rc.id)
+        ? prev.map((r) => (r.id === rc.id ? rc : r))
+        : [rc, ...prev]
+    );
+    await saveShopReturnCase(rc);
+  };
+
+  const handleRequestOrderCancellation = async (order: ShopOrder) => {
+    const now = Date.now();
+    await handleUpdateShopOrder(order.id, {
+      fulfillmentStatus: 'cancellation_requested',
+      cancellationRequestedAt: now,
+    });
+    const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const cancelCase: ShopReturnCase = {
+      id: `can_${now}_${suffix.toLowerCase()}`,
+      reference: `ANN-${new Date(now).getFullYear()}${String(new Date(now).getMonth() + 1).padStart(2, '0')}-${suffix}`,
+      caseType: 'cancellation',
+      status: 'annulation_en_cours',
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      customerName: order.customer.fullName,
+      customerEmail: order.customer.email,
+      selectedItems: order.items.map((i) => ({
+        productId: i.productId,
+        variantId: i.variantId,
+        name: i.name,
+        quantity: i.quantity,
+        unitPriceCents: i.unitPriceCents,
+      })),
+      comment: 'Demande d’annulation avant expédition effectuée depuis le suivi de commande.',
+      history: [
+        {
+          status: 'annulation_en_cours',
+          note: 'Demande d’annulation enregistrée par le client avant expédition.',
+          at: now,
+          by: 'Client',
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await handleSaveShopReturnCase(cancelCase);
+  };
 
   const handleSaveShopProduct = async (product: ShopProduct) => {
     const cleanProd = stripUndefinedFields({ ...product, updatedAt: Date.now() });
@@ -3206,32 +3285,8 @@ export default function App() {
       console.warn('Firestore shop_orders create notice:', e);
     }
 
-    // 3. Decrement product stocks atomically in Firestore + server ONLY for real orders
+    // 3. Decrement product stocks locally & on server/Firestore ONLY for real orders
     if (!cleanOrder.isTestOrder) {
-      for (const item of cleanOrder.items || []) {
-        const qty = Math.max(1, Number(item.quantity || 1));
-        const prodRef = doc(db, 'shop_products', item.productId);
-        try {
-          await runTransaction(db, async (tx) => {
-            const snap = await tx.get(prodRef);
-            if (!snap.exists()) return;
-            const pData = deserializeFromFirestore(snap.data()) as ShopProduct;
-            if (item.variantId && Array.isArray(pData.variants) && pData.variants.length > 0) {
-              const nextVars = pData.variants.map((v) =>
-                v.id === item.variantId ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) } : v
-              );
-              const totalStock = nextVars.reduce((acc, v) => acc + Math.max(0, Number(v.stock || 0)), 0);
-              tx.update(prodRef, sanitizeForFirestore({ variants: nextVars, stock: totalStock, updatedAt: Date.now() }));
-            } else {
-              const nextStock = Math.max(0, Number(pData.stock || 0) - qty);
-              tx.update(prodRef, sanitizeForFirestore({ stock: nextStock, updatedAt: Date.now() }));
-            }
-          });
-        } catch (e) {
-          console.warn('Transaction stock update notice:', e);
-        }
-      }
-
       const updatedProducts = shopProducts.map((prod) => {
         const ordered = (cleanOrder.items || []).filter((it) => it.productId === prod.id);
         if (ordered.length === 0) return prod;
@@ -3259,75 +3314,23 @@ export default function App() {
           body: JSON.stringify({ products: updatedProducts }),
         });
       } catch (e) {}
-
-      // 4. Increment promo usage + usageHistory ONLY for real paid orders
-      if (cleanOrder.promoCode) {
-        const nextPromos = (shopSettings.promoCodes || []).map((p) =>
-          p.code.toUpperCase() === cleanOrder.promoCode!.toUpperCase()
-            ? {
-                ...p,
-                usedCount: (p.usedCount || 0) + 1,
-                usageHistory: [
-                  {
-                    orderNumber: cleanOrder.orderNumber,
-                    customerEmail: cleanOrder.customer.email,
-                    discountCents: cleanOrder.discountCents || 0,
-                    usedAt: Date.now(),
-                  },
-                  ...(p.usageHistory || []).slice(0, 99),
-                ],
-              }
-            : p
-        );
-        const nextSettings = { ...shopSettings, promoCodes: nextPromos, updatedAt: Date.now() };
-        setShopSettings(nextSettings);
-        try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
-        try {
-          await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(nextSettings), { merge: true });
-        } catch (e) {}
-      }
-
-      // Mark active cart record as converted/recovered
-      try {
-        const cid = activeCartIdRef.current;
-        const convertedStatus = cleanOrder.recoveredFromReminderId ? 'recovered' : 'converted';
-        setShopCarts((prev) =>
-          prev.map((c) => (c.id === cid ? { ...c, status: convertedStatus, updatedAt: Date.now() } : c))
-        );
-        await setDoc(
-          doc(db, 'shop_carts', cid),
-          sanitizeForFirestore({ status: convertedStatus, updatedAt: Date.now() }),
-          { merge: true }
-        );
-      } catch (e) {}
-
-      shopAnalytics.trackFunnelStage('payment_completed');
-
-      // Best-effort transactional confirmation email
-      try {
-        await fetch('/api/shop/send-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: cleanOrder.customer.email,
-            subject: `Merci pour votre commande ${cleanOrder.orderNumber} · Sticky & Kawaii`,
-            html: `<p>Bonjour ${cleanOrder.customer.fullName},</p><p>Votre commande <strong>${cleanOrder.orderNumber}</strong> d'un montant de <strong>${formatPriceCents(cleanOrder.totalCents, cleanOrder.currency)}</strong> est bien confirmée.</p><p>${shopSettings.orderConfirmationNote || ''}</p>`,
-          }),
-        });
-      } catch (e) {}
     }
 
-    // 5. Clear active cart & reset active cart token for next session
+    // 4. Increment promo usage if applicable
+    if (cleanOrder.promoCode) {
+      const nextPromos = (shopSettings.promoCodes || []).map((p) =>
+        p.code.toUpperCase() === cleanOrder.promoCode!.toUpperCase()
+          ? { ...p, usedCount: (p.usedCount || 0) + 1 }
+          : p
+      );
+      const nextSettings = { ...shopSettings, promoCodes: nextPromos, updatedAt: Date.now() };
+      setShopSettings(nextSettings);
+      try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
+    }
+
+    // 5. Clear cart
     setShopCart([]);
-    setRecoveredFromReminderId(undefined);
-    setRecoveredPromoCode(undefined);
-    setRecoveryBannerMsg(null);
-    try {
-      localStorage.removeItem('sticky_shop_cart');
-      const nextCid = `cart_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      activeCartIdRef.current = nextCid;
-      localStorage.setItem('sticky_shop_active_cart_id', nextCid);
-    } catch (e) {}
+    try { localStorage.removeItem('sticky_shop_cart'); } catch (e) {}
   };
 
   const handleUpdateShopOrder = async (orderId: string, updates: Partial<ShopOrder>) => {
@@ -3378,453 +3381,7 @@ export default function App() {
     }
   };
 
-  const handleSaveShopFlashSale = async (sale: ShopFlashSale) => {
-    const clean = stripUndefinedFields({ ...sale, updatedAt: Date.now() });
-    let nextAll: ShopFlashSale[] = [];
-    setShopFlashSales((prev) => {
-      const idx = prev.findIndex((s) => s.id === clean.id);
-      nextAll = idx >= 0 ? prev.map((s, i) => (i === idx ? clean : s)) : [clean, ...prev];
-      try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(nextAll)); } catch (e) {}
-      return nextAll;
-    });
-    try {
-      await fetch('/api/shop/flash-sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ flashSales: nextAll.length > 0 ? nextAll : [clean] }),
-      });
-    } catch (e) {}
-    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
-      try {
-        await setDoc(doc(db, 'shop_flash_sales', clean.id), sanitizeForFirestore(clean), { merge: true });
-      } catch (e) {
-        console.warn('Firestore shop_flash_sales notice:', e);
-      }
-    }
-  };
-
-  const handleDeleteShopFlashSale = async (saleId: string) => {
-    let nextAll: ShopFlashSale[] = [];
-    setShopFlashSales((prev) => {
-      nextAll = prev.filter((s) => s.id !== saleId);
-      try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(nextAll)); } catch (e) {}
-      return nextAll;
-    });
-    try {
-      await fetch('/api/shop/flash-sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ flashSales: nextAll }),
-      });
-    } catch (e) {}
-    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
-      try {
-        await deleteDoc(doc(db, 'shop_flash_sales', saleId));
-      } catch (e) {}
-    }
-  };
-
-  const handleSaveShopCustomerProfile = async (profile: ShopCustomerProfile) => {
-    const emailKey = profile.email.trim().toLowerCase();
-    const clean = stripUndefinedFields({ ...profile, id: emailKey, email: emailKey, updatedAt: Date.now() });
-    setShopCustomers((prev) => {
-      const next = [clean, ...prev.filter((c) => c.email.trim().toLowerCase() !== emailKey)];
-      try { localStorage.setItem('sticky_shop_customers', JSON.stringify(next)); } catch (e) {}
-      return next;
-    });
-    if (isFirebaseAuthed) {
-      try {
-        await setDoc(doc(db, 'shop_customers', emailKey), sanitizeForFirestore(clean), { merge: true });
-      } catch (e) {
-        console.warn('Firestore shop_customers notice:', e);
-      }
-    }
-  };
-
-  const handleSaveShopCustomerNotes = async (email: string, notes: string) => {
-    const emailKey = email.trim().toLowerCase();
-    const existing = shopCustomers.find((c) => c.email.trim().toLowerCase() === emailKey);
-    const updated: ShopCustomerProfile = stripUndefinedFields({
-      ...(existing || {
-        id: emailKey,
-        uid: '',
-        email: emailKey,
-        addresses: [],
-        marketingOptIn: false,
-        cartReminderOptIn: false,
-        createdAt: Date.now(),
-      }),
-      adminNotes: notes,
-      updatedAt: Date.now(),
-    });
-    await handleSaveShopCustomerProfile(updated);
-  };
-
-  const handleUpdateShopNewsletter = async (params: {
-    email: string;
-    firstName?: string;
-    lastName?: string;
-    subscribed: boolean;
-    source: ShopNewsletterSubscriber['source'];
-    unsubReason?: string;
-  }) => {
-    const emailKey = params.email.trim().toLowerCase();
-    if (!emailKey) return;
-    const now = Date.now();
-    const existing = shopNewsletterSubs.find((s) => s.email.trim().toLowerCase() === emailKey);
-    const rec: ShopNewsletterSubscriber = stripUndefinedFields({
-      id: emailKey,
-      email: emailKey,
-      firstName: params.firstName ?? existing?.firstName,
-      lastName: params.lastName ?? existing?.lastName,
-      status: params.subscribed ? 'subscribed' : 'unsubscribed',
-      subscribed: params.subscribed,
-      consentGiven: params.subscribed,
-      consentAt: params.subscribed ? now : (existing?.consentAt || existing?.consentTimestamp || now),
-      consentTimestamp: params.subscribed ? now : (existing?.consentTimestamp || existing?.consentAt || now),
-      unsubscribedAt: !params.subscribed ? now : undefined,
-      unsubReason: !params.subscribed ? params.unsubReason : undefined,
-      source: params.source,
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
-    });
-    setShopNewsletterSubs((prev) => {
-      const next = [rec, ...prev.filter((s) => s.email.trim().toLowerCase() !== emailKey)];
-      try { localStorage.setItem('sticky_shop_newsletter', JSON.stringify(next)); } catch (e) {}
-      return next;
-    });
-    try {
-      await setDoc(doc(db, 'shop_newsletter', emailKey), sanitizeForFirestore(rec), { merge: true });
-    } catch (e) {}
-    if (shopSettings.brevoSyncEnabled) {
-      try {
-        await fetch('/api/shop/brevo-sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: params.subscribed ? 'subscribe' : 'unsubscribe',
-            email: emailKey,
-            firstName: rec.firstName,
-            lastName: rec.lastName,
-            listId: shopSettings.brevoListId,
-          }),
-        });
-      } catch (e) {}
-    }
-  };
-
-  const handleCartStageChange = (
-    stage: ShopCartStage,
-    meta?: {
-      customer?: Partial<ShopCustomerAddress>;
-      promoCode?: string;
-      reminderConsent?: boolean;
-      errorReason?: string;
-    }
-  ) => {
-    if (shopCart.length === 0) return;
-    if (cartSyncTimerRef.current !== null) {
-      window.clearTimeout(cartSyncTimerRef.current);
-    }
-    cartSyncTimerRef.current = window.setTimeout(async () => {
-      const consent = readStoredConsent();
-      const customerEmail = (meta?.customer?.email || currentUserEmail || '').trim().toLowerCase();
-      const hasConsent = Boolean(meta?.reminderConsent || consent.marketingCartRecovery);
-      if (!customerEmail && !hasConsent) return;
-
-      const resolvedItems = shopCart
-        .map((it) => {
-          const prod = shopProducts.find((p) => p.id === it.productId);
-          if (!prod) return null;
-          const pr = resolveEffectiveProductPricing(prod, it.variantId, shopFlashSales);
-          return {
-            productId: prod.id,
-            variantId: it.variantId,
-            variantLabel: pr.variantLabel,
-            name: prod.name,
-            imageUrl: prod.imageUrl,
-            unitPriceCents: pr.effectivePriceCents,
-            quantity: it.quantity,
-            lineTotalCents: pr.effectivePriceCents * it.quantity,
-            category: prod.category,
-          };
-        })
-        .filter(Boolean) as ShopCartRecord['items'];
-
-      const subtotalCents = resolvedItems.reduce(
-        (s, it) => s + (it.lineTotalCents ?? it.unitPriceCents * it.quantity),
-        0
-      );
-      const now = Date.now();
-      const cid = activeCartIdRef.current;
-      const existingCart = shopCarts.find((c) => c.id === cid);
-      const isAbandoned = stage !== 'payment_completed' && subtotalCents > 0 && Boolean(customerEmail);
-
-      const record: ShopCartRecord = stripUndefinedFields({
-        id: cid,
-        sessionId: cid,
-        visitorSessionId: cid,
-        customerEmail: customerEmail || undefined,
-        customerName: meta?.customer?.fullName || undefined,
-        customerFirstName: meta?.customer?.fullName?.split(' ')[0] || undefined,
-        customerPhone: meta?.customer?.phone || undefined,
-        stage,
-        status: existingCart?.status === 'converted' || existingCart?.status === 'recovered'
-          ? existingCart.status
-          : isAbandoned
-          ? 'abandoned'
-          : 'active',
-        items: resolvedItems,
-        subtotalCents,
-        promoCode: meta?.promoCode || undefined,
-        promoCodeEntered: meta?.promoCode || undefined,
-        lastPaymentError: meta?.errorReason || undefined,
-        marketingEmailAllowed: hasConsent,
-        marketingOptIn: hasConsent,
-        reminderConsent: hasConsent,
-        consentTimestamp: hasConsent ? now : existingCart?.consentTimestamp,
-        remindersSentCount: existingCart?.remindersSentCount || 0,
-        lastReminderAt: existingCart?.lastReminderAt,
-        recoveryToken: cid,
-        recoveryUrl: `${typeof window !== 'undefined' ? window.location.origin : 'https://stickyandkawaii.eu'}/?recover=${encodeURIComponent(cid)}${meta?.promoCode ? `&promo=${encodeURIComponent(meta.promoCode)}` : ''}`,
-        createdAt: existingCart?.createdAt || now,
-        lastActivityAt: now,
-        updatedAt: now,
-        ...(isAbandoned && !existingCart?.abandonedAt ? { abandonedAt: now, abandonedDetectedAt: now } : {}),
-      });
-
-      setShopCarts((prev) => {
-        const next = [record, ...prev.filter((c) => c.id !== cid)];
-        try { localStorage.setItem('sticky_shop_carts', JSON.stringify(next)); } catch (e) {}
-        return next;
-      });
-      try {
-        await setDoc(doc(db, 'shop_carts', cid), sanitizeForFirestore(record), { merge: true });
-      } catch (e) {}
-    }, 1200);
-  };
-
-  const renderReminderEmailContent = (
-    rawSubject: string,
-    rawHtml: string,
-    cart: ShopCartRecord,
-    promoCode?: string
-  ) => {
-    const firstName = cart.customerFirstName || cart.customerName?.split(' ')[0] || 'là';
-    const itemsHtml = `<ul>${(cart.items || [])
-      .map((it) => `<li><strong>${it.name}</strong> × ${it.quantity} — ${formatPriceCents(it.lineTotalCents ?? it.unitPriceCents * it.quantity, shopSettings.currency)}</li>`)
-      .join('')}</ul>`;
-    const totalStr = formatPriceCents(cart.subtotalCents, shopSettings.currency);
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://stickyandkawaii.eu';
-    const cartUrl = `${origin}/?recover=${encodeURIComponent(cart.id)}${promoCode ? `&promo=${encodeURIComponent(promoCode)}` : ''}`;
-    const unsubUrl = `${origin}/#newsletter-unsub?email=${encodeURIComponent(cart.customerEmail || '')}`;
-    const promoObj = promoCode
-      ? (shopSettings.promoCodes || []).find((p) => p.code.toUpperCase() === promoCode.toUpperCase())
-      : undefined;
-    const expiryStr = promoObj?.expiresAt
-      ? new Date(promoObj.expiresAt).toLocaleDateString('fr-FR')
-      : 'bientôt';
-
-    const replaceVars = (str: string) =>
-      str
-        .replace(/\{\{firstName\}\}/g, firstName)
-        .replace(/\{\{cartItemsHtml\}\}/g, itemsHtml)
-        .replace(/\{\{cartItems\}\}/g, itemsHtml)
-        .replace(/\{\{cartTotal\}\}/g, totalStr)
-        .replace(/\{\{recoveryUrl\}\}/g, cartUrl)
-        .replace(/\{\{cartUrl\}\}/g, cartUrl)
-        .replace(/\{\{promoCode\}\}/g, promoCode || '')
-        .replace(/\{\{promoExpiry\}\}/g, expiryStr)
-        .replace(/\{\{unsubscribeUrl\}\}/g, unsubUrl);
-
-    return { subject: replaceVars(rawSubject), html: replaceVars(rawHtml) };
-  };
-
-  const handleSendManualReminder = async (params: {
-    cart: ShopCartRecord;
-    subject: string;
-    bodyHtml: string;
-    attachedPromoCode?: string;
-    testOnlyToEmail?: string;
-  }): Promise<{ ok: boolean; error?: string }> => {
-    const targetEmail = (params.testOnlyToEmail || params.cart.customerEmail || '').trim().toLowerCase();
-    if (!targetEmail) return { ok: false, error: 'Adresse e-mail destinataire manquante.' };
-    const { subject, html } = renderReminderEmailContent(
-      params.subject,
-      params.bodyHtml,
-      params.cart,
-      params.attachedPromoCode
-    );
-    try {
-      const res = await fetch('/api/shop/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: targetEmail, subject, html }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
-        return { ok: false, error: data?.error || 'Serveur SMTP/Brevo non configuré.' };
-      }
-
-      if (!params.testOnlyToEmail) {
-        const now = Date.now();
-        const log: ShopReminderLog = {
-          id: `rem_${now}_${Math.random().toString(36).slice(2, 6)}`,
-          cartId: params.cart.id,
-          recipientEmail: targetEmail,
-          customerEmail: targetEmail,
-          mode: 'manual',
-          kind: 'manual',
-          subject,
-          promoCode: params.attachedPromoCode || undefined,
-          promoCodeAttached: params.attachedPromoCode || undefined,
-          cartSubtotalCents: params.cart.subtotalCents || 0,
-          sentAt: now,
-          createdAt: now,
-          status: 'sent',
-        };
-        setShopReminderLogs((prev) => [log, ...prev]);
-        try {
-          await setDoc(doc(db, 'shop_reminder_logs', log.id), sanitizeForFirestore(log));
-        } catch (e) {}
-
-        const nextCount = (params.cart.remindersSentCount || 0) + 1;
-        setShopCarts((prev) =>
-          prev.map((c) =>
-            c.id === params.cart.id
-              ? { ...c, remindersSentCount: nextCount, lastReminderAt: now, updatedAt: now }
-              : c
-          )
-        );
-        try {
-          await setDoc(
-            doc(db, 'shop_carts', params.cart.id),
-            sanitizeForFirestore({ remindersSentCount: nextCount, lastReminderAt: now, updatedAt: now }),
-            { merge: true }
-          );
-        } catch (e) {}
-      }
-      return { ok: true };
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Erreur réseau lors de l’envoi.' };
-    }
-  };
-
-  const handleRunAutoRemindersNow = async (): Promise<{
-    sent: number;
-    skipped: number;
-    failed: number;
-    note?: string;
-  }> => {
-    if (!shopSettings.autoRemindersEnabled) {
-      return { sent: 0, skipped: 0, failed: 0, note: 'Les relances automatiques sont désactivées.' };
-    }
-    const rules = (shopSettings.autoReminderRules || []).filter((r) => r.active ?? r.enabled);
-    const templates = shopSettings.emailTemplates || DEFAULT_SHOP_EMAIL_TEMPLATES;
-    const now = Date.now();
-    let sent = 0;
-    let skipped = 0;
-    let failed = 0;
-
-    for (const cart of shopCarts) {
-      if (cart.status !== 'abandoned' || !cart.customerEmail || (cart.items || []).length === 0) {
-        continue;
-      }
-      const hasPaidLater = shopOrders.some(
-        (o) =>
-          !o.isTestOrder &&
-          o.paymentStatus === 'PAID' &&
-          o.customer.email.trim().toLowerCase() === cart.customerEmail!.trim().toLowerCase() &&
-          o.createdAt >= cart.createdAt
-      );
-      if (hasPaidLater) {
-        skipped += 1;
-        continue;
-      }
-      const nextStepIdx = cart.remindersSentCount || 0;
-      const rule = rules[nextStepIdx];
-      if (!rule) {
-        skipped += 1;
-        continue;
-      }
-      const needsConsent = rule.requireConsent ?? rule.requireMarketingConsent ?? true;
-      const hasConsent = Boolean(cart.reminderConsent ?? cart.marketingOptIn ?? cart.marketingEmailAllowed);
-      if (needsConsent && !hasConsent) {
-        skipped += 1;
-        continue;
-      }
-      const baseTs = cart.lastReminderAt || cart.abandonedAt || cart.abandonedDetectedAt || cart.updatedAt;
-      if (now - baseTs < rule.delayMinutes * 60 * 1000) {
-        skipped += 1;
-        continue;
-      }
-      const tpl = templates.find((t) => t.id === rule.templateId) || templates[0];
-      if (!tpl) {
-        skipped += 1;
-        continue;
-      }
-      const result = await handleSendManualReminder({
-        cart,
-        subject: rule.subject || tpl.subject,
-        bodyHtml: tpl.bodyHtml || tpl.htmlBody || rule.htmlBody || '',
-        attachedPromoCode: rule.attachedPromoCode || rule.promoCode,
-      });
-      if (result.ok) sent += 1;
-      else failed += 1;
-    }
-
-    return {
-      sent,
-      skipped,
-      failed,
-      note: failed > 0 ? 'Configurez SMTP ou BREVO_API_KEY sur votre serveur.' : undefined,
-    };
-  };
-
-  // Restore cart from ?recover=<cartId>&promo=<code>
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const sp = new URLSearchParams(window.location.search);
-    const recoverId = sp.get('recover');
-    const promo = sp.get('promo') || undefined;
-    if (!recoverId || shopProducts.length === 0) return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'shop_carts', recoverId)).catch(() => null);
-        const rec = snap?.exists()
-          ? (deserializeFromFirestore(snap.data()) as ShopCartRecord)
-          : shopCarts.find((c) => c.id === recoverId);
-        if (!rec || cancelled || !Array.isArray(rec.items) || rec.items.length === 0) return;
-
-        const restored: ShopCartItem[] = [];
-        rec.items.forEach((it) => {
-          const prod = shopProducts.find((p) => p.id === it.productId && p.status === 'active');
-          if (prod) {
-            restored.push({
-              productId: prod.id,
-              ...(it.variantId ? { variantId: it.variantId } : {}),
-              quantity: Math.max(1, it.quantity),
-            });
-          }
-        });
-        if (restored.length > 0 && !cancelled) {
-          setShopCart(restored);
-          setRecoveredFromReminderId(recoverId);
-          if (promo) setRecoveredPromoCode(promo);
-          setRecoveryBannerMsg('Votre panier a été restauré avec les tarifs et stocks en vigueur !');
-          handleChangeShopTab('cart', null);
-        }
-      } catch (e) {}
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [shopProducts.length]);
-
-  // Expose global navigators for Header components
+  // Expose global navigators for Header & Footer components
   if (typeof window !== 'undefined') {
     (window as any).__onOpenMailClub = handleOpenMailClub;
     (window as any).__onOpenPostOffice = handleOpenPostOffice;
@@ -3834,6 +3391,12 @@ export default function App() {
     (window as any).__onOpenContact = handleOpenContact;
     (window as any).__onOpenShop = handleOpenShop;
     (window as any).__onOpenShopBV = handleOpenShopBV;
+    (window as any).__onOpenLegalPage = handleOpenLegalPage;
+    (window as any).__onOpenRetraction = handleOpenRetraction;
+    (window as any).__onOpenTracking = handleOpenTracking;
+    (window as any).__onOpenNewsletter = handleOpenNewsletter;
+    (window as any).__onOpenAccount = handleOpenAccount;
+    (window as any).__onOpenBlog = () => handleOpenBlog(null);
   }
 
   const stripUndefinedFields = <T extends Record<string, any>>(obj: T): T => {
@@ -4160,82 +3723,196 @@ export default function App() {
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         settings={contactSettings}
+        shopSettings={shopSettings}
         onSaveSettings={handleSaveContactSettings}
+        onCreateSupportTicket={handleSaveShopTicket}
+        onOpenRetraction={handleOpenRetraction}
+        onOpenTracking={handleOpenTracking}
         onSwitchToHome={handleOpenHome}
         onSwitchToMailClub={handleOpenMailClub}
         onSwitchToPostOffice={handleOpenPostOffice}
         onSwitchToGames={handleOpenGames}
         onSwitchToAdvent={handleOpenAdvent}
-        onAdminAccess={handleOpenGames}
       />
     );
   }
 
-  if (subApp === 'shop') {
-    const cleanEmailLower = currentUserEmail.trim().toLowerCase();
-    const activeCustomerProf =
-      cleanEmailLower
-        ? shopCustomers.find((c) => c.email.trim().toLowerCase() === cleanEmailLower) || null
-        : null;
-
+  if (subApp === 'blog') {
     return (
-      <ShopPortal
-        products={shopProducts}
-        settings={shopSettings}
-        orders={shopOrders}
-        cart={shopCart}
-        flashSales={shopFlashSales}
-        customers={shopCustomers}
-        currentCustomerProfile={activeCustomerProf}
-        carts={shopCarts}
-        newsletterSubs={shopNewsletterSubs}
-        reminderLogs={shopReminderLogs}
-        analyticsDaily={shopAnalyticsDaily}
-        activeTab={shopTab}
-        selectedProductSlug={selectedShopProductSlug}
-        recoveredFromReminderId={recoveredFromReminderId}
-        recoveredPromoCode={recoveredPromoCode}
-        recoveryBannerMsg={recoveryBannerMsg}
+      <BlogPortal
         currentUserEmail={currentUserEmail}
-        currentUserUid={firebaseUserUid}
         isSubscriber={isUserSubscriber(currentUserEmail)}
-        isFirebaseAuthed={isFirebaseAuthed}
-        isWinterTheme={homeSettings.seasonalTheme === 'christmas_winter'}
-        onChangeTab={handleChangeShopTab}
-        onAddToCart={handleAddToShopCart}
-        onUpdateCartQty={handleUpdateShopCartQty}
-        onRemoveFromCart={handleRemoveFromShopCart}
-        onOrderConfirmed={handleOrderConfirmed}
-        onSaveProduct={handleSaveShopProduct}
-        onBulkImportProducts={handleBulkImportShopProducts}
-        onDeleteProduct={handleDeleteShopProduct}
-        onSaveSettings={handleSaveShopSettings}
-        onUpdateOrder={handleUpdateShopOrder}
-        onDeleteOrder={handleDeleteShopOrder}
-        onSaveFlashSale={handleSaveShopFlashSale}
-        onDeleteFlashSale={handleDeleteShopFlashSale}
-        onSaveCustomerProfile={handleSaveShopCustomerProfile}
-        onSaveCustomerNotes={handleSaveShopCustomerNotes}
-        onUpdateNewsletter={handleUpdateShopNewsletter}
-        onToggleSubscriberStatus={async (sub, subscribed) => {
-          await handleUpdateShopNewsletter({
-            email: sub.email,
-            firstName: sub.firstName,
-            lastName: sub.lastName,
-            subscribed,
-            source: sub.source,
-          });
-        }}
-        onCartStageChange={handleCartStageChange}
-        onSendManualReminder={handleSendManualReminder}
-        onRunAutoRemindersNow={handleRunAutoRemindersNow}
+        initialArticleSlug={activeBlogSlug}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+      />
+    );
+  }
+
+  if (subApp === 'legal') {
+    return (
+      <LegalPageView
+        slug={activeLegalSlug}
+        settings={shopSettings}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onOpenRetraction={handleOpenRetraction}
         onSwitchToHome={handleOpenHome}
         onSwitchToMailClub={handleOpenMailClub}
         onSwitchToPostOffice={handleOpenPostOffice}
         onSwitchToGames={handleOpenGames}
         onSwitchToAdvent={handleOpenAdvent}
         onSwitchToContact={handleOpenContact}
-        onAdminAccess={handleOpenGames}
+        onSwitchToShop={() => handleOpenShop('all')}
+      />
+    );
+  }
+
+  if (subApp === 'retraction') {
+    return (
+      <RetractionPageView
+        orders={shopOrders}
+        settings={shopSettings}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onCreateReturnCase={handleSaveShopReturnCase}
+        onUpdateOrder={handleUpdateShopOrder}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+        onSwitchToShop={() => handleOpenShop('all')}
+      />
+    );
+  }
+
+  if (subApp === 'tracking') {
+    return (
+      <OrderTrackingView
+        orders={shopOrders}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onRequestCancellation={handleRequestOrderCancellation}
+        onOpenRetraction={handleOpenRetraction}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+        onSwitchToShop={() => handleOpenShop('all')}
+      />
+    );
+  }
+
+  if (subApp === 'newsletter') {
+    return (
+      <NewsletterPageView
+        subscribers={shopNewsletter}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onSaveSubscriber={handleSaveShopNewsletter}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+        onSwitchToShop={() => handleOpenShop('all')}
+      />
+    );
+  }
+
+  if (subApp === 'account') {
+    return (
+      <CustomerAccountView
+        orders={shopOrders}
+        customers={shopCustomers}
+        newsletterSubscribers={shopNewsletter}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onSaveCustomer={handleSaveShopCustomer}
+        onSaveNewsletterSubscriber={handleSaveShopNewsletter}
+        onRequestCancellation={handleRequestOrderCancellation}
+        onOpenRetraction={handleOpenRetraction}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+        onSwitchToShop={() => handleOpenShop('all')}
+      />
+    );
+  }
+
+  if (subApp === 'shop') {
+    return (
+      <ShopPortal
+        products={shopProducts}
+        settings={shopSettings}
+        orders={shopOrders}
+        customers={shopCustomers}
+        newsletterSubscribers={shopNewsletter}
+        supportTickets={shopSupportTickets}
+        returnCases={shopReturnCases}
+        cart={shopCart}
+        activeTab={shopTab}
+        selectedProductSlug={selectedShopProductSlug}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        isFirebaseAuthed={isFirebaseAuthed}
+        isWinterTheme={true}
+        onChangeTab={handleChangeShopTab}
+        onAddToCart={handleAddToShopCart}
+        onUpdateCartQty={handleUpdateShopCartQty}
+        onRemoveFromCart={handleRemoveFromShopCart}
+        onOrderConfirmed={async (ord) => {
+          await handleOrderConfirmed(ord);
+          const cleanEmail = ord.customer.email.trim().toLowerCase();
+          if (cleanEmail) {
+            const existing = shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail);
+            await handleSaveShopCustomer({
+              ...(existing || {
+                id: `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+                email: cleanEmail,
+                createdAt: Date.now(),
+              }),
+              fullName: ord.customer.fullName || existing?.fullName || cleanEmail,
+              phone: ord.customer.phone || existing?.phone,
+              shippingAddress: ord.customer,
+              updatedAt: Date.now(),
+            });
+          }
+        }}
+        onSaveProduct={handleSaveShopProduct}
+        onBulkImportProducts={handleBulkImportShopProducts}
+        onDeleteProduct={handleDeleteShopProduct}
+        onSaveSettings={handleSaveShopSettings}
+        onUpdateOrder={handleUpdateShopOrder}
+        onDeleteOrder={handleDeleteShopOrder}
+        onSaveCustomer={handleSaveShopCustomer}
+        onSaveNewsletterSubscriber={handleSaveShopNewsletter}
+        onSaveSupportTicket={handleSaveShopTicket}
+        onDeleteSupportTicket={handleDeleteShopTicket}
+        onSaveReturnCase={handleSaveShopReturnCase}
+        onOpenAccount={handleOpenAccount}
+        onOpenTracking={handleOpenTracking}
+        onOpenRetraction={handleOpenRetraction}
+        onOpenLegalPage={handleOpenLegalPage}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
       />
     );
   }
@@ -4309,7 +3986,7 @@ export default function App() {
     // If game is in draft, only admins can view and play it
     if (playingGame.isDraft && !isAdmin) {
       return (
-        <div className="min-h-screen bg-[#F5EEFE] flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+        <div className="min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col items-center justify-center p-6 text-center select-none font-sans">
           <div className="bg-white p-8 rounded-3xl border border-[#FFE3E8] shadow-md max-w-sm w-full">
             <span className="text-4xl mb-3 inline-block">📝</span>
             <h2 className="text-lg font-black text-slate-800 mb-2">Jeu en cours de préparation</h2>
@@ -4794,7 +4471,7 @@ export default function App() {
   // ==========================================
   return (
     <>
-      <div className="min-h-screen w-full bg-[#F5EEFE] font-sans text-slate-800 flex flex-col select-none">
+      <div className="min-h-screen w-full bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] font-sans text-slate-800 flex flex-col select-none">
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}

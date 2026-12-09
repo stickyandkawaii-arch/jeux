@@ -41,6 +41,11 @@ import {
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 
@@ -114,7 +119,7 @@ const SECTIONS_META: Record<MailClubSectionId, SectionMeta> = {
     label: 'Les deux formules d’abonnement',
     badge: 'Tarifs & Formules',
     description: 'Cartes détaillées des formules (La Lettre et Le Club) avec tarifs, contenus et boutons',
-    icon: <Sparkles className="w-4 h-4 text-[#4C2882]" />,
+    icon: <Sparkles className="w-4 h-4 text-[#21463A]" />,
   },
   spaces: {
     id: 'spaces',
@@ -332,10 +337,11 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
 
     return (
       <section
-        className={`grid grid-cols-1 ${
+        className={`relative grid grid-cols-1 ${
           showHeroImage ? 'lg:grid-cols-12 gap-0 lg:gap-6' : ''
-        } items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs`}
+        } items-stretch bg-white border border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs`}
       >
+        <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
         <div
           className={`${
             showHeroImage ? 'lg:col-span-7' : 'w-full'
@@ -401,7 +407,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               }}
               className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
             >
-              <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#532989]" />
+              <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#21463A]" />
               <span>Salon des Jeux</span>
             </a>
           </div>
@@ -724,12 +730,12 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           </button>
         </div>
 
-        <div className="bg-white border border-[#E5DDD0] rounded-xl sm:rounded-2xl p-3.5 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-2xs min-w-0">
+        <div className="bg-white border border-[#D4E0DC] rounded-xl sm:rounded-2xl p-3.5 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-2xs min-w-0">
           <div className="space-y-1.5 sm:space-y-2">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#532989] flex items-center justify-center">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] flex items-center justify-center">
               <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <h3 className="font-editorial text-sm sm:text-xl font-semibold text-[#1E1B18] leading-tight">
+            <h3 className="font-editorial text-sm sm:text-xl font-semibold text-[#21463A] leading-tight">
               Salon des Jeux en ligne
             </h3>
             <p className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed">
@@ -742,7 +748,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               e.preventDefault();
               onSwitchToGames();
             }}
-            className="w-full py-2.5 px-2.5 sm:py-3 sm:px-4 bg-[#532989] hover:bg-[#411F6E] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            className="w-full py-2.5 px-2.5 sm:py-3 sm:px-4 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap antialiased shadow-2xs"
           >
             <span>Salon des Jeux</span>
             <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -1528,7 +1534,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -1542,9 +1548,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       />
 
       {/* 3-Zone Editorial Sub-Menu (Unifié Jeux / Poste / Mail Club) */}
-      <div className="bg-white border-b border-[#E5DDD0]">
+      <div className="bg-white/95 border-b border-[#D4E0DC]">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Le Mail Club
           </span>
 
@@ -1638,6 +1644,8 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           </nav>
         </div>
       </div>
+
+      <FestivePineGarland />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10">
         {saveNotice && (

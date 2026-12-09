@@ -5,6 +5,11 @@ import { DEFAULT_MAIL_CLUB_SETTINGS } from '../../data/defaultMailClubSettings';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
 
 interface MailClubPageStandaloneProps {
   currentUserEmail: string;
@@ -37,7 +42,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
   });
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -51,14 +56,14 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
       />
 
       {/* Navigation Sub-Header */}
-      <div className="bg-white border-b border-[#E5DDD0]">
+      <div className="bg-white/95 border-b border-[#D4E0DC]">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18]">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A]">
             Le Mail Club
           </span>
 
           <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#5C534A]">
-            <span className="text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D] pb-0.5">
+            <span className="text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D] pb-0.5">
               Présentation & Formules
             </span>
             <button
@@ -66,7 +71,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               onClick={onSwitchToPostOffice}
               className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+              <Mail className="w-3.5 h-3.5 text-[#B82E3D]" />
               <span>Bureau de Poste</span>
             </button>
             <a
@@ -77,16 +82,19 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               }}
               className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Gamepad2 className="w-3.5 h-3.5 text-[#532989]" />
+              <Gamepad2 className="w-3.5 h-3.5 text-[#21463A]" />
               <span>Salon des Jeux</span>
             </a>
           </nav>
         </div>
       </div>
 
+      <FestivePineGarland />
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-12">
         {/* HERO SECTION */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white border border-[#E5DDD0] rounded-3xl p-6 sm:p-10 shadow-sm">
+        <section className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white border border-[#D4E0DC] rounded-3xl p-6 sm:p-10 shadow-sm overflow-hidden">
+          <HollySprigCorner className="top-3 right-3 opacity-80" />
           <div className="lg:col-span-7 space-y-6">
             <div className="space-y-3">
               {settings.heroEyebrow && (
@@ -190,7 +198,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
 
                 <div className="space-y-4">
                   {formula.badge && (
-                    <span className="inline-block text-xs font-bold uppercase tracking-wider bg-purple-50 text-purple-800 px-3 py-1 rounded-full border border-purple-200">
+                    <span className="inline-block text-xs font-bold uppercase tracking-wider bg-[#EEF6F3] text-[#21463A] px-3 py-1 rounded-full border border-[#CBE0D8]">
                       {formula.badge}
                     </span>
                   )}
@@ -278,7 +286,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               }}
               className="px-6 py-3.5 bg-white hover:bg-stone-50 border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl shadow-2xs transition-all cursor-pointer inline-flex items-center gap-2"
             >
-              <Gamepad2 className="w-4 h-4 text-[#532989]" />
+              <Gamepad2 className="w-4 h-4 text-[#21463A]" />
               <span>Ouvrir le Salon des Jeux</span>
             </a>
           </div>

@@ -25,8 +25,23 @@ import {
 } from 'lucide-react';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
-import { ContactFaqItem, ContactMessage, ContactPageSettings, ContactTopic } from '../../types';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
+import {
+  ContactFaqItem,
+  ContactMessage,
+  ContactPageSettings,
+  ContactTopic,
+  ShopStoreSettings,
+  ShopSupportTicket,
+  SupportTicketReason,
+} from '../../types';
 import { DEFAULT_CONTACT_SETTINGS } from '../../data/defaultContactSettings';
+import { SUPPORT_TICKET_REASONS } from '../../data/defaultLegalContent';
+import { sendShopTemplateEmail } from '../../utils/shopDataService';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import {
@@ -50,7 +65,11 @@ export interface ContactPageProps {
   currentUserEmail: string;
   isSubscriber: boolean;
   settings?: ContactPageSettings;
+  shopSettings?: ShopStoreSettings;
   onSaveSettings?: (next: ContactPageSettings) => Promise<void> | void;
+  onCreateSupportTicket?: (ticket: ShopSupportTicket) => Promise<void> | void;
+  onOpenRetraction?: () => void;
+  onOpenTracking?: () => void;
   onSwitchToHome: () => void;
   onSwitchToMailClub: () => void;
   onSwitchToPostOffice: () => void;
@@ -110,7 +129,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   currentUserEmail,
   isSubscriber,
   settings,
+  shopSettings,
   onSaveSettings,
+  onCreateSupportTicket,
+  onOpenRetraction,
+  onOpenTracking,
   onSwitchToHome,
   onSwitchToMailClub,
   onSwitchToPostOffice,
@@ -123,9 +146,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
   const [activeView, setActiveView] = useState<'form' | 'edit' | 'inbox'>('form');
   const [topic, setTopic] = useState<ContactTopic>('commande');
+  const [reason, setReason] = useState<SupportTicketReason>('demande_renseignements');
   const [name, setName] = useState('');
   const [email, setEmail] = useState(currentUserEmail || '');
   const [orderNumber, setOrderNumber] = useState('');
+  const [productName, setProductName] = useState('');
+  const [attachments, setAttachments] = useState<{ name: string; mimeType: string; dataUrl: string }[]>([]);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
@@ -261,11 +287,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     const cleanName = name.trim();
     const cleanEmail = email.trim();
     const cleanOrder = orderNumber.trim();
-    const cleanSubject = subject.trim();
+    const selectedReasonObj =
+      SUPPORT_TICKET_REASONS.find((r) => r.id === reason) || SUPPORT_TICKET_REASONS[0];
+    const cleanSubject = (subject.trim() || selectedReasonObj.label).slice(0, 200);
     const cleanMessage = message.trim();
 
     if (!cleanName || cleanName.length > 120) {
-      setFormError('Merci d’indiquer votre prénom ou nom (120 caractères maximum).');
+      setFormError('Merci d’indiquer ton prénom ou nom (120 caractères maximum).');
       return;
     }
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 200) {
@@ -276,16 +304,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       setFormError('La référence de commande ne doit pas dépasser 80 caractères.');
       return;
     }
-    if (!cleanSubject || cleanSubject.length > 200) {
-      setFormError('Merci d’indiquer un objet court pour votre message.');
-      return;
-    }
     if (cleanMessage.length < 10) {
-      setFormError('Votre message est trop court (au moins 10 caractères pour bien vous répondre).');
+      setFormError('Ton message est trop court (au moins 10 caractères pour bien te répondre).');
       return;
     }
     if (cleanMessage.length > 4000) {
-      setFormError('Votre message dépasse la limite de 4 000 caractères.');
+      setFormError('Ton message dépasse la limite de 4 000 caractères.');
       return;
     }
 
@@ -293,6 +317,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
     const now = Date.now();
     const recordId = `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
+
     const payload: ContactMessage = {
       id: recordId,
       name: cleanName,
@@ -304,6 +329,44 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       status: 'new',
       createdAt: now,
     };
+
+    const ticketRef = `SAV-${new Date(now).getFullYear()}${String(new Date(now).getMonth() + 1).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const supportTicket: ShopSupportTicket = {
+      id: `tkt_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      reference: ticketRef,
+      reason,
+      status: 'nouvelle_demande',
+      customerName: cleanName,
+      customerEmail: cleanEmail.toLowerCase(),
+      ...(cleanOrder ? { orderNumber: cleanOrder.toUpperCase() } : {}),
+      ...(productName.trim() ? { productName: productName.trim() } : {}),
+      subject: cleanSubject,
+      message: cleanMessage,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      replies: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (onCreateSupportTicket) {
+      try {
+        await onCreateSupportTicket(supportTicket);
+      } catch (e) {
+        console.warn('Support ticket save warning:', e);
+      }
+    }
+
+    // Send automatic receipt email to customer + notification to admin
+    void sendShopTemplateEmail({
+      settings: shopSettings,
+      templateKey: 'contact_confirmation',
+      to: cleanEmail,
+      variables: {
+        nom_client: cleanName,
+        reference_ticket: ticketRef,
+        motif: selectedReasonObj.label,
+      },
+    });
 
     let savedServer = false;
     let savedFirestore = false;
@@ -337,14 +400,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
     setIsSubmitting(false);
 
-    if (!savedServer && !savedFirestore) {
+    if (!savedServer && !savedFirestore && !onCreateSupportTicket) {
       setFormError(
-        `L’envoi n’a pas pu aboutir pour le moment. Vous pouvez m’écrire directement à ${directEmailAddress}.`
+        `L’envoi n’a pas pu aboutir pour le moment. Tu peux m’écrire directement à ${directEmailAddress}.`
       );
       return;
     }
 
-    setSubmittedMessage(payload);
+    setSubmittedMessage({ ...payload, id: ticketRef });
+    setAttachments([]);
+    setProductName('');
     if (isAdmin) {
       setInboxMessages((prev) => [payload, ...prev]);
     }
@@ -564,7 +629,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     activeSettings.showFaq !== false && activeSettings.faqItems.length > 0;
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -580,10 +645,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       />
 
       {/* Unified 3-Zone Editorial Sub-Menu */}
-      <div className="bg-white border-b border-[#E5DDD0]">
+      <div className="bg-white/95 border-b border-[#D4E0DC]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
-            Contact & Atelier
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            Contact &amp; Atelier
           </span>
 
           {currentUserEmail && (
@@ -668,6 +733,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
           </nav>
         </div>
       </div>
+
+      <FestivePineGarland />
 
       <main className="flex-1 w-full">
         {activeView === 'edit' && isAdmin ? (
@@ -1431,7 +1498,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             {/* Balanced 2-Column Workspace */}
             <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* LEFT: CORRESPONDENCE FORM */}
-              <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 shadow-2xs">
+              <div className="relative lg:col-span-7 bg-white border border-[#D4E0DC] rounded-2xl p-6 sm:p-8 shadow-2xs overflow-hidden">
+                <HollySprigCorner className="top-3 right-3 opacity-80" />
                 {submittedMessage ? (
                   <div className="py-6 space-y-6 select-text">
                     <div className="flex items-start gap-4">
@@ -1445,18 +1513,18 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                             {submittedMessage.id.slice(0, 14).toUpperCase()}
                           </span>
                         </p>
-                        <h2 className="font-editorial text-2xl font-bold text-[#1E1B18]">
-                          Merci {submittedMessage.name}, votre courrier est arrivé !
+                        <h2 className="font-editorial text-2xl font-bold text-[#21463A]">
+                          Merci {submittedMessage.name}, ton courrier est arrivé !
                         </h2>
                         <p className="text-sm text-[#5C534A] leading-relaxed">
-                          Je vous répondrai à l’adresse{' '}
+                          Je te répondrai à l’adresse{' '}
                           <strong className="text-[#1E1B18]">{submittedMessage.email}</strong> sous
                           24 à 48 heures ouvrées.
                         </p>
                       </div>
                     </div>
 
-                    <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-5 space-y-2 text-sm">
+                    <div className="bg-[#F3F8F6] border border-[#D4E0DC] rounded-xl p-5 space-y-2 text-sm">
                       <div className="flex items-center gap-2 text-xs text-[#5C534A]">
                         <span>{getTopicLabel(submittedMessage.topic)}</span>
                         {submittedMessage.orderNumber && (
@@ -1476,14 +1544,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       <button
                         type="button"
                         onClick={resetFormForNewMessage}
-                        className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                        className="px-5 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                       >
                         Envoyer un autre message
                       </button>
                       <button
                         type="button"
                         onClick={onSwitchToHome}
-                        className="px-5 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                        className="px-5 py-2.5 bg-[#F3F8F6] hover:bg-[#E4EFEA] border border-[#D4E0DC] text-[#21463A] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                       >
                         Retourner à l’accueil
                       </button>
@@ -1491,8 +1559,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                    <div>
-                      <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
+                    <div className="pr-14">
+                      <h2 className="font-editorial text-xl font-bold text-[#21463A]">
                         {activeSettings.formTitle || DEFAULT_CONTACT_SETTINGS.formTitle}
                       </h2>
                       {activeSettings.formSubtitle && (
@@ -1500,40 +1568,75 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       )}
                     </div>
 
-                    {/* Topic segmented selector */}
-                    <div className="space-y-2">
-                      <span className="block text-xs font-semibold text-[#1E1B18]">
-                        Sujet de votre demande
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {TOPIC_OPTIONS.map((opt) => {
-                          const isActive = topic === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setTopic(opt.id)}
-                              className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap min-h-[40px] ${
-                                isActive
-                                  ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0] hover:text-[#1E1B18] hover:border-[#D6CEC2]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                    {/* 15 Exact Customer Service Reasons Dropdown + Quick Shortcuts */}
+                    <div className="space-y-2.5">
+                      <label htmlFor="contact-reason" className="block text-xs font-semibold text-[#1E1B18]">
+                        Motif de ta demande *
+                      </label>
+                      <select
+                        id="contact-reason"
+                        value={reason}
+                        onChange={(e) => {
+                          const nextReason = e.target.value as SupportTicketReason;
+                          setReason(nextReason);
+                          const obj = SUPPORT_TICKET_REASONS.find((r) => r.id === nextReason);
+                          if (obj && !subject.trim()) setSubject(obj.label);
+                          if (
+                            nextReason.includes('commande') ||
+                            nextReason.includes('produit_') ||
+                            nextReason.includes('retourner') ||
+                            nextReason.includes('retractation') ||
+                            nextReason.includes('remboursement') ||
+                            nextReason.includes('paiement')
+                          ) {
+                            setTopic('commande');
+                          } else if (nextReason === 'question_club_sticky') {
+                            setTopic('mailclub');
+                          } else {
+                            setTopic('autre');
+                          }
+                        }}
+                        className="w-full px-3.5 py-2.5 bg-[#F3F8F6] focus:bg-white border border-[#D4E0DC] focus:border-[#21463A] rounded-xl text-sm text-[#1E1B18] focus:outline-none cursor-pointer"
+                      >
+                        {SUPPORT_TICKET_REASONS.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {reason === 'droit_retractation' && onOpenRetraction && (
+                        <div className="p-3 rounded-xl bg-[#FFF5F6] border border-[#F5C2C7] text-xs text-[#9E2434] flex flex-wrap items-center justify-between gap-2">
+                          <span>Tu peux exercer ton droit de rétractation en 2 clics sur la page légale dédiée :</span>
+                          <button
+                            type="button"
+                            onClick={onOpenRetraction}
+                            className="px-3 py-1.5 rounded-lg bg-[#B82E3D] text-white font-bold cursor-pointer"
+                          >
+                            Exercer mon droit de rétractation →
+                          </button>
+                        </div>
+                      )}
+
+                      {reason === 'suivre_commande' && onOpenTracking && (
+                        <div className="p-3 rounded-xl bg-[#F3F8F6] border border-[#D4E0DC] text-xs text-[#21463A] flex flex-wrap items-center justify-between gap-2">
+                          <span>Consulte directement le suivi de ton colis :</span>
+                          <button
+                            type="button"
+                            onClick={onOpenTracking}
+                            className="px-3 py-1.5 rounded-lg bg-[#21463A] text-white font-bold cursor-pointer"
+                          >
+                            Suivre ma commande →
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Name & Email row */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label
-                          htmlFor="contact-name"
-                          className="block text-xs font-semibold text-[#1E1B18]"
-                        >
-                          Prénom & Nom *
+                        <label htmlFor="contact-name" className="block text-xs font-semibold text-[#1E1B18]">
+                          Prénom &amp; Nom *
                         </label>
                         <input
                           id="contact-name"
@@ -1548,10 +1651,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label
-                          htmlFor="contact-email"
-                          className="block text-xs font-semibold text-[#1E1B18]"
-                        >
+                        <label htmlFor="contact-email" className="block text-xs font-semibold text-[#1E1B18]">
                           Adresse e-mail *
                         </label>
                         <input
@@ -1561,19 +1661,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                           maxLength={200}
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="vous@exemple.com"
+                          placeholder="toi@exemple.com"
                           className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-none focus:ring-2 focus:ring-[#C83E4D]/20 select-text min-h-[44px]"
                         />
                       </div>
                     </div>
 
-                    {/* Subject & Order Reference row */}
+                    {/* Subject & Dynamic Order / Product fields */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label
-                          htmlFor="contact-subject"
-                          className="block text-xs font-semibold text-[#1E1B18]"
-                        >
+                        <label htmlFor="contact-subject" className="block text-xs font-semibold text-[#1E1B18]">
                           Objet du message *
                         </label>
                         <input
@@ -1589,11 +1686,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label
-                          htmlFor="contact-order"
-                          className="block text-xs font-semibold text-[#1E1B18]"
-                        >
-                          N° de commande ou référence (optionnel)
+                        <label htmlFor="contact-order" className="block text-xs font-semibold text-[#1E1B18]">
+                          N° de commande {SUPPORT_TICKET_REASONS.find((r) => r.id === reason)?.needsOrderNumber ? '(recommandé)' : '(optionnel)'}
                         </label>
                         <input
                           id="contact-order"
@@ -1601,20 +1695,78 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                           maxLength={80}
                           value={orderNumber}
                           onChange={(e) => setOrderNumber(e.target.value)}
-                          placeholder="Ex : #1042 ou édition de décembre"
+                          placeholder="Ex : SK-202612-AB12"
                           className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-none focus:ring-2 focus:ring-[#C83E4D]/20 select-text min-h-[44px]"
                         />
                       </div>
                     </div>
 
+                    {(reason === 'question_produit' || reason === 'produit_endommage' || reason === 'produit_manquant_incorrect') && (
+                      <div className="space-y-1.5">
+                        <label htmlFor="contact-product" className="block text-xs font-semibold text-[#1E1B18]">
+                          Produit concerné (facultatif)
+                        </label>
+                        <input
+                          id="contact-product"
+                          type="text"
+                          maxLength={140}
+                          value={productName}
+                          onChange={(e) => setProductName(e.target.value)}
+                          placeholder="Nom de l’article ou référence"
+                          className="w-full px-3.5 py-2.5 bg-[#F3F8F6] focus:bg-white border border-[#D4E0DC] focus:border-[#21463A] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
+                        />
+                      </div>
+                    )}
+
+                    {/* Optional Photo / Proof Attachment */}
+                    {SUPPORT_TICKET_REASONS.find((r) => r.id === reason)?.suggestsAttachment && (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-[#1E1B18]">
+                          Joindre une photo ou justificatif (facultatif, max 3 images)
+                        </label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f || attachments.length >= 3) return;
+                            try {
+                              const dataUrl = await compressImageFileToDataUrl(f, 1000, 0.8);
+                              setAttachments((prev) => [...prev, { name: f.name, mimeType: f.type || 'image/jpeg', dataUrl }]);
+                            } catch {
+                              setFormError('Impossible de charger cette image.');
+                            }
+                            e.target.value = '';
+                          }}
+                          className="block w-full text-xs text-[#5C534A] file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#D6CEC2] file:bg-[#FAF7F2] file:text-xs file:font-bold file:text-[#1E1B18] cursor-pointer"
+                        />
+                        {attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {attachments.map((att, i) => (
+                              <span
+                                key={att.name + i}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] text-xs"
+                              >
+                                <span className="truncate max-w-[150px]">{att.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setAttachments((prev) => prev.filter((_, idx) => idx !== i))}
+                                  className="text-[#C83E4D] font-bold cursor-pointer"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Message body */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="contact-message"
-                          className="block text-xs font-semibold text-[#1E1B18]"
-                        >
-                          Votre message *
+                        <label htmlFor="contact-message" className="block text-xs font-semibold text-[#1E1B18]">
+                          Ton message *
                         </label>
                         <span className="text-[11px] text-[#8E8478] tabular-nums">
                           {message.length} / 4000
@@ -1627,7 +1779,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                         maxLength={4000}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Décrivez votre question ou votre demande avec un maximum de précisions..."
+                        placeholder="Décris ta question ou ta demande avec un maximum de précisions..."
                         className="w-full px-3.5 py-3 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-none focus:ring-2 focus:ring-[#C83E4D]/20 select-text leading-relaxed resize-y"
                       />
                     </div>
@@ -1714,9 +1866,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </div>
                 )}
 
-                <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-6 space-y-5">
+                <div className="bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl p-6 space-y-5">
                   <div>
-                    <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                    <h3 className="font-editorial text-lg font-bold text-[#21463A]">
                       {activeSettings.coordinatesTitle || DEFAULT_CONTACT_SETTINGS.coordinatesTitle}
                     </h3>
                     {activeSettings.coordinatesSubtitle && (

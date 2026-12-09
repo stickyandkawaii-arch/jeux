@@ -1,0 +1,860 @@
+Je souhaite compléter et mettre en conformité ma boutique Sticky & Kawaii avec la réglementation française et européenne applicable au commerce électronique.
+
+Cette demande concerne le formulaire de contact, les annulations de commandes, le droit de rétractation, les retours, les remboursements, les pages légales et l'ensemble des liens du pied de page.
+
+Toutes ces fonctionnalités doivent être intégrées à mon application existante et à mon Bureau de Vente (BV), en conservant exactement l'identité graphique actuelle.
+
+# 1. Informations concernant mon entreprise
+
+Voici les informations à utiliser :
+
+- Nom commercial : Sticky & Kawaii.
+- Site internet : https://stickyandkawaii.eu
+- SIRET : 50415932800021.
+- SIREN : 504159328.
+- Pays : France.
+- Activité : vente de créations illustrées et artisanales, notamment des articles de papeterie, des autocollants et des créations en résine et en argile.
+- Prestataire de paiement : SumUp.
+- Hébergement technique : Cloudflare Workers.
+- Base de données : Firebase.
+- Gestion des newsletters : Brevo.
+
+Prévoir des champs administrables dans le BV pour renseigner les informations complémentaires :
+
+- Nom et prénom du responsable de l'entreprise ou dénomination juridique.
+- Statut juridique.
+- Adresse professionnelle.
+- Adresse de retour des produits.
+- Adresse e-mail professionnelle.
+- Numéro de téléphone.
+- Informations relatives à la TVA.
+- Informations d'immatriculation.
+- Coordonnées de l'hébergeur.
+- Responsable de publication.
+- Nom, adresse et site internet du médiateur de la consommation auquel mon entreprise adhère.
+
+Ne pas inventer les informations manquantes ni déduire mon statut juridique ou mon régime de TVA à partir de mon SIRET.
+
+# 2. Refonte du formulaire de contact
+
+Revoir le formulaire de contact existant pour permettre au client de sélectionner facilement le motif de sa demande.
+
+Prévoir les motifs suivants :
+
+- Demande de renseignements.
+- Question concernant un produit.
+- Suivre ma commande.
+- Modifier ma commande.
+- Annuler ma commande.
+- Exercer mon droit de rétractation.
+- Retourner un produit.
+- Produit reçu endommagé.
+- Produit manquant ou incorrect.
+- Commande non reçue.
+- Problème de paiement.
+- Demande de remboursement.
+- Question concernant le Club Sticky.
+- Exercer mes droits concernant mes données personnelles.
+- Autre demande.
+
+Les champs doivent s'adapter automatiquement au motif sélectionné.
+
+Prévoir, selon les besoins :
+- Nom et prénom.
+- Adresse e-mail.
+- Numéro de commande.
+- Produit concerné.
+- Description de la demande.
+- Ajout de photographies ou de pièces jointes lorsque cela est pertinent.
+
+Ne pas demander d'informations inutiles.
+
+Le client doit pouvoir contacter la boutique sans être obligé de créer un compte.
+
+Afficher une confirmation visible après l'envoi du formulaire et transmettre automatiquement un accusé de réception par e-mail.
+
+Réutiliser le système d'envoi d'e-mails déjà présent dans mon application.
+
+# 3. Gestion des demandes de contact dans le BV
+
+Créer ou compléter un onglet « Service client » dans le BV.
+
+Je dois pouvoir :
+- Consulter les demandes reçues.
+- Rechercher une demande.
+- Filtrer par motif, date et statut.
+- Identifier le client concerné.
+- Accéder directement à sa fiche client.
+- Accéder à la commande concernée.
+- Consulter les pièces jointes.
+- Répondre directement depuis le BV.
+- Consulter l'historique des échanges.
+- Ajouter des notes internes.
+- Clôturer une demande.
+- Réouvrir une demande si nécessaire.
+
+Prévoir les statuts suivants :
+- Nouvelle demande.
+- En cours de traitement.
+- En attente du client.
+- En attente d'une action.
+- Résolue.
+- Clôturée.
+
+Afficher sur le tableau de bord du BV le nombre de demandes non traitées.
+
+Les notes internes ne doivent jamais être visibles par les clients.
+
+# 4. Demande d'annulation d'une commande
+
+Permettre au client de demander facilement l'annulation d'une commande avant son expédition.
+
+Cette fonctionnalité doit être accessible :
+- Depuis le formulaire de contact.
+- Depuis son espace client.
+- Depuis le détail de sa commande.
+
+Lorsqu'une demande d'annulation est reçue :
+- Enregistrer la date et l'heure de la demande.
+- Envoyer automatiquement une confirmation au client.
+- Afficher une alerte dans le BV.
+- Signaler la demande sur la commande concernée.
+- Suspendre son traitement logistique lorsque cela est possible afin d'éviter une expédition inutile.
+
+Je dois pouvoir traiter la demande depuis le BV, annuler la commande et effectuer le remboursement correspondant.
+
+Si la commande est déjà expédiée, expliquer les modalités de rétractation et de retour applicables.
+
+Ne pas confondre une demande d'annulation commerciale avec l'exercice du droit légal de rétractation.
+
+# 5. Fonctionnalité légale de rétractation en ligne
+
+Depuis le 19 juin 2026, la réglementation française impose une fonctionnalité de rétractation en ligne pour les contrats concernés conclus sur une interface en ligne.
+
+Respecter notamment :
+- Les articles L221-18 à L221-28 du Code de la consommation.
+- L'article L221-21 relatif à l'exercice du droit de rétractation.
+- L'article D221-5 relatif à la fonctionnalité de rétractation en ligne.
+- L'ordonnance n° 2026-2 du 5 janvier 2026.
+- Le décret n° 2026-3 du 5 janvier 2026.
+
+Créer une véritable fonctionnalité dédiée, clairement identifiable par la mention « Exercer mon droit de rétractation ».
+
+Elle doit être directement et facilement accessible pendant toute la durée du droit de rétractation.
+
+Prévoir un accès depuis :
+- Le footer, sur toutes les pages de la boutique.
+- Le formulaire de contact.
+- L'espace client.
+- Le détail d'une commande.
+- L'e-mail de confirmation de commande.
+
+Cette fonctionnalité doit être gratuite.
+
+Ne pas obliger le client à créer un compte, à se connecter ou à contacter préalablement le service client.
+
+Ne pas simplement rediriger le client vers un formulaire de contact générique.
+
+# 6. Formulaire de rétractation
+
+Créer une page dédiée permettant au client de déclarer clairement sa volonté de se rétracter.
+
+Prévoir les informations suivantes :
+- Nom et prénom.
+- Numéro de commande ou autre élément permettant d'identifier le contrat.
+- Adresse e-mail ou moyen électronique souhaité pour recevoir l'accusé de réception.
+- Produits concernés, lorsqu'une rétractation partielle est applicable.
+- Date de réception des produits, si elle est connue.
+- Commentaire facultatif.
+
+Le client ne doit jamais être obligé de justifier sa décision.
+
+Ne pas rendre obligatoires des informations qui ne sont pas nécessaires à l'identification du client et du contrat.
+
+Prévoir deux étapes :
+1. Saisie et vérification de la déclaration de rétractation.
+2. Confirmation de la déclaration grâce à un bouton clairement identifiable « Confirmer ma rétractation ».
+
+Après confirmation :
+- Enregistrer immédiatement la déclaration.
+- Enregistrer sa date et son heure exactes.
+- Générer une référence de dossier.
+- Afficher une confirmation claire.
+- Envoyer sans retard injustifié un accusé de réception électronique sur support durable.
+- Signaler la nouvelle rétractation dans le BV.
+
+L'accusé de réception doit confirmer que la déclaration a bien été reçue et non présenter la rétractation comme une demande soumise à mon autorisation.
+
+Ne pas empêcher automatiquement la transmission d'une déclaration lorsque la date de livraison est inconnue ou que la situation nécessite une vérification.
+
+# 7. Respect des délais légaux
+
+Le système doit prendre correctement en compte la réglementation française en vigueur.
+
+Pour les ventes de biens :
+- Délai légal de rétractation de 14 jours calendaires à compter de la réception des produits, selon les modalités légales de calcul.
+- Possibilité d'exercer son droit avant même la réception.
+- Prise en compte de la réception du dernier bien lorsque plusieurs produits d'une même commande sont livrés séparément, dans les situations prévues par la loi.
+- Report de l'échéance lorsqu'elle tombe un samedi, dimanche ou jour férié ou chômé.
+- Prolongation légale du délai lorsque les informations obligatoires relatives au droit de rétractation n'ont pas été communiquées.
+- Délai de 14 jours pour renvoyer les produits après notification de la rétractation.
+- Délai de remboursement de 14 jours à compter de la notification.
+- Possibilité légale de différer le remboursement jusqu'à la récupération des biens ou jusqu'à la réception d'une preuve de leur expédition, selon le premier de ces événements et dans les conditions prévues par la loi.
+
+Ne jamais calculer systématiquement le délai de rétractation à partir de la date de commande ou d'expédition.
+
+Prévoir des alertes dans le BV lorsque les échéances légales approchent.
+
+Ne pas appliquer automatiquement les règles relatives aux biens physiques aux services, abonnements ou contenus numériques : gérer leurs dispositions spécifiques si ces produits sont commercialisés sur mon site.
+
+# 8. Exceptions au droit de rétractation
+
+Prévoir dans la fiche produit du BV une section concernant le droit de rétractation.
+
+Je dois pouvoir identifier les produits relevant d'une exception légale et préciser le motif correspondant.
+
+Cela peut notamment concerner les produits confectionnés selon les spécifications du consommateur ou nettement personnalisés.
+
+Lorsqu'une exception est applicable :
+- Afficher cette information clairement sur la fiche produit.
+- Informer le client avant la validation de la commande.
+- Conserver cette information dans les données de la commande.
+
+Attention :
+- Un produit artisanal n'est pas automatiquement exclu du droit de rétractation.
+- Un produit fabriqué à la main n'est pas automatiquement considéré comme personnalisé.
+- Les articles en promotion ou en vente flash restent soumis au droit de rétractation lorsqu'aucune exception légale ne s'applique.
+- Une exception au droit de rétractation ne supprime pas les garanties légales.
+
+Ne pas appliquer d'exclusion générale à mes autocollants, mes illustrations ou mes créations en résine et en argile.
+
+# 9. Accusés de réception et e-mails automatiques
+
+Réutiliser le système d'envoi d'e-mails existant.
+
+Créer des modèles d'e-mails personnalisables pour :
+- Confirmation de réception d'une demande de contact.
+- Confirmation d'une demande d'annulation.
+- Accusé de réception d'une déclaration de rétractation.
+- Instructions de retour.
+- Confirmation de réception d'un retour.
+- Confirmation d'annulation de commande.
+- Confirmation de remboursement.
+- Réponse du service client.
+
+L'accusé de réception de rétractation doit notamment contenir :
+- La référence du dossier.
+- L'identification de la commande ou du contrat.
+- Le contenu de la déclaration du client.
+- Sa date et son heure de soumission.
+- Les produits concernés, le cas échéant.
+- Les informations relatives à la suite de la procédure.
+
+Les e-mails doivent conserver l'identité graphique de Sticky & Kawaii.
+
+Prévoir un éditeur dans le BV permettant de modifier les modèles sans devoir solliciter Google AI Studio à chaque changement.
+
+# 10. Gestion des annulations, rétractations et retours dans le BV
+
+Créer un onglet « Annulations, rétractations et retours », ou une section dédiée dans le service client.
+
+Je dois pouvoir consulter et gérer l'ensemble des dossiers.
+
+Pour chaque dossier, afficher :
+- La référence.
+- Le type de demande.
+- Le client concerné.
+- La commande associée.
+- Les produits et déclinaisons concernés.
+- Le montant de la commande.
+- Le montant à rembourser.
+- La date de réception de la demande.
+- La date de livraison, lorsqu'elle est connue.
+- Les échéances légales.
+- Les échanges avec le client.
+- Les informations de retour.
+- Les éventuelles pièces jointes.
+- L'historique des actions.
+
+Prévoir les statuts suivants :
+- Nouvelle demande.
+- Annulation en cours.
+- Commande annulée.
+- Rétractation notifiée.
+- Instructions de retour envoyées.
+- En attente du retour.
+- Retour reçu.
+- Remboursement à effectuer.
+- Remboursement en cours.
+- Remboursement effectué.
+- Dossier clôturé.
+
+Je dois pouvoir traiter les dossiers directement depuis le BV, envoyer les instructions nécessaires et consulter leur historique.
+
+Afficher des alertes pour les dossiers non traités et les échéances de remboursement qui approchent.
+
+Distinguer les retours liés à une rétractation des réclamations relevant de la garantie légale de conformité ou d'une erreur de préparation de commande.
+
+# 11. Gestion des remboursements avec SumUp
+
+Intégrer, si l'API officielle SumUp le permet, une fonctionnalité de remboursement directement depuis le BV.
+
+Prévoir :
+- Remboursement intégral d'une commande.
+- Remboursement partiel.
+- Remboursement de certains produits ou déclinaisons.
+- Remboursement des frais de livraison lorsque la loi l'impose.
+- Historique des remboursements.
+- Confirmation visible avant de déclencher un remboursement.
+- Vérification du statut réel du remboursement auprès de SumUp.
+- Envoi d'un e-mail de confirmation au client.
+
+Respecter les règles françaises concernant le remboursement :
+- Remboursement des sommes dues au client.
+- Remboursement des frais de livraison standard en cas de rétractation totale.
+- Pas de remboursement obligatoire du supplément correspondant à un mode de livraison plus coûteux choisi par le client lorsque la loi le prévoit.
+- Utilisation du moyen de paiement initial, sauf accord exprès du consommateur pour un autre moyen sans frais supplémentaires.
+- Frais de retour à la charge du consommateur uniquement lorsque cela est légalement applicable et qu'il en a été préalablement informé.
+
+Empêcher tout double remboursement.
+
+Mettre correctement à jour :
+- Le statut de la commande.
+- Les statistiques commerciales.
+- Le chiffre d'affaires net.
+- L'historique d'achat du client.
+- Les stocks, uniquement lorsque les produits peuvent effectivement être remis en vente.
+
+Ne jamais supprimer une véritable commande annulée ou remboursée.
+
+Respecter impérativement le mode Sandbox actuellement configuré. Aucun remboursement bancaire réel ne doit être déclenché pendant les tests.
+
+Si les remboursements ne peuvent pas être effectués directement via l'API, prévoir une gestion manuelle permettant de suivre leur réalisation sans afficher de faux statut de remboursement.
+
+# 12. Recréation complète du pied de page (footer)
+
+Toutes les pages accessibles depuis le footer doivent désormais être intégrées directement dans mon application.
+
+Elles ne doivent plus dépendre des anciennes pages de ma boutique SumUp.
+
+Conserver exactement le graphisme actuel du footer, en organisant les liens de manière claire et harmonieuse.
+
+Prévoir les liens suivants :
+
+**Informations**
+- Mentions légales.
+- Conditions générales de vente.
+- Politique de confidentialité.
+- Politique de cookies.
+
+**Service client**
+- Me contacter.
+- Livraison et retours.
+- Suivre ma commande.
+- Exercer mon droit de rétractation.
+
+**Newsletter et confidentialité**
+- S'inscrire à la newsletter.
+- Gérer mes préférences de cookies.
+
+Chaque lien doit mener vers une véritable page ou une fonctionnalité opérationnelle.
+
+Vérifier tous les liens sur ordinateur, tablette et smartphone.
+
+Les pages légales doivent être accessibles sans connexion.
+
+# 13. Page Mentions légales
+
+Créer une page complète adaptée à la législation française.
+
+Utiliser les informations de mon entreprise indiquées au début de cette demande.
+
+Prévoir notamment :
+- L'identification juridique de l'entreprise.
+- Le nom commercial Sticky & Kawaii.
+- Le numéro SIRET.
+- Le numéro SIREN.
+- Le statut juridique.
+- Les informations d'immatriculation.
+- Les coordonnées professionnelles.
+- Les informations relatives à la TVA, selon ma situation réelle.
+- L'identité du responsable de publication.
+- Les informations et coordonnées de l'hébergeur.
+- Les informations relatives au médiateur de la consommation.
+- Les dispositions concernant la propriété intellectuelle.
+
+Protéger mes illustrations, photographies, textes, logos et créations originales.
+
+Préciser que leur reproduction, modification, diffusion ou commercialisation sans autorisation est interdite, sous réserve des exceptions prévues par la loi.
+
+Ne pas inventer mon adresse, mon statut juridique, mes coordonnées ou mon régime fiscal.
+
+# 14. Conditions générales de vente (CGV)
+
+Créer une page de Conditions générales de vente complète, adaptée à mon activité de vente en ligne auprès des consommateurs.
+
+Les CGV doivent notamment traiter les sujets suivants :
+
+- Identification du vendeur.
+- Champ d'application.
+- Caractéristiques des produits.
+- Particularités des créations artisanales.
+- Prix et taxes applicables.
+- Stocks et disponibilités.
+- Déclinaisons et personnalisation.
+- Modalités de commande.
+- Validation de la commande.
+- Modalités de paiement via SumUp.
+- Promotions et ventes flash.
+- Codes promotionnels.
+- Frais de livraison.
+- Délais de préparation et de livraison.
+- Modalités d'expédition.
+- Suivi des commandes.
+- Commandes non reçues.
+- Produits manquants ou endommagés.
+- Annulations.
+- Droit de rétractation.
+- Exceptions légales au droit de rétractation.
+- Formulaire type légal de rétractation.
+- Adresse et modalités de retour.
+- Frais de retour.
+- Délais et modalités de remboursement.
+- Garantie légale de conformité.
+- Garantie contre les vices cachés.
+- Service après-vente.
+- Réclamations.
+- Médiation de la consommation.
+- Règlement des litiges.
+- Propriété intellectuelle.
+
+Respecter les mentions obligatoires et les modèles réglementaires applicables, notamment concernant les garanties légales.
+
+Ne pas introduire de clauses abusives.
+
+Ne pas imposer de juridiction ou de procédure privant le consommateur de ses droits.
+
+Ne pas inventer des conditions commerciales que je n'ai pas validées.
+
+Avant la validation de la commande :
+- Permettre au client de consulter les CGV.
+- Prévoir une case d'acceptation non cochée par défaut.
+- Afficher clairement les caractéristiques des produits et le montant total à payer.
+- Permettre au client de vérifier et corriger sa commande.
+- Utiliser un bouton de validation indiquant sans ambiguïté l'obligation de paiement.
+
+Enregistrer la version et la date d'acceptation des CGV pour chaque commande.
+
+Transmettre les informations contractuelles obligatoires et le formulaire type de rétractation sur un support durable avec la confirmation de commande.
+
+Ne pas se contenter d'un lien vers une page susceptible d'être modifiée après l'achat.
+
+# 15. Politique de confidentialité
+
+Créer une politique de confidentialité complète et conforme au RGPD.
+
+Avant de la rédiger, analyser les véritables traitements de données effectués par mon application.
+
+La politique doit expliquer :
+- L'identité du responsable du traitement.
+- Les données personnelles collectées.
+- Les finalités de chaque traitement.
+- Les bases légales correspondantes.
+- La création des comptes clients.
+- La gestion des commandes et des livraisons.
+- La gestion des paiements SumUp.
+- La gestion des contacts et réclamations.
+- La gestion des annulations et rétractations.
+- La gestion des retours et remboursements.
+- La gestion des inscriptions à la newsletter.
+- L'utilisation de Brevo.
+- La conservation et la récupération des paniers.
+- Les relances des paniers abandonnés.
+- Les statistiques de fréquentation.
+- L'utilisation de Firebase.
+- L'utilisation de Cloudflare.
+- Les destinataires des données.
+- Les éventuels transferts de données hors de l'Union européenne et les garanties correspondantes.
+- Les durées de conservation.
+- Les droits des utilisateurs.
+- Les modalités d'exercice de ces droits.
+- La possibilité de retirer son consentement.
+- La possibilité de déposer une réclamation auprès de la CNIL.
+
+Prévoir un moyen simple d'exercer les droits suivants depuis le formulaire de contact :
+- Accès aux données.
+- Rectification.
+- Effacement.
+- Opposition.
+- Limitation du traitement.
+- Portabilité, lorsque ce droit est applicable.
+- Retrait du consentement.
+
+Ne pas déclarer de traitements, de prestataires ou de garanties qui ne correspondent pas au fonctionnement réel du site.
+
+Ne pas laisser entendre que je stocke les coordonnées bancaires des clients si les paiements sont entièrement gérés par SumUp.
+
+# 16. Politique de cookies
+
+Créer une véritable page de politique de cookies.
+
+Analyser les cookies, traceurs et mécanismes de stockage réellement utilisés par l'application.
+
+Pour chacun, préciser lorsque cela est pertinent :
+- Son nom.
+- Son fournisseur.
+- Sa finalité.
+- Sa catégorie.
+- Sa durée de conservation.
+
+Distinguer :
+- Les cookies strictement nécessaires.
+- Les cookies de préférences.
+- Les cookies de mesure d'audience.
+- Les cookies publicitaires, uniquement s'ils sont réellement utilisés.
+
+Prendre également en compte les mécanismes de stockage local du navigateur lorsqu'ils relèvent des règles relatives aux traceurs.
+
+Relier correctement cette politique aux fonctionnalités de statistiques, de suivi des paniers et de relance commerciale.
+
+# 17. Bandeau de consentement aux cookies
+
+Créer ou améliorer le bandeau de consentement existant.
+
+Prévoir trois choix clairement visibles :
+- Tout accepter.
+- Tout refuser.
+- Personnaliser mes choix.
+
+Le bouton permettant de refuser doit être aussi visible et accessible que celui permettant d'accepter.
+
+Ne pas utiliser de cases précochées pour les traceurs nécessitant un consentement.
+
+Ne pas considérer la poursuite de la navigation comme une acceptation.
+
+Ne pas déclencher les traceurs soumis au consentement avant son obtention.
+
+Permettre au visiteur de :
+- Sélectionner les catégories de cookies autorisées.
+- Refuser les cookies non nécessaires.
+- Modifier ses préférences.
+- Retirer son consentement à tout moment.
+
+Le lien « Gérer mes préférences de cookies » doit être accessible en permanence dans le footer.
+
+Conserver les choix du visiteur pendant une durée appropriée.
+
+Vérifier que le refus des cookies non nécessaires n'empêche pas l'utilisation normale de la boutique, du panier et du paiement.
+
+Appliquer correctement les choix du visiteur au nouveau module de statistiques et aux fonctionnalités de suivi commercial.
+
+# 18. Inscription à la newsletter depuis le footer
+
+Recréer le lien « S'inscrire à la newsletter » afin qu'il ouvre un véritable formulaire intégré à mon application.
+
+Prévoir :
+- Adresse e-mail.
+- Prénom facultatif.
+- Consentement explicite et distinct à recevoir mes newsletters.
+- Lien vers la politique de confidentialité.
+- Confirmation visible de l'inscription.
+- Gestion des doublons.
+- Possibilité de désinscription.
+
+L'inscription doit être accessible sans création de compte client.
+
+Relier ce formulaire :
+- Au fichier newsletter du BV.
+- À la fiche client si un compte correspondant existe.
+- À Brevo lorsque la connexion API est configurée.
+
+Conserver la preuve du consentement.
+
+Ne pas réinscrire automatiquement un client qui s'est désabonné.
+
+Prévoir également la synchronisation des désinscriptions entre Brevo et mon application lorsque cela est techniquement possible.
+
+Ne pas confondre les inscriptions à la newsletter, les e-mails nécessaires à l'exécution des commandes et les autorisations relatives aux relances commerciales.
+
+# 19. Page Livraison et retours
+
+Créer une page claire et complète permettant aux clients de consulter facilement :
+
+**Livraison**
+- Les zones géographiques desservies.
+- Les transporteurs proposés.
+- Les modes de livraison.
+- Les tarifs.
+- Le seuil de gratuité des frais de port.
+- Les délais de préparation.
+- Les délais estimés de livraison.
+- Les modalités de suivi.
+- La procédure en cas de commande non reçue.
+
+**Retours**
+- Les conditions du droit de rétractation.
+- Les délais applicables.
+- Les modalités de déclaration.
+- L'adresse de retour.
+- Les frais de retour.
+- Les modalités de remboursement.
+- Les exceptions légales.
+- Les procédures applicables aux produits endommagés, incorrects ou non conformes.
+
+Prévoir des liens directs vers le formulaire de contact et la fonctionnalité de rétractation.
+
+Récupérer automatiquement les informations disponibles dans les paramètres de livraison du BV afin d'éviter les incohérences entre cette page, les CGV et le panier.
+
+Ne pas inventer de transporteurs, tarifs, délais ou adresses.
+
+# 20. Médiation de la consommation
+
+Prévoir les champs nécessaires dans les paramètres de mon entreprise :
+- Nom du médiateur.
+- Adresse postale.
+- Adresse de son site internet.
+- Autres coordonnées utiles.
+
+Afficher ces informations dans les CGV et aux emplacements légalement nécessaires.
+
+Ne pas sélectionner un médiateur à ma place ni prétendre que j'adhère à un organisme sans confirmation.
+
+Me signaler si ces informations sont manquantes.
+
+Ne pas intégrer de lien obsolète vers l'ancienne plateforme européenne de règlement en ligne des litiges.
+
+# 21. Gestion des pages légales dans le BV
+
+Créer un onglet « Pages et informations légales » dans le Bureau de Vente.
+
+Je souhaite pouvoir modifier moi-même l'ensemble des pages suivantes :
+- Mentions légales.
+- Conditions générales de vente.
+- Politique de confidentialité.
+- Politique de cookies.
+- Livraison et retours.
+
+Pour chaque page, prévoir :
+- Un véritable éditeur de texte enrichi.
+- La mise en forme du texte.
+- Les titres et sous-titres.
+- Les listes à puces et numérotées.
+- L'insertion de liens.
+- Un aperçu avant publication.
+- Un système de brouillon.
+- Un bouton de publication.
+- Une confirmation d'enregistrement clairement visible.
+- Une date de dernière mise à jour.
+- Un historique des versions.
+- La possibilité de restaurer une version précédente.
+
+Conserver les anciennes versions des CGV associées aux commandes correspondantes.
+
+Je veux pouvoir actualiser toutes ces pages sans devoir demander une modification à Google AI Studio.
+
+# 22. Paramètres centralisés de mon entreprise
+
+Créer une section dédiée dans les paramètres du BV permettant de gérer toutes mes informations professionnelles.
+
+Les pages légales, les e-mails, les confirmations de commande et les documents commerciaux doivent réutiliser ces informations lorsque cela est pertinent.
+
+Éviter de devoir renseigner plusieurs fois les mêmes coordonnées.
+
+Lorsque je modifie une information, vérifier sa répercussion sur les pages et documents concernés.
+
+Les anciennes commandes et les anciens documents contractuels doivent néanmoins conserver les informations historiques nécessaires.
+
+Afficher une alerte lorsque des informations légalement obligatoires sont manquantes.
+
+# 23. Résiliation des abonnements
+
+Si des abonnements au Club Sticky sont commercialisés directement depuis mon application, prévoir une fonctionnalité de résiliation en ligne conforme à la réglementation française applicable.
+
+Elle doit être clairement identifiable, facilement accessible et permettre au client de résilier son abonnement selon les conditions contractuelles et légales applicables.
+
+Prévoir :
+- Identification de l'abonnement.
+- Récapitulatif des informations.
+- Confirmation de la résiliation.
+- Accusé de réception sur support durable.
+- Information sur la date de fin de l'abonnement.
+- Historique dans le BV.
+
+Distinguer la résiliation d'un abonnement du droit de rétractation.
+
+Si les abonnements sont encore exclusivement gérés par Patreon ou un autre prestataire externe, conserver leur fonctionnement actuel et ne pas créer une fonctionnalité fictive prétendant pouvoir les résilier.
+
+# 24. Sécurité et protection des données
+
+Toutes les fonctionnalités doivent respecter le RGPD et les exigences de sécurité applicables.
+
+- Sécuriser les formulaires contre le spam et les abus.
+- Vérifier les autorisations côté serveur.
+- Protéger les données personnelles des clients.
+- Empêcher l'accès aux commandes et dossiers d'autres clients.
+- Sécuriser les pièces jointes.
+- Sécuriser les liens transmis par e-mail.
+- Ne jamais exposer les clés API ou les secrets.
+- Ne jamais enregistrer les coordonnées bancaires dans Firebase.
+- Réserver les remboursements aux administrateurs autorisés.
+- Conserver un historique des actions sensibles.
+- Empêcher les remboursements en double.
+- Séparer les commandes de test et les commandes réelles.
+- Ne pas déclencher d'e-mails commerciaux, d'expéditions ou de remboursements réels depuis les commandes de test.
+
+Mettre à jour les règles de sécurité Firebase si nécessaire, sans supprimer les autorisations indispensables aux fonctionnalités existantes.
+
+# 25. Contraintes techniques et graphiques
+
+Toutes les modifications doivent être réalisées dans mon application existante.
+
+Conserver :
+- Mon dépôt GitHub actuel.
+- Mon hébergement Cloudflare Workers.
+- Mon projet Firebase.
+- Mon système de paiement SumUp.
+- Mon système d'envoi d'e-mails existant.
+- Mon intégration Brevo.
+- Mon Bureau de Vente.
+- Le mode Sandbox actuellement configuré.
+
+Ne pas créer de nouvelle application.
+
+Ne pas utiliser Stripe.
+
+Ne pas imposer de nouvel abonnement payant.
+
+Réutiliser au maximum les composants existants.
+
+Optimiser les lectures et écritures Firebase ainsi que les requêtes Cloudflare.
+
+Conserver exactement l'identité graphique actuelle de Sticky & Kawaii :
+- Couleurs.
+- Typographies.
+- Boutons.
+- Menu.
+- Footer.
+- Espacements.
+- Style général.
+
+Employer systématiquement le tutoiement dans les textes destinés à mes clients, tout en conservant un ton professionnel et une formulation juridiquement claire.
+
+# 26. Préservation des fonctionnalités existantes
+
+Ne modifie surtout pas :
+- La page d'accueil.
+- Le Salon des Jeux.
+- Le blog.
+- Le Club Sticky.
+- Le calendrier de l'Avent.
+- Les fonctionnalités commerciales déjà opérationnelles.
+- Les produits existants.
+- Les données clients et commandes existantes.
+- Le routage actuellement fonctionnel.
+- Les domaines et sous-domaines.
+- Les DNS.
+- Les règles et routes Cloudflare.
+
+Nous avons déjà rencontré de nombreux problèmes de routage.
+
+Toutes les nouvelles pages doivent être accessibles via des URL fonctionnelles et ne doivent pas rediriger automatiquement vers https://jeux.stickyandkawaii.eu/accueil.
+
+Si des adaptations de routage sont indispensables pour rendre les nouvelles pages accessibles, les identifier précisément et me les signaler avant toute modification de Cloudflare.
+
+# 27. Vérifications finales
+
+Avant de considérer le travail comme terminé, vérifier réellement :
+
+**Service client**
+- Tous les motifs du formulaire de contact.
+- L'adaptation des champs.
+- L'enregistrement des demandes.
+- L'envoi des confirmations.
+- La gestion des demandes dans le BV.
+- Les réponses aux clients.
+
+**Annulations et rétractations**
+- Demande d'annulation avant expédition.
+- Accès direct à la fonctionnalité de rétractation.
+- Utilisation sans compte client.
+- Soumission et confirmation de la déclaration.
+- Accusé de réception horodaté.
+- Calcul des délais.
+- Alertes dans le BV.
+
+**Retours et remboursements**
+- Gestion des retours.
+- Remboursements intégraux et partiels.
+- Vérification du statut SumUp.
+- Protection contre les doubles remboursements.
+- Mise à jour des commandes.
+- Mise à jour des statistiques et des stocks lorsque nécessaire.
+- Fonctionnement sécurisé en mode Sandbox.
+
+**Pages légales et footer**
+- Tous les liens du footer.
+- Accessibilité des pages sans connexion.
+- Mentions légales.
+- CGV.
+- Politique de confidentialité.
+- Politique de cookies.
+- Livraison et retours.
+- Édition et publication des pages dans le BV.
+- Conservation des versions des CGV acceptées.
+
+**Cookies et newsletter**
+- Acceptation des cookies.
+- Refus des cookies.
+- Personnalisation des préférences.
+- Retrait du consentement.
+- Respect des préférences dans le module statistique.
+- Inscription à la newsletter.
+- Synchronisation avec Brevo lorsque configurée.
+- Désinscription.
+
+**Absence de régression**
+- Navigation générale.
+- Page d'accueil.
+- Salon des Jeux.
+- Blog.
+- Club Sticky.
+- Catalogue.
+- Panier.
+- Commandes.
+- Paiement SumUp.
+- Fonctionnalités existantes du BV.
+- Affichage sur ordinateur et smartphone.
+
+# 28. Consignes générales de réalisation
+
+Analyse l'architecture existante avant de commencer.
+
+Ne te contente pas de créer des pages statiques, des boutons décoratifs ou des interfaces qui ne sont pas reliées à la base de données.
+
+Toutes les fonctionnalités doivent réellement fonctionner.
+
+Vérifie les obligations légales à partir des sources officielles françaises et européennes, notamment :
+- Légifrance.
+- Service Public.
+- Ministère de l'Économie et DGCCRF.
+- CNIL.
+
+Ne prétends pas que ma boutique est juridiquement conforme si des informations obligatoires sont encore manquantes.
+
+Ne publie pas de documents légaux comportant des informations fictives.
+
+Si certaines informations sont manquantes, prépare les documents en brouillon et indique-moi précisément ce que je dois compléter.
+
+À la fin, fournis-moi un récapitulatif comprenant :
+- Les modifications réalisées.
+- Les fichiers modifiés.
+- Les fonctionnalités opérationnelles.
+- Les tests réellement effectués.
+- Les éventuels dysfonctionnements.
+- Les informations professionnelles que je dois encore renseigner.
+- Les documents juridiques nécessitant ma validation.
+- Les manipulations éventuelles à effectuer dans Firebase ou Cloudflare.
+- Les nouvelles variables d'environnement éventuellement nécessaires.
+- Les fonctionnalités qui n'ont pas pu être terminées.
+
+Ne considère pas une fonctionnalité comme validée si elle n'a pas été réellement testée.

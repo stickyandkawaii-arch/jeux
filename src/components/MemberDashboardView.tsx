@@ -22,6 +22,10 @@ import { GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+} from './common/ChristmasThemeDecor';
 import { getGameCategory } from '../utils/categoriesAndUrls';
 
 interface MemberDashboardViewProps {
@@ -208,8 +212,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     if (desktopInput && desktopInput.offsetParent !== null) {
       desktopInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
       desktopInput.focus();
-      desktopInput.classList.add('ring-2', 'ring-[#532989]');
-      setTimeout(() => desktopInput.classList.remove('ring-2', 'ring-[#532989]'), 2000);
+      desktopInput.classList.add('ring-2', 'ring-[#21463A]');
+      setTimeout(() => desktopInput.classList.remove('ring-2', 'ring-[#21463A]'), 2000);
     } else {
       setPendingLockedGame(game);
       setShowCodePopup(true);
@@ -268,7 +272,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EEFE] text-[#1E1B18] font-postal-sans flex flex-col select-none">
+    <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} text-[#1E1B18] font-postal-sans flex flex-col select-none`}>
       {/* HEADER BOUTIQUE OFFICIELLE */}
       <OfficialShopHeader
         currentUserEmail={subscriber?.email || currentUserEmail}
@@ -280,17 +284,17 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       />
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ */}
-      <div className="bg-white border-b border-[#E5DDD0] font-postal-sans z-10 sticky top-0 sm:static">
+      <div className="bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-10 sticky top-0 sm:static">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
-            <span className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] truncate">
+            <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate">
               Salon des Jeux
             </span>
             <span
               className={`hidden sm:inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-md border whitespace-nowrap ${
                 isSubscriber
-                  ? 'bg-[#FAF4EA] text-[#8F2432] border-[#DFC9AE]'
-                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
+                  ? 'bg-[#EEF6F3] text-[#21463A] border-[#CBE0D8]'
+                  : 'bg-[#F3F8F6] text-[#5C534A] border-[#D4E0DC]'
               }`}
             >
               {isSubscriber ? 'Membre Mail Club Sticky' : 'Compte gratuit'}
@@ -301,7 +305,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setShowAccountModal(true)}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               title="Mon Compte"
             >
               <User className="w-3.5 h-3.5 shrink-0" />
@@ -340,6 +344,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </nav>
         </div>
       </div>
+
+      <FestivePineGarland />
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10 space-y-8">
@@ -424,7 +430,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   onClick={() => setShowHistoryModal(true)}
                   className="text-xs font-semibold text-[#1E1B18] bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  <History className="w-3.5 h-3.5 text-[#532989]" />
+                  <History className="w-3.5 h-3.5 text-[#21463A]" />
                   <span>Tout l’historique</span>
                 </button>
               </div>
@@ -472,7 +478,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                           <div className="text-[11px] text-[#5C534A] mt-0.5">{date}</div>
                         </div>
 
-                        <div className="text-xs font-semibold text-[#532989] tabular-nums shrink-0 bg-[#F5EEFE]/60 border border-[#E2D6EE] px-2.5 py-1 rounded-lg">
+                        <div className="text-xs font-semibold text-[#21463A] tabular-nums shrink-0 bg-[#EEF6F3] border border-[#CBE0D8] px-2.5 py-1 rounded-lg">
                           {scoreValue}
                         </div>
                       </div>
@@ -498,7 +504,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             >
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#532989]" />
+                  <KeyRound className="w-4 h-4 text-[#21463A]" />
                   <h2 className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
                     Débloquer un jeu par code courrier
                   </h2>
@@ -519,12 +525,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   value={codeInputValue}
                   onChange={(e) => setCodeInputValue(e.target.value)}
                   placeholder="Ex: 178868"
-                  className="flex-1 px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                  className="flex-1 px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
                 />
                 <button
                   type="submit"
                   disabled={isUnlocking || !codeInputValue.trim()}
-                  className="px-4 py-2.5 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
+                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
                 >
                   {isUnlocking ? 'Vérification...' : 'Débloquer'}
                 </button>
@@ -642,7 +648,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
                     aria-label="Filtrer par catégorie"
-                    className="bg-white border border-[#D6CEC2] rounded-xl px-3 py-2 text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#532989] cursor-pointer"
+                    className="bg-white border border-[#D6CEC2] rounded-xl px-3 py-2 text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] cursor-pointer"
                   >
                     {availableCategories.map((cat) => (
                       <option key={cat} value={cat}>
@@ -659,7 +665,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Rechercher un jeu..."
-                    className="w-full bg-white border border-[#D6CEC2] rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#532989]"
+                    className="w-full bg-white border border-[#D6CEC2] rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-[#1E1B18] placeholder:text-[#8A8177] focus:outline-none focus:border-[#21463A]"
                   />
                   {searchQuery && (
                     <button
@@ -819,12 +825,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                 value={codeInputValue}
                 onChange={(e) => setCodeInputValue(e.target.value)}
                 placeholder="Ex: 178868"
-                className="w-full px-4 py-3 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-center text-base font-bold text-[#1E1B18] focus:outline-none focus:border-[#532989] font-postal-mono uppercase"
+                className="w-full px-4 py-3 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-center text-base font-bold text-[#1E1B18] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
               />
               <button
                 type="submit"
                 disabled={isUnlocking || !codeInputValue.trim()}
-                className="w-full py-3 bg-[#532989] hover:bg-[#411F6E] disabled:opacity-50 text-white font-semibold rounded-xl text-xs sm:text-sm cursor-pointer transition-colors"
+                className="w-full py-3 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white font-semibold rounded-xl text-xs sm:text-sm cursor-pointer transition-colors"
               >
                 {isUnlocking ? 'Vérification...' : 'Valider le code'}
               </button>
@@ -950,7 +956,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       placeholder="Entre ton prénom"
                       value={editFirstName}
                       onChange={(e) => setEditFirstName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#532989]"
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#21463A]"
                     />
                   </div>
 
@@ -964,7 +970,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       placeholder="Entre ton adresse e-mail"
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#532989]"
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#21463A]"
                     />
                   </div>
 
@@ -1112,7 +1118,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-3 shrink-0">
-                        <span className="px-3 py-1 bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg text-xs font-semibold text-[#532989] tabular-nums">
+                        <span className="px-3 py-1 bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg text-xs font-semibold text-[#21463A] tabular-nums">
                           {scoreValue}
                         </span>
 

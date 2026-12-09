@@ -53,7 +53,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
   );
 
   return (
-    <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-[#F5EEFE] flex flex-col'} font-sans text-slate-800`}>
+    <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col'} font-sans text-slate-800`}>
       {!isEmbedded && <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />}
       {!isEmbedded && (
         <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs z-10">
@@ -474,7 +474,7 @@ export const LoginScreen: React.FC<{
                 value={firstName}
                 onChange={e => setFirstName(e.target.value)}
                 placeholder="Ex : Camille"
-                className="w-full bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none focus:border-[#532989] text-xs font-medium transition-colors"
+                className="w-full bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl px-3.5 py-2.5 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none focus:border-[#21463A] text-xs font-medium transition-colors"
               />
             </div>
           )}
@@ -483,7 +483,7 @@ export const LoginScreen: React.FC<{
             <label className="block text-xs font-semibold text-[#1E1B18] mb-1 flex items-center justify-between">
               <span>Adresse e-mail</span>
               {isAdminEmail(email) && (
-                <span className="text-[11px] text-[#532989] font-semibold">
+                <span className="text-[11px] text-[#21463A] font-semibold">
                   Studio Admin
                 </span>
               )}
@@ -500,8 +500,8 @@ export const LoginScreen: React.FC<{
                 placeholder="ton.email@domaine.com"
                 className={`w-full bg-[#FAF7F2] rounded-xl px-3.5 py-2.5 pl-10 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none text-xs font-medium transition-colors ${
                   isAdminEmail(email)
-                    ? 'border border-[#532989] bg-[#F5EEFE]/40'
-                    : 'border border-[#D6CEC2] focus:border-[#532989]'
+                    ? 'border border-[#21463A] bg-[#EEF6F3]/40'
+                    : 'border border-[#D6CEC2] focus:border-[#21463A]'
                 }`}
                 required
               />
@@ -529,8 +529,8 @@ export const LoginScreen: React.FC<{
                 placeholder={isAdminEmail(email) ? "Mot de passe admin..." : "••••••••"}
                 className={`w-full bg-[#FAF7F2] rounded-xl px-3.5 py-2.5 pl-10 text-[#1E1B18] placeholder-[#8A8177] focus:outline-none text-xs font-medium transition-colors ${
                   isAdminEmail(email)
-                    ? 'border border-[#532989] bg-[#F5EEFE]/40'
-                    : 'border border-[#D6CEC2] focus:border-[#532989]'
+                    ? 'border border-[#21463A] bg-[#EEF6F3]/40'
+                    : 'border border-[#D6CEC2] focus:border-[#21463A]'
                 }`}
                 required
               />
@@ -542,7 +542,7 @@ export const LoginScreen: React.FC<{
             disabled={isLoggingIn}
             className={`w-full py-3 text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm mt-3 disabled:opacity-50 ${
               isAdminEmail(email)
-                ? 'bg-[#532989] hover:bg-[#411F6E]'
+                ? 'bg-[#21463A] hover:bg-[#B82E3D]'
                 : 'bg-[#C83E4D] hover:bg-[#A9313F]'
             }`}
           >

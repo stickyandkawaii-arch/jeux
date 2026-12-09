@@ -982,12 +982,95 @@ export const HomePage: React.FC<HomePageProps> = ({
   const externalLinkTarget = isAiStudioPreview ? '_blank' : '_parent';
   const externalLinkRel = isAiStudioPreview ? 'noopener noreferrer' : undefined;
 
+  const resolveInternalShopTab = (
+    rawUrl: string | undefined
+  ): 'all' | 'collections_actuelles' | 'anciennes_collections' | 'hors_collections' | 'cart' | null => {
+    const trimmed = (rawUrl || '').trim();
+    if (!trimmed) return null;
+    let decoded = trimmed.toLowerCase();
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      // ignore malformed URI sequence
+    }
+    if (decoded === '#panier' || decoded === '/panier' || /stickyandkawaii\.eu\/panier\/?$/i.test(decoded)) {
+      return 'cart';
+    }
+    if (
+      decoded === '#boutique/collections-actuelles' ||
+      decoded.includes('/nouveautes') ||
+      decoded.includes('collections-actuelles')
+    ) {
+      return 'collections_actuelles';
+    }
+    if (
+      decoded === '#boutique/anciennes-collections' ||
+      decoded.includes('ancienne-collection') ||
+      decoded.includes('anciennes-collections')
+    ) {
+      return 'anciennes_collections';
+    }
+    if (
+      decoded === '#boutique/hors-collections' ||
+      decoded.includes('hors-collections')
+    ) {
+      return 'hors_collections';
+    }
+    if (
+      decoded === '#boutique' ||
+      decoded === '/produits' ||
+      /^https?:\/\/(www\.)?stickyandkawaii\.eu\/?(produits\/?|shop\/?)?$/i.test(decoded) ||
+      /stickyandkawaii\.sumupstore\.com/i.test(decoded)
+    ) {
+      return 'all';
+    }
+    return null;
+  };
+
   const normalizeShopHref = (rawUrl: string | undefined, fallback: string) => {
     const trimmed = (rawUrl || '').trim();
-    if (!trimmed) return fallback;
-    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('#')) return trimmed;
-    if (trimmed.startsWith('/')) return `https://stickyandkawaii.eu${trimmed}`;
-    return `https://${trimmed}`;
+    const candidate = trimmed || fallback;
+    const internalTab = resolveInternalShopTab(candidate);
+    if (internalTab === 'cart') return '#panier';
+    if (internalTab === 'collections_actuelles') return '#boutique/collections-actuelles';
+    if (internalTab === 'anciennes_collections') return '#boutique/anciennes-collections';
+    if (internalTab === 'hors_collections') return '#boutique/hors-collections';
+    if (internalTab === 'all') return '#boutique';
+    if (/^https?:\/\//i.test(candidate) || candidate.startsWith('#')) return candidate;
+    if (candidate.startsWith('/')) return `#${candidate.replace(/^\/+/, '')}`;
+    return `https://${candidate}`;
+  };
+
+  const getShopLinkProps = (
+    rawUrl: string | undefined,
+    fallback: string,
+    extraOnClick?: () => void
+  ) => {
+    const href = normalizeShopHref(rawUrl, fallback);
+    const internalTab = resolveInternalShopTab(href);
+    if (internalTab) {
+      return {
+        href,
+        onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+          e.preventDefault();
+          extraOnClick?.();
+          if (typeof (window as any).__onOpenShop === 'function') {
+            (window as any).__onOpenShop(internalTab);
+          } else if (onSwitchToShop) {
+            onSwitchToShop();
+          } else {
+            window.location.hash = href;
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      };
+    }
+    return {
+      href,
+      target: externalLinkTarget,
+      rel: externalLinkRel,
+      ...(extraOnClick ? { onClick: () => extraOnClick() } : {}),
+    };
   };
 
   const [editMode, setEditMode] = useState(false);
@@ -1455,7 +1538,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       name: p.name.trim() || 'Création Sticky & Kawaii',
       subtitle: p.subtitle.trim(),
       priceLabel: p.priceLabel.trim() || 'Sur commande',
-      productUrl: p.productUrl.trim() || 'https://stickyandkawaii.eu/produits',
+      productUrl: p.productUrl.trim() || '#boutique',
       tagColor: p.tagColor || 'emerald',
       elevated: Boolean(p.elevated),
       hideImage: Boolean(p.hideImage),
@@ -1473,7 +1556,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       imageUrl: (p.imageUrl || '').trim(),
       productUrl:
         (p.productUrl || '').trim() ||
-        'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes',
+        '#boutique/collections-actuelles',
       ctaLabel: (p.ctaLabel || '').trim() || 'Voir la fiche produit',
       tagColor: p.tagColor || 'rose',
       hideImage: Boolean(p.hideImage),
@@ -1496,7 +1579,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             subtitle: p.subtitle.trim(),
             priceLabel: p.priceLabel.trim() || 'Sur commande',
             productUrl:
-              p.productUrl.trim() || 'https://stickyandkawaii.eu/produits',
+              p.productUrl.trim() || '#boutique',
             tagColor: p.tagColor || 'emerald',
             elevated: Boolean(p.elevated),
             hideImage: Boolean(p.hideImage),
@@ -1513,7 +1596,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             imageUrl: (p.imageUrl || '').trim(),
             productUrl:
               (p.productUrl || '').trim() ||
-              'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes',
+              '#boutique/collections-actuelles',
             ctaLabel: (p.ctaLabel || '').trim() || 'Voir la fiche produit',
             tagColor: p.tagColor || 'rose',
             hideImage: Boolean(p.hideImage),
@@ -2451,17 +2534,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                   !product.hideImage && !brokenImages[imgKey] && product.imageUrl
                     ? product.imageUrl
                     : '';
-                const safeHref = normalizeShopHref(
-                  product.productUrl,
-                  'https://stickyandkawaii.eu/produits'
-                );
+                const linkProps = getShopLinkProps(product.productUrl, '#boutique');
 
                 return (
                   <a
                     key={product.id || idx}
-                    href={safeHref}
-                    target={externalLinkTarget}
-                    rel={externalLinkRel}
+                    {...linkProps}
                     className={`group flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D] rounded-2xl transition-transform duration-200 hover:-translate-y-1 ${
                       product.elevated ? 'lg:-translate-y-3' : ''
                     }`}
@@ -2879,9 +2957,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     const showHeroImage = !blockData.hideHeroImage && Boolean(heroImgUrl);
     const imageOnLeft = blockData.heroImagePosition === 'left';
 
-    const primaryUrl = normalizeShopHref(
+    const primaryLinkProps = getShopLinkProps(
       blockData.heroPrimaryCtaUrl || activeData.shopAllUrl,
-      'https://stickyandkawaii.eu/produits'
+      '#boutique'
     );
     const secondaryAction = blockData.heroSecondaryCtaAction || 'mailclub';
     const secondaryLabel =
@@ -2894,12 +2972,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       if (secondaryAction === 'url') {
         return (
           <a
-            href={normalizeShopHref(
-              blockData.heroSecondaryCtaUrl,
-              'https://stickyandkawaii.eu'
-            )}
-            target={externalLinkTarget}
-            rel={externalLinkRel}
+            {...getShopLinkProps(blockData.heroSecondaryCtaUrl, '#boutique')}
             className="px-5 py-3 sm:px-6 sm:py-3.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-2xl transition-colors inline-flex items-center justify-center gap-2 min-h-[48px] sm:min-h-[52px]"
           >
             <Sparkles className="w-4 h-4 text-[#C83E4D]" />
@@ -3012,9 +3085,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               {blockData.heroPrimaryCtaLabel && (
                 <a
-                  href={primaryUrl}
-                  target={externalLinkTarget}
-                  rel={externalLinkRel}
+                  {...primaryLinkProps}
                   className={`px-4 py-2 sm:px-6 sm:py-2.5 text-white text-xs sm:text-sm font-bold rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-2xs hover:shadow-xs min-h-[38px] sm:min-h-[42px] ${
                     isWinter
                       ? 'bg-[#21463A] hover:bg-[#B82E3D]'
@@ -3088,12 +3159,10 @@ export const HomePage: React.FC<HomePageProps> = ({
           {blockData.noveltiesCtaLabel && (
             <div className="shrink-0">
               <a
-                href={normalizeShopHref(
+                {...getShopLinkProps(
                   blockData.noveltiesCtaUrl,
-                  'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes'
+                  '#boutique/collections-actuelles'
                 )}
-                target={externalLinkTarget}
-                rel={externalLinkRel}
                 className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] ${
                   isWinter
                     ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
@@ -3120,17 +3189,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               const imgKey = `novelty-${secId}-${idx}`;
               const showPhoto =
                 !item.hideImage && !brokenImages[imgKey] && Boolean(item.imageUrl);
-              const safeHref = normalizeShopHref(
+              const noveltyLinkProps = getShopLinkProps(
                 item.productUrl,
-                'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes'
+                '#boutique/collections-actuelles'
               );
 
               return (
                 <a
                   key={item.id || idx}
-                  href={safeHref}
-                  target={externalLinkTarget}
-                  rel={externalLinkRel}
+                  {...noveltyLinkProps}
                   className={`group relative bg-white border rounded-2xl shadow-2xs hover:shadow-md transition-all flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D] ${
                     isWinter
                       ? 'border-[#D6E0DF] hover:border-[#3A6B5C]/60'
@@ -3459,12 +3526,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                 {card.action === 'url' ? (
                   <a
-                    href={normalizeShopHref(
-                      card.customUrl,
-                      'https://stickyandkawaii.eu'
-                    )}
-                    target={externalLinkTarget}
-                    rel={externalLinkRel}
+                    {...getShopLinkProps(card.customUrl, '#boutique')}
                     className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
                   >
                     <span>{card.ctaLabel || 'Découvrir'}</span>
@@ -3640,13 +3702,10 @@ export const HomePage: React.FC<HomePageProps> = ({
             const oneShotCtaLabel =
               formula.oneShotCtaLabel ||
               (idx % 2 === 0 ? 'Je choisis' : 'Je l’achète');
-            const subHref = normalizeShopHref(
-              formula.ctaUrl,
-              'https://stickyandkawaii.eu'
-            );
-            const oneShotHref = normalizeShopHref(
+            const subLinkProps = getShopLinkProps(formula.ctaUrl, '#boutique');
+            const oneShotLinkProps = getShopLinkProps(
               formula.oneShotCtaUrl || formula.ctaUrl,
-              'https://stickyandkawaii.eu/produits'
+              '#boutique'
             );
             const priceParts = splitClubPriceParts(formula.priceLabel);
 
@@ -3772,9 +3831,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
 
                     <a
-                      href={subHref}
-                      target={externalLinkTarget}
-                      rel={externalLinkRel}
+                      {...subLinkProps}
                       className={`w-full py-2.5 px-4 rounded-full text-xs sm:text-[13px] font-bold text-white text-center inline-flex items-center justify-center transition-all min-h-[40px] ${
                         isCrimson
                           ? 'bg-[#B5354B] hover:bg-[#9E2B3F] shadow-[0_3px_0_#8B2235]'
@@ -3820,9 +3877,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
 
                     <a
-                      href={oneShotHref}
-                      target={externalLinkTarget}
-                      rel={externalLinkRel}
+                      {...oneShotLinkProps}
                       className={`w-full py-2.5 px-4 rounded-full bg-white text-xs sm:text-[13px] font-bold text-center inline-flex items-center justify-center border-2 transition-colors min-h-[40px] ${
                         isCrimson
                           ? 'border-[#EEB9C2] text-[#B5354B] hover:bg-[#FCECEE] hover:border-[#B5354B]'
@@ -3888,7 +3943,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             subtitle: 'Courte description gourmande',
             priceLabel: '12,00 €',
             imageUrl: DEFAULT_HOME_IMAGES.product1,
-            productUrl: 'https://stickyandkawaii.eu/produits',
+            productUrl: '#boutique',
             tagColor: nextColor,
             elevated: false,
           },
@@ -3994,7 +4049,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   shopAllUrl: e.target.value,
                 }))
               }
-              placeholder="https://stickyandkawaii.eu/produits"
+              placeholder="#boutique"
               className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-postal-mono text-[#1E1B18]"
             />
           </div>
@@ -4300,7 +4355,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               'Décris en une phrase cette nouveauté pour donner envie de la commander.',
             priceLabel: '9,90 €',
             imageUrl: DEFAULT_HOME_IMAGES.product2,
-            productUrl: 'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes',
+            productUrl: '#boutique/collections-actuelles',
             ctaLabel: 'Voir la fiche produit',
             tagColor: nextColor,
             hideImage: false,
@@ -4795,7 +4850,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     heroPrimaryCtaUrl: e.target.value,
                   }))
                 }
-                placeholder="https://stickyandkawaii.eu/produits"
+                placeholder="#boutique"
                 className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-postal-mono text-[#1E1B18]"
               />
             </div>
@@ -5131,7 +5186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               oneShotOptions: [{ label: 'À l’unité', price: '14,90 €' }],
               oneShotNote: '',
               oneShotCtaLabel: 'Je choisis',
-              oneShotCtaUrl: 'https://stickyandkawaii.eu/produits',
+              oneShotCtaUrl: '#boutique',
               contents: [],
               highlighted: false,
               hideImage: false,
@@ -6184,6 +6239,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       )}
 
+      {isWinter && <FestivePineGarland />}
+
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
         {editMode && !previewDraft ? (
           <form onSubmit={handleSave} className="space-y-6">
@@ -6816,13 +6873,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div className="pt-2">
                   {activeUniversePopup.action === 'url' ? (
                     <a
-                      href={normalizeShopHref(
-                        activeUniversePopup.customUrl,
-                        'https://stickyandkawaii.eu'
+                      {...getShopLinkProps(activeUniversePopup.customUrl, '#boutique', () =>
+                        setActiveUniversePopup(null)
                       )}
-                      target={externalLinkTarget}
-                      rel={externalLinkRel}
-                      onClick={() => setActiveUniversePopup(null)}
                       className={`w-full py-2.5 px-5 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-2 min-h-[44px]`}
                     >
                       <span>{activeUniversePopup.ctaLabel || 'Découvrir'}</span>

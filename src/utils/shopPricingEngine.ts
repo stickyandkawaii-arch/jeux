@@ -1,0 +1,438 @@
+import {
+  ShopFlashSale,
+  ShopPriceHistoryEntry,
+  ShopProduct,
+  ShopProductPromotion,
+  ShopProductVariant,
+  ShopPromoCode,
+} from '../types';
+import { formatPriceCents } from '../data/defaultShopSettings';
+
+export interface ResolvedProductPricing {
+  /** Base normal price before any promo/flash sale */
+  normalPriceCents: number;
+  /** Final unit price to charge */
+  finalPriceCents: number;
+  /** Legal 30-day lowest prior price shown crossed out if on promo */
+  referencePriceCents?: number;
+  /** True when either an active individual promo or flash sale applies */
+  hasPromo: boolean;
+  /** True when the product currently has active Nouveauté status */
+  isNewActive: boolean;
+  /** Source of active promotion */
+  promoSource: 'none' | 'individual' | 'flash_sale';
+  promoBadgeLabel?: string;
+  promoLabel?: string;
+  discountPercent?: number;
+  flashSale?: ShopFlashSale;
+  flashSaleEndAt?: number;
+  promoEndsAt?: number;
+}
+
+/**
+ * Checks whether a product is currently considered a "Nouveauté".
+ * Respects optional end date (`newUntil`).
+ */
+export function isProductNewActive(product: ShopProduct, now: number = Date.now()): boolean {
+  if (!product.isNew) return false;
+  if (typeof product.newUntil === 'number' && product.newUntil > 0 && now > product.newUntil) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Returns the lowest price observed during the last 30 calendar days (French Omnibus law).
+ */
+export function computeLowest30DayPriceCents(
+  normalPriceCents: number,
+  history?: ShopPriceHistoryEntry[],
+  now: number = Date.now()
+): number {
+  const cutoff = now - 30 * 24 * 60 * 60 * 1000;
+  let lowest = normalPriceCents;
+  if (Array.isArray(history)) {
+    for (const entry of history) {
+      if (
+        entry &&
+        typeof entry.priceCents === 'number' &&
+        entry.priceCents > 0 &&
+        typeof entry.recordedAt === 'number' &&
+        entry.recordedAt >= cutoff &&
+        entry.recordedAt <= now
+      ) {
+        if (entry.priceCents < lowest) {
+          lowest = entry.priceCents;
+        }
+      }
+    }
+  }
+  return lowest;
+}
+
+/**
+ * Appends a price history snapshot if price changed or none recorded yet, pruning entries older than 120 days.
+ */
+export function appendPriceHistoryEntry(
+  history: ShopPriceHistoryEntry[] | undefined,
+  priceCents: number,
+  note?: string,
+  now: number = Date.now()
+): ShopPriceHistoryEntry[] {
+  const safePrice = Math.max(0, Math.round(priceCents));
+  const cutoff = now - 120 * 24 * 60 * 60 * 1000;
+  const cleaned = (Array.isArray(history) ? history : []).filter(
+    (e) => e && typeof e.recordedAt === 'number' && e.recordedAt >= cutoff
+  );
+  const last = cleaned[cleaned.length - 1];
+  if (!last || last.priceCents !== safePrice) {
+    cleaned.push({ priceCents: safePrice, recordedAt: now, ...(note ? { note } : {}) });
+  }
+  return cleaned.slice(-40);
+}
+
+export function isPromotionCurrentlyActive(
+  promo: ShopProductPromotion | undefined,
+  now: number = Date.now()
+): boolean {
+  if (!promo || !promo.active || promo.cancelledAt) return false;
+  if (typeof promo.startAt === 'number' && promo.startAt > 0 && now < promo.startAt) {
+    return false;
+  }
+  if (typeof promo.endAt === 'number' && promo.endAt > 0 && now > promo.endAt) {
+    return false;
+  }
+  return typeof promo.value === 'number' && promo.value > 0;
+}
+
+export function getFlashSaleStatus(
+  sale: ShopFlashSale,
+  now: number = Date.now()
+): 'upcoming' | 'active' | 'ended' | 'cancelled' {
+  if (!sale.active || sale.cancelledAt) return 'cancelled';
+  if (now < sale.startAt) return 'upcoming';
+  if (now > sale.endAt) return 'ended';
+  return 'active';
+}
+
+export function findActiveFlashSaleForProduct(
+  product: ShopProduct,
+  flashSales: ShopFlashSale[] = [],
+  now: number = Date.now()
+): ShopFlashSale | undefined {
+  // Hard business rule: products with active NOUVEAUTÉ status are ALWAYS excluded from promotions & flash sales
+  if (isProductNewActive(product, now)) return undefined;
+
+  const matching = (flashSales || []).filter((sale) => {
+    if (getFlashSaleStatus(sale, now) !== 'active') return false;
+    if (sale.targetType === 'products') {
+      return Array.isArray(sale.productIds) && sale.productIds.includes(product.id);
+    }
+    if (sale.targetType === 'categories') {
+      return Array.isArray(sale.categories) && sale.categories.includes(product.category);
+    }
+    return false;
+  });
+
+  if (matching.length === 0) return undefined;
+  // Pick the most recent active flash sale if multiple overlap (no unintended stacking!)
+  return matching.sort((a, b) => b.startAt - a.startAt)[0];
+}
+
+function applyIndividualPromoPrice(
+  baseCents: number,
+  promo: ShopProductPromotion
+): number {
+  if (promo.type === 'percent') {
+    const pct = Math.min(95, Math.max(1, promo.value));
+    return Math.max(1, Math.round(baseCents * (1 - pct / 100)));
+  }
+  // fixed_price
+  const fixed = Math.max(1, Math.round(promo.value));
+  return fixed < baseCents ? fixed : baseCents;
+}
+
+function applyFlashSalePrice(baseCents: number, sale: ShopFlashSale): number {
+  if (sale.discountType === 'percent') {
+    const pct = Math.min(95, Math.max(1, sale.discountValue));
+    return Math.max(1, Math.round(baseCents * (1 - pct / 100)));
+  }
+  const reduced = baseCents - Math.max(0, Math.round(sale.discountValue));
+  return Math.max(1, reduced);
+}
+
+/**
+ * Resolves the authoritative price of a product (and optional variant),
+ * enforcing:
+ *  - Active NOUVEAUTÉ can NEVER be discounted.
+ *  - No unintended stacking between individual promos and flash sales (best single offer applies, never stacked).
+ *  - French 30-day lowest prior price reference (`referencePriceCents`).
+ */
+export interface ResolveProductPricingOptions {
+  variantId?: string;
+  flashSales?: ShopFlashSale[];
+  nowMs?: number;
+}
+
+export function resolveProductPricing(
+  product: ShopProduct,
+  variantIdOrOptions?: string | ResolveProductPricingOptions,
+  flashSalesArg: ShopFlashSale[] = [],
+  nowArg: number = Date.now()
+): ResolvedProductPricing {
+  const isOpts = typeof variantIdOrOptions === 'object' && variantIdOrOptions !== null;
+  const variantId = isOpts ? variantIdOrOptions.variantId : variantIdOrOptions;
+  const flashSales = isOpts ? variantIdOrOptions.flashSales || [] : flashSalesArg;
+  const now = isOpts ? (variantIdOrOptions.nowMs ?? Date.now()) : nowArg;
+
+  const variant: ShopProductVariant | undefined =
+    variantId && Array.isArray(product.variants)
+      ? product.variants.find((v) => v.id === variantId)
+      : undefined;
+
+  const normalPriceCents =
+    variant && typeof variant.priceCents === 'number' && variant.priceCents > 0
+      ? Math.round(variant.priceCents)
+      : Math.max(0, Math.round(product.priceCents || 0));
+
+  const isNewActive = isProductNewActive(product, now);
+
+  if (isNewActive || normalPriceCents <= 0) {
+    return {
+      normalPriceCents,
+      finalPriceCents: normalPriceCents,
+      hasPromo: false,
+      isNewActive,
+      promoSource: 'none',
+    };
+  }
+
+  // Evaluate candidate individual promo (variant promo takes precedence over product promo)
+  const activeIndivPromo = isPromotionCurrentlyActive(variant?.promotion, now)
+    ? variant!.promotion!
+    : isPromotionCurrentlyActive(product.promotion, now)
+    ? product.promotion!
+    : undefined;
+
+  let indivPrice = normalPriceCents;
+  if (activeIndivPromo) {
+    indivPrice = applyIndividualPromoPrice(normalPriceCents, activeIndivPromo);
+  } else if (
+    typeof product.compareAtPriceCents === 'number' &&
+    product.compareAtPriceCents > normalPriceCents
+  ) {
+    // Legacy compareAtPriceCents backward compatibility
+    const discountPercent = Math.round(
+      ((product.compareAtPriceCents - normalPriceCents) / product.compareAtPriceCents) * 100
+    );
+    return {
+      normalPriceCents: product.compareAtPriceCents,
+      finalPriceCents: normalPriceCents,
+      referencePriceCents: product.compareAtPriceCents,
+      hasPromo: true,
+      isNewActive: false,
+      promoSource: 'individual',
+      promoBadgeLabel: discountPercent > 0 ? `-${discountPercent}%` : 'PROMOTION',
+      promoLabel: discountPercent > 0 ? `-${discountPercent}%` : 'PROMOTION',
+      discountPercent,
+    };
+  }
+
+  // Evaluate candidate flash sale
+  const activeFlash = findActiveFlashSaleForProduct(product, flashSales, now);
+  const flashPrice = activeFlash ? applyFlashSalePrice(normalPriceCents, activeFlash) : normalPriceCents;
+
+  // Choose single best non-stacked discount
+  const hasIndiv = Boolean(activeIndivPromo && indivPrice < normalPriceCents);
+  const hasFlash = Boolean(activeFlash && flashPrice < normalPriceCents);
+
+  if (!hasIndiv && !hasFlash) {
+    return {
+      normalPriceCents,
+      finalPriceCents: normalPriceCents,
+      hasPromo: false,
+      isNewActive: false,
+      promoSource: 'none',
+    };
+  }
+
+  const useFlash = hasFlash && (!hasIndiv || flashPrice <= indivPrice);
+  const finalPriceCents = useFlash ? flashPrice : indivPrice;
+  const computed30d = computeLowest30DayPriceCents(normalPriceCents, product.priceHistory, now);
+  const referencePriceCents =
+    !useFlash && activeIndivPromo?.referencePriceCents && activeIndivPromo.referencePriceCents > finalPriceCents
+      ? Math.min(activeIndivPromo.referencePriceCents, normalPriceCents)
+      : Math.max(computed30d, finalPriceCents < computed30d ? computed30d : normalPriceCents);
+
+  const displayRef = referencePriceCents > finalPriceCents ? referencePriceCents : normalPriceCents;
+  const discountPercent = Math.max(
+    1,
+    Math.round(((displayRef - finalPriceCents) / displayRef) * 100)
+  );
+
+  return {
+    normalPriceCents,
+    finalPriceCents,
+    referencePriceCents: displayRef,
+    hasPromo: true,
+    isNewActive: false,
+    promoSource: useFlash ? 'flash_sale' : 'individual',
+    promoBadgeLabel: useFlash ? `Vente flash -${discountPercent}%` : `-${discountPercent}%`,
+    promoLabel: useFlash ? `Vente flash -${discountPercent}%` : `-${discountPercent}%`,
+    discountPercent,
+    ...(useFlash && activeFlash ? { flashSale: activeFlash, flashSaleEndAt: activeFlash.endAt, promoEndsAt: activeFlash.endAt } : {}),
+    ...(!useFlash && activeIndivPromo?.endAt ? { promoEndsAt: activeIndivPromo.endAt } : {}),
+  };
+}
+
+/**
+ * Returns effective weight in grams for a product / variant.
+ */
+export function getEffectiveProductWeightGrams(
+  product: ShopProduct,
+  variantId?: string
+): number {
+  if (variantId && Array.isArray(product.variants)) {
+    const v = product.variants.find((item) => item.id === variantId);
+    if (v && typeof v.weightGrams === 'number' && v.weightGrams > 0) {
+      return Math.round(v.weightGrams);
+    }
+  }
+  return Math.max(0, Math.round(product.weightGrams ?? 40));
+}
+
+/**
+ * Enhanced promo code evaluation with start date, expiry date, max uses,
+ * min subtotal, and optional customer-email restriction.
+ */
+export function evaluatePromoCodeAdvanced(
+  rawCode: string,
+  promoCodes: ShopPromoCode[],
+  subtotalCents: number,
+  customerEmail?: string,
+  now: number = Date.now()
+): { valid: boolean; promo?: ShopPromoCode; discountCents: number; error?: string } {
+  const clean = (rawCode || '').trim().toUpperCase();
+  if (!clean) {
+    return { valid: false, discountCents: 0, error: 'Saisis un code promo.' };
+  }
+  const found = (promoCodes || []).find(
+    (p) => p.code.trim().toUpperCase() === clean
+  );
+  if (!found || !found.active) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: 'Ce code promo n’est pas valide ou n’est plus actif.',
+    };
+  }
+  if (found.startsAt && now < found.startsAt) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: 'Ce code promo n’est pas encore actif.',
+    };
+  }
+  if (found.expiresAt && now > found.expiresAt) {
+    return { valid: false, discountCents: 0, error: 'Ce code promo a expiré.' };
+  }
+  if (
+    typeof found.maxUses === 'number' &&
+    found.maxUses > 0 &&
+    (found.usedCount || 0) >= found.maxUses
+  ) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: 'Ce code promo a atteint sa limite d’utilisations.',
+    };
+  }
+  if (found.assignedCustomerEmail && found.assignedCustomerEmail.trim()) {
+    const expected = found.assignedCustomerEmail.trim().toLowerCase();
+    const actual = (customerEmail || '').trim().toLowerCase();
+    if (!actual) {
+      return {
+        valid: false,
+        discountCents: 0,
+        error: 'Ce code est nominatif : renseigne d’abord ton adresse e-mail de commande.',
+      };
+    }
+    if (actual !== expected) {
+      return {
+        valid: false,
+        discountCents: 0,
+        error: 'Ce code promo est réservé à un autre compte client.',
+      };
+    }
+  }
+  if (
+    typeof found.minSubtotalCents === 'number' &&
+    found.minSubtotalCents > 0 &&
+    subtotalCents < found.minSubtotalCents
+  ) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: `Ce code nécessite un panier d’au moins ${formatPriceCents(found.minSubtotalCents)}.`,
+    };
+  }
+
+  const rawDiscount =
+    found.discountType === 'percent'
+      ? Math.round((subtotalCents * Math.min(100, Math.max(0, found.value))) / 100)
+      : Math.max(0, Math.round(found.value));
+  const discountCents = Math.min(subtotalCents, rawDiscount);
+  return { valid: true, promo: found, discountCents };
+}
+
+/**
+ * Formats a timestamp in Europe/Paris timezone for display.
+ */
+export function formatParisDateTime(ts?: number): string {
+  if (!ts) return '—';
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Europe/Paris',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ts));
+  } catch {
+    return new Date(ts).toLocaleString('fr-FR');
+  }
+}
+
+/**
+ * Computes French statutory deadlines (Art. L221-18, L221-19 Code de la consommation):
+ * 14 calendar days starting the day after receipt; if the final day falls on a Saturday,
+ * Sunday, or French public holiday, extends to the next working day.
+ */
+function isFrenchHolidayOrWeekend(d: Date): boolean {
+  const day = d.getDay();
+  if (day === 0 || day === 6) return true;
+  const m = d.getMonth() + 1;
+  const date = d.getDate();
+  const fixed = [
+    '1-1',
+    '5-1',
+    '5-8',
+    '7-14',
+    '8-15',
+    '11-1',
+    '11-11',
+    '12-25',
+  ];
+  return fixed.includes(`${m}-${date}`);
+}
+
+export function computeFrench14DayDeadline(startTimestamp: number): number {
+  const d = new Date(startTimestamp);
+  d.setHours(23, 59, 59, 999);
+  d.setDate(d.getDate() + 14);
+  while (isFrenchHolidayOrWeekend(d)) {
+    d.setDate(d.getDate() + 1);
+  }
+  return d.getTime();
+}

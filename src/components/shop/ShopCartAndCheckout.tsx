@@ -15,13 +15,12 @@ import {
   RefreshCw,
   XCircle,
   Ban,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   ShopCartItem,
-  ShopCartStage,
   ShopCustomerAddress,
-  ShopCustomerProfile,
-  ShopFlashSale,
+  ShopLegalPageSlug,
   ShopOrder,
   ShopOrderItem,
   ShopProduct,
@@ -30,13 +29,19 @@ import {
 import {
   computeRuleShippingCents,
   formatPriceCents,
+  getEffectiveProductStock,
   getEligibleShippingRules,
 } from '../../data/defaultShopSettings';
 import {
-  evaluatePromoCodeExtended,
-  resolveEffectiveProductPricing,
-  simulateStockImpactPreview,
-} from '../../utils/shopPricing';
+  evaluatePromoCodeAdvanced,
+  getEffectiveProductWeightGrams,
+  resolveProductPricing,
+} from '../../utils/shopPricingEngine';
+import {
+  buildOrderEmailVariables,
+  getEffectiveCompanySettings,
+  sendShopTemplateEmail,
+} from '../../utils/shopDataService';
 
 declare global {
   interface Window {
@@ -67,13 +72,9 @@ interface ShopCartAndCheckoutProps {
   mode: 'cart' | 'checkout';
   cart: ShopCartItem[];
   products: ShopProduct[];
-  flashSales?: ShopFlashSale[];
   settings: ShopStoreSettings;
+  orders?: ShopOrder[];
   prefillEmail?: string;
-  customerProfile?: ShopCustomerProfile | null;
-  customerUid?: string;
-  recoveredFromReminderId?: string;
-  recoveredPromoCode?: string;
   isAdmin: boolean;
   onUpdateQty: (productId: string, variantId: string | undefined, quantity: number) => void;
   onRemoveItem: (productId: string, variantId: string | undefined) => void;
@@ -81,17 +82,10 @@ interface ShopCartAndCheckoutProps {
   onBackToCart: () => void;
   onContinueShopping: () => void;
   onOrderConfirmed: (order: ShopOrder) => Promise<void> | void;
-  onStageChange?: (
-    stage: ShopCartStage,
-    meta?: {
-      customer?: Partial<ShopCustomerAddress>;
-      promoCode?: string;
-      reminderConsent?: boolean;
-      errorReason?: string;
-    }
-  ) => void;
-  onSelectProduct?: (product: ShopProduct) => void;
   onOpenBV?: (tab?: 'orders' | 'shipping' | 'import') => void;
+  onOpenLegalPage?: (slug: ShopLegalPageSlug) => void;
+  onOpenTracking?: () => void;
+  onOpenRetraction?: () => void;
 }
 
 let sumupSdkLoader: Promise<void> | null = null;
@@ -130,11 +124,8 @@ interface ResolvedCartLine {
   product: ShopProduct;
   variantLabel?: string;
   variantSku?: string;
-  lineImageUrl?: string;
   unitPriceCents: number;
-  referencePriceCents: number;
-  hasDiscount: boolean;
-  discountPercent: number;
+  referencePriceCents?: number;
   availableStock: number;
   lineTotalCents: number;
   weightGrams: number;
@@ -144,13 +135,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   mode,
   cart,
   products,
-  flashSales = [],
   settings,
   prefillEmail,
-  customerProfile,
-  customerUid,
-  recoveredFromReminderId,
-  recoveredPromoCode,
   isAdmin,
   onUpdateQty,
   onRemoveItem,
@@ -158,39 +144,29 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   onBackToCart,
   onContinueShopping,
   onOrderConfirmed,
-  onStageChange,
-  onSelectProduct,
   onOpenBV,
+  onOpenLegalPage,
+  onOpenTracking,
+  onOpenRetraction,
 }) => {
   const currency = settings.currency || 'EUR';
 
-  const [promoInput, setPromoInput] = useState(recoveredPromoCode || '');
-  const [appliedPromoCode, setAppliedPromoCode] = useState(recoveredPromoCode || '');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
-
-  const defaultAddr = useMemo(
-    () =>
-      customerProfile?.savedAddresses?.find((a) => a.isDefault) ||
-      customerProfile?.savedAddresses?.[0],
-    [customerProfile]
-  );
+  const [cgvAccepted, setCgvAccepted] = useState(false);
 
   const [customer, setCustomer] = useState<ShopCustomerAddress>({
-    fullName: defaultAddr?.fullName || customerProfile?.fullName || '',
-    email: prefillEmail || customerProfile?.email || '',
-    phone: defaultAddr?.phone || customerProfile?.phone || '',
-    addressLine1: defaultAddr?.addressLine1 || '',
-    addressLine2: defaultAddr?.addressLine2 || '',
-    postalCode: defaultAddr?.postalCode || '',
-    city: defaultAddr?.city || '',
-    countryCode: defaultAddr?.countryCode || 'FR',
+    fullName: '',
+    email: prefillEmail || '',
+    phone: '',
+    addressLine1: '',
+    addressLine2: '',
+    postalCode: '',
+    city: '',
+    countryCode: 'FR',
     customerNote: '',
   });
-
-  // Strict GDPR: NEVER pre-checked when guest enters email in checkout
-  const [reminderOptIn, setReminderOptIn] = useState<boolean>(
-    Boolean(customerProfile?.abandonedCartEmailOptIn)
-  );
 
   useEffect(() => {
     if (prefillEmail && !customer.email) {
@@ -198,14 +174,9 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     }
   }, [prefillEmail, customer.email]);
 
-  useEffect(() => {
-    onStageChange?.(mode === 'checkout' ? 'checkout_started' : 'cart_viewed');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
-
   const resolvedLines = useMemo<ResolvedCartLine[]>(() => {
     const out: ResolvedCartLine[] = [];
-    const now = Date.now();
+    const nowMs = Date.now();
     cart.forEach((item) => {
       const prod = products.find((p) => p.id === item.productId && p.status === 'active');
       if (!prod) return;
@@ -213,25 +184,33 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         item.variantId && Array.isArray(prod.variants)
           ? prod.variants.find((v) => v.id === item.variantId)
           : undefined;
-      const pr = resolveEffectiveProductPricing(prod, variant?.id, flashSales, now);
+      const pricing = resolveProductPricing(prod, {
+        variantId: variant?.id,
+        flashSales: settings.flashSales || [],
+        nowMs,
+      });
+      const availableStock = getEffectiveProductStock(prod, variant?.id);
+      const unitWeight = getEffectiveProductWeightGrams(prod, variant?.id);
       const safeQty = Math.max(1, item.quantity);
       out.push({
         cartItem: item,
         product: prod,
         variantLabel: variant?.label,
-        variantSku: pr.effectiveSku,
-        lineImageUrl: pr.effectiveImageUrl,
-        unitPriceCents: pr.effectivePriceCents,
-        referencePriceCents: pr.referencePriceCents,
-        hasDiscount: pr.hasDiscount,
-        discountPercent: pr.discountPercent,
-        availableStock: pr.effectiveStock,
-        lineTotalCents: pr.effectivePriceCents * safeQty,
-        weightGrams: pr.effectiveWeightGrams * safeQty,
+        variantSku: variant?.sku || prod.sku,
+        unitPriceCents: pricing.finalPriceCents,
+        referencePriceCents: pricing.hasPromo ? pricing.referencePriceCents : undefined,
+        availableStock,
+        lineTotalCents: pricing.finalPriceCents * safeQty,
+        weightGrams: unitWeight * safeQty,
       });
     });
     return out;
-  }, [cart, products, flashSales]);
+  }, [cart, products, settings.flashSales]);
+
+  const hasRetractionExceptionItems = useMemo(
+    () => resolvedLines.some((l) => Boolean(l.product.retractionException)),
+    [resolvedLines]
+  );
 
   const subtotalCents = useMemo(
     () => resolvedLines.reduce((sum, l) => sum + l.lineTotalCents, 0),
@@ -245,11 +224,11 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
   const promoResult = useMemo(() => {
     if (!appliedPromoCode) return { valid: false, discountCents: 0 };
-    return evaluatePromoCodeExtended(
+    return evaluatePromoCodeAdvanced(
       appliedPromoCode,
       settings.promoCodes || [],
       subtotalCents,
-      customer.email || prefillEmail
+      customer.email || prefillEmail || ''
     );
   }, [appliedPromoCode, settings.promoCodes, subtotalCents, customer.email, prefillEmail]);
 
@@ -299,33 +278,31 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const totalCents = subtotalAfterDiscount + shippingCents;
   const hasStockIssue = resolvedLines.some((l) => l.availableStock < l.cartItem.quantity);
 
-  // SumUp Payment State (authoritative server evaluation)
+  // Hardened SumUp status state
   const [sumupStatus, setSumupStatus] = useState<{
     checked: boolean;
     configured: boolean;
+    mode: string;
+    blocked: boolean;
+    safeTestGuaranteed: boolean;
     currency: string;
     testMode: boolean;
-    paymentMode: 'simulation' | 'official_sandbox' | 'live' | 'blocked';
-    safeTestGuaranteed: boolean;
-    misconfiguredReason?: string;
-    emailConfigured?: boolean;
   }>({
     checked: false,
     configured: false,
+    mode: 'sandbox_simulator',
+    blocked: false,
+    safeTestGuaranteed: true,
     currency,
     testMode: true,
-    paymentMode: 'blocked',
-    safeTestGuaranteed: false,
   });
 
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [creatingCheckout, setCreatingCheckout] = useState(false);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [activeCheckoutId, setActiveCheckoutId] = useState<string | null>(null);
-  const [activeQuoteToken, setActiveQuoteToken] = useState<string | null>(null);
   const [pendingOrderDraft, setPendingOrderDraft] = useState<ShopOrder | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<ShopOrder | null>(null);
-  const [simResultMessage, setSimResultMessage] = useState<string | null>(null);
   const sumupMountRef = useRef<{ unmount?: () => void } | null>(null);
 
   useEffect(() => {
@@ -337,13 +314,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         if (!active) return;
         setSumupStatus({
           checked: true,
-          configured: Boolean(data?.configured),
+          configured: Boolean(data?.configured) && !data?.blocked,
+          mode: String(data?.mode || (data?.testMode ? 'sandbox_simulator' : 'live')),
+          blocked: Boolean(data?.blocked),
+          safeTestGuaranteed: Boolean(data?.safeTestGuaranteed ?? data?.testMode),
           currency: data?.currency || currency,
           testMode: Boolean(data?.testMode),
-          paymentMode: data?.paymentMode || 'blocked',
-          safeTestGuaranteed: Boolean(data?.safeTestGuaranteed),
-          misconfiguredReason: data?.misconfiguredReason || undefined,
-          emailConfigured: Boolean(data?.emailConfigured),
         });
       })
       .catch(() => {
@@ -351,11 +327,11 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         setSumupStatus({
           checked: true,
           configured: false,
+          mode: 'blocked',
+          blocked: true,
+          safeTestGuaranteed: true,
           currency,
           testMode: true,
-          paymentMode: 'blocked',
-          safeTestGuaranteed: false,
-          misconfiguredReason: 'Serveur de paiement indisponible.',
         });
       });
     return () => {
@@ -366,11 +342,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const verifyCheckoutOnServer = async (
     checkoutId: string,
     orderDraft: ShopOrder,
-    simulatedOutcome?: 'PAID' | 'FAILED' | 'CANCELLED'
+    simulatedOutcome: 'PAID' | 'FAILED' | 'CANCELLED' = 'PAID'
   ) => {
     setVerifyingPayment(true);
     setCheckoutError(null);
-    setSimResultMessage(null);
     try {
       const res = await fetch('/api/sumup/verify', {
         method: 'POST',
@@ -378,8 +353,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         body: JSON.stringify({
           checkoutId,
           order: orderDraft,
-          quoteToken: activeQuoteToken || undefined,
-          ...(simulatedOutcome ? { simulatedOutcome } : {}),
+          simulatedOutcome,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -391,7 +365,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
       if (data?.paid) {
         const isTestOrder = Boolean(
-          data?.isTestOrder || sumupStatus.safeTestGuaranteed || checkoutId.startsWith('chk_test_')
+          data?.testMode || data?.isTestOrder || sumupStatus.testMode || checkoutId.startsWith('chk_test_')
         );
         const finalOrder: ShopOrder = {
           ...orderDraft,
@@ -404,34 +378,50 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           paidAt: Date.now(),
           updatedAt: Date.now(),
         };
+
         await onOrderConfirmed(finalOrder);
-        onStageChange?.('payment_completed', { customer: finalOrder.customer, promoCode: finalOrder.promoCode });
+
+        // Dispatch customizable confirmation email to customer AND new-order alert to admin (works on Cloudflare Workers too)
+        const company = getEffectiveCompanySettings(settings);
+        const vars = buildOrderEmailVariables(finalOrder);
+        if (finalOrder.customer.email) {
+          void sendShopTemplateEmail({
+            settings,
+            templateKey: 'order_confirmation_customer',
+            to: finalOrder.customer.email,
+            variables: vars,
+            isTest: isTestOrder,
+          });
+        }
+        const adminTarget = (company.adminNotificationEmail || 'stickyandkawaii@gmail.com').trim();
+        if (adminTarget) {
+          void sendShopTemplateEmail({
+            settings,
+            templateKey: 'new_order_admin',
+            to: adminTarget,
+            variables: vars,
+            isTest: isTestOrder,
+            replyTo: finalOrder.customer.email,
+          });
+        }
+
         setConfirmedOrder(finalOrder);
         setActiveCheckoutId(null);
-        setActiveQuoteToken(null);
         setPendingOrderDraft(null);
       } else if (data?.status === 'FAILED') {
-        onStageChange?.('payment_failed', {
-          customer: orderDraft.customer,
-          errorReason: 'Paiement refusé (simulation ou carte refusée)',
-        });
-        setCheckoutError('Paiement refusé : aucun débit effectué. Vous pouvez corriger ou réessayer.');
-        if (checkoutId.startsWith('chk_test_')) {
-          setSimResultMessage('Simulation : paiement refusé enregistré (panier conservé pour test).');
-        }
-      } else if (data?.status === 'CANCELLED') {
-        onStageChange?.('payment_cancelled', {
-          customer: orderDraft.customer,
-          errorReason: 'Paiement annulé par le client',
-        });
-        setActiveCheckoutId(null);
-        setActiveQuoteToken(null);
-        setPendingOrderDraft(null);
-        setSimResultMessage('Paiement annulé : aucune commande enregistrée et votre panier est conservé.');
-      } else {
-        onStageChange?.('payment_pending', { customer: orderDraft.customer });
         setCheckoutError(
-          `Statut du paiement SumUp : ${data?.status || 'EN ATTENTE'}. Réessayez la vérification dans un instant.`
+          data?.message ||
+            'Paiement refusé (test simulé). Aucune commande n’a été enregistrée et aucun débit n’a été effectué.'
+        );
+      } else if (data?.status === 'CANCELLED') {
+        setCheckoutError(
+          data?.message || 'Paiement annulé (test simulé). Tu peux modifier ta commande ou réessayer.'
+        );
+        setActiveCheckoutId(null);
+        setPendingOrderDraft(null);
+      } else {
+        setCheckoutError(
+          `Statut du paiement SumUp : ${data?.status || 'EN ATTENTE'}. Réessaye la vérification dans un instant.`
         );
       }
     } catch (err: any) {
@@ -443,11 +433,9 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
   useEffect(() => {
     if (!activeCheckoutId || !pendingOrderDraft || confirmedOrder) return;
-    if (activeCheckoutId.startsWith('chk_test_') || sumupStatus.paymentMode === 'simulation') {
-      return;
-    }
-    let cancelled = false;
+    if (activeCheckoutId.startsWith('chk_test_')) return;
 
+    let cancelled = false;
     const mountWidget = async () => {
       try {
         await loadSumUpSdk();
@@ -465,20 +453,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           onResponse: (type: string, body: any) => {
             if (cancelled) return;
             if (type === 'success') {
-              verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft);
+              verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft, 'PAID');
             } else if (type === 'error' || type === 'invalid') {
-              onStageChange?.('payment_failed', {
-                customer: pendingOrderDraft.customer,
-                errorReason: body?.message || 'Erreur carte',
-              });
               setCheckoutError(
-                body?.message || 'Le paiement par carte n’a pas pu être validé. Vérifiez vos informations.'
+                body?.message ||
+                  'Le paiement par carte n’a pas pu être validé. Vérifie tes informations bancaires ou réessaye.'
               );
             } else if (type === 'fail') {
-              onStageChange?.('payment_failed', {
-                customer: pendingOrderDraft.customer,
-                errorReason: 'Transaction refusée',
-              });
               setCheckoutError('La transaction a été refusée ou annulée.');
             }
           },
@@ -492,55 +473,32 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     };
 
     mountWidget();
-
     return () => {
       cancelled = true;
       try {
         sumupMountRef.current?.unmount?.();
-      } catch (e) {}
+      } catch {
+        // ignore unmount errors
+      }
       sumupMountRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCheckoutId]);
 
-  const handleApplyPromo = async (e: React.FormEvent) => {
+  const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = evaluatePromoCodeExtended(
+    const res = evaluatePromoCodeAdvanced(
       promoInput,
       settings.promoCodes || [],
       subtotalCents,
-      customer.email || prefillEmail
+      customer.email || prefillEmail || ''
     );
     if (res.valid && res.promo) {
       setAppliedPromoCode(res.promo.code);
       setPromoFeedback(
         `Code "${res.promo.code}" appliqué (−${formatPriceCents(res.discountCents, currency)}).`
       );
-      return;
-    }
-
-    // Fallback check against server endpoint (authoritative promo list)
-    try {
-      const apiRes = await fetch('/api/shop/validate-promo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: promoInput,
-          subtotalCents,
-          customerEmail: customer.email || prefillEmail || '',
-        }),
-      });
-      const apiData = await apiRes.json().catch(() => ({}));
-      if (apiRes.ok && apiData?.valid) {
-        setAppliedPromoCode(apiData.code);
-        setPromoFeedback(
-          `Code "${apiData.code}" appliqué (−${formatPriceCents(apiData.discountCents || 0, currency)}).`
-        );
-        return;
-      }
-      setAppliedPromoCode('');
-      setPromoFeedback(apiData?.error || res.error || 'Code promo invalide.');
-    } catch {
+    } else {
       setAppliedPromoCode('');
       setPromoFeedback(res.error || 'Code promo invalide.');
     }
@@ -549,14 +507,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const handleStartSumUpPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
-    setSimResultMessage(null);
 
     if (resolvedLines.length === 0) {
-      setCheckoutError('Votre panier est vide.');
+      setCheckoutError('Ton panier est vide.');
       return;
     }
     if (hasStockIssue) {
-      setCheckoutError('Un ou plusieurs articles dépassent le stock disponible. Ajustez les quantités dans le panier.');
+      setCheckoutError('Un ou plusieurs articles dépassent le stock disponible. Ajuste les quantités dans le panier.');
       return;
     }
     if (
@@ -573,19 +530,16 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       setCheckoutError('Adresse e-mail invalide.');
       return;
     }
-    if (!sumupStatus.configured || sumupStatus.paymentMode === 'blocked') {
+    if (!cgvAccepted) {
+      setCheckoutError('Tu dois accepter les Conditions Générales de Vente avant de valider ta commande.');
+      return;
+    }
+    if (!sumupStatus.configured || sumupStatus.blocked) {
       setCheckoutError(
-        sumupStatus.misconfiguredReason ||
-          'Le module de paiement SumUp est bloqué par sécurité tant que la configuration serveur n’est pas validée.'
+        'Le paiement est temporairement bloqué par sécurité (vérifie la configuration SUMUP_TEST_MODE côté serveur).'
       );
       return;
     }
-
-    onStageChange?.('shipping_entered', {
-      customer,
-      promoCode: appliedPromoCode || undefined,
-      reminderConsent: reminderOptIn,
-    });
 
     setCreatingCheckout(true);
     try {
@@ -596,15 +550,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       const orderNumber = `SK-${ym}-${suffix}`;
       const orderId = `ord_${now}_${suffix.toLowerCase()}`;
 
+      const orderItems: ShopOrderItem[] = resolvedLines.map((l) => ({
+        productId: l.product.id,
+        ...(l.cartItem.variantId ? { variantId: l.cartItem.variantId } : {}),
+        ...(l.variantLabel ? { variantLabel: l.variantLabel } : {}),
+        name: l.product.name,
+        ...(l.variantSku ? { sku: l.variantSku } : {}),
+        ...(l.product.imageUrl ? { imageUrl: l.product.imageUrl } : {}),
+        unitPriceCents: l.unitPriceCents,
+        quantity: l.cartItem.quantity,
+        lineTotalCents: l.lineTotalCents,
+      }));
+
       const res = await fetch('/api/sumup/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cart,
-          countryCode: customer.countryCode,
-          shippingRuleId: selectedShippingRule?.id || '',
-          promoCode: appliedPromoCode || '',
-          customerEmail: customer.email.trim().toLowerCase(),
           amountCents: totalCents,
           currency: currency || 'EUR',
           checkoutReference: orderNumber,
@@ -619,38 +580,18 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         return;
       }
 
-      const authQuote = data.quote;
-      const orderItems: ShopOrderItem[] =
-        Array.isArray(authQuote?.items) && authQuote.items.length > 0
-          ? authQuote.items
-          : resolvedLines.map((l) => ({
-              productId: l.product.id,
-              ...(l.cartItem.variantId ? { variantId: l.cartItem.variantId } : {}),
-              ...(l.variantLabel ? { variantLabel: l.variantLabel } : {}),
-              name: l.product.name,
-              ...(l.variantSku ? { sku: l.variantSku } : {}),
-              ...(l.lineImageUrl ? { imageUrl: l.lineImageUrl } : {}),
-              unitPriceCents: l.unitPriceCents,
-              quantity: l.cartItem.quantity,
-              lineTotalCents: l.lineTotalCents,
-              ...(l.hasDiscount ? { originalUnitPriceCents: l.referencePriceCents, discountPercent: l.discountPercent } : {}),
-            }));
-
       const draftOrder: ShopOrder = {
         id: orderId,
         orderNumber,
-        ...(customerUid ? { customerUid } : {}),
         items: orderItems,
-        subtotalCents: authQuote?.subtotalCents ?? subtotalCents,
-        discountCents: authQuote?.discountCents ?? discountCents,
-        ...(authQuote?.appliedPromoCode || (promoResult.valid && promoResult.promo?.code)
-          ? { promoCode: authQuote?.appliedPromoCode || promoResult.promo?.code }
-          : {}),
+        subtotalCents,
+        discountCents,
+        ...(promoResult.valid && promoResult.promo ? { promoCode: promoResult.promo.code } : {}),
         ...(selectedShippingRule ? { shippingRuleId: selectedShippingRule.id } : {}),
-        shippingLabel: authQuote?.shippingLabel || selectedShippingRule?.name || 'Livraison atelier',
-        shippingCents: authQuote?.shippingCents ?? shippingCents,
-        totalCents: authQuote?.totalCents ?? totalCents,
-        currency: authQuote?.currency || currency || 'EUR',
+        shippingLabel: selectedShippingRule?.name || 'Livraison atelier',
+        shippingCents,
+        totalCents,
+        currency: currency || 'EUR',
         customer: {
           fullName: customer.fullName.trim(),
           email: customer.email.trim().toLowerCase(),
@@ -667,19 +608,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         sumupCheckoutReference: data.checkoutReference || orderNumber,
         paymentStatus: 'PENDING',
         fulfillmentStatus: 'pending_payment',
-        ...(recoveredFromReminderId ? { recoveredFromReminderId } : {}),
+        cgvAcceptedAt: now,
         createdAt: now,
         updatedAt: now,
       };
 
       setPendingOrderDraft(draftOrder);
       setActiveCheckoutId(data.checkoutId);
-      setActiveQuoteToken(data.quoteToken || null);
-      onStageChange?.('payment_opened', {
-        customer: draftOrder.customer,
-        promoCode: draftOrder.promoCode,
-        reminderConsent: reminderOptIn,
-      });
     } catch (err: any) {
       setCheckoutError(err?.message || 'Erreur lors de la préparation du paiement.');
     } finally {
@@ -687,18 +622,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     }
   };
 
-  // Simulated isolated stock preview for test simulator
-  const simulatedStockRows = useMemo(
-    () => simulateStockImpactPreview(products, cart),
-    [products, cart]
-  );
-
   // =========================================================================
-  // CONFIRMED ORDER RECEIPT
+  // CONFIRMED ORDER RECEIPT (Exact requested wording: "préparé à la main par mes soins.")
   // =========================================================================
   if (confirmedOrder) {
     return (
-      <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-10">
+      <div className="max-w-[920px] mx-auto px-4 sm:px-8 py-10">
         <div className="bg-white border border-[#E5DDD0] rounded-[28px] p-6 sm:p-10 shadow-sm space-y-6">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
@@ -706,16 +635,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             </div>
             <div className="space-y-1">
               <p className="text-xs font-bold text-[#21463A] uppercase tracking-wider">
-                {confirmedOrder.isTestOrder
-                  ? 'Commande de Test Confirmée (Simulation)'
-                  : 'Paiement SumUp confirmé'}
+                {confirmedOrder.isTestOrder ? 'Commande de test validée' : 'Paiement SumUp confirmé'}
               </p>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#6E3B63]">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
                 Merci pour ta commande, {confirmedOrder.customer.fullName} !
               </h1>
               <p className="text-sm text-[#5C534A] leading-relaxed">
-                {settings.orderConfirmationNote ||
-                  'Chaque pli est préparé à la main avec soin à notre atelier.'}
+                Chaque pli est préparé à la main par mes soins.
               </p>
             </div>
           </div>
@@ -724,9 +650,9 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <div className="p-4 bg-amber-50 border-2 border-dashed border-amber-300 rounded-2xl text-xs text-amber-950 flex items-start gap-3">
               <Sparkles className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold">Commande de Test (Environnement sécurisé — Aucun débit)</p>
+                <p className="font-bold">Commande de Test (Sandbox isolée — Aucun débit bancaire)</p>
                 <p className="text-[11px] text-amber-900 leading-relaxed mt-0.5">
-                  <strong>Aucun compte bancaire n’a été débité</strong>, aucun stock réel n’a été diminué et le chiffre d’affaires réel du BV reste intact. Vous pouvez l’inspecter ou la supprimer dans le Bureau de Vente.
+                  Cette commande a été enregistrée en environnement de test : aucun prélèvement bancaire n’a été réalisé, ton stock réel n’a pas été décrémenté et aucun colis réel n’est à expédier.
                 </p>
               </div>
             </div>
@@ -746,7 +672,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
               </span>
             </div>
             <div>
-              <span className="block text-[#5C534A] font-medium">Total TTC</span>
+              <span className="block text-[#5C534A] font-medium">Total réglé TTC</span>
               <span className="font-editorial font-bold text-[#C83E4D] text-base tabular-nums">
                 {formatPriceCents(confirmedOrder.totalCents, confirmedOrder.currency)}
               </span>
@@ -759,10 +685,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             </h2>
             <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
               {confirmedOrder.items.map((it, idx) => (
-                <div
-                  key={`${it.productId}-${idx}`}
-                  className="p-3.5 bg-white flex items-center justify-between gap-4 text-sm"
-                >
+                <div key={`${it.productId}-${idx}`} className="p-3.5 bg-white flex items-center justify-between gap-4 text-sm">
                   <div className="min-w-0">
                     <p className="font-semibold text-[#1E1B18] truncate">
                       {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''}
@@ -780,9 +703,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           </div>
 
           <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl text-xs text-[#5C534A] space-y-1">
-            <p className="font-bold text-[#1E1B18]">
-              Adresse d’expédition · {confirmedOrder.shippingLabel}
-            </p>
+            <p className="font-bold text-[#1E1B18]">Adresse d’expédition · {confirmedOrder.shippingLabel}</p>
             <p>{confirmedOrder.customer.fullName}</p>
             <p>{confirmedOrder.customer.addressLine1}</p>
             {confirmedOrder.customer.addressLine2 && <p>{confirmedOrder.customer.addressLine2}</p>}
@@ -791,7 +712,27 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap gap-2">
+              {onOpenTracking && (
+                <button
+                  type="button"
+                  onClick={onOpenTracking}
+                  className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-bold rounded-full cursor-pointer"
+                >
+                  Suivre ma commande
+                </button>
+              )}
+              {onOpenRetraction && (
+                <button
+                  type="button"
+                  onClick={onOpenRetraction}
+                  className="px-4 py-2.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#5C534A] text-xs font-semibold rounded-full cursor-pointer"
+                >
+                  Droit de rétractation
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={onContinueShopping}
@@ -810,16 +751,16 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   // =========================================================================
   if (resolvedLines.length === 0) {
     return (
-      <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-12">
-        <div className="bg-white border border-[#E5DDD0] rounded-[28px] p-8 sm:p-12 text-center space-y-4 shadow-2xs">
+      <div className="max-w-[920px] mx-auto px-4 sm:px-8 py-12">
+        <div className="bg-white border border-[#E5DDD0] rounded-[28px] p-8 sm:p-12 text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center mx-auto">
             <ShoppingBag className="w-7 h-7" />
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#6E3B63]">
-            Votre panier est vide
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
+            Ton panier est vide
           </h1>
           <p className="text-sm text-[#5C534A] max-w-md mx-auto leading-relaxed">
-            Parcourez nos collections de stickers, cartes postales et papeterie illustrée pour composer votre commande.
+            Parcours les collections de stickers, cartes postales et papeterie illustrée pour composer ta commande.
           </p>
           <div className="pt-2">
             <button
@@ -853,20 +794,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           <span>{mode === 'checkout' ? 'Revenir au panier' : 'Continuer mes achats'}</span>
         </button>
 
-        <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#6E3B63]">
+        <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
           {mode === 'checkout' ? 'Validation de commande & Paiement' : 'Mon Panier'}
         </h1>
       </div>
-
-      {/* Prominent Safe Test Mode Banner ONLY when server guarantees safe simulation/sandbox */}
-      {mode === 'checkout' && sumupStatus.checked && sumupStatus.safeTestGuaranteed && (
-        <div className="p-3.5 bg-amber-50 border-2 border-amber-300 rounded-2xl text-xs text-amber-950 flex items-center gap-3">
-          <Sparkles className="w-5 h-5 text-amber-700 shrink-0" />
-          <div>
-            <strong>MODE TEST — Aucun débit bancaire :</strong> Les paiements passés ici sont exécutés en environnement isolé de test ({sumupStatus.paymentMode === 'official_sandbox' ? 'Sandbox officielle SumUp' : 'Simulation locale sécurisée'}).
-          </div>
-        </div>
-      )}
 
       {/* Free Shipping Progress Banner */}
       {freeThreshold > 0 && customer.countryCode === 'FR' && (
@@ -875,9 +806,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <span className="inline-flex items-center gap-2">
               <Truck className="w-4 h-4 text-[#21463A]" />
               {remainingForFree === 0 ? (
-                <span className="text-[#21463A]">
-                  Livraison suivie offerte en France débloquée !
-                </span>
+                <span className="text-[#21463A]">Livraison suivie offerte en France débloquée !</span>
               ) : (
                 <span>
                   Plus que{' '}
@@ -891,16 +820,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <span className="text-xs text-[#5C534A] tabular-nums">{freeProgressPct}%</span>
           </div>
           <div className="h-2 bg-[#FAF7F2] rounded-full overflow-hidden border border-[#E5DDD0]">
-            <div
-              className="h-full bg-[#21463A] transition-all duration-300"
-              style={{ width: `${freeProgressPct}%` }}
-            />
+            <div className="h-full bg-[#21463A] transition-all duration-300" style={{ width: `${freeProgressPct}%` }} />
           </div>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* LEFT COLUMN */}
         <div className="lg:col-span-7 space-y-6">
           {mode === 'cart' ? (
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
@@ -911,18 +836,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     key={`${line.product.id}-${line.cartItem.variantId || 'base'}`}
                     className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectProduct?.(line.product);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      title={`Voir la fiche produit : ${line.product.name}`}
-                      className="w-20 h-20 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] hover:border-[#C83E4D] transition-colors shrink-0 cursor-pointer block"
-                    >
-                      {line.lineImageUrl ? (
+                    <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
+                      {line.product.imageUrl ? (
                         <img
-                          src={line.lineImageUrl}
+                          src={line.product.imageUrl}
                           alt={line.product.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
@@ -932,37 +849,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                           <Package className="w-6 h-6" />
                         </div>
                       )}
-                    </button>
+                    </div>
 
                     <div className="flex-1 min-w-0 space-y-1">
                       <h2 className="font-editorial text-base font-bold text-[#1E1B18] truncate">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectProduct?.(line.product);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="text-left hover:text-[#C83E4D] hover:underline transition-colors cursor-pointer truncate max-w-full"
-                        >
-                          {line.product.name}
-                        </button>
+                        {line.product.name}
                       </h2>
                       {line.variantLabel && (
-                        <p className="text-[13px] font-medium text-[#5C534A]">
-                          Option : {line.variantLabel}
-                        </p>
+                        <p className="text-xs font-medium text-[#5C534A]">Déclinaison : {line.variantLabel}</p>
                       )}
-                      <p className="text-[13px] font-semibold text-[#5C534A] tabular-nums">
-                        {formatPriceCents(line.unitPriceCents, currency)} / unité
-                        {line.hasDiscount && line.referencePriceCents > line.unitPriceCents && (
-                          <span className="ml-1.5 line-through text-[#8E8478]">
-                            {formatPriceCents(line.referencePriceCents, currency)}
-                          </span>
-                        )}
-                        {' '}· Stock dispo : {line.availableStock}
+                      <p className="text-xs font-semibold text-[#5C534A] tabular-nums">
+                        {formatPriceCents(line.unitPriceCents, currency)} / unité · Stock : {line.availableStock}
                       </p>
                       {overStock && (
-                        <p className="text-[13px] font-bold text-[#C83E4D]">
+                        <p className="text-xs font-bold text-[#C83E4D]">
                           Stock insuffisant (maximum {line.availableStock}).
                         </p>
                       )}
@@ -985,9 +885,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                         >
                           −
                         </button>
-                        <span className="px-3 text-xs font-bold tabular-nums">
-                          {line.cartItem.quantity}
-                        </span>
+                        <span className="px-3 text-xs font-bold tabular-nums">{line.cartItem.quantity}</span>
                         <button
                           type="button"
                           onClick={() =>
@@ -1027,40 +925,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             </div>
           ) : (
             <form onSubmit={handleStartSumUpPayment} className="space-y-6">
-              {/* Customer Saved Address Quick Select */}
-              {customerProfile && (customerProfile.savedAddresses?.length || 0) > 0 && !activeCheckoutId && (
-                <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-4 sm:p-5 space-y-2.5 shadow-2xs">
-                  <p className="text-xs font-bold text-[#6E3B63]">Utiliser une adresse enregistrée :</p>
-                  <div className="flex flex-wrap gap-2">
-                    {(customerProfile.savedAddresses || []).map((addr) => (
-                      <button
-                        key={addr.id}
-                        type="button"
-                        onClick={() =>
-                          setCustomer((prev) => ({
-                            ...prev,
-                            fullName: addr.fullName,
-                            phone: addr.phone || prev.phone,
-                            addressLine1: addr.addressLine1,
-                            addressLine2: addr.addressLine2 || '',
-                            postalCode: addr.postalCode,
-                            city: addr.city,
-                            countryCode: addr.countryCode,
-                          }))
-                        }
-                        className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
-                      >
-                        {addr.label} · {addr.postalCode} {addr.city}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* 1. Customer Coordinates */}
+              {/* Customer Coordinates */}
               <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
                 <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
-                  1. Coordonnées de livraison
+                  1. Tes coordonnées de livraison
                 </h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1084,7 +952,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       disabled={Boolean(activeCheckoutId)}
                       value={customer.email}
                       onChange={(e) => setCustomer((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="vous@exemple.com"
+                      placeholder="toi@exemple.com"
                       className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
                     />
                   </label>
@@ -1092,7 +960,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-[#1E1B18]">Téléphone (suivi colis)</span>
+                    <span className="text-xs font-semibold text-[#1E1B18]">Téléphone (suivi transporteur)</span>
                     <input
                       type="tel"
                       disabled={Boolean(activeCheckoutId)}
@@ -1186,27 +1054,16 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
                   />
                 </label>
-
-                {/* Explicit RGPD Opt-In checkbox for abandoned cart reminders */}
-                <label className="flex items-start gap-2.5 p-3 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs text-[#5C534A] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    disabled={Boolean(activeCheckoutId)}
-                    checked={reminderOptIn}
-                    onChange={(e) => setReminderOptIn(e.target.checked)}
-                    className="mt-0.5 rounded border-[#D6CEC2] text-[#C83E4D]"
-                  />
-                  <span>
-                    M’envoyer un rappel par e-mail si je dois finaliser ma commande plus tard (facultatif).
-                  </span>
-                </label>
               </section>
 
-              {/* 2. Shipping Methods */}
+              {/* Shipping Methods */}
               <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
-                <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
-                  2. Mode d’expédition
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
+                    2. Mode d’expédition
+                  </h2>
+                  <span className="text-xs text-[#7D746A] tabular-nums">Poids estimé : {totalWeightGrams} g</span>
+                </div>
                 <div className="space-y-2.5">
                   {eligibleShippingRules.map((rule) => {
                     const priceForRule = computeRuleShippingCents(
@@ -1231,7 +1088,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                             disabled={Boolean(activeCheckoutId)}
                             checked={isChecked}
                             onChange={() => setSelectedShippingId(rule.id)}
-                            className="mt-1 text-[#C83E4D] focus:ring-[#C83E4D]"
+                            className="mt-1 accent-[#C83E4D]"
                           />
                           <div>
                             <p className="text-sm font-bold text-[#1E1B18]">
@@ -1243,9 +1100,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                               )}
                             </p>
                             {rule.description && (
-                              <p className="text-xs text-[#5C534A] mt-0.5 leading-relaxed">
-                                {rule.description}
-                              </p>
+                              <p className="text-xs text-[#5C534A] mt-0.5 leading-relaxed">{rule.description}</p>
                             )}
                           </div>
                         </div>
@@ -1258,7 +1113,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 </div>
               </section>
 
-              {/* 3. SumUp Payment Section */}
+              {/* Legal Consent + SumUp Payment */}
               <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18] inline-flex items-center gap-2">
@@ -1267,21 +1122,31 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                   </h2>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#21463A]">
                     <Lock className="w-3.5 h-3.5" />
-                    <span>
-                      {sumupStatus.safeTestGuaranteed ? 'Environnement Test Isolé' : 'Chiffrement SSL SumUp'}
-                    </span>
+                    <span>{sumupStatus.testMode ? 'Environnement Test sécurisé' : 'Chiffrement SSL SumUp'}</span>
                   </span>
                 </div>
 
-                {sumupStatus.checked && (!sumupStatus.configured || sumupStatus.paymentMode === 'blocked') && (
+                {sumupStatus.checked && sumupStatus.testMode && !sumupStatus.blocked && (
+                  <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-950 flex items-start gap-2.5">
+                    <Sparkles className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">MODE TEST ACTIF — Aucun débit bancaire réel</p>
+                      <p className="text-[11px] text-amber-900 leading-relaxed mt-0.5">
+                        Ta clé SumUp de production est totalement isolée tant que{' '}
+                        <code className="font-postal-mono font-bold">SUMUP_TEST_MODE=true</code>. Tu peux tester un paiement accepté, refusé ou annulé en toute sécurité.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {sumupStatus.checked && (sumupStatus.blocked || !sumupStatus.configured) && (
                   <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-950 space-y-2">
-                    <p className="font-bold flex items-center gap-1.5 text-[#C83E4D]">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    <p className="font-bold flex items-center gap-1.5">
+                      <AlertCircle className="w-4 h-4 text-[#C83E4D] shrink-0" />
                       <span>Paiement temporairement bloqué par sécurité</span>
                     </p>
                     <p className="leading-relaxed">
-                      {sumupStatus.misconfiguredReason ||
-                        'Configuration SumUp incomplète sur le serveur (aucune bascule automatique en production autorisée).'}
+                      Vérifie que <code className="font-postal-mono font-bold">SUMUP_TEST_MODE</code> est explicitement défini sur <code className="font-postal-mono font-bold">true</code> (tests) ou <code className="font-postal-mono font-bold">false</code> (production).
                     </p>
                     {isAdmin && onOpenBV && (
                       <button
@@ -1290,16 +1155,56 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                         className="px-3.5 py-2 bg-[#1E1B18] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>Voir la configuration dans le BV</span>
+                        <span>Ouvrir le guide dans le BV</span>
                       </button>
                     )}
                   </div>
                 )}
 
-                {simResultMessage && (
-                  <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-xl text-xs font-semibold text-amber-950">
-                    {simResultMessage}
+                {hasRetractionExceptionItems && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
+                    <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      Ton panier contient un ou plusieurs articles soumis à une exception légale au droit de rétractation (article L221-28 du Code de la consommation).
+                    </p>
                   </div>
+                )}
+
+                {/* Mandatory Unchecked CGV Checkbox */}
+                {!activeCheckoutId && (
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs text-[#1E1B18] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cgvAccepted}
+                      onChange={(e) => setCgvAccepted(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#C83E4D] shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      J’ai lu et j’accepte les{' '}
+                      <a
+                        href="#cgv"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpenLegalPage?.('cgv');
+                        }}
+                        className="font-bold text-[#C83E4D] underline"
+                      >
+                        Conditions Générales de Vente (CGV)
+                      </a>{' '}
+                      ainsi que la{' '}
+                      <a
+                        href="#politique-confidentialite"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpenLegalPage?.('politique-confidentialite');
+                        }}
+                        className="font-bold text-[#C83E4D] underline"
+                      >
+                        Politique de confidentialité
+                      </a>
+                      . Je reconnais que cette commande comporte une obligation de paiement.
+                    </span>
+                  </label>
                 )}
 
                 {checkoutError && (
@@ -1312,26 +1217,19 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 {!activeCheckoutId ? (
                   <button
                     type="submit"
-                    disabled={
-                      creatingCheckout ||
-                      hasStockIssue ||
-                      !sumupStatus.configured ||
-                      sumupStatus.paymentMode === 'blocked'
-                    }
+                    disabled={creatingCheckout || hasStockIssue || !sumupStatus.configured || sumupStatus.blocked}
                     className="w-full py-3.5 px-6 bg-[#C83E4D] hover:bg-[#A9313F] disabled:bg-stone-300 disabled:text-stone-500 text-white text-sm sm:text-base font-bold rounded-full shadow-[0_3px_0_#8B2235] disabled:shadow-none transition-all cursor-pointer inline-flex items-center justify-center gap-2 min-h-[48px]"
                   >
                     {creatingCheckout ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Préparation sécurisée…</span>
+                        <span>Préparation du paiement sécurisé…</span>
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="w-5 h-5" />
                         <span>
-                          {sumupStatus.safeTestGuaranteed
-                            ? `Ouvrir le simulateur de test · ${formatPriceCents(totalCents, currency)}`
-                            : `Procéder au paiement SumUp · ${formatPriceCents(totalCents, currency)}`}
+                          Confirmer et payer (obligation de paiement) · {formatPriceCents(totalCents, currency)}
                         </span>
                       </>
                     )}
@@ -1340,17 +1238,14 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                   <div className="space-y-4">
                     <div className="p-3 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-[#5C534A]">
-                        Session :{' '}
-                        <strong className="font-postal-mono text-[#1E1B18]">{activeCheckoutId}</strong>
+                        Session : <strong className="font-postal-mono text-[#1E1B18]">{activeCheckoutId}</strong>
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           setActiveCheckoutId(null);
-                          setActiveQuoteToken(null);
                           setPendingOrderDraft(null);
                           setCheckoutError(null);
-                          setSimResultMessage(null);
                         }}
                         className="text-[#C83E4D] font-semibold hover:underline cursor-pointer"
                       >
@@ -1358,46 +1253,43 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       </button>
                     </div>
 
-                    {activeCheckoutId.startsWith('chk_test_') || sumupStatus.paymentMode === 'simulation' ? (
-                      /* Safe Test Simulator UI — zero real card SDK mounted */
-                      <div className="bg-[#FAF7F2] border-2 border-dashed border-amber-300 rounded-2xl p-4 sm:p-5 space-y-4">
+                    {activeCheckoutId.startsWith('chk_test_') ? (
+                      /* Hardened Safe Sandbox Interactive Simulator with 3 Explicit Outcomes */
+                      <div className="bg-[#FFFDF5] border-2 border-dashed border-amber-400 rounded-2xl p-4 sm:p-5 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
                             <strong className="text-xs sm:text-sm font-bold text-amber-950 font-editorial">
-                              Simulateur de Paiement Test (Aucun débit réel)
+                              MODE TEST — Sandbox isolée (aucun débit bancaire)
                             </strong>
                           </div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-md border border-amber-200">
-                            Test Isolé
+                          <span className="text-[10px] font-black uppercase tracking-wider bg-amber-200 text-amber-950 px-2.5 py-0.5 rounded-md">
+                            0 € débité
                           </span>
                         </div>
 
                         <p className="text-xs text-amber-900 leading-relaxed">
-                          Aucune carte réelle n’est demandée ni débitée. Testez librement les 3 scénarios : commande acceptée, refus carte ou annulation.
+                          Choisis le scénario que tu veux tester pour vérifier tout le parcours commande, les e-mails et le Bureau de Vente :
                         </p>
 
-                        {/* Simulated stock impact preview without altering real stocks */}
-                        {simulatedStockRows.length > 0 && (
-                          <div className="bg-white border border-[#E5DDD0] rounded-xl p-3 space-y-1.5 text-[11px]">
-                            <p className="font-bold text-[#1E1B18]">
-                              Simulation d’impact stock (le stock réel reste inchangé) :
-                            </p>
-                            {simulatedStockRows.map((r) => (
-                              <div
-                                key={`${r.productId}-${r.variantId || 'base'}`}
-                                className="flex items-center justify-between text-[#5C534A] tabular-nums"
-                              >
-                                <span className="truncate">
-                                  {r.name} {r.variantLabel ? `(${r.variantLabel})` : ''} × {r.orderedQty}
-                                </span>
-                                <span className="font-semibold text-[#1E1B18]">
-                                  {r.stockBefore} → {r.simulatedStockAfter} restant(s)
-                                </span>
-                              </div>
-                            ))}
+                        <div className="bg-white border border-[#E5DDD0] rounded-xl p-3 space-y-1.5 text-xs">
+                          <div className="flex justify-between text-[#5C534A]">
+                            <span>Commande test</span>
+                            <span className="font-postal-mono font-bold text-[#1E1B18]">
+                              {pendingOrderDraft?.orderNumber}
+                            </span>
                           </div>
-                        )}
+                          <div className="flex justify-between text-[#5C534A]">
+                            <span>Client</span>
+                            <span className="text-[#1E1B18]">{pendingOrderDraft?.customer.fullName}</span>
+                          </div>
+                          <div className="flex justify-between text-[#5C534A] pt-1 border-t border-[#F2ECE1]">
+                            <span className="font-semibold">Montant simulé</span>
+                            <strong className="text-sm font-bold text-[#1E1B18] tabular-nums">
+                              {formatPriceCents(pendingOrderDraft?.totalCents || totalCents, currency)}
+                            </strong>
+                          </div>
+                        </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <button
@@ -1407,10 +1299,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                               pendingOrderDraft &&
                               verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft, 'PAID')
                             }
-                            className="py-3 px-3 bg-[#21463A] hover:bg-[#18342B] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center justify-center gap-1.5"
+                            className="py-3 px-3 bg-[#21463A] hover:bg-[#18342B] disabled:bg-stone-300 text-white text-xs font-bold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                           >
                             <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>Paiement accepté (PAID)</span>
+                            <span>Simuler paiement accepté</span>
                           </button>
 
                           <button
@@ -1420,10 +1312,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                               pendingOrderDraft &&
                               verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft, 'FAILED')
                             }
-                            className="py-3 px-3 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center justify-center gap-1.5"
+                            className="py-3 px-3 bg-[#C83E4D] hover:bg-[#A9313F] disabled:bg-stone-300 text-white text-xs font-bold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                           >
                             <XCircle className="w-4 h-4 shrink-0" />
-                            <span>Simuler échec (FAILED)</span>
+                            <span>Simuler paiement refusé</span>
                           </button>
 
                           <button
@@ -1433,40 +1325,38 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                               pendingOrderDraft &&
                               verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft, 'CANCELLED')
                             }
-                            className="py-3 px-3 bg-white hover:bg-stone-100 border border-[#D6CEC2] disabled:opacity-50 text-[#1E1B18] text-xs font-bold rounded-xl cursor-pointer inline-flex items-center justify-center gap-1.5"
+                            className="py-3 px-3 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs font-bold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                           >
-                            <Ban className="w-4 h-4 shrink-0" />
-                            <span>Annuler (CANCELLED)</span>
+                            <Ban className="w-4 h-4 shrink-0 text-[#5C534A]" />
+                            <span>Simuler paiement annulé</span>
                           </button>
                         </div>
                       </div>
                     ) : (
-                      /* Official SumUp Card SDK v2 Container (Official Sandbox / Live) */
+                      /* Official SumUp Card SDK v2 Container (only used in live mode or official sandbox keys) */
                       <div
                         id="sumup-card"
                         className="min-h-[260px] bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4"
                       />
                     )}
 
-                    {verifyingPayment && (
+                    {verifyingPayment && !activeCheckoutId.startsWith('chk_test_') && (
                       <p className="text-xs font-semibold text-[#532989] inline-flex items-center gap-2">
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Traitement du statut SumUp en cours…</span>
+                        <span>Vérification du règlement auprès de SumUp en cours…</span>
                       </p>
                     )}
 
-                    {pendingOrderDraft &&
-                      !activeCheckoutId.startsWith('chk_test_') &&
-                      sumupStatus.paymentMode !== 'simulation' && (
-                        <button
-                          type="button"
-                          disabled={verifyingPayment}
-                          onClick={() => verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft)}
-                          className="text-xs font-semibold text-[#5C534A] hover:text-[#1E1B18] underline cursor-pointer"
-                        >
-                          J’ai validé mon paiement (vérifier le statut maintenant)
-                        </button>
-                      )}
+                    {pendingOrderDraft && !activeCheckoutId.startsWith('chk_test_') && (
+                      <button
+                        type="button"
+                        disabled={verifyingPayment}
+                        onClick={() => verifyCheckoutOnServer(activeCheckoutId, pendingOrderDraft, 'PAID')}
+                        className="text-xs font-semibold text-[#5C534A] hover:text-[#1E1B18] underline cursor-pointer"
+                      >
+                        J’ai validé mon paiement (vérifier le statut maintenant)
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
@@ -1474,16 +1364,14 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           )}
         </div>
 
-        {/* RIGHT COLUMN */}
-        <aside className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-5 shadow-2xs lg:sticky lg:top-6">
+        {/* RIGHT COLUMN: STICKY SUMMARY & PROMO CODE */}
+        <aside className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-5 shadow-2xs lg:sticky lg:top-20">
           <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
             Récapitulatif de la commande
           </h2>
 
           <form onSubmit={handleApplyPromo} className="space-y-2">
-            <label className="block text-xs font-semibold text-[#5C534A]">
-              Code promo boutique
-            </label>
+            <label className="block text-xs font-semibold text-[#5C534A]">Code promo boutique</label>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Tag className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1546,9 +1434,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             )}
 
             <div className="flex justify-between text-[#5C534A]">
-              <span>
-                Frais de port ({selectedShippingRule ? selectedShippingRule.name : 'France'})
-              </span>
+              <span>Frais de port ({selectedShippingRule ? selectedShippingRule.name : 'France'})</span>
               <span className="font-semibold text-[#1E1B18] tabular-nums">
                 {shippingCents === 0 ? 'Offert' : formatPriceCents(shippingCents, currency)}
               </span>
@@ -1574,7 +1460,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           )}
 
           <p className="text-[11px] text-[#5C534A] text-center leading-relaxed">
-            Paiement 100% sécurisé par carte bancaire via SumUp.
+            Paiement 100% sécurisé par carte bancaire via SumUp · Droit de rétractation légal de 14 jours.
           </p>
         </aside>
       </div>

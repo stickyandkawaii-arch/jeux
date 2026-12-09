@@ -2,49 +2,49 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
-  BarChart3,
   Check,
   CheckCircle2,
   ClipboardList,
-  Clock,
+  CreditCard,
   Download,
   Edit3,
-  Eye,
-  EyeOff,
+  FileText,
+  Flame,
   Globe,
   Layers,
   Mail,
+  MessageSquare,
   Package,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
+  Send,
   ShieldCheck,
-  ShoppingCart,
   Sparkles,
   Tag,
   Trash2,
   Truck,
+  Undo2,
   Upload,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import {
-  ShopAnalyticsDailyDoc,
-  ShopCartRecord,
   ShopCollectionCategory,
   ShopCustomerProfile,
-  ShopFlashSale,
   ShopNewsletterSubscriber,
   ShopOrder,
+  ShopOrderRefundRecord,
   ShopOrderStatus,
   ShopProduct,
   ShopPromoCode,
-  ShopReminderLog,
+  ShopReturnCase,
   ShopShippingRule,
   ShopShippingZone,
   ShopStoreSettings,
+  ShopSupportTicket,
 } from '../../types';
 import {
   ORDER_STATUS_META,
@@ -52,6 +52,7 @@ import {
   formatPriceCents,
   getEffectiveProductStock,
 } from '../../data/defaultShopSettings';
+import { getMissingLegalFields } from '../../data/defaultLegalContent';
 import {
   ImportedProductDraft,
   buildShopProductFromDraft,
@@ -59,42 +60,42 @@ import {
   parseSumupProductsCsv,
 } from '../../utils/shopImportExport';
 import {
-  parisDatetimeLocalToTimestamp,
-  resolveEffectiveProductPricing,
-  timestampToParisDatetimeLocal,
-} from '../../utils/shopPricing';
-import { getParisDateKey } from '../../utils/shopAnalytics';
-import { ShopBVProductEditor } from './bv/ShopBVProductEditor';
-import { ShopBVFlashSalesTab } from './bv/ShopBVFlashSalesTab';
-import { ShopBVCustomersTab } from './bv/ShopBVCustomersTab';
-import { ShopBVNewsletterTab } from './bv/ShopBVNewsletterTab';
-import { ShopBVAbandonedCartsTab } from './bv/ShopBVAbandonedCartsTab';
-import { ShopBVAnalyticsTab } from './bv/ShopBVAnalyticsTab';
+  buildOrderEmailVariables,
+  getEffectiveCompanySettings,
+  sendShopTemplateEmail,
+} from '../../utils/shopDataService';
+import { ShopProductEditorPage } from './ShopProductEditorPage';
+import {
+  BVCustomersTab,
+  BVFlashSalesTab,
+  BVLegalAndEmailsTab,
+  BVNewsletterTab,
+  BVReturnsTab,
+  BVSupportTicketsTab,
+} from './ShopAdminOperationsTabs';
 
 export type ShopBVTab =
-  | 'stats'
   | 'orders'
   | 'products'
-  | 'stock'
   | 'flash_sales'
+  | 'stock'
+  | 'shipping'
   | 'promos'
   | 'customers'
+  | 'support'
+  | 'returns'
   | 'newsletter'
-  | 'abandoned_carts'
-  | 'shipping'
+  | 'legal_emails'
   | 'import';
 
 interface ShopAdminBVProps {
   products: ShopProduct[];
   orders: ShopOrder[];
-  settings: ShopStoreSettings;
-  flashSales?: ShopFlashSale[];
   customers?: ShopCustomerProfile[];
-  carts?: ShopCartRecord[];
-  newsletterSubs?: ShopNewsletterSubscriber[];
-  reminderLogs?: ShopReminderLog[];
-  analyticsDaily?: ShopAnalyticsDailyDoc[];
-  adminEmail?: string;
+  newsletterSubscribers?: ShopNewsletterSubscriber[];
+  supportTickets?: ShopSupportTicket[];
+  returnCases?: ShopReturnCase[];
+  settings: ShopStoreSettings;
   isFirebaseAuthed: boolean;
   initialTab?: ShopBVTab;
   onSaveProduct: (product: ShopProduct) => Promise<void> | void;
@@ -103,26 +104,11 @@ interface ShopAdminBVProps {
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
   onUpdateOrder: (orderId: string, updates: Partial<ShopOrder>) => Promise<void> | void;
   onDeleteOrder?: (orderId: string) => Promise<void> | void;
-  onSaveFlashSale?: (sale: ShopFlashSale) => Promise<void> | void;
-  onDeleteFlashSale?: (saleId: string) => Promise<void> | void;
-  onSaveCustomerNotes?: (email: string, notes: string) => Promise<void> | void;
-  onToggleSubscriberStatus?: (
-    sub: ShopNewsletterSubscriber,
-    subscribed: boolean
-  ) => Promise<void> | void;
-  onSendManualReminder?: (params: {
-    cart: ShopCartRecord;
-    subject: string;
-    bodyHtml: string;
-    attachedPromoCode?: string;
-    testOnlyToEmail?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onRunAutoRemindersNow?: () => Promise<{
-    sent: number;
-    skipped: number;
-    failed: number;
-    note?: string;
-  }>;
+  onSaveCustomer?: (customer: ShopCustomerProfile) => Promise<void> | void;
+  onSaveNewsletterSubscriber?: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
+  onSaveSupportTicket?: (ticket: ShopSupportTicket) => Promise<void> | void;
+  onDeleteSupportTicket?: (ticketId: string) => Promise<void> | void;
+  onSaveReturnCase?: (rc: ShopReturnCase) => Promise<void> | void;
   onBackToShop: () => void;
 }
 
@@ -140,34 +126,29 @@ function eurInputToCents(raw: string): number {
 export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   products,
   orders,
-  settings,
-  flashSales = [],
   customers = [],
-  carts = [],
-  newsletterSubs = [],
-  reminderLogs = [],
-  analyticsDaily = [],
-  adminEmail = '',
+  newsletterSubscribers = [],
+  supportTickets = [],
+  returnCases = [],
+  settings,
   isFirebaseAuthed,
-  initialTab = 'stats',
+  initialTab = 'orders',
   onSaveProduct,
   onBulkImportProducts,
   onDeleteProduct,
   onSaveSettings,
   onUpdateOrder,
   onDeleteOrder,
-  onSaveFlashSale,
-  onDeleteFlashSale,
-  onSaveCustomerNotes,
-  onToggleSubscriberStatus,
-  onSendManualReminder,
-  onRunAutoRemindersNow,
+  onSaveCustomer,
+  onSaveNewsletterSubscriber,
+  onSaveSupportTicket,
+  onDeleteSupportTicket,
+  onSaveReturnCase,
   onBackToShop,
 }) => {
   const currency = settings.currency || 'EUR';
   const [activeTab, setActiveTab] = useState<ShopBVTab>(initialTab);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [focusedCustomerEmail, setFocusedCustomerEmail] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -184,16 +165,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     configured: boolean;
     currency: string;
     testMode?: boolean;
-    paymentMode?: 'simulation' | 'live' | 'blocked';
-    blockedReason?: string | null;
-  }>({
-    checked: false,
-    configured: false,
-    currency: 'EUR',
-    testMode: true,
-    paymentMode: 'simulation',
-    blockedReason: null,
-  });
+  }>({ checked: false, configured: false, currency: 'EUR', testMode: false });
 
   useEffect(() => {
     fetch('/api/sumup/status')
@@ -204,56 +176,22 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
           configured: Boolean(data?.configured),
           currency: data?.currency || 'EUR',
           testMode: Boolean(data?.testMode),
-          paymentMode: data?.paymentMode || (data?.testMode ? 'simulation' : 'blocked'),
-          blockedReason: data?.blockedReason || null,
         })
       )
-      .catch(() =>
-        setSumupStatus({
-          checked: true,
-          configured: false,
-          currency: 'EUR',
-          testMode: false,
-          paymentMode: 'blocked',
-          blockedReason: 'API SumUp indisponible',
-        })
-      );
+      .catch(() => setSumupStatus({ checked: true, configured: false, currency: 'EUR', testMode: false }));
   }, []);
 
   // =========================================================================
   // KPI METRICS (Excluded test orders from real sales and preparation queues)
   // =========================================================================
-  const todayKey = useMemo(() => getParisDateKey(Date.now()), []);
-  const todayAnalytics = useMemo(
-    () => analyticsDaily.find((d) => d.date === todayKey || d.id === todayKey) || null,
-    [analyticsDaily, todayKey]
-  );
-
   const paidOrders = useMemo(
     () => orders.filter((o) => o.paymentStatus === 'PAID' && !o.isTestOrder),
     [orders]
   );
-
-  const todayRealPaidOrders = useMemo(
-    () => paidOrders.filter((o) => getParisDateKey(o.createdAt) === todayKey),
-    [paidOrders, todayKey]
-  );
-
-  const todayRevenueCents = useMemo(
-    () => todayRealPaidOrders.reduce((sum, o) => sum + (o.totalCents || 0), 0),
-    [todayRealPaidOrders]
-  );
-
   const totalRevenueCents = useMemo(
     () => paidOrders.reduce((sum, o) => sum + (o.totalCents || 0), 0),
     [paidOrders]
   );
-
-  const avgOrderCents = useMemo(
-    () => (paidOrders.length > 0 ? Math.round(totalRevenueCents / paidOrders.length) : 0),
-    [paidOrders.length, totalRevenueCents]
-  );
-
   const ordersToPrepareCount = useMemo(
     () =>
       orders.filter(
@@ -263,7 +201,6 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       ).length,
     [orders]
   );
-
   const lowStockCount = useMemo(
     () =>
       products.filter((p) => {
@@ -275,36 +212,45 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     [products, settings.lowStockDefaultThreshold]
   );
 
-  const abandonedCartsCount = useMemo(
-    () => carts.filter((c) => c.status === 'abandoned' && (c.items || []).length > 0).length,
-    [carts]
+  const openTicketsCount = useMemo(
+    () => supportTickets.filter((t) => t.status !== 'resolue' && t.status !== 'cloturee').length,
+    [supportTickets]
   );
-
-  const recoveredRevenueCents = useMemo(
+  const openReturnsCount = useMemo(
     () =>
-      paidOrders
-        .filter((o) => Boolean(o.recoveredFromReminderId))
-        .reduce((sum, o) => sum + (o.totalCents || 0), 0),
-    [paidOrders]
+      returnCases.filter(
+        (r) => r.status !== 'remboursement_effectue' && r.status !== 'dossier_cloture'
+      ).length,
+    [returnCases]
+  );
+  const missingLegalCount = useMemo(
+    () => getMissingLegalFields(getEffectiveCompanySettings(settings)).length,
+    [settings]
   );
 
   // =========================================================================
-  // TAB: ORDERS STATE + CONFIRMATION MODALS
+  // TAB 1: ORDERS STATE (Details open ONLY when clicking the orderNumber)
   // =========================================================================
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | ShopOrderStatus>('all');
   const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | 'real_only' | 'test_only'>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [orderFulfillmentDraft, setOrderFulfillmentDraft] =
-    useState<ShopOrderStatus>('paid_to_prepare');
+  const [orderFulfillmentDraft, setOrderFulfillmentDraft] = useState<ShopOrderStatus>('paid_to_prepare');
+  const [orderCarrierDraft, setOrderCarrierDraft] = useState('');
   const [orderTrackingNumDraft, setOrderTrackingNumDraft] = useState('');
   const [orderTrackingUrlDraft, setOrderTrackingUrlDraft] = useState('');
   const [orderAdminNotesDraft, setOrderAdminNotesDraft] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
+  const [shippingNotifyBusy, setShippingNotifyBusy] = useState(false);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [confirmPurgeTests, setConfirmPurgeTests] = useState(false);
 
-  const [confirmPurgeTestsModal, setConfirmPurgeTestsModal] = useState(false);
-  const [confirmDeleteSingleOrder, setConfirmDeleteSingleOrder] = useState<ShopOrder | null>(null);
-  const [purgingTests, setPurgingTests] = useState(false);
+  // SumUp refund modal state
+  const [refundModalOrder, setRefundModalOrder] = useState<ShopOrder | null>(null);
+  const [refundAmountStr, setRefundAmountStr] = useState('');
+  const [refundReason, setRefundReason] = useState('Rétractation / annulation client');
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
 
   const testOrdersCount = useMemo(() => orders.filter((o) => o.isTestOrder).length, [orders]);
 
@@ -317,26 +263,27 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         if (orderTypeFilter === 'test_only' && !o.isTestOrder) return false;
         if (orderStatusFilter !== 'all' && o.fulfillmentStatus !== orderStatusFilter) return false;
         if (q) {
-          const hay = `${o.orderNumber} ${o.customer.fullName} ${o.customer.email} ${
-            o.sumupTransactionCode || ''
-          }`.toLowerCase();
+          const hay = `${o.orderNumber} ${o.customer.fullName} ${o.customer.email} ${o.sumupTransactionCode || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
   }, [orders, orderSearch, orderStatusFilter, orderTypeFilter]);
 
+  // NEVER auto-select an order; only open when admin clicks explicitly on the orderNumber
   const selectedOrder = useMemo(
-    () => orders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || null,
-    [orders, selectedOrderId, filteredOrders]
+    () => (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) || null : null),
+    [orders, selectedOrderId]
   );
 
   useEffect(() => {
     if (selectedOrder) {
       setOrderFulfillmentDraft(selectedOrder.fulfillmentStatus);
+      setOrderCarrierDraft(selectedOrder.shippingCarrier || 'La Poste · Lettre suivie');
       setOrderTrackingNumDraft(selectedOrder.trackingNumber || '');
       setOrderTrackingUrlDraft(selectedOrder.trackingUrl || '');
       setOrderAdminNotesDraft(selectedOrder.adminNotes || '');
+      setConfirmDeleteOrderId(null);
     }
   }, [selectedOrder?.id]);
 
@@ -347,6 +294,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     try {
       await onUpdateOrder(selectedOrder.id, {
         fulfillmentStatus: orderFulfillmentDraft,
+        shippingCarrier: orderCarrierDraft.trim() || undefined,
         trackingNumber: orderTrackingNumDraft.trim() || undefined,
         trackingUrl: orderTrackingUrlDraft.trim() || undefined,
         adminNotes: orderAdminNotesDraft.trim() || undefined,
@@ -354,6 +302,130 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       showToast(`Commande ${selectedOrder.orderNumber} mise à jour.`);
     } finally {
       setSavingOrder(false);
+    }
+  };
+
+  const handleShipAndNotifyCustomer = async () => {
+    if (!selectedOrder) return;
+    if (!orderCarrierDraft.trim() || !orderTrackingNumDraft.trim()) {
+      showToast('Indique le transporteur et le numéro de suivi avant de notifier le client.');
+      return;
+    }
+    setShippingNotifyBusy(true);
+    try {
+      const now = Date.now();
+      const updates: Partial<ShopOrder> = {
+        fulfillmentStatus: 'shipped',
+        shippingCarrier: orderCarrierDraft.trim(),
+        trackingNumber: orderTrackingNumDraft.trim(),
+        trackingUrl: orderTrackingUrlDraft.trim() || undefined,
+        shippedAt: selectedOrder.shippedAt || now,
+        shippingEmailSentAt: now,
+        adminNotes: orderAdminNotesDraft.trim() || undefined,
+      };
+      await onUpdateOrder(selectedOrder.id, updates);
+      setOrderFulfillmentDraft('shipped');
+
+      const mergedOrder: ShopOrder = { ...selectedOrder, ...updates };
+      const emailRes = await sendShopTemplateEmail({
+        settings,
+        templateKey: 'order_shipped_customer',
+        to: selectedOrder.customer.email,
+        variables: buildOrderEmailVariables(mergedOrder),
+        isTest: Boolean(selectedOrder.isTestOrder),
+      });
+
+      showToast(
+        emailRes.sent
+          ? `Commande ${selectedOrder.orderNumber} marquée expédiée et e-mail de suivi envoyé à ${selectedOrder.customer.email} !`
+          : `Expédition enregistrée (configure BREVO_API_KEY / SMTP pour l’envoi réel : ${emailRes.error || 'mode aperçu'}).`
+      );
+    } finally {
+      setShippingNotifyBusy(false);
+    }
+  };
+
+  const openRefundModalForOrder = (ord: ShopOrder) => {
+    const remaining = Math.max(0, (ord.totalCents || 0) - (ord.refundedCents || 0));
+    setRefundModalOrder(ord);
+    setRefundAmountStr(centsToEurInput(remaining));
+    setRefundReason('Rétractation / annulation client');
+    setRefundError(null);
+  };
+
+  const handleExecuteSumupRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundModalOrder) return;
+    const remaining = Math.max(
+      0,
+      (refundModalOrder.totalCents || 0) - (refundModalOrder.refundedCents || 0)
+    );
+    const reqCents = eurInputToCents(refundAmountStr);
+    if (reqCents <= 0 || reqCents > remaining) {
+      setRefundError(
+        `Montant invalide. Reste remboursable : ${formatPriceCents(remaining, refundModalOrder.currency)}.`
+      );
+      return;
+    }
+
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      const res = await fetch('/api/sumup/refund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transactionId: refundModalOrder.sumupTransactionId || refundModalOrder.sumupCheckoutId,
+          amountCents: reqCents,
+          reason: refundReason.trim(),
+          isTestOrder: Boolean(refundModalOrder.isTestOrder),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.error) {
+        setRefundError(data?.error || 'Échec du remboursement SumUp.');
+        return;
+      }
+
+      const nextRefundedCents = (refundModalOrder.refundedCents || 0) + reqCents;
+      const isFull = nextRefundedCents >= (refundModalOrder.totalCents || 0);
+      const record: ShopOrderRefundRecord = {
+        id: `ref_${Date.now()}`,
+        amountCents: reqCents,
+        sumupRefundId: data?.refundId || undefined,
+        status: data?.simulated ? 'simulated' : 'succeeded',
+        reason: refundReason.trim() || 'Remboursement',
+        isTest: Boolean(refundModalOrder.isTestOrder || data?.simulated),
+        createdAt: Date.now(),
+      };
+
+      await onUpdateOrder(refundModalOrder.id, {
+        refundedCents: nextRefundedCents,
+        refundStatus: isFull ? 'full' : 'partial',
+        fulfillmentStatus: isFull ? 'refunded' : refundModalOrder.fulfillmentStatus,
+        refunds: [...(refundModalOrder.refunds || []), record],
+      });
+
+      await sendShopTemplateEmail({
+        settings,
+        templateKey: 'refund_confirmed',
+        to: refundModalOrder.customer.email,
+        variables: buildOrderEmailVariables(refundModalOrder, {
+          montant_rembourse: formatPriceCents(reqCents, refundModalOrder.currency),
+        }),
+        isTest: Boolean(refundModalOrder.isTestOrder),
+      });
+
+      showToast(
+        `Remboursement de ${formatPriceCents(reqCents, refundModalOrder.currency)} enregistré${
+          data?.simulated ? ' (simulation sandbox)' : ' via SumUp'
+        }.`
+      );
+      setRefundModalOrder(null);
+    } catch (err: any) {
+      setRefundError(err?.message || 'Erreur réseau lors du remboursement.');
+    } finally {
+      setRefundBusy(false);
     }
   };
 
@@ -368,31 +440,19 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleConfirmPurgeTestOrders = async () => {
-    if (!onDeleteOrder) return;
-    setPurgingTests(true);
-    try {
-      const toDelete = orders.filter((o) => o.isTestOrder);
-      for (const o of toDelete) {
-        await onDeleteOrder(o.id);
-      }
-      setConfirmPurgeTestsModal(false);
-      showToast(`${toDelete.length} commande(s) de test supprimée(s).`);
-    } finally {
-      setPurgingTests(false);
-    }
-  };
-
   // =========================================================================
-  // TAB: PRODUCTS FULL-WIDTH SUB-PAGE STATE
+  // TAB 2: PRODUCTS FULL-WIDTH SUB-PAGE EDITOR STATE
   // =========================================================================
   const [prodSearch, setProdSearch] = useState('');
   const [prodCatFilter, setProdCatFilter] = useState<'all' | ShopCollectionCategory>('all');
-  // undefined = catalog list, null = creating new product, ShopProduct = editing product
-  const [productEditorTarget, setProductEditorTarget] = useState<ShopProduct | null | undefined>(
-    undefined
+  const [productEditorMode, setProductEditorMode] = useState<'list' | 'create' | 'edit'>('list');
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+
+  const editingProduct = useMemo(
+    () => (editingProductId ? products.find((p) => p.id === editingProductId) || null : null),
+    [products, editingProductId]
   );
-  const [confirmDeleteProd, setConfirmDeleteProd] = useState<ShopProduct | null>(null);
 
   const filteredProducts = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
@@ -407,13 +467,9 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   }, [products, prodSearch, prodCatFilter]);
 
   // =========================================================================
-  // TAB: QUICK STOCK STEPPER
+  // TAB 3: QUICK STOCK STEPPER
   // =========================================================================
-  const handleQuickStockAdjust = async (
-    product: ShopProduct,
-    nextStock: number,
-    variantId?: string
-  ) => {
+  const handleQuickStockAdjust = async (product: ShopProduct, nextStock: number, variantId?: string) => {
     const clamped = Math.max(0, Math.round(nextStock));
     if (variantId && Array.isArray(product.variants)) {
       const nextVariants = product.variants.map((v) =>
@@ -437,7 +493,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   };
 
   // =========================================================================
-  // TAB: STORE SETTINGS, SHIPPING RULES & EXTENDED PROMOS
+  // TAB 4 & 5: STORE SETTINGS, SHIPPING RULES & PROMOS STATE
   // =========================================================================
   const [settingsDraft, setSettingsDraft] = useState<ShopStoreSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -451,23 +507,10 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const [newPromoValue, setNewPromoValue] = useState('10');
   const [newPromoMinEur, setNewPromoMinEur] = useState('');
   const [newPromoDesc, setNewPromoDesc] = useState('');
-  const [newPromoStartsLocal, setNewPromoStartsLocal] = useState('');
-  const [newPromoEndsLocal, setNewPromoEndsLocal] = useState('');
+  const [newPromoCustomerEmail, setNewPromoCustomerEmail] = useState('');
   const [newPromoMaxUses, setNewPromoMaxUses] = useState('');
-  const [newPromoAssignedEmails, setNewPromoAssignedEmails] = useState('');
-  const [promoUsageDetail, setPromoUsageDetail] = useState<ShopPromoCode | null>(null);
-  const [confirmDeletePromo, setConfirmDeletePromo] = useState<ShopPromoCode | null>(null);
-
-  const knownCustomerEmails = useMemo(() => {
-    const set = new Set<string>();
-    customers.forEach((c) => {
-      if (c.email) set.add(c.email.trim().toLowerCase());
-    });
-    orders.forEach((o) => {
-      if (o.customer?.email) set.add(o.customer.email.trim().toLowerCase());
-    });
-    return Array.from(set).sort();
-  }, [customers, orders]);
+  const [newPromoStartsStr, setNewPromoStartsStr] = useState('');
+  const [newPromoExpiresStr, setNewPromoExpiresStr] = useState('');
 
   const handleSaveStoreSettings = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -510,20 +553,9 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         ? Math.min(100, Math.max(1, Math.round(Number(newPromoValue || 10))))
         : eurInputToCents(newPromoValue);
 
-    const startsAt = newPromoStartsLocal ? parisDatetimeLocalToTimestamp(newPromoStartsLocal) : undefined;
-    const expiresAt = newPromoEndsLocal ? parisDatetimeLocalToTimestamp(newPromoEndsLocal) : undefined;
-    if (startsAt && expiresAt && expiresAt <= startsAt) {
-      showToast('La date d’expiration doit être postérieure à la date de début.');
-      return;
-    }
-
-    const parsedMaxUses = newPromoMaxUses.trim()
-      ? Math.max(1, Math.round(Number(newPromoMaxUses)))
-      : undefined;
-    const assignedList = newPromoAssignedEmails
-      .split(/[,;\n\r]+/)
-      .map((s) => s.trim().toLowerCase())
-      .filter((s) => s.includes('@'));
+    const startsAt = newPromoStartsStr ? new Date(newPromoStartsStr).getTime() : undefined;
+    const expiresAt = newPromoExpiresStr ? new Date(newPromoExpiresStr).getTime() : undefined;
+    const maxUsesNum = Number(newPromoMaxUses);
 
     const promo: ShopPromoCode = {
       id: `promo_${Date.now()}`,
@@ -534,16 +566,16 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       ...(eurInputToCents(newPromoMinEur) > 0
         ? { minSubtotalCents: eurInputToCents(newPromoMinEur) }
         : {}),
-      ...(startsAt ? { startsAt } : {}),
-      ...(expiresAt ? { expiresAt } : {}),
-      ...(parsedMaxUses ? { maxUses: parsedMaxUses } : {}),
-      ...(assignedList.length > 0 ? { assignedCustomerEmails: assignedList } : {}),
+      ...(newPromoCustomerEmail.trim()
+        ? { assignedCustomerEmail: newPromoCustomerEmail.trim().toLowerCase() }
+        : {}),
+      ...(Number.isFinite(startsAt) && (startsAt as number) > 0 ? { startsAt } : {}),
+      ...(Number.isFinite(expiresAt) && (expiresAt as number) > 0 ? { expiresAt } : {}),
+      ...(Number.isFinite(maxUsesNum) && maxUsesNum > 0 ? { maxUses: Math.round(maxUsesNum) } : {}),
       usedCount: 0,
-      usageHistory: [],
       active: true,
       createdAt: Date.now(),
     };
-
     const nextSettings: ShopStoreSettings = {
       ...settingsDraft,
       promoCodes: [promo, ...(settingsDraft.promoCodes || [])],
@@ -554,15 +586,15 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     setNewPromoCode('');
     setNewPromoDesc('');
     setNewPromoMinEur('');
-    setNewPromoStartsLocal('');
-    setNewPromoEndsLocal('');
+    setNewPromoCustomerEmail('');
     setNewPromoMaxUses('');
-    setNewPromoAssignedEmails('');
+    setNewPromoStartsStr('');
+    setNewPromoExpiresStr('');
     showToast(`Code promo "${cleanCode}" créé et activé.`);
   };
 
   // =========================================================================
-  // TAB: SUMUP URL SCRAPER + CSV IMPORTER
+  // TAB 6: SUMUP URL SCRAPER + CSV IMPORTER
   // =========================================================================
   const [importUrl, setImportUrl] = useState('https://stickyandkawaii.eu/produits');
   const [importingUrl, setImportingUrl] = useState(false);
@@ -645,17 +677,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     showToast(`${built.length} produit(s) importé(s) dans votre boutique !`);
   };
 
-  const activeFlashSalesCount = useMemo(() => {
-    const now = Date.now();
-    return flashSales.filter((fs) => fs.active && fs.startsAt <= now && fs.endsAt >= now).length;
-  }, [flashSales]);
-
   const navTabs: { id: ShopBVTab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    {
-      id: 'stats',
-      label: 'Statistiques',
-      icon: <BarChart3 className="w-4 h-4" />,
-    },
     {
       id: 'orders',
       label: 'Commandes',
@@ -664,21 +686,25 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     },
     {
       id: 'products',
-      label: 'Produits & SEO',
+      label: 'Produits',
       icon: <Package className="w-4 h-4" />,
       badge: products.length > 0 ? products.length : undefined,
     },
     {
+      id: 'flash_sales',
+      label: 'Ventes Flash',
+      icon: <Flame className="w-4 h-4" />,
+    },
+    {
       id: 'stock',
-      label: 'Stocks rapides',
+      label: 'Stocks',
       icon: <Layers className="w-4 h-4" />,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
     },
     {
-      id: 'flash_sales',
-      label: 'Ventes flash',
-      icon: <Zap className="w-4 h-4" />,
-      badge: activeFlashSalesCount > 0 ? activeFlashSalesCount : undefined,
+      id: 'shipping',
+      label: 'Frais de port',
+      icon: <Truck className="w-4 h-4" />,
     },
     {
       id: 'promos',
@@ -691,21 +717,27 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       icon: <Users className="w-4 h-4" />,
     },
     {
+      id: 'support',
+      label: 'SAV / Messages',
+      icon: <MessageSquare className="w-4 h-4" />,
+      badge: openTicketsCount > 0 ? openTicketsCount : undefined,
+    },
+    {
+      id: 'returns',
+      label: 'Retours & Rétract.',
+      icon: <Undo2 className="w-4 h-4" />,
+      badge: openReturnsCount > 0 ? openReturnsCount : undefined,
+    },
+    {
       id: 'newsletter',
       label: 'Newsletter',
       icon: <Mail className="w-4 h-4" />,
-      badge: newsletterSubs.filter((s) => s.subscribed).length || undefined,
     },
     {
-      id: 'abandoned_carts',
-      label: 'Paniers abandonnés',
-      icon: <ShoppingCart className="w-4 h-4" />,
-      badge: abandonedCartsCount > 0 ? abandonedCartsCount : undefined,
-    },
-    {
-      id: 'shipping',
-      label: 'Frais de port',
-      icon: <Truck className="w-4 h-4" />,
+      id: 'legal_emails',
+      label: 'E-mails & Légal',
+      icon: <FileText className="w-4 h-4" />,
+      badge: missingLegalCount > 0 ? missingLegalCount : undefined,
     },
     {
       id: 'import',
@@ -713,12 +745,6 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       icon: <Sparkles className="w-4 h-4" />,
     },
   ];
-
-  // If editing/creating a product in full-width subpage, scroll to top smoothly
-  const openProductEditor = (prod: ShopProduct | null) => {
-    setProductEditorTarget(prod);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-8 space-y-6">
@@ -729,9 +755,9 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         </div>
       )}
 
-      {/* BV HEADER & EXTENDED KPI STRIP */}
+      {/* BV HEADER */}
       <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <button
               type="button"
@@ -741,103 +767,67 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Voir la boutique publique</span>
             </button>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#6E3B63]">
-              Bureau de Vente (BV) · Administration E-Commerce
+            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
+              Bureau d’Administration (BV) · Boutique
             </h1>
             <p className="text-xs sm:text-sm text-[#5C534A]">
-              Statistiques, commandes SumUp, fiches produits &amp; SEO, ventes flash, CRM clients, newsletter et relances paniers.
+              Gérez vos véritables produits SumUp, vos stocks en direct, vos commandes, vos frais de port et vos codes promotionnels.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`text-xs font-bold px-3.5 py-2 rounded-2xl border inline-flex items-center gap-2 ${
-                sumupStatus.paymentMode === 'blocked'
-                  ? 'bg-rose-50 text-[#C83E4D] border-rose-200'
-                  : sumupStatus.paymentMode === 'live'
-                  ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
-                  : 'bg-amber-50 text-amber-900 border-amber-300'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>
-                {sumupStatus.paymentMode === 'blocked'
-                  ? 'SumUp Bloqué (Configuration requise)'
-                  : sumupStatus.paymentMode === 'live'
-                  ? 'SumUp Production Actif'
-                  : 'Mode Test SumUp Actif (Simulation sans débit)'}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
+              <span className="block text-[11px] font-semibold text-[#5C534A]">CA encaissé</span>
+              <span className="font-editorial text-lg font-bold text-[#1E1B18] tabular-nums">
+                {formatPriceCents(totalRevenueCents, currency)}
               </span>
-            </span>
-          </div>
-        </div>
-
-        {/* 8-CARD KPI STRIP */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">Visiteurs jour</span>
-            <span className="font-editorial text-base font-bold text-[#1E1B18] tabular-nums">
-              {todayAnalytics?.pageViews ?? 0}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">Cmdes jour</span>
-            <span className="font-editorial text-base font-bold text-[#1E1B18] tabular-nums">
-              {todayRealPaidOrders.length}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">CA jour</span>
-            <span className="font-editorial text-base font-bold text-[#21463A] tabular-nums">
-              {formatPriceCents(todayRevenueCents, currency)}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">CA total réel</span>
-            <span className="font-editorial text-base font-bold text-[#1E1B18] tabular-nums">
-              {formatPriceCents(totalRevenueCents, currency)}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">Panier moyen</span>
-            <span className="font-editorial text-base font-bold text-[#1E1B18] tabular-nums">
-              {formatPriceCents(avgOrderCents, currency)}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">À préparer</span>
-            <span className="font-editorial text-base font-bold text-[#C83E4D] tabular-nums">
-              {ordersToPrepareCount}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">Alertes stock</span>
-            <span className="font-editorial text-base font-bold text-amber-800 tabular-nums">
-              {lowStockCount}
-            </span>
-          </div>
-          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold text-[#5C534A]">CA relances</span>
-            <span className="font-editorial text-base font-bold text-[#532989] tabular-nums">
-              {formatPriceCents(recoveredRevenueCents, currency)}
-            </span>
+            </div>
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
+              <span className="block text-[11px] font-semibold text-[#5C534A]">À préparer</span>
+              <span className="font-editorial text-lg font-bold text-[#C83E4D] tabular-nums">
+                {ordersToPrepareCount}
+              </span>
+            </div>
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
+              <span className="block text-[11px] font-semibold text-[#5C534A]">Alertes stock</span>
+              <span className="font-editorial text-lg font-bold text-amber-800 tabular-nums">
+                {lowStockCount}
+              </span>
+            </div>
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
+              <span className="block text-[11px] font-semibold text-[#5C534A]">Paiement SumUp</span>
+              <span
+                className={`text-xs font-bold inline-flex items-center gap-1 mt-1 ${
+                  sumupStatus.testMode
+                    ? 'text-amber-800'
+                    : sumupStatus.configured
+                    ? 'text-[#21463A]'
+                    : 'text-amber-800'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>
+                  {sumupStatus.testMode
+                    ? 'Mode Test (Sandbox)'
+                    : sumupStatus.configured
+                    ? 'Production active'
+                    : 'À configurer'}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
         {/* BV TABS */}
-        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-[#E5DDD0]">
+        <div className="flex flex-wrap gap-2 pt-3 border-t border-[#E5DDD0]">
           {navTabs.map((t) => {
             const active = activeTab === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => {
-                  setActiveTab(t.id);
-                  if (t.id !== 'products') {
-                    setProductEditorTarget(undefined);
-                  }
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                onClick={() => setActiveTab(t.id)}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer inline-flex items-center gap-2 ${
                   active
                     ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
                     : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0] hover:text-[#1E1B18]'
@@ -847,10 +837,8 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                 <span>{t.label}</span>
                 {t.badge !== undefined && (
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
-                      active
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white text-[#1E1B18] border border-[#E5DDD0]'
+                    className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-[#1E1B18] border border-[#E5DDD0]'
                     }`}
                   >
                     {t.badge}
@@ -862,25 +850,153 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* TAB: ANALYTICS                                                      */}
-      {/* =================================================================== */}
-      {activeTab === 'stats' && (
-        <ShopBVAnalyticsTab
-          products={products}
-          orders={orders}
-          carts={carts}
-          customers={customers}
-          newsletterSubs={newsletterSubs}
-          reminderLogs={reminderLogs}
-          analyticsDaily={analyticsDaily}
-          flashSales={flashSales}
-          currency={currency}
-        />
+      {/* ACTIONABLE ALERTS STRIP */}
+      {(openTicketsCount > 0 || openReturnsCount > 0 || missingLegalCount > 0 || lowStockCount > 0) && (
+        <div className="flex flex-wrap items-center gap-2 bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl px-4 py-3 text-xs">
+          <span className="font-bold text-[#21463A] mr-1">Actions à suivre :</span>
+          {openTicketsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('support')}
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+            >
+              {openTicketsCount} message(s) SAV en attente
+            </button>
+          )}
+          {openReturnsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('returns')}
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+            >
+              {openReturnsCount} retour(s) / rétractation(s)
+            </button>
+          )}
+          {missingLegalCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('legal_emails')}
+              className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 hover:border-amber-400 font-semibold text-amber-950 cursor-pointer"
+            >
+              {missingLegalCount} champ(s) légal(aux) à compléter
+            </button>
+          )}
+          {lowStockCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('stock')}
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+            >
+              {lowStockCount} alerte(s) de stock bas
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* SUMUP REFUND MODAL */}
+      {refundModalOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleExecuteSumupRefund}
+            className="w-full max-w-md bg-white border border-[#D4E0DC] rounded-[24px] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-[#B82E3D]">Remboursement SumUp</p>
+                <h3 className="font-editorial text-xl font-bold text-[#21463A]">
+                  Commande {refundModalOrder.orderNumber}
+                </h3>
+                <p className="text-xs text-[#5C534A]">
+                  Client : {refundModalOrder.customer.fullName} ({refundModalOrder.customer.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRefundModalOrder(null)}
+                className="p-1.5 rounded-lg hover:bg-stone-100 text-[#5C534A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {refundModalOrder.isTestOrder && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                Commande de test Sandbox : le remboursement sera simulé sans mouvement bancaire réel.
+              </div>
+            )}
+
+            <div className="p-3 rounded-xl bg-[#F3F8F6] border border-[#D4E0DC] text-xs space-y-1">
+              <p>
+                Total encaissé :{' '}
+                <strong>{formatPriceCents(refundModalOrder.totalCents, refundModalOrder.currency)}</strong>
+              </p>
+              <p>
+                Déjà remboursé :{' '}
+                <strong>
+                  {formatPriceCents(refundModalOrder.refundedCents || 0, refundModalOrder.currency)}
+                </strong>
+              </p>
+              <p>
+                Reste remboursable :{' '}
+                <strong className="text-[#21463A]">
+                  {formatPriceCents(
+                    Math.max(0, refundModalOrder.totalCents - (refundModalOrder.refundedCents || 0)),
+                    refundModalOrder.currency
+                  )}
+                </strong>
+              </p>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-[#1E1B18]">Montant à rembourser (€) *</span>
+              <input
+                type="text"
+                required
+                value={refundAmountStr}
+                onChange={(e) => setRefundAmountStr(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] text-sm font-bold tabular-nums select-text"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-[#1E1B18]">Motif du remboursement</span>
+              <input
+                type="text"
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] text-xs select-text"
+              />
+            </label>
+
+            {refundError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
+                {refundError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRefundModalOrder(null)}
+                className="px-4 py-2 rounded-xl border border-[#D4E0DC] text-xs font-bold text-[#5C534A] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={refundBusy}
+                className="px-5 py-2 rounded-xl bg-[#B82E3D] hover:bg-[#992230] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{refundBusy ? 'Traitement…' : 'Confirmer le remboursement'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* =================================================================== */}
-      {/* TAB: ORDERS MANAGEMENT                                              */}
+      {/* TAB 1: ORDERS MANAGEMENT (Detail opens ONLY on clicking orderNumber) */}
       {/* =================================================================== */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
@@ -925,7 +1041,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   onClick={() => setOrderTypeFilter('all')}
                   className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer ${
                     orderTypeFilter === 'all'
-                      ? 'bg-[#1E1B18] text-white'
+                      ? 'bg-[#21463A] text-white'
                       : 'text-[#5C534A] hover:text-[#1E1B18]'
                   }`}
                 >
@@ -936,7 +1052,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   onClick={() => setOrderTypeFilter('real_only')}
                   className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer ${
                     orderTypeFilter === 'real_only'
-                      ? 'bg-[#1E1B18] text-white'
+                      ? 'bg-[#21463A] text-white'
                       : 'text-[#5C534A] hover:text-[#1E1B18]'
                   }`}
                 >
@@ -960,14 +1076,42 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               {testOrdersCount > 0 && onDeleteOrder && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmPurgeTestsModal(true)}
-                  className="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-amber-700" />
-                  <span>Purger les {testOrdersCount} tests</span>
-                </button>
+                confirmPurgeTests ? (
+                  <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 text-xs">
+                    <span className="font-bold text-amber-950">Purger {testOrdersCount} tests ?</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const toDelete = orders.filter((o) => o.isTestOrder);
+                        for (const o of toDelete) {
+                          await onDeleteOrder(o.id);
+                        }
+                        setConfirmPurgeTests(false);
+                        setSelectedOrderId(null);
+                        showToast(`${toDelete.length} commande(s) de test supprimée(s).`);
+                      }}
+                      className="px-2 py-1 bg-[#B82E3D] text-white font-bold rounded-lg cursor-pointer"
+                    >
+                      Oui
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmPurgeTests(false)}
+                      className="px-2 py-1 bg-white border border-amber-300 text-amber-950 font-semibold rounded-lg cursor-pointer"
+                    >
+                      Non
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmPurgeTests(true)}
+                    className="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Purger les {testOrdersCount} tests</span>
+                  </button>
+                )
               )}
 
               <button
@@ -989,38 +1133,42 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                 Aucune commande enregistrée pour l’instant
               </p>
               <p className="text-xs text-[#5C534A]">
-                Dès qu’un client valide son règlement via le Payment Widget SumUp (ou mode test), sa commande apparaît ici.
+                Dès qu’un client valide son règlement via SumUp, sa commande apparaît ici et une notification e-mail vous est envoyée.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* List */}
+              {/* Order List — ONLY clicking the orderNumber opens the details */}
               <div className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-[#F3F8F6] text-[11px] font-semibold text-[#21463A]">
+                  Cliquez sur le <strong>numéro de commande</strong> pour ouvrir la fiche détaillée.
+                </div>
                 {filteredOrders.map((ord) => {
-                  const meta = ORDER_STATUS_META[ord.fulfillmentStatus];
+                  const meta = ORDER_STATUS_META[ord.fulfillmentStatus] || ORDER_STATUS_META.paid_to_prepare;
                   const isSel = selectedOrder?.id === ord.id;
                   return (
-                    <button
+                    <div
                       key={ord.id}
-                      type="button"
-                      onClick={() => setSelectedOrderId(ord.id)}
-                      className={`w-full p-4 text-left transition-colors cursor-pointer space-y-1.5 ${
-                        isSel ? 'bg-[#FFF7F5]' : 'hover:bg-[#FAF7F2]'
+                      className={`w-full p-4 text-left transition-colors space-y-1.5 ${
+                        isSel ? 'bg-[#F3F8F6]' : 'hover:bg-[#FAF7F2]/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-postal-mono text-xs font-bold text-[#1E1B18] tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderId(isSel ? null : ord.id)}
+                          className="font-postal-mono text-xs sm:text-sm font-black text-[#B82E3D] hover:underline cursor-pointer tabular-nums"
+                          title="Cliquer sur le numéro de commande pour ouvrir le détail"
+                        >
                           {ord.orderNumber}
-                        </span>
+                        </button>
                         <div className="flex items-center gap-1.5">
                           {ord.isTestOrder && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
                               TEST
                             </span>
                           )}
-                          <span
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${meta.colorClass}`}
-                          >
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${meta.colorClass}`}>
                             {meta.label}
                           </span>
                         </div>
@@ -1029,20 +1177,31 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         <span className="font-semibold text-[#1E1B18] truncate">
                           {ord.customer.fullName}
                         </span>
-                        <span className="font-editorial font-bold text-[#C83E4D] tabular-nums shrink-0">
+                        <span className="font-editorial font-bold text-[#21463A] tabular-nums shrink-0">
                           {formatPriceCents(ord.totalCents, ord.currency)}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#5C534A] tabular-nums">
                         {new Date(ord.createdAt).toLocaleString('fr-FR')} · {(ord.items || []).length} article(s)
+                        {ord.trackingNumber ? ` · Suivi : ${ord.trackingNumber}` : ''}
                       </p>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
 
               {/* Order Detail */}
-              {selectedOrder && (
+              {!selectedOrder ? (
+                <div className="lg:col-span-7 bg-white border border-dashed border-[#D4E0DC] rounded-[24px] p-10 text-center space-y-2">
+                  <ClipboardList className="w-8 h-8 text-[#21463A]/60 mx-auto" />
+                  <p className="font-editorial text-lg font-bold text-[#21463A]">
+                    Sélectionnez un numéro de commande
+                  </p>
+                  <p className="text-xs text-[#5C534A] max-w-md mx-auto leading-relaxed">
+                    Pour accéder aux articles, à l’adresse de livraison, au numéro de suivi transporteur ou au remboursement, cliquez directement sur le numéro de commande dans la colonne de gauche.
+                  </p>
+                </div>
+              ) : (
                 <form
                   onSubmit={handleSaveOrderDetails}
                   className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-[24px] p-6 space-y-5 shadow-2xs"
@@ -1054,71 +1213,87 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         <div>
                           <p className="font-bold">Commande de simulation (Test / Sandbox SumUp)</p>
                           <p className="text-[11px] text-amber-900 leading-relaxed">
-                            Cette commande a été passée en mode test.{' '}
-                            <strong>Aucun paiement bancaire réel n’a été perçu</strong>, aucun stock réel décrémenté et aucun colis ne doit être préparé.
+                            Aucun paiement bancaire réel n’a été perçu et aucun colis ne doit être préparé ni expédié.
                           </p>
                         </div>
                       </div>
                       {onDeleteOrder && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteSingleOrder(selectedOrder)}
-                          className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-rose-50 text-[#C83E4D] border border-rose-300 rounded-lg cursor-pointer shrink-0 inline-flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Supprimer</span>
-                        </button>
+                        confirmDeleteOrderId === selectedOrder.id ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onDeleteOrder(selectedOrder.id);
+                                setSelectedOrderId(null);
+                                setConfirmDeleteOrderId(null);
+                                showToast(`Commande test ${selectedOrder.orderNumber} supprimée.`);
+                              }}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-[#B82E3D] text-white rounded-lg cursor-pointer"
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteOrderId(null)}
+                              className="px-2 py-1 text-[11px] font-semibold bg-white border border-amber-300 rounded-lg cursor-pointer"
+                            >
+                              Non
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOrderId(selectedOrder.id)}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-rose-50 text-[#B82E3D] border border-rose-300 rounded-lg cursor-pointer shrink-0 inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Supprimer</span>
+                          </button>
+                        )
                       )}
                     </div>
                   )}
 
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DDD0] pb-4">
-                    <div className="space-y-1">
-                      <p className="text-xs font-semibold text-[#C83E4D]">
+                    <div>
+                      <p className="text-xs font-semibold text-[#B82E3D]">
                         Commande {selectedOrder.orderNumber}
                       </p>
                       <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
                         {selectedOrder.customer.fullName}
                       </h2>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C534A] select-text">
-                        <span>{selectedOrder.customer.email}</span>
-                        {selectedOrder.customer.phone && <span>· {selectedOrder.customer.phone}</span>}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFocusedCustomerEmail(selectedOrder.customer.email);
-                            setActiveTab('customers');
-                          }}
-                          className="text-[11px] font-bold text-[#532989] hover:underline cursor-pointer"
-                        >
-                          Voir fiche client →
-                        </button>
-                      </div>
+                      <p className="text-xs text-[#5C534A] select-text">
+                        {selectedOrder.customer.email}
+                        {selectedOrder.customer.phone ? ` · ${selectedOrder.customer.phone}` : ''}
+                      </p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-editorial text-2xl font-bold text-[#C83E4D] tabular-nums">
+                    <div className="text-right space-y-1">
+                      <p className="font-editorial text-2xl font-bold text-[#21463A] tabular-nums">
                         {formatPriceCents(selectedOrder.totalCents, selectedOrder.currency)}
                       </p>
                       <p className="text-[11px] font-postal-mono text-[#5C534A]">
                         SumUp : {selectedOrder.sumupTransactionCode || selectedOrder.sumupCheckoutId || '—'}
                       </p>
+                      {(selectedOrder.refundedCents || 0) > 0 && (
+                        <p className="text-[11px] font-bold text-[#B82E3D]">
+                          Remboursé : {formatPriceCents(selectedOrder.refundedCents || 0, selectedOrder.currency)}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   {/* Shipping address */}
                   <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl text-xs space-y-1 select-text">
                     <p className="font-bold text-[#1E1B18]">
-                      Livraison · {selectedOrder.shippingLabel} (
-                      {formatPriceCents(selectedOrder.shippingCents, selectedOrder.currency)})
+                      Livraison · {selectedOrder.shippingLabel} ({formatPriceCents(selectedOrder.shippingCents, selectedOrder.currency)})
                     </p>
                     <p>{selectedOrder.customer.addressLine1}</p>
                     {selectedOrder.customer.addressLine2 && <p>{selectedOrder.customer.addressLine2}</p>}
                     <p>
-                      {selectedOrder.customer.postalCode} {selectedOrder.customer.city} (
-                      {selectedOrder.customer.countryCode})
+                      {selectedOrder.customer.postalCode} {selectedOrder.customer.city} ({selectedOrder.customer.countryCode})
                     </p>
                     {selectedOrder.customer.customerNote && (
-                      <p className="pt-1 text-[#C83E4D] font-semibold">
+                      <p className="pt-1 text-[#B82E3D] font-semibold">
                         Message client : « {selectedOrder.customer.customerNote} »
                       </p>
                     )}
@@ -1141,44 +1316,97 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                     ))}
                   </div>
 
-                  {/* Fulfillment controls */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <label className="block space-y-1">
-                      <span className="text-xs font-semibold text-[#1E1B18]">Statut de préparation</span>
-                      <select
-                        value={orderFulfillmentDraft}
-                        onChange={(e) => setOrderFulfillmentDraft(e.target.value as ShopOrderStatus)}
-                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
-                      >
-                        {(Object.keys(ORDER_STATUS_META) as ShopOrderStatus[]).map((st) => (
-                          <option key={st} value={st}>
-                            {ORDER_STATUS_META[st].label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block space-y-1">
-                      <span className="text-xs font-semibold text-[#1E1B18]">Numéro de suivi transporteur</span>
-                      <input
-                        type="text"
-                        value={orderTrackingNumDraft}
-                        onChange={(e) => setOrderTrackingNumDraft(e.target.value)}
-                        placeholder="Ex : 1L00493829103"
-                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-postal-mono select-text"
-                      />
-                    </label>
-                  </div>
+                  {/* Fulfillment & Carrier Tracking + Customer Notification */}
+                  <div className="p-4 bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-[#21463A] uppercase tracking-wider flex items-center gap-1.5">
+                        <Truck className="w-4 h-4" />
+                        <span>Expédition & suivi client</span>
+                      </h3>
+                      {selectedOrder.shippingEmailSentAt && (
+                        <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                          E-mail de suivi envoyé le{' '}
+                          {new Date(selectedOrder.shippingEmailSentAt).toLocaleString('fr-FR')}
+                        </span>
+                      )}
+                    </div>
 
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-[#1E1B18]">Lien de suivi transporteur (optionnel)</span>
-                    <input
-                      type="url"
-                      value={orderTrackingUrlDraft}
-                      onChange={(e) => setOrderTrackingUrlDraft(e.target.value)}
-                      placeholder="https://www.laposte.fr/outils/suivre-vos-envois?code=..."
-                      className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-                    />
-                  </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#1E1B18]">Statut de préparation</span>
+                        <select
+                          value={orderFulfillmentDraft}
+                          onChange={(e) => setOrderFulfillmentDraft(e.target.value as ShopOrderStatus)}
+                          className="w-full px-3.5 py-2 bg-white border border-[#D4E0DC] rounded-xl text-xs font-semibold"
+                        >
+                          {(Object.keys(ORDER_STATUS_META) as ShopOrderStatus[]).map((st) => (
+                            <option key={st} value={st}>
+                              {ORDER_STATUS_META[st].label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#1E1B18]">Transporteur *</span>
+                        <input
+                          type="text"
+                          value={orderCarrierDraft}
+                          onChange={(e) => setOrderCarrierDraft(e.target.value)}
+                          placeholder="Ex : La Poste · Lettre suivie, Colissimo, Mondial Relay…"
+                          className="w-full px-3.5 py-2 bg-white border border-[#D4E0DC] rounded-xl text-xs select-text"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#1E1B18]">Numéro de suivi *</span>
+                        <input
+                          type="text"
+                          value={orderTrackingNumDraft}
+                          onChange={(e) => setOrderTrackingNumDraft(e.target.value)}
+                          placeholder="Ex : 1L00493829103"
+                          className="w-full px-3.5 py-2 bg-white border border-[#D4E0DC] rounded-xl text-xs font-postal-mono select-text"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#1E1B18]">Lien de suivi (optionnel)</span>
+                        <input
+                          type="url"
+                          value={orderTrackingUrlDraft}
+                          onChange={(e) => setOrderTrackingUrlDraft(e.target.value)}
+                          placeholder="https://www.laposte.fr/outils/suivre-vos-envois?code=..."
+                          className="w-full px-3.5 py-2 bg-white border border-[#D4E0DC] rounded-xl text-xs select-text"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={shippingNotifyBusy}
+                        onClick={handleShipAndNotifyCustomer}
+                        className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-2 transition-colors"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>
+                          {shippingNotifyBusy
+                            ? 'Envoi de la notification…'
+                            : 'Expédier & notifier le client par e-mail'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('legal_emails')}
+                        className="text-[11px] font-semibold text-[#21463A] hover:text-[#B82E3D] underline cursor-pointer"
+                      >
+                        Personnaliser le modèle d’e-mail d’expédition →
+                      </button>
+                    </div>
+                  </div>
 
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-[#1E1B18]">Notes internes atelier</span>
@@ -1191,11 +1419,26 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                     />
                   </label>
 
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5DDD0]">
+                    {(selectedOrder.totalCents || 0) > (selectedOrder.refundedCents || 0) ? (
+                      <button
+                        type="button"
+                        onClick={() => openRefundModalForOrder(selectedOrder)}
+                        className="px-4 py-2 bg-white hover:bg-rose-50 border border-rose-300 text-[#B82E3D] text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Rembourser via SumUp</span>
+                      </button>
+                    ) : (
+                      <span className="text-xs font-bold text-[#21463A]">
+                        Commande intégralement remboursée
+                      </span>
+                    )}
+
                     <button
                       type="submit"
                       disabled={savingOrder}
-                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2"
+                      className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#992230] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2"
                     >
                       <Save className="w-4 h-4" />
                       <span>{savingOrder ? 'Enregistrement…' : 'Enregistrer la commande'}</span>
@@ -1209,123 +1452,47 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB: PRODUCTS CATALOG OR FULL-WIDTH PRODUCT EDITOR SUB-PAGE         */}
+      {/* TAB 2: PRODUCTS CATALOG & FULL-WIDTH DEDICATED EDITOR SUB-PAGE      */}
       {/* =================================================================== */}
-      {activeTab === 'products' &&
-        (productEditorTarget !== undefined ? (
-          <ShopBVProductEditor
-            initialProduct={productEditorTarget}
+      {activeTab === 'products' && (
+        productEditorMode === 'create' || (productEditorMode === 'edit' && editingProduct) ? (
+          <ShopProductEditorPage
+            initialProduct={productEditorMode === 'edit' ? editingProduct : null}
+            allProducts={products}
             currency={currency}
-            onSave={async (prod) => {
-              await onSaveProduct(prod);
-              setProductEditorTarget(undefined);
-              showToast(
-                productEditorTarget ? 'Fiche produit mise à jour.' : 'Nouveau produit publié.'
-              );
+            onSave={async (saved) => {
+              await onSaveProduct(saved);
+              setEditingProductId(saved.id);
+              setProductEditorMode('edit');
             }}
-            onCancel={() => setProductEditorTarget(undefined)}
+            onBack={() => {
+              setProductEditorMode('list');
+              setEditingProductId(null);
+            }}
           />
         ) : (
           <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
-                  Catalogue produits &amp; Optimisation SEO ({products.length})
+                <h2 className="font-editorial text-xl font-bold text-[#21463A]">
+                  Catalogue produits ({products.length})
                 </h2>
                 <p className="text-xs text-[#5C534A]">
-                  Cliquez sur « Créer un produit » ou « Modifier » pour ouvrir l’éditeur pleine page avec descriptif enrichi, galerie alt, promos planifiées et analyse SEO.
+                  Cliquez sur « Modifier » pour ouvrir la fiche produit complète sur toute la largeur (photos, promos programmées, SEO, stock et déclinaisons).
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => openProductEditor(null)}
-                className="px-4 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 shadow-[0_3px_0_#8B2235]"
+                onClick={() => {
+                  setEditingProductId(null);
+                  setProductEditorMode('create');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                <span>Créer un produit</span>
+                <span>Créer un nouveau produit</span>
               </button>
-            </div>
-
-            {/* Category Storefront Visibility List */}
-            <div className="p-3.5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1E1B18]">
-                  Visibilité des catégories sur la boutique
-                </span>
-                <span className="text-[11px] text-[#5C534A]">
-                  Masquer une catégorie cache aussi tous ses produits en vitrine.
-                </span>
-              </div>
-              <div className="bg-white border border-[#E5DDD0] rounded-xl divide-y divide-[#E5DDD0] overflow-hidden">
-                {(
-                  [
-                    'collections_actuelles',
-                    'anciennes_collections',
-                    'hors_collections',
-                  ] as ShopCollectionCategory[]
-                ).map((cat) => {
-                  const hiddenList = Array.isArray(settings.hiddenCategories)
-                    ? settings.hiddenCategories
-                    : [];
-                  const isHidden = hiddenList.includes(cat);
-                  const catCount = products.filter(
-                    (p) => p.status === 'active' && p.category === cat
-                  ).length;
-                  return (
-                    <div
-                      key={cat}
-                      className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`font-semibold ${
-                            isHidden ? 'text-[#8E8478] line-through' : 'text-[#1E1B18]'
-                          }`}
-                        >
-                          {SHOP_CATEGORY_LABELS[cat].label}
-                        </span>
-                        <span className="text-[11px] text-[#5C534A] tabular-nums">
-                          ({catCount} actif{catCount > 1 ? 's' : ''})
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextHidden = isHidden
-                            ? hiddenList.filter((c) => c !== cat)
-                            : [...hiddenList, cat];
-                          onSaveSettings({
-                            ...settings,
-                            hiddenCategories: nextHidden,
-                          });
-                          showToast(
-                            isHidden
-                              ? `Catégorie « ${SHOP_CATEGORY_LABELS[cat].label} » rendue visible.`
-                              : `Catégorie « ${SHOP_CATEGORY_LABELS[cat].label} » masquée en boutique.`
-                          );
-                        }}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
-                          isHidden
-                            ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                            : 'bg-emerald-50 border-emerald-200 text-[#21463A] hover:bg-emerald-100'
-                        }`}
-                      >
-                        {isHidden ? (
-                          <>
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>Masquée</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Visible</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -1335,7 +1502,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   type="search"
                   value={prodSearch}
                   onChange={(e) => setProdSearch(e.target.value)}
-                  placeholder="Rechercher par nom, SKU ou accroche..."
+                  placeholder="Rechercher par nom, SKU ou résumé..."
                   className="w-full pl-9 pr-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
                 />
               </div>
@@ -1352,153 +1519,124 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="py-12 text-center space-y-3 border border-dashed border-[#D6CEC2] rounded-2xl">
+              <div className="py-12 text-center space-y-2 border border-dashed border-[#D6CEC2] rounded-2xl">
                 <Package className="w-8 h-8 text-[#8E8478] mx-auto" />
-                <p className="text-sm font-semibold text-[#5C534A]">
-                  Aucun produit ne correspond à votre recherche.
+                <p className="text-xs font-semibold text-[#5C534A]">
+                  Aucun produit trouvé. Créez un produit ou importez votre catalogue depuis SumUp.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => openProductEditor(null)}
-                  className="px-4 py-2 bg-[#1E1B18] text-white text-xs font-bold rounded-full cursor-pointer"
-                >
-                  + Créer votre premier produit
-                </button>
               </div>
             ) : (
-              <div className="overflow-x-auto border border-[#E5DDD0] rounded-2xl">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF7F2] text-[#5C534A] border-b border-[#E5DDD0]">
-                    <tr>
-                      <th className="py-3 px-4 font-semibold">Produit</th>
-                      <th className="py-3 px-3 font-semibold">Collection</th>
-                      <th className="py-3 px-3 font-semibold">Prix actif</th>
-                      <th className="py-3 px-3 font-semibold">Mise en avant</th>
-                      <th className="py-3 px-3 font-semibold">Stock</th>
-                      <th className="py-3 px-3 font-semibold">Statut</th>
-                      <th className="py-3 px-4 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5DDD0]">
-                    {filteredProducts.map((prod) => {
-                      const stock = getEffectiveProductStock(prod);
-                      const pricing = resolveEffectiveProductPricing(prod, undefined, flashSales);
-                      return (
-                        <tr key={prod.id} className="hover:bg-[#FAF7F2]">
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
-                                {prod.imageUrl ? (
-                                  <img
-                                    src={prod.imageUrl}
-                                    alt={prod.mainImageAlt || prod.name}
-                                    referrerPolicy="no-referrer"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
-                                    <Package className="w-4 h-4" />
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-bold text-[#1E1B18] truncate max-w-[260px]">
-                                  {prod.name}
-                                </p>
-                                <p className="text-[11px] text-[#5C534A] font-postal-mono">
-                                  {prod.sku || prod.slug}
-                                  {prod.variants && prod.variants.length > 0
-                                    ? ` · ${prod.variants.length} variantes`
-                                    : ''}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-[#5C534A]">
-                            {SHOP_CATEGORY_LABELS[prod.category].shortLabel}
-                          </td>
-                          <td className="py-3 px-3 tabular-nums">
-                            <span className="font-bold text-[#1E1B18]">
-                              {formatPriceCents(pricing.effectivePriceCents, currency)}
+              <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
+                {filteredProducts.map((prod) => {
+                  const stock = getEffectiveProductStock(prod);
+                  return (
+                    <div
+                      key={prod.id}
+                      className="p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3.5 hover:bg-[#F3F8F6]/60 transition-colors"
+                    >
+                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
+                        {prod.imageUrl ? (
+                          <img
+                            src={prod.imageUrl}
+                            alt={prod.imageAlt || prod.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
+                            <Package className="w-5 h-5" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-sm text-[#1E1B18] truncate">
+                            {prod.name}
+                          </p>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              prod.status === 'active'
+                                ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {prod.status === 'active' ? 'Publié' : prod.status === 'draft' ? 'Brouillon' : 'Archivé'}
+                          </span>
+                          {prod.promotion?.active && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
+                              Promo
                             </span>
-                            {pricing.hasActiveDiscount && pricing.strikethroughPriceCents && (
-                              <span className="block text-[10px] text-[#8E8478] line-through">
-                                {formatPriceCents(pricing.strikethroughPriceCents, currency)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            {pricing.bannerType === 'flash' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-[#C83E4D] border border-rose-200 font-bold text-[10px]">
-                                <Zap className="w-3 h-3" />
-                                Flash −{pricing.discountPercent}%
-                              </span>
-                            ) : pricing.bannerType === 'promo' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-[#C83E4D] border border-rose-200 font-bold text-[10px]">
-                                Promo −{pricing.discountPercent}%
-                              </span>
-                            ) : pricing.bannerType === 'new' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-[#21463A] border border-emerald-200 font-bold text-[10px]">
-                                Nouveauté
-                              </span>
-                            ) : (
-                              <span className="text-[#8E8478]">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 font-bold tabular-nums">
-                            <span className={stock <= 0 ? 'text-[#C83E4D]' : 'text-[#1E1B18]'}>
-                              {stock}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3">
-                            <span
-                              className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                                prod.status === 'active'
-                                  ? 'bg-emerald-50 text-[#21463A]'
-                                  : prod.status === 'draft'
-                                  ? 'bg-amber-50 text-amber-800'
-                                  : 'bg-stone-100 text-[#5C534A]'
-                              }`}
+                          )}
+                        </div>
+                        <p className="text-xs text-[#5C534A] tabular-nums">
+                          {SHOP_CATEGORY_LABELS[prod.category]}
+                          {prod.collectionName ? ` · ${prod.collectionName}` : ''} ·{' '}
+                          <strong>{formatPriceCents(prod.priceCents, currency)}</strong> · Stock :{' '}
+                          <strong>{stock}</strong>
+                          {prod.sku ? ` · Réf. ${prod.sku}` : ''}
+                        </p>
+                        {prod.shortDescription && (
+                          <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProductId(prod.id);
+                            setProductEditorMode('edit');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Modifier</span>
+                        </button>
+                        {confirmDeleteProdId === prod.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onDeleteProduct(prod.id);
+                                setConfirmDeleteProdId(null);
+                                showToast('Produit supprimé.');
+                              }}
+                              className="px-2.5 py-1.5 bg-[#B82E3D] text-white text-xs font-bold rounded-lg cursor-pointer"
                             >
-                              {prod.status === 'active'
-                                ? 'En ligne'
-                                : prod.status === 'draft'
-                                ? 'Brouillon'
-                                : 'Archivé'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openProductEditor(prod)}
-                                className="px-2.5 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[11px] font-bold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Modifier</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteProd(prod)}
-                                className="p-1.5 text-[#8E8478] hover:text-[#C83E4D] hover:bg-rose-50 rounded-lg cursor-pointer"
-                                title="Supprimer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              Confirmer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteProdId(null)}
+                              className="px-2.5 py-1.5 bg-stone-100 text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
+                            >
+                              Non
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteProdId(prod.id)}
+                            className="p-2 text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 rounded-xl cursor-pointer"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
-        ))}
+        )
+      )}
 
       {/* =================================================================== */}
-      {/* TAB: FAST STOCK MATRIX                                              */}
+      {/* TAB 3: FAST STOCK MATRIX                                            */}
       {/* =================================================================== */}
       {activeTab === 'stock' && (
         <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-4">
@@ -1508,7 +1646,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                 Ajustement rapide des stocks
               </h2>
               <p className="text-xs text-[#5C534A]">
-                Modifiez vos quantités en un clic. Les paiements réels SumUp décrémentent automatiquement ces stocks (les commandes test ne les modifient jamais).
+                Modifiez vos quantités en un clic. Les paiements SumUp décrémentent automatiquement ces stocks.
               </p>
             </div>
           </div>
@@ -1570,9 +1708,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                                   type="number"
                                   min={0}
                                   value={v.stock}
-                                  onChange={(e) =>
-                                    handleQuickStockAdjust(prod, Number(e.target.value || 0), v.id)
-                                  }
+                                  onChange={(e) => handleQuickStockAdjust(prod, Number(e.target.value || 0), v.id)}
                                   className="w-16 px-2 py-1 text-center bg-white border border-[#D6CEC2] rounded-lg font-bold"
                                 />
                                 <button
@@ -1595,9 +1731,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         <td className="py-3 pr-4">
                           <span className="font-semibold text-[#1E1B18]">{prod.name}</span>
                           {prod.sku && (
-                            <span className="block text-[11px] font-postal-mono text-[#5C534A]">
-                              {prod.sku}
-                            </span>
+                            <span className="block text-[11px] font-postal-mono text-[#5C534A]">{prod.sku}</span>
                           )}
                         </td>
                         <td className="py-3 px-3 text-xs text-[#5C534A]">
@@ -1628,9 +1762,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                               type="number"
                               min={0}
                               value={prod.stock}
-                              onChange={(e) =>
-                                handleQuickStockAdjust(prod, Number(e.target.value || 0))
-                              }
+                              onChange={(e) => handleQuickStockAdjust(prod, Number(e.target.value || 0))}
                               className="w-16 px-2 py-1 text-center bg-white border border-[#D6CEC2] rounded-lg font-bold"
                             />
                             <button
@@ -1653,364 +1785,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB: FLASH SALES                                                    */}
-      {/* =================================================================== */}
-      {activeTab === 'flash_sales' && (
-        <ShopBVFlashSalesTab
-          products={products}
-          flashSales={flashSales}
-          currency={currency}
-          onSaveFlashSale={onSaveFlashSale || (() => {})}
-          onDeleteFlashSale={onDeleteFlashSale || (() => {})}
-        />
-      )}
-
-      {/* =================================================================== */}
-      {/* TAB: EXTENDED PROMO CODES                                           */}
-      {/* =================================================================== */}
-      {activeTab === 'promos' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleAddPromoCode}
-            className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs"
-          >
-            <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
-              Créer un code promo
-            </h2>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#1E1B18]">Code *</span>
-              <input
-                type="text"
-                required
-                value={newPromoCode}
-                onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
-                placeholder="EX : BIENVENUE10"
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-postal-mono uppercase select-text"
-              />
-            </label>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">Type de remise</span>
-                <select
-                  value={newPromoType}
-                  onChange={(e) => setNewPromoType(e.target.value as 'percent' | 'fixed')}
-                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
-                >
-                  <option value="percent">Pourcentage (%)</option>
-                  <option value="fixed">Montant fixe (€)</option>
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">
-                  Valeur ({newPromoType === 'percent' ? '%' : '€'}) *
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={newPromoValue}
-                  onChange={(e) => setNewPromoValue(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">Panier minimum (€)</span>
-                <input
-                  type="text"
-                  value={newPromoMinEur}
-                  onChange={(e) => setNewPromoMinEur(e.target.value)}
-                  placeholder="Ex : 20,00"
-                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">Max utilisations</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={newPromoMaxUses}
-                  onChange={(e) => setNewPromoMaxUses(e.target.value)}
-                  placeholder="Illimité"
-                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">Début validité (Paris)</span>
-                <input
-                  type="datetime-local"
-                  value={newPromoStartsLocal}
-                  onChange={(e) => setNewPromoStartsLocal(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">Expiration (Paris)</span>
-                <input
-                  type="datetime-local"
-                  value={newPromoEndsLocal}
-                  onChange={(e) => setNewPromoEndsLocal(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">
-                  Code nominatif (emails autorisés séparés par virgule, optionnel)
-                </span>
-                <input
-                  type="text"
-                  value={newPromoAssignedEmails}
-                  onChange={(e) => setNewPromoAssignedEmails(e.target.value)}
-                  placeholder="client1@exemple.fr, client2@exemple.fr"
-                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-                />
-              </label>
-              {knownCustomerEmails.length > 0 && (
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
-                    const chosen = e.target.value;
-                    if (!chosen) return;
-                    setNewPromoAssignedEmails((prev) =>
-                      prev.trim() ? `${prev.trim()}, ${chosen}` : chosen
-                    );
-                    e.target.value = '';
-                  }}
-                  className="w-full px-3 py-1.5 bg-white border border-[#E5DDD0] rounded-lg text-[11px] text-[#5C534A]"
-                >
-                  <option value="">+ Ajouter rapidement un email client existant…</option>
-                  {knownCustomerEmails.map((em) => (
-                    <option key={em} value={em}>
-                      {em}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#1E1B18]">Libellé mémo (optionnel)</span>
-              <input
-                type="text"
-                value={newPromoDesc}
-                onChange={(e) => setNewPromoDesc(e.target.value)}
-                placeholder="Ex : Offre fidélité ou relance panier"
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-              />
-            </label>
-
-            <button
-              type="submit"
-              className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
-            >
-              Activer le code promo
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
-            <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
-              Codes enregistrés ({(settingsDraft.promoCodes || []).length})
-            </h2>
-
-            {(settingsDraft.promoCodes || []).length === 0 ? (
-              <p className="text-xs text-[#5C534A] py-8 text-center">
-                Aucun code promo configuré pour l’instant.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#E5DDD0]">
-                {(settingsDraft.promoCodes || []).map((promo) => {
-                  const isExpired = promo.expiresAt && Date.now() > promo.expiresAt;
-                  const isQuotaReached =
-                    typeof promo.maxUses === 'number' && (promo.usedCount || 0) >= promo.maxUses;
-                  return (
-                    <div
-                      key={promo.id}
-                      className="py-3.5 flex flex-wrap items-start justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-postal-mono font-bold text-sm text-[#1E1B18] select-all">
-                            {promo.code}
-                          </span>
-                          <span className="font-sans text-xs font-bold text-[#C83E4D]">
-                            {promo.discountType === 'percent'
-                              ? `−${promo.value}%`
-                              : `−${formatPriceCents(promo.value, currency)}`}
-                          </span>
-                          {promo.assignedCustomerEmails && promo.assignedCustomerEmails.length > 0 && (
-                            <span className="px-2 py-0.5 rounded bg-purple-50 text-[#532989] border border-purple-200 text-[10px] font-bold">
-                              Nominatif ({promo.assignedCustomerEmails.length})
-                            </span>
-                          )}
-                          {isExpired && (
-                            <span className="px-2 py-0.5 rounded bg-rose-50 text-[#C83E4D] border border-rose-200 text-[10px] font-bold">
-                              Expiré
-                            </span>
-                          )}
-                          {isQuotaReached && (
-                            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                              Quota atteint
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[#5C534A] tabular-nums">
-                          {promo.description || 'Remise boutique'} · Utilisé {promo.usedCount || 0}
-                          {promo.maxUses ? ` / ${promo.maxUses}` : ''} fois
-                          {promo.minSubtotalCents
-                            ? ` · Min. ${formatPriceCents(promo.minSubtotalCents, currency)}`
-                            : ''}
-                        </p>
-                        {(promo.startsAt || promo.expiresAt) && (
-                          <p className="text-[11px] text-[#5C534A] inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            <span>
-                              {promo.startsAt
-                                ? `Du ${timestampToParisDatetimeLocal(promo.startsAt).replace('T', ' ')}`
-                                : 'Immédiat'}
-                              {promo.expiresAt
-                                ? ` au ${timestampToParisDatetimeLocal(promo.expiresAt).replace('T', ' ')}`
-                                : ''}
-                            </span>
-                          </p>
-                        )}
-                        {promo.assignedCustomerEmails && promo.assignedCustomerEmails.length > 0 && (
-                          <p className="text-[11px] text-[#532989]">
-                            Clients : {promo.assignedCustomerEmails.join(', ')}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {promo.usageHistory && promo.usageHistory.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setPromoUsageDetail(promo)}
-                            className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[11px] font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>Historique ({promo.usageHistory.length})</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const nextList = settingsDraft.promoCodes.map((p) =>
-                              p.id === promo.id ? { ...p, active: !p.active } : p
-                            );
-                            const next = {
-                              ...settingsDraft,
-                              promoCodes: nextList,
-                              updatedAt: Date.now(),
-                            };
-                            setSettingsDraft(next);
-                            await onSaveSettings(next);
-                          }}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
-                            promo.active
-                              ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
-                              : 'bg-stone-100 text-[#5C534A] border-stone-200'
-                          }`}
-                        >
-                          {promo.active ? 'Actif' : 'Désactivé'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeletePromo(promo)}
-                          className="p-2 text-[#8E8478] hover:text-[#C83E4D] cursor-pointer"
-                          title="Supprimer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* TAB: CUSTOMERS CRM                                                  */}
-      {/* =================================================================== */}
-      {activeTab === 'customers' && (
-        <ShopBVCustomersTab
-          customers={customers}
-          orders={orders}
-          carts={carts}
-          newsletterSubs={newsletterSubs}
-          reminderLogs={reminderLogs}
-          promoCodes={settings.promoCodes || []}
-          currency={currency}
-          focusedEmail={focusedCustomerEmail}
-          onSaveCustomerNotes={async (email, notes) => {
-            if (onSaveCustomerNotes) {
-              await onSaveCustomerNotes(email, notes);
-              showToast('Notes internes client enregistrées.');
-            }
-          }}
-          onOpenOrderInBV={(orderNum) => {
-            setOrderSearch(orderNum);
-            setActiveTab('orders');
-          }}
-        />
-      )}
-
-      {/* =================================================================== */}
-      {/* TAB: NEWSLETTER                                                     */}
-      {/* =================================================================== */}
-      {activeTab === 'newsletter' && (
-        <ShopBVNewsletterTab
-          subscribers={newsletterSubs}
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-          onToggleSubscriberStatus={
-            onToggleSubscriberStatus ||
-            (async () => {
-              showToast('Action non connectée.');
-            })
-          }
-        />
-      )}
-
-      {/* =================================================================== */}
-      {/* TAB: ABANDONED CARTS & AUTO REMINDERS                               */}
-      {/* =================================================================== */}
-      {activeTab === 'abandoned_carts' && (
-        <ShopBVAbandonedCartsTab
-          carts={carts}
-          reminderLogs={reminderLogs}
-          settings={settings}
-          adminEmail={adminEmail}
-          currency={currency}
-          onSaveSettings={onSaveSettings}
-          onSendManualReminder={
-            onSendManualReminder ||
-            (async () => ({ ok: false, error: 'Gestionnaire d’envoi non connecté.' }))
-          }
-          onRunAutoRemindersNow={
-            onRunAutoRemindersNow ||
-            (async () => ({ sent: 0, skipped: 0, failed: 0, note: 'Non connecté' }))
-          }
-        />
-      )}
-
-      {/* =================================================================== */}
-      {/* TAB: SHIPPING RULES & GENERAL STORE SETTINGS (FDP)                  */}
+      {/* TAB 4: SHIPPING RULES & GENERAL STORE SETTINGS (FDP)                */}
       {/* =================================================================== */}
       {activeTab === 'shipping' && (
         <form onSubmit={handleSaveStoreSettings} className="space-y-6">
@@ -2046,9 +1821,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1E1B18]">
-                  Seuil stock faible par défaut
-                </span>
+                <span className="text-xs font-semibold text-[#1E1B18]">Seuil stock faible par défaut</span>
                 <input
                   type="number"
                   min={0}
@@ -2134,9 +1907,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <label className="sm:col-span-2 block space-y-1">
-                      <span className="text-[11px] font-semibold text-[#5C534A]">
-                        Nom du mode de livraison
-                      </span>
+                      <span className="text-[11px] font-semibold text-[#5C534A]">Nom du mode de livraison</span>
                       <input
                         type="text"
                         value={rule.name}
@@ -2192,9 +1963,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label className="block space-y-1">
-                      <span className="text-[11px] font-semibold text-[#5C534A]">
-                        Offert dès (€, optionnel)
-                      </span>
+                      <span className="text-[11px] font-semibold text-[#5C534A]">Offert dès (€, optionnel)</span>
                       <input
                         type="text"
                         value={centsToEurInput(rule.freeThresholdCents)}
@@ -2203,10 +1972,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                             ...p,
                             shippingRules: p.shippingRules.map((r, i) =>
                               i === idx
-                                ? {
-                                    ...r,
-                                    freeThresholdCents: eurInputToCents(e.target.value) || undefined,
-                                  }
+                                ? { ...r, freeThresholdCents: eurInputToCents(e.target.value) || undefined }
                                 : r
                             ),
                           }))
@@ -2217,9 +1983,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                     </label>
 
                     <label className="block space-y-1">
-                      <span className="text-[11px] font-semibold text-[#5C534A]">
-                        Poids max (g, optionnel)
-                      </span>
+                      <span className="text-[11px] font-semibold text-[#5C534A]">Poids max (g, optionnel)</span>
                       <input
                         type="number"
                         min={0}
@@ -2231,8 +1995,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                               i === idx
                                 ? {
                                     ...r,
-                                    maxWeightGrams:
-                                      Number(e.target.value) > 0 ? Number(e.target.value) : undefined,
+                                    maxWeightGrams: Number(e.target.value) > 0 ? Number(e.target.value) : undefined,
                                   }
                                 : r
                             ),
@@ -2280,11 +2043,215 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB: SUMUP IMPORTER (REAL URL + CSV) & API CHECKLIST                */}
+      {/* TAB 5: PROMO CODES                                                  */}
+      {/* =================================================================== */}
+      {activeTab === 'promos' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleAddPromoCode}
+            className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs"
+          >
+            <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
+              Créer un code promo
+            </h2>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">Code *</span>
+              <input
+                type="text"
+                required
+                value={newPromoCode}
+                onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                placeholder="EX : BIENVENUE10"
+                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-postal-mono uppercase select-text"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">Type de remise</span>
+                <select
+                  value={newPromoType}
+                  onChange={(e) => setNewPromoType(e.target.value as 'percent' | 'fixed')}
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
+                >
+                  <option value="percent">Pourcentage (%)</option>
+                  <option value="fixed">Montant fixe (€)</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">
+                  Valeur ({newPromoType === 'percent' ? '%' : '€'}) *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={newPromoValue}
+                  onChange={(e) => setNewPromoValue(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">Panier min. (€)</span>
+                <input
+                  type="text"
+                  value={newPromoMinEur}
+                  onChange={(e) => setNewPromoMinEur(e.target.value)}
+                  placeholder="Ex : 20,00"
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs tabular-nums select-text"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">Limite d’utilisations</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={newPromoMaxUses}
+                  onChange={(e) => setNewPromoMaxUses(e.target.value)}
+                  placeholder="Illimité"
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs tabular-nums"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">
+                Réservé à un client précis (e-mail, optionnel)
+              </span>
+              <input
+                type="email"
+                value={newPromoCustomerEmail}
+                onChange={(e) => setNewPromoCustomerEmail(e.target.value)}
+                placeholder="Ex : cliente@email.fr (code personnel)"
+                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">Début (optionnel)</span>
+                <input
+                  type="datetime-local"
+                  value={newPromoStartsStr}
+                  onChange={(e) => setNewPromoStartsStr(e.target.value)}
+                  className="w-full px-2.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-[11px]"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">Expiration (optionnel)</span>
+                <input
+                  type="datetime-local"
+                  value={newPromoExpiresStr}
+                  onChange={(e) => setNewPromoExpiresStr(e.target.value)}
+                  className="w-full px-2.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-[11px]"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">Libellé mémo (optionnel)</span>
+              <input
+                type="text"
+                value={newPromoDesc}
+                onChange={(e) => setNewPromoDesc(e.target.value)}
+                placeholder="Ex : Geste commercial ou offre d’hiver"
+                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
+            >
+              Activer le code promo
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
+              Codes enregistrés ({(settingsDraft.promoCodes || []).length})
+            </h2>
+
+            {(settingsDraft.promoCodes || []).length === 0 ? (
+              <p className="text-xs text-[#5C534A] py-8 text-center">
+                Aucun code promo configuré pour l’instant.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#E5DDD0]">
+                {(settingsDraft.promoCodes || []).map((promo) => (
+                  <div key={promo.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-postal-mono font-bold text-sm text-[#1E1B18] select-all">
+                        {promo.code}
+                        <span className="ml-2 font-sans text-xs font-bold text-[#C83E4D]">
+                          {promo.discountType === 'percent'
+                            ? `−${promo.value}%`
+                            : `−${formatPriceCents(promo.value, currency)}`}
+                        </span>
+                      </p>
+                      <p className="text-xs text-[#5C534A] tabular-nums">
+                        {promo.description || 'Remise boutique'} · Utilisé {promo.usedCount || 0}
+                        {promo.maxUses ? `/${promo.maxUses}` : ''} fois
+                        {promo.minSubtotalCents
+                          ? ` · Min. ${formatPriceCents(promo.minSubtotalCents, currency)}`
+                          : ''}
+                        {promo.assignedCustomerEmail ? ` · Réservé à ${promo.assignedCustomerEmail}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextList = settingsDraft.promoCodes.map((p) =>
+                            p.id === promo.id ? { ...p, active: !p.active } : p
+                          );
+                          const next = { ...settingsDraft, promoCodes: nextList, updatedAt: Date.now() };
+                          setSettingsDraft(next);
+                          await onSaveSettings(next);
+                        }}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                          promo.active
+                            ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
+                            : 'bg-stone-100 text-[#5C534A] border-stone-200'
+                        }`}
+                      >
+                        {promo.active ? 'Actif' : 'Désactivé'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextList = settingsDraft.promoCodes.filter((p) => p.id !== promo.id);
+                          const next = { ...settingsDraft, promoCodes: nextList, updatedAt: Date.now() };
+                          setSettingsDraft(next);
+                          await onSaveSettings(next);
+                        }}
+                        className="p-2 text-[#8E8478] hover:text-[#C83E4D] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 6: SUMUP IMPORTER (REAL URL + CSV) & API CHECKLIST              */}
       {/* =================================================================== */}
       {activeTab === 'import' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* URL Importer */}
             <form
               onSubmit={handleAnalyzeSumupUrl}
               className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs"
@@ -2328,6 +2295,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
               </div>
             </form>
 
+            {/* CSV Importer */}
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
               <div className="flex items-center gap-2">
                 <Upload className="w-5 h-5 text-[#C83E4D]" />
@@ -2362,6 +2330,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             </div>
           )}
 
+          {/* Imported Drafts Preview */}
           {importedDrafts.length > 0 && (
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2412,9 +2381,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                       onChange={(e) =>
                         setImportedDrafts((prev) =>
                           prev.map((d, i) =>
-                            i === idx
-                              ? { ...d, category: e.target.value as ShopCollectionCategory }
-                              : d
+                            i === idx ? { ...d, category: e.target.value as ShopCollectionCategory } : d
                           )
                         )
                       }
@@ -2431,9 +2398,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                       onChange={(e) =>
                         setImportedDrafts((prev) =>
                           prev.map((d, i) =>
-                            i === idx
-                              ? { ...d, stock: Math.max(0, Number(e.target.value || 0)) }
-                              : d
+                            i === idx ? { ...d, stock: Math.max(0, Number(e.target.value || 0)) } : d
                           )
                         )
                       }
@@ -2454,66 +2419,104 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   Configuration Cloudflare Workers &amp; Paiement SumUp
                 </h2>
                 <p className="text-xs text-[#5C534A] mt-0.5">
-                  Paiements sécurisés sans repli automatique dangereux vers la production.
+                  Paiements sécurisés, clé secrète exclusivement côté serveur et environnement de test sans risque.
                 </p>
               </div>
               <span
                 className={`text-xs font-bold px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 ${
-                  sumupStatus.paymentMode === 'blocked'
-                    ? 'bg-rose-50 text-[#C83E4D] border border-rose-200'
-                    : sumupStatus.paymentMode === 'live'
+                  sumupStatus.testMode
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200'
+                    : sumupStatus.configured
                     ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
-                    : 'bg-amber-50 text-amber-900 border border-amber-200'
+                    : 'bg-stone-100 text-[#5C534A] border border-[#E5DDD0]'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>
-                  {sumupStatus.paymentMode === 'blocked'
-                    ? 'Bloqué (Config manquante)'
-                    : sumupStatus.paymentMode === 'live'
-                    ? 'Production Réelle Active'
-                    : 'Mode Simulation Test Actif'}
+                  {sumupStatus.testMode
+                    ? '🧪 Mode Test (Sandbox) Actif'
+                    : sumupStatus.configured
+                    ? '🟢 Mode Production Réel Actif'
+                    : '🟡 Secrets Cloudflare à renseigner'}
                 </span>
               </span>
             </div>
 
-            {sumupStatus.paymentMode === 'blocked' && sumupStatus.blockedReason && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-[#C83E4D]">
-                {sumupStatus.blockedReason}
-              </div>
-            )}
-
+            {/* Security & Isolation guarantee */}
             <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl text-xs space-y-2">
               <p className="font-bold text-[#1E1B18] flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#21463A]" />
-                <span>Garanties de sécurité et d’isolation :</span>
+                <span>Garanties de sécurité et d'isolation de votre boutique :</span>
               </p>
               <ul className="list-disc list-inside space-y-1 text-[#5C534A] leading-relaxed">
                 <li>
-                  <strong className="text-[#1E1B18]">Priorité absolue à SUMUP_TEST_MODE=true :</strong>{' '}
-                  Lorsque <code className="font-postal-mono font-bold">SUMUP_TEST_MODE=true</code>, même si une clé <code className="font-postal-mono">SUMUP_API_KEY</code> existe, aucune carte réelle n’est demandée ni débitée : le simulateur PAID / FAILED / CANCELLED s’exécute.
+                  <strong className="text-[#1E1B18]">Clé secrète 100% côté serveur :</strong> Votre clé secrète <code className="font-postal-mono font-bold text-[#1E1B18]">SUMUP_API_KEY</code> est stockée exclusivement dans les secrets Cloudflare Workers chiffrés. Elle n'apparaît <strong>jamais</strong> dans le navigateur du client, ni dans le code JavaScript public, ni dans le dépôt GitHub.
                 </li>
                 <li>
-                  <strong className="text-[#1E1B18]">Blocage strict sans repli silencieux :</strong>{' '}
-                  Si <code className="font-postal-mono">SUMUP_TEST_MODE</code> n’est ni <code className="font-postal-mono">true</code> ni <code className="font-postal-mono">false</code> (ou si la clé live manque en mode live), le paiement renvoie une erreur contrôlée HTTP 503 et n’expose jamais de faux widget carte.
+                  <strong className="text-[#1E1B18]">Boutique SumUp actuelle préservée :</strong> Votre boutique en ligne SumUp existante (<code className="font-postal-mono text-[#1E1B18]">stickyandkawaii.eu/produits</code>) et votre interface SumUp restent strictement inchangées et opérationnelles.
                 </li>
                 <li>
-                  <strong className="text-[#1E1B18]">Boutique SumUp actuelle préservée :</strong>{' '}
-                  <code className="font-postal-mono">stickyandkawaii.eu/produits</code> reste intacte.
+                  <strong className="text-[#1E1B18]">Environnement de test complet :</strong> Tant que <code className="font-postal-mono font-bold text-[#1E1B18]">SUMUP_TEST_MODE=true</code> (ou avant de renseigner votre clé), le paiement s'exécute en simulation sandbox (création de commande, calcul des frais de port et génération du reçu de test sans aucun débit carte réel).
                 </li>
               </ul>
             </div>
 
+            {/* Cloudflare Secrets Table */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#5C534A]">
+                Secrets à ajouter dans Cloudflare Workers
+              </h3>
+              <div className="overflow-x-auto border border-[#E5DDD0] rounded-xl text-xs">
+                <table className="w-full text-left">
+                  <thead className="bg-[#FAF7F2] text-[#5C534A] border-b border-[#E5DDD0]">
+                    <tr>
+                      <th className="p-3 font-semibold">Nom du secret</th>
+                      <th className="p-3 font-semibold">Valeur / Description</th>
+                      <th className="p-3 font-semibold">Rôle</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5DDD0] text-[#1E1B18]">
+                    <tr>
+                      <td className="p-3 font-postal-mono font-bold text-[#C83E4D]">SUMUP_TEST_MODE</td>
+                      <td className="p-3 font-postal-mono">true <span className="text-[#5C534A] font-sans">(ou false en production)</span></td>
+                      <td className="p-3 text-[#5C534A]">Active la simulation de commande sécurisée sans débit bancaire</td>
+                    </tr>
+                    <tr>
+                      <td className="p-3 font-postal-mono font-bold text-[#C83E4D]">SUMUP_API_KEY</td>
+                      <td className="p-3 font-postal-mono">sup_sk_... <span className="text-[#5C534A] font-sans">(votre clé secrète SumUp)</span></td>
+                      <td className="p-3 text-[#5C534A]">Autorise le serveur Cloudflare à initier les paiements auprès de SumUp</td>
+                    </tr>
+                    <tr>
+                      <td className="p-3 font-postal-mono font-bold text-[#C83E4D]">SUMUP_MERCHANT_CODE</td>
+                      <td className="p-3 font-postal-mono">MC... <span className="text-[#5C534A] font-sans">(code marchand à 8 caractères)</span></td>
+                      <td className="p-3 text-[#5C534A]">Identifie votre compte professionnel SumUp</td>
+                    </tr>
+                    <tr>
+                      <td className="p-3 font-postal-mono font-bold text-[#C83E4D]">SUMUP_CURRENCY</td>
+                      <td className="p-3 font-postal-mono">EUR</td>
+                      <td className="p-3 text-[#5C534A]">Devise de facturation par carte</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Quick CLI or Dashboard guide */}
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2 text-xs text-[#5C534A]">
-              <p className="font-semibold text-[#1E1B18]">Variables / Secrets Cloudflare Workers :</p>
+              <p className="font-semibold text-[#1E1B18]">
+                Comment les renseigner dans Cloudflare ?
+              </p>
+              <p>
+                <strong>Option 1 (Interface Cloudflare) :</strong> Rendez-vous sur votre tableau de bord Cloudflare → <em>Compute (Workers)</em> → Votre Worker → <em>Settings</em> → <em>Variables and Secrets</em> → <em>Add</em> (chochez <strong>Encrypt</strong> pour les secrets).
+              </p>
+              <p>
+                <strong>Option 2 (Terminal Wrangler) :</strong> Exécutez simplement :
+              </p>
               <pre className="bg-[#1E1B18] text-[#FAF7F2] p-3 rounded-lg font-postal-mono text-[11px] overflow-x-auto leading-relaxed">
-{`SUMUP_TEST_MODE=true
-SUMUP_API_KEY=sup_sk_...          (uniquement quand SUMUP_TEST_MODE=false)
-SUMUP_MERCHANT_CODE=MC...
-SUMUP_CURRENCY=EUR
-SHOP_SIGNING_SECRET=...           (HMAC quote checkout)
-SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS  (ou BREVO_API_KEY + SHOP_SENDER_EMAIL)
-FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY  (Cron relances horaires)`}
+{`npx wrangler secret put SUMUP_TEST_MODE
+npx wrangler secret put SUMUP_API_KEY
+npx wrangler secret put SUMUP_MERCHANT_CODE
+npx wrangler secret put SUMUP_CURRENCY`}
               </pre>
             </div>
           </div>
@@ -2521,179 +2524,90 @@ FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY  (Cron relanc
       )}
 
       {/* =================================================================== */}
-      {/* CONFIRMATION MODALS (NO window.confirm)                             */}
+      {/* TAB 7: FLASH SALES                                                  */}
       {/* =================================================================== */}
-      {confirmPurgeTestsModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
-              Purger toutes les commandes de test ?
-            </h3>
-            <p className="text-xs text-[#5C534A] leading-relaxed">
-              Vous allez supprimer définitivement {testOrdersCount} commande(s) Sandbox/Test. Les commandes réelles et vos stocks ne seront pas touchés.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmPurgeTestsModal(false)}
-                className="px-4 py-2 rounded-xl border border-[#D6CEC2] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={purgingTests}
-                onClick={handleConfirmPurgeTestOrders}
-                className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
-              >
-                {purgingTests ? 'Suppression…' : 'Confirmer la purge'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {activeTab === 'flash_sales' && (
+        <BVFlashSalesTab
+          products={products}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
       )}
 
-      {confirmDeleteSingleOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
-              Supprimer la commande test {confirmDeleteSingleOrder.orderNumber} ?
-            </h3>
-            <p className="text-xs text-[#5C534A]">
-              Cette action est définitive. Aucun stock ni chiffre d’affaires réel n’est affecté.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteSingleOrder(null)}
-                className="px-4 py-2 rounded-xl border border-[#D6CEC2] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (onDeleteOrder) {
-                    await onDeleteOrder(confirmDeleteSingleOrder.id);
-                    showToast(`Commande test ${confirmDeleteSingleOrder.orderNumber} supprimée.`);
-                  }
-                  setConfirmDeleteSingleOrder(null);
-                }}
-                className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
-              >
-                Supprimer
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* =================================================================== */}
+      {/* TAB 8: CUSTOMERS CRM                                                */}
+      {/* =================================================================== */}
+      {activeTab === 'customers' && (
+        <BVCustomersTab
+          customers={customers}
+          orders={orders}
+          newsletterSubscribers={newsletterSubscribers}
+          settings={settings}
+          onSaveCustomer={onSaveCustomer}
+          onOpenOrder={(orderId) => {
+            setActiveTab('orders');
+            setSelectedOrderId(orderId);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          showToast={showToast}
+        />
       )}
 
-      {confirmDeleteProd && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
-              Supprimer « {confirmDeleteProd.name} » ?
-            </h3>
-            <p className="text-xs text-[#5C534A]">
-              Le produit sera retiré de la boutique et de la base de données.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteProd(null)}
-                className="px-4 py-2 rounded-xl border border-[#D6CEC2] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await onDeleteProduct(confirmDeleteProd.id);
-                  setConfirmDeleteProd(null);
-                  showToast('Produit supprimé.');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
-              >
-                Confirmer la suppression
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* =================================================================== */}
+      {/* TAB 9: SUPPORT TICKETS (SAV / MESSAGES)                             */}
+      {/* =================================================================== */}
+      {activeTab === 'support' && (
+        <BVSupportTicketsTab
+          tickets={supportTickets}
+          settings={settings}
+          onSaveTicket={onSaveSupportTicket}
+          onDeleteTicket={onDeleteSupportTicket}
+          showToast={showToast}
+        />
       )}
 
-      {confirmDeletePromo && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
-              Supprimer le code promo {confirmDeletePromo.code} ?
-            </h3>
-            <p className="text-xs text-[#5C534A]">
-              Les clients ne pourront plus appliquer ce code lors du paiement.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeletePromo(null)}
-                className="px-4 py-2 rounded-xl border border-[#D6CEC2] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const nextList = settingsDraft.promoCodes.filter(
-                    (p) => p.id !== confirmDeletePromo.id
-                  );
-                  const next = { ...settingsDraft, promoCodes: nextList, updatedAt: Date.now() };
-                  setSettingsDraft(next);
-                  await onSaveSettings(next);
-                  setConfirmDeletePromo(null);
-                  showToast(`Code promo ${confirmDeletePromo.code} supprimé.`);
-                }}
-                className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
-              >
-                Supprimer
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* =================================================================== */}
+      {/* TAB 10: RETURNS & RETRACTIONS                                       */}
+      {/* =================================================================== */}
+      {activeTab === 'returns' && (
+        <BVReturnsTab
+          returnCases={returnCases}
+          orders={orders}
+          settings={settings}
+          onSaveReturnCase={onSaveReturnCase}
+          onOpenOrderRefund={(orderId) => {
+            const ord = orders.find((o) => o.id === orderId);
+            setActiveTab('orders');
+            setSelectedOrderId(orderId);
+            if (ord) openRefundModalForOrder(ord);
+          }}
+          showToast={showToast}
+        />
       )}
 
-      {promoUsageDetail && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] max-w-lg w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-3">
-              <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
-                Historique d’utilisation · {promoUsageDetail.code}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPromoUsageDetail(null)}
-                className="p-1.5 text-[#5C534A] hover:text-[#1E1B18] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="max-h-72 overflow-y-auto divide-y divide-[#E5DDD0] text-xs">
-              {(promoUsageDetail.usageHistory || []).map((u, i) => (
-                <div key={i} className="py-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-[#1E1B18]">{u.customerEmail}</p>
-                    <p className="text-[11px] text-[#5C534A] font-postal-mono">{u.orderNumber}</p>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <p className="font-bold text-[#21463A]">
-                      −{formatPriceCents(u.discountCents, currency)}
-                    </p>
-                    <p className="text-[11px] text-[#5C534A]">
-                      {new Date(u.usedAt).toLocaleDateString('fr-FR')}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      {/* =================================================================== */}
+      {/* TAB 11: NEWSLETTER                                                  */}
+      {/* =================================================================== */}
+      {activeTab === 'newsletter' && (
+        <BVNewsletterTab
+          subscribers={newsletterSubscribers}
+          settings={settings}
+          onSaveSubscriber={onSaveNewsletterSubscriber}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 12: CUSTOMIZABLE EMAILS, COMPANY INFO & LEGAL PAGES             */}
+      {/* =================================================================== */}
+      {activeTab === 'legal_emails' && (
+        <BVLegalAndEmailsTab
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
       )}
     </div>
   );
