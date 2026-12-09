@@ -1,0 +1,922 @@
+Je souhaite apporter une série d'améliorations importantes à ma boutique Sticky & Kawaii et à son Bureau de Vente (BV). Je regroupe volontairement toutes mes demandes afin de limiter le nombre de requêtes et la consommation de mes quotas.
+
+Analyse l'ensemble des modifications avant de commencer leur implémentation afin d'éviter les conflits entre les fonctionnalités. Réutilise au maximum les composants existants et ne reconstruis pas inutilement les fonctionnalités qui fonctionnent déjà.
+
+# 1. Présentation du catalogue sur la boutique
+
+- Réduire significativement la taille des images et des cartes produits.
+- Afficher au minimum quatre produits par ligne sur ordinateur, dans toutes les catégories et collections.
+- Adapter intelligemment le nombre de colonnes aux tablettes et aux smartphones.
+- Afficher une courte description sous chaque produit, en utilisant le champ résumé de la fiche produit.
+- Harmoniser la hauteur des cartes produits.
+- Conserver provisoirement la navigation actuelle : Tous les produits, Collections actuelles, Ancienne collection et Hors collection.
+- Conserver les filtres actuels concernant le stock, la mise en avant et la recherche.
+
+# 2. Présentation des fiches produits côté client
+
+- Réduire la taille de l'image principale, actuellement beaucoup trop grande.
+- Revoir les proportions et l'organisation générale de la fiche produit.
+- Présenter clairement le prix, les déclinaisons, la disponibilité, la description et le bouton d'ajout au panier.
+- Adapter automatiquement le prix et la disponibilité à la déclinaison sélectionnée.
+- Afficher correctement les descriptions enrichies.
+- Permettre d'agrandir les photographies en cliquant dessus.
+- Conserver une présentation cohérente avec l'identité graphique actuelle du site.
+
+# 3. Refonte complète de la création et de la modification des produits dans le BV
+
+L'interface actuelle est trop incomplète et doit être entièrement réorganisée.
+
+Lorsque je clique sur « Modifier » depuis le catalogue, la fiche produit doit s'ouvrir dans une véritable sous-page dédiée, occupant toute la largeur disponible. Le catalogue ne doit plus apparaître à côté.
+
+Prévoir :
+- Un bouton de retour au catalogue.
+- Une confirmation d'enregistrement beaucoup plus visible.
+- Un avertissement si je quitte la page sans enregistrer mes modifications.
+- Une indication claire en cas d'erreur d'enregistrement.
+- Une organisation ergonomique par sections.
+
+La fiche produit doit notamment comprendre :
+
+**Informations générales**
+- Nom du produit.
+- Catégorie.
+- Collection.
+- Résumé court destiné au catalogue.
+- Description complète.
+- Référence produit.
+
+**Images**
+- Image principale.
+- Galerie d'images complémentaires.
+- Gestion de l'ordre des images.
+- Texte alternatif SEO pour chaque image.
+
+**Tarification**
+- Prix de vente normal.
+- Gestion complète des promotions programmées.
+
+**Stock et livraison**
+- Quantité disponible.
+- Poids en grammes.
+- Gestion des déclinaisons.
+
+**Visibilité**
+- Produit publié ou non publié.
+- Produit mis en avant ou non.
+- Statut Nouveauté.
+- Date de fin éventuelle du statut Nouveauté.
+
+**Référencement SEO**
+- Ensemble des outils détaillés ci-dessous.
+
+Conserver toutes les informations et fonctionnalités utiles déjà présentes dans les fiches produits.
+
+# 4. Gestion avancée des déclinaisons
+
+Chaque déclinaison doit pouvoir disposer indépendamment de :
+
+- Son propre prix.
+- Son propre stock.
+- Son propre poids.
+- Sa propre référence SKU.
+- Sa propre image, si nécessaire.
+- Son propre prix promotionnel, si applicable.
+
+Le poids de la déclinaison sélectionnée doit être utilisé pour calculer les frais de livraison.
+
+Le stock doit être décompté sur la bonne déclinaison lors d'une commande réelle validée.
+
+Vérifier la cohérence de toutes ces informations entre le BV, la fiche produit, le panier, la commande et le paiement SumUp.
+
+# 5. Éditeur de description enrichi
+
+Remplacer le simple champ texte actuel par un véritable éditeur de texte enrichi.
+
+Il doit permettre :
+- Gras, italique et souligné.
+- Titres et sous-titres.
+- Listes à puces et numérotées.
+- Paragraphes et alignements.
+- Insertion de liens.
+- Annulation et rétablissement des modifications.
+
+La mise en forme doit être conservée et correctement affichée sur la fiche produit publique, sur ordinateur comme sur smartphone.
+
+Sécuriser le contenu enregistré afin d'empêcher l'injection de scripts malveillants.
+
+# 6. Assistant SEO intégré
+
+Créer un véritable outil d'analyse SEO directement dans la fiche produit, sur le principe de Yoast SEO ou Rank Math.
+
+Prévoir les champs suivants :
+- Mot-clé principal.
+- Mots-clés secondaires.
+- Titre SEO.
+- Méta-description.
+- Résumé court du produit.
+- URL personnalisable (slug).
+
+Ajouter :
+- Un aperçu du résultat dans Google.
+- Des compteurs de caractères.
+- Une analyse en temps réel du contenu.
+- Un score global d'optimisation SEO.
+- Des indicateurs verts, orange et rouges.
+- Des recommandations précises pour améliorer la description.
+
+L'analyse doit notamment vérifier :
+- La longueur de la description.
+- La longueur des phrases et des paragraphes.
+- La lisibilité du texte.
+- La présence du mot-clé principal dans le titre, la description, les sous-titres, l'URL et la méta-description.
+- La fréquence des mots-clés.
+- La structure de la description.
+- L'utilisation pertinente des titres et sous-titres.
+- La présence des textes alternatifs des images.
+- La longueur du titre SEO et de la méta-description.
+
+Les métadonnées doivent être réellement exploitables par les moteurs de recherche, et pas simplement enregistrées dans le BV.
+
+Prévoir également les données structurées Product de Schema.org lorsque les informations nécessaires sont disponibles.
+
+En cas de modification du slug d'un produit déjà publié, prévoir une gestion des anciennes URL afin d'éviter les liens cassés.
+
+L'analyse SEO doit fonctionner avec des algorithmes locaux autant que possible, sans consommer de requêtes Gemini ni nécessiter d'abonnement à un service externe.
+
+# 7. Gestion complète des promotions individuelles
+
+Actuellement, la fiche produit possède un champ « Ancien prix promo ». Lorsque je le renseigne, aucune modification visible n'apparaît sur la boutique.
+
+Identifier précisément l'origine de ce dysfonctionnement et remplacer ce système incomplet par une véritable gestion des promotions.
+
+Je dois pouvoir définir :
+- Le prix normal.
+- Le prix promotionnel ou le pourcentage de réduction.
+- La date et l'heure de début.
+- La date et l'heure de fin.
+- L'activation immédiate ou programmée de la promotion.
+- L'annulation anticipée de la promotion.
+
+Prévoir également les promotions spécifiques aux déclinaisons.
+
+Lorsqu'une promotion est active :
+- Afficher automatiquement le prix de référence barré.
+- Afficher clairement le prix promotionnel.
+- Afficher le bandeau Promotion sur l'image.
+- Appliquer le bon prix dans le panier et lors du paiement SumUp.
+
+À la fin de la promotion, le prix normal doit automatiquement être rétabli, sans intervention manuelle.
+
+Conserver un historique des prix et respecter les obligations applicables en France concernant l'affichage du prix de référence lors d'une réduction de prix, notamment la règle du prix le plus bas pratiqué au cours des 30 jours précédents lorsqu'elle s'applique.
+
+# 8. Ventes flash
+
+Créer un onglet « Ventes flash » dans le BV.
+
+Je dois pouvoir :
+- Créer plusieurs ventes flash.
+- Sélectionner un ou plusieurs produits.
+- Sélectionner une ou plusieurs catégories complètes.
+- Définir une réduction en pourcentage ou en euros.
+- Définir la date et l'heure de début.
+- Définir la date et l'heure de fin.
+- Programmer les ventes flash à l'avance.
+- Modifier ou annuler une vente flash.
+- Consulter les ventes flash à venir, actives et terminées.
+
+Les ventes flash doivent s'activer et se terminer automatiquement, même si je ne suis pas connectée au BV.
+
+Sur la boutique, prévoir un affichage spécifique avec un compte à rebours, le prix réduit et le bandeau Promotion.
+
+Utiliser le fuseau horaire Europe/Paris pour la programmation affichée dans le BV.
+
+Empêcher le cumul involontaire des promotions individuelles, des ventes flash et des autres réductions.
+
+Les calculs de prix doivent être vérifiés côté serveur, sans dépendre uniquement de l'heure ou des données du navigateur du client.
+
+Privilégier un fonctionnement compatible avec les offres gratuites de Firebase et Cloudflare, sans imposer de service payant supplémentaire.
+
+# 9. Bandeaux Nouveauté et Promotion
+
+Actuellement, la mention Nouveauté apparaît discrètement à côté du nom de la catégorie. Elle n'est pas suffisamment visible.
+
+Je souhaite deux bandeaux graphiques distincts, directement superposés aux images des produits :
+
+- NOUVEAUTÉ
+- PROMOTION
+
+Ils doivent être immédiatement visibles tout en respectant l'identité graphique de Sticky & Kawaii.
+
+Ces bandeaux doivent apparaître dans toutes les vues pertinentes du catalogue et des fiches produits.
+
+Je dois pouvoir activer ou désactiver manuellement le statut Nouveauté et, éventuellement, définir sa date de fin.
+
+Le bandeau Promotion doit s'afficher automatiquement lorsqu'une réduction applicable au produit est active.
+
+Règle impérative : un produit considéré comme nouveau ne peut jamais être en promotion.
+
+Si une vente flash concerne une catégorie entière, les produits ayant le statut Nouveauté doivent automatiquement être exclus de la réduction.
+
+Prévoir une vérification lors de la création d'une promotion afin de signaler les éventuels conflits.
+
+# 10. Stocks et frais de livraison
+
+Conserver le fonctionnement actuel de la gestion rapide des stocks, qui me convient.
+
+Conserver également :
+- La configuration actuelle des frais de livraison.
+- La possibilité d'offrir les frais de port à partir d'un montant d'achat déterminé.
+
+Adapter le calcul des frais de livraison pour prendre correctement en compte le poids individuel de chaque déclinaison et les quantités commandées.
+
+Ne pas reconstruire inutilement ces fonctionnalités.
+
+Vérifier qu'un produit ou une déclinaison en rupture de stock ne peut pas être commandé et que plusieurs commandes simultanées ne peuvent pas provoquer de stock négatif.
+
+# 11. Codes promotionnels personnalisés
+
+Compléter le système actuel de codes promotionnels.
+
+Je dois notamment pouvoir :
+- Créer des codes accessibles à tous les clients.
+- Attribuer un code promotionnel à un client spécifique.
+- Définir une date de début et une date d'expiration.
+- Limiter le nombre d'utilisations.
+- Définir éventuellement un montant minimum d'achat.
+- Consulter l'historique des utilisations.
+
+Un code réservé à un client ne doit jamais pouvoir être utilisé par un autre compte.
+
+La vérification des codes promotionnels doit être effectuée côté serveur.
+
+# 12. Création d'un fichier clients dans le BV
+
+Le BV dispose actuellement d'un onglet Commandes, mais il manque un véritable fichier clients.
+
+Créer un onglet « Clients » avec une liste consultable, une recherche, des filtres et un export CSV.
+
+Chaque fiche client doit comprendre :
+- Nom et prénom.
+- Adresse e-mail.
+- Coordonnées.
+- Adresses de livraison et de facturation.
+- Date d'inscription.
+- Historique des commandes.
+- Nombre de commandes.
+- Montant total des achats réellement payés.
+- Panier actif, lorsqu'il existe.
+- Historique des paniers abandonnés identifiables, dans le respect des autorisations applicables.
+- Codes promotionnels attribués.
+- Statut d'inscription à la newsletter.
+- Historique des relances envoyées.
+- Notes internes accessibles uniquement à l'administration.
+
+Relier correctement les clients à leurs commandes et éviter la création de doublons.
+
+Prévoir un accès direct à la fiche client depuis une commande dans le BV.
+
+# 13. Inscription et espace client
+
+Créer un véritable espace client sur le site, parfaitement intégré au graphisme existant.
+
+Prévoir :
+- Formulaire d'inscription.
+- Connexion et déconnexion.
+- Vérification de l'adresse e-mail.
+- Réinitialisation du mot de passe.
+- Modification des informations personnelles.
+- Gestion des adresses.
+- Historique des commandes.
+- Consultation du statut des commandes.
+- Conservation du panier entre plusieurs visites lorsque cela est possible.
+- Gestion des préférences de newsletter.
+
+Utiliser Firebase Authentication et sécuriser les données personnelles.
+
+Lors de la création d'un compte, proposer l'inscription à la newsletter via une case facultative, décochée par défaut.
+
+L'inscription à la newsletter ne doit pas être obligatoire pour créer un compte.
+
+# 14. Gestion de la newsletter
+
+Créer un onglet « Newsletter » dans le BV.
+
+Je dois pouvoir :
+- Consulter la liste des abonnés.
+- Consulter leur adresse e-mail et leur date d'inscription.
+- Connaître leur statut d'abonnement.
+- Rechercher et filtrer les abonnés.
+- Exporter les inscrits actifs au format CSV.
+- Gérer les désinscriptions.
+- Éviter les doublons.
+- Conserver la preuve du consentement.
+
+Permettre également aux visiteurs de s'inscrire à la newsletter sans créer de compte client.
+
+J'utilise actuellement Brevo pour mes newsletters. L'export doit donc être compatible avec son système d'importation de contacts.
+
+Prévoir éventuellement une connexion facultative à l'API Brevo, sans rendre cette connexion indispensable au fonctionnement de la boutique.
+
+En cas de connexion à Brevo, veiller à synchroniser également les désinscriptions et à ne jamais réabonner automatiquement une personne désinscrite.
+
+Respecter le RGPD, notamment concernant le consentement, la protection des données personnelles et la désinscription.
+
+# 15. Vérification complète du processus de commande et du paiement SumUp en mode Sandbox
+
+Ce point est prioritaire.
+
+J'ai effectué une tentative de commande sur la nouvelle boutique. Alors que le mode SUMUP_TEST_MODE=true est configuré dans Cloudflare, le formulaire me demande de renseigner mes coordonnées bancaires.
+
+Je souhaite que tu vérifies intégralement le fonctionnement du mode test et du processus de commande.
+
+**Configuration du paiement :**
+- Vérifier que la variable SUMUP_TEST_MODE est correctement récupérée depuis Cloudflare Workers.
+- Vérifier que sa valeur est correctement interprétée côté serveur.
+- Vérifier les variables SUMUP_API_KEY, SUMUP_MERCHANT_CODE et SUMUP_CURRENCY.
+- Déterminer si le système utilise réellement la Sandbox officielle de SumUp ou une simulation interne.
+- Vérifier qu'aucun paiement réel ne peut être déclenché en mode test.
+- Si la configuration du mode test est absente, invalide ou incompatible avec les identifiants utilisés, bloquer le paiement plutôt que de basculer automatiquement en mode réel.
+
+**Passage d'une commande de test :**
+- Permettre de tester une commande complète sans utiliser de véritables coordonnées bancaires.
+- Fournir les coordonnées bancaires de test officielles si la Sandbox SumUp est utilisée.
+- Expliquer clairement si des identifiants commerçants Sandbox distincts sont nécessaires.
+- Afficher un bandeau clairement visible « MODE TEST — Aucun débit bancaire » uniquement lorsque l'absence de débit réel est effectivement garantie.
+- Permettre de tester les paiements acceptés, refusés et annulés.
+- Vérifier les calculs du panier.
+- Vérifier l'application des promotions et des codes promotionnels.
+- Vérifier les frais de livraison et les seuils de gratuité.
+- Vérifier les quantités et les déclinaisons commandées.
+- Vérifier l'enregistrement des commandes dans le BV.
+- Vérifier la génération des confirmations et des récapitulatifs de commande.
+
+**Gestion des commandes de test dans le BV :**
+- Identifier clairement les commandes de test à l'aide d'un bandeau ou d'un statut spécifique.
+- Ajouter un filtre permettant de distinguer les commandes réelles des commandes de test.
+- Permettre de supprimer facilement les commandes de test.
+- Prévoir une confirmation avant leur suppression.
+- Exclure les commandes de test du chiffre d'affaires et des statistiques de vente réelles.
+- Exclure les commandes de test des statistiques d'achat des clients.
+- Empêcher les commandes de test de modifier définitivement les stocks réels.
+- Permettre néanmoins de tester le décompte des stocks dans un environnement isolé.
+- Empêcher les commandes de test de déclencher de véritables expéditions.
+- Empêcher les commandes de test de déclencher des relances commerciales réelles.
+- Identifier clairement les éventuels e-mails et documents générés comme étant des tests.
+
+**Sécurité des commandes réelles :**
+- Une commande réelle ne doit être considérée comme payée qu'après confirmation effective du paiement par l'API SumUp côté serveur.
+- Vérifier le montant, la devise et la référence de la transaction.
+- Empêcher la validation frauduleuse d'une commande depuis le navigateur.
+- Empêcher la création de commandes ou de paiements en double.
+- Vérifier la gestion des paiements refusés, annulés ou interrompus.
+- Ne pas décrémenter plusieurs fois le stock d'une même commande.
+- Ne pas enregistrer ni stocker les véritables coordonnées bancaires des clients dans Firebase ou dans mon application.
+- Utiliser exclusivement les solutions de paiement officielles et sécurisées de SumUp.
+
+Ne bascule surtout pas en mode production sans mon autorisation.
+
+À la fin, explique-moi précisément comment effectuer une commande de test complète, quelles informations utiliser et comment vérifier que le processus fonctionne correctement.
+
+# 16. Gestion et récupération des paniers abandonnés
+
+Créer un véritable système de suivi des paniers dans la boutique et un onglet « Paniers abandonnés » dans le BV.
+
+Je souhaite pouvoir consulter :
+- Les paniers actifs.
+- Les paniers abandonnés.
+- Les paniers ayant abouti à une commande.
+- Les paniers récupérés après une relance.
+- Les paniers expirés.
+
+Chaque panier doit comporter, lorsque les informations sont disponibles :
+- Un identifiant unique.
+- Le client associé.
+- Son adresse e-mail, si elle a été collectée légitimement.
+- La date de création du panier.
+- La date et l'heure de la dernière activité.
+- La liste des produits.
+- Les déclinaisons sélectionnées.
+- Les quantités.
+- La valeur totale du panier.
+- Les éventuels codes promotionnels utilisés.
+- L'étape à laquelle le client a interrompu sa commande.
+- Le statut du panier.
+- L'historique des relances.
+
+Prévoir un système de conservation des paniers permettant au client de retrouver ses articles lorsqu'il revient sur le site.
+
+Je dois pouvoir définir le délai d'inactivité à partir duquel un panier est considéré comme abandonné.
+
+Distinguer notamment :
+- Un visiteur ayant simplement ajouté des produits au panier.
+- Un client ayant commencé le processus de commande.
+- Un client ayant abandonné au moment de renseigner ses informations.
+- Un client ayant abandonné au moment du paiement.
+- Un paiement échoué ou annulé.
+- Une commande dont le paiement est encore en cours de vérification.
+
+Les paniers anonymes doivent pouvoir être comptabilisés statistiquement lorsque cela est autorisé, même lorsqu'aucune relance par e-mail n'est possible.
+
+Prévoir une recherche, des filtres par date, statut, client et montant ainsi qu'un export CSV.
+
+# 17. Relances manuelles et automatiques des paniers abandonnés
+
+Je veux pouvoir récupérer les paniers abandonnés grâce à des relances par e-mail.
+
+Un système d'envoi d'e-mails existe déjà dans mon application, notamment pour le formulaire de contact. Analyse ce fonctionnement et réutilise-le s'il est adapté aux envois commerciaux automatisés.
+
+Ne développe pas inutilement un nouveau système d'envoi d'e-mails et ne m'impose pas de nouvel abonnement.
+
+**Relances manuelles**
+
+Depuis un panier abandonné, je dois pouvoir :
+- Consulter son contenu.
+- Envoyer un e-mail de relance au client lorsque cet envoi est autorisé.
+- Personnaliser l'objet et le contenu du message.
+- Utiliser un modèle d'e-mail existant.
+- Ajouter éventuellement un code promotionnel.
+- Consulter les relances déjà effectuées.
+
+**Relances automatiques**
+
+Créer une interface permettant de programmer plusieurs relances successives.
+
+Pour chaque relance, je dois pouvoir définir :
+- Son nom.
+- Son activation ou sa désactivation.
+- Le délai après l'abandon du panier.
+- L'objet de l'e-mail.
+- Le contenu de l'e-mail.
+- Les conditions d'envoi.
+- Un éventuel montant minimum du panier.
+- Un éventuel code promotionnel.
+- Le nombre maximal de relances autorisées.
+
+Par exemple :
+- Première relance après 2 heures.
+- Deuxième relance après 24 heures.
+- Dernière relance après 3 jours, éventuellement accompagnée d'un avantage commercial.
+
+Ces délais sont uniquement des exemples. Je dois pouvoir les modifier librement depuis le BV.
+
+**Modèles d'e-mails**
+
+Prévoir un éditeur permettant de personnaliser les e-mails et d'insérer des variables dynamiques :
+- Prénom du client.
+- Nom du client.
+- Liste des produits abandonnés.
+- Images des produits.
+- Montant du panier.
+- Code promotionnel.
+- Lien permettant de récupérer le panier.
+- Lien de désinscription ou d'opposition aux relances.
+
+Les e-mails doivent respecter l'identité graphique de Sticky & Kawaii.
+
+Prévoir un aperçu avant envoi et la possibilité de m'envoyer un e-mail de test.
+
+**Règles de fonctionnement**
+
+- Les relances doivent fonctionner automatiquement, même lorsque je ne suis pas connectée au BV.
+- Arrêter immédiatement les relances lorsqu'une commande correspondante a été validée.
+- Ne pas relancer un panier dont le paiement est encore en cours de vérification.
+- Ne jamais envoyer plusieurs fois la même relance.
+- Annuler ou reprogrammer correctement les relances lorsque le client reprend son panier.
+- Vérifier la disponibilité des produits.
+- Recalculer les prix et les promotions lors de la récupération du panier.
+- Ne pas garantir un ancien prix promotionnel si la promotion est terminée.
+- Sécuriser les liens de récupération des paniers pour qu'ils ne donnent pas accès aux données personnelles d'un autre client.
+- Respecter les préférences et autorisations de communication du client.
+- Ne pas considérer automatiquement la simple saisie d'une adresse e-mail comme une autorisation de prospection.
+- Respecter le RGPD et les règles applicables aux communications commerciales.
+- Prévoir un mécanisme de désinscription ou d'opposition aux relances.
+
+Étudier la possibilité d'utiliser les tâches planifiées Cloudflare Workers (Cron Triggers) pour gérer les relances automatiques, en tenant compte des limites de mon offre gratuite.
+
+Toute modification de configuration nécessaire doit m'être clairement signalée.
+
+# 18. Tableau de bord général des statistiques
+
+Créer un véritable tableau de bord « Statistiques » dans le BV, avec des indicateurs, des graphiques et des tableaux détaillés.
+
+Je souhaite disposer de statistiques complètes sur les visites, les ventes, les produits, les clients, les paniers et les relances.
+
+Prévoir les périodes suivantes :
+- Aujourd'hui.
+- Hier.
+- 7 derniers jours.
+- 30 derniers jours.
+- Cette semaine.
+- Ce mois-ci.
+- Mois précédent.
+- Cette année.
+- Période personnalisée.
+
+Permettre de comparer les résultats avec la période précédente et avec la même période de l'année précédente lorsque les données sont disponibles.
+
+Afficher les évolutions en pourcentage et permettre un export CSV des statistiques.
+
+# 19. Statistiques de fréquentation du site
+
+Je souhaite connaître précisément la fréquentation de mon site et comprendre le comportement des visiteurs.
+
+Prévoir les indicateurs suivants :
+
+**Audience**
+- Nombre de visiteurs uniques mesurables.
+- Nombre total de visites ou sessions.
+- Nombre de pages consultées.
+- Nombre de nouveaux visiteurs.
+- Nombre de visiteurs récurrents.
+- Nombre de visiteurs par jour, semaine et mois.
+- Répartition des visites par jour et par heure.
+- Durée moyenne des sessions.
+- Temps moyen passé sur les pages.
+- Nombre moyen de pages consultées par visite.
+- Taux d'engagement et taux de rebond, avec une définition claire de leur méthode de calcul.
+
+**Provenance des visiteurs**
+- Accès directs.
+- Moteurs de recherche.
+- Google.
+- TikTok.
+- Facebook.
+- Instagram.
+- Patreon.
+- Newsletter.
+- Autres sites référents.
+- Campagnes publicitaires ou promotionnelles.
+
+Gérer les paramètres UTM afin de pouvoir identifier précisément les liens, les publications et les campagnes ayant généré des visites.
+
+Distinguer les visites provenant d'une source connue de celles dont la provenance ne peut pas être déterminée.
+
+**Informations techniques**
+- Ordinateur, smartphone ou tablette.
+- Navigateur utilisé.
+- Système d'exploitation.
+- Pays d'origine approximatif, lorsque cette information est disponible et que sa collecte est autorisée.
+
+**Comportement des visiteurs**
+- Pages les plus consultées.
+- Pages d'entrée sur le site.
+- Pages de sortie.
+- Parcours de navigation agrégés.
+- Produits les plus consultés.
+- Catégories les plus consultées.
+- Collections les plus consultées.
+- Recherches effectuées dans la boutique.
+- Recherches ne donnant aucun résultat.
+- Clics sur les boutons importants.
+- Ajouts aux favoris, si cette fonctionnalité existe.
+- Ajouts au panier.
+
+Prévoir une distinction entre les statistiques de la boutique, de l'accueil et des autres espaces de Sticky & Kawaii, notamment le Salon des Jeux.
+
+Ne pas modifier le fonctionnement de ces espaces pour les besoins des statistiques.
+
+Pour chaque indicateur, expliquer brièvement ce qui est réellement mesuré. Ne pas présenter des estimations comme des données exactes, notamment concernant la durée des visites et le nombre de visiteurs uniques.
+
+# 20. Statistiques des ventes et des produits
+
+Créer une section dédiée aux performances commerciales.
+
+Je souhaite pouvoir consulter :
+- Chiffre d'affaires.
+- Nombre de commandes.
+- Nombre d'articles vendus.
+- Panier moyen.
+- Taux de conversion.
+- Montant total des réductions accordées.
+- Montant des frais de livraison facturés.
+- Montant des remboursements, lorsque cette information est disponible.
+- Chiffre d'affaires par jour, semaine, mois et année.
+- Chiffre d'affaires par catégorie.
+- Chiffre d'affaires par collection.
+- Chiffre d'affaires par produit et déclinaison.
+- Produits les plus vendus.
+- Produits les moins vendus.
+- Produits les plus consultés.
+- Produits souvent consultés mais rarement achetés.
+- Produits fréquemment ajoutés au panier mais non achetés.
+- Produits en rupture de stock.
+- Performances des promotions.
+- Performances des ventes flash.
+- Performances des codes promotionnels.
+
+Distinguer clairement les commandes payées, annulées, remboursées et en attente.
+
+Les commandes de test ne doivent jamais être incluses dans les statistiques commerciales réelles.
+
+# 21. Statistiques des paniers et tunnel de conversion
+
+Créer une section permettant de comprendre à quel moment les visiteurs abandonnent leur achat.
+
+Je souhaite visualiser le tunnel de conversion :
+
+1. Visite du site.
+2. Consultation d'un produit.
+3. Ajout au panier.
+4. Consultation du panier.
+5. Début de commande.
+6. Renseignement des informations de livraison.
+7. Accès au paiement.
+8. Paiement validé.
+
+Pour chaque étape, afficher le nombre de visiteurs ou de sessions concernés et le pourcentage de passage à l'étape suivante, en utilisant une méthode de calcul cohérente.
+
+Prévoir également :
+- Nombre de paniers créés.
+- Nombre de paniers actifs.
+- Nombre de paniers abandonnés.
+- Nombre de paniers convertis en commandes.
+- Taux d'abandon des paniers.
+- Valeur totale des paniers abandonnés.
+- Valeur moyenne des paniers abandonnés.
+- Produits les plus fréquemment abandonnés.
+- Étapes les plus fréquemment abandonnées.
+- Nombre de paniers récupérés.
+- Taux de récupération.
+- Chiffre d'affaires effectivement récupéré.
+
+Permettre de filtrer ces statistiques par période, produit, collection, catégorie, source de trafic et type d'appareil lorsque les données disponibles le permettent.
+
+# 22. Statistiques des relances automatiques
+
+Je souhaite pouvoir mesurer l'efficacité de mes relances de paniers abandonnés.
+
+Afficher notamment :
+- Nombre de relances programmées.
+- Nombre de relances envoyées.
+- Nombre de relances annulées.
+- Nombre d'erreurs d'envoi.
+- Nombre d'e-mails délivrés, si cette information est disponible.
+- Taux d'ouverture, si cette mesure est disponible et autorisée.
+- Taux de clic.
+- Nombre de paniers récupérés après une relance.
+- Nombre de commandes réellement générées.
+- Chiffre d'affaires récupéré.
+- Montant des éventuelles réductions accordées.
+- Performances de chaque modèle d'e-mail.
+- Performances de chaque délai de relance.
+
+Prévoir un historique détaillé des envois et de leurs statuts.
+
+Ne pas afficher de fausses statistiques d'ouverture, de délivrabilité ou de clic si le système d'envoi actuel ne permet pas de les mesurer.
+
+Prévoir une méthode d'attribution cohérente pour éviter de comptabiliser plusieurs fois une même commande dans le chiffre d'affaires récupéré.
+
+# 23. Statistiques clients et fidélisation
+
+Compléter le tableau de bord avec des indicateurs concernant les clients :
+
+- Nombre total de clients.
+- Nombre de nouveaux clients par période.
+- Nombre de clients ayant déjà commandé.
+- Nombre de clients récurrents.
+- Taux de réachat.
+- Nombre moyen de commandes par client.
+- Montant moyen dépensé par client.
+- Clients les plus fidèles.
+- Clients inactifs depuis une durée déterminée.
+- Nombre d'inscriptions à la newsletter.
+- Évolution du nombre d'abonnés.
+- Nombre de désinscriptions.
+
+Permettre d'accéder aux fiches clients correspondantes lorsque cela est pertinent et réservé à l'administration.
+
+# 24. Présentation du tableau de bord statistique
+
+Le tableau de bord doit être agréable à consulter et facile à comprendre.
+
+Prévoir :
+- Des cartes de synthèse avec les indicateurs principaux.
+- Des graphiques d'évolution.
+- Des graphiques de répartition.
+- Des tableaux détaillés.
+- Des filtres de période communs.
+- Des comparaisons entre périodes.
+- Des liens permettant d'accéder aux données détaillées.
+
+Sur la page principale du BV, afficher notamment :
+- Visiteurs du jour.
+- Commandes du jour.
+- Chiffre d'affaires du jour.
+- Panier moyen.
+- Taux de conversion.
+- Paniers abandonnés.
+- Valeur des paniers abandonnés.
+- Chiffre d'affaires récupéré grâce aux relances.
+- Commandes à traiter.
+- Alertes de stock.
+
+Les graphiques doivent être lisibles et adaptés aux ordinateurs comme aux smartphones.
+
+# 25. Collecte des statistiques, confidentialité et optimisation des quotas
+
+Les statistiques doivent provenir de véritables données collectées sur le site.
+
+Ne pas créer de données fictives pour donner l'impression que le tableau de bord fonctionne.
+
+Prévoir une collecte fiable des événements importants, notamment :
+- Consultation d'une page.
+- Consultation d'un produit.
+- Ajout ou retrait d'un produit du panier.
+- Modification d'une quantité.
+- Début de commande.
+- Abandon de panier.
+- Paiement validé.
+- Inscription client.
+- Inscription à la newsletter.
+- Récupération d'un panier après une relance.
+
+Respecter le RGPD et les règles applicables à la mesure d'audience, au suivi des visiteurs et aux traceurs.
+
+- Mettre en place une gestion appropriée du consentement lorsque celui-ci est nécessaire.
+- Ne pas déclencher de traceurs soumis au consentement avant son obtention.
+- Permettre aux visiteurs de modifier leurs préférences.
+- Limiter la collecte des données personnelles.
+- Privilégier les statistiques agrégées.
+- Ne pas utiliser de techniques de fingerprinting pour identifier les visiteurs.
+- Définir une durée de conservation des données.
+- Protéger les statistiques et les informations clients contre les accès non autorisés.
+- Exclure autant que possible mes propres visites administratives, les robots et les tests.
+- Ne pas envoyer de données personnelles à des services externes non nécessaires.
+
+Je souhaite rester sur les offres gratuites de Firebase et Cloudflare.
+
+Il faut donc optimiser particulièrement la collecte statistique :
+- Éviter les écritures Firebase inutiles.
+- Regrouper les événements lorsque cela est pertinent.
+- Utiliser des données préagrégées pour les statistiques quotidiennes et mensuelles.
+- Éviter de relire l'intégralité des événements à chaque ouverture du BV.
+- Prévoir une stratégie de conservation et de suppression des anciennes données détaillées.
+- Éviter les requêtes répétitives et les tâches planifiées excessivement fréquentes.
+- Expliquer les limites éventuelles de la solution gratuite retenue.
+
+Étudier les fonctionnalités statistiques déjà disponibles dans Cloudflare et leur éventuelle réutilisation, sans imposer de nouvelle offre payante.
+
+# 26. Contraintes techniques impératives
+
+Toutes ces modifications doivent être réalisées dans mon application existante.
+
+- Conserver mon dépôt GitHub actuel.
+- Conserver mon hébergement Cloudflare Workers.
+- Conserver mon projet Firebase.
+- Conserver le paiement SumUp.
+- Conserver le mode test du paiement actuellement configuré.
+- Conserver les variables et secrets Cloudflare existants.
+- Réutiliser le système d'envoi d'e-mails existant lorsqu'il est adapté.
+- Ne jamais exposer les clés API ou les secrets dans le navigateur ou sur GitHub.
+- Ne pas utiliser Stripe.
+- Ne pas créer de nouvelle application.
+- Ne pas imposer de nouvel abonnement payant.
+- Ne pas supprimer les produits, commandes ou données existantes.
+- Prévoir une compatibilité avec les anciens produits ne possédant pas encore les nouveaux champs.
+- Ne pas créer de produits ou de clients fictifs dans la base de production.
+
+Optimiser les lectures et écritures Firebase ainsi que les requêtes Cloudflare afin de limiter la consommation des quotas gratuits.
+
+Mettre à jour les règles de sécurité Firebase si nécessaire, en conservant toutes les autorisations indispensables aux fonctionnalités déjà existantes.
+
+Les prix, promotions, stocks, droits administrateurs, statuts de paiement et statistiques commerciales ne doivent jamais pouvoir être modifiés librement depuis le navigateur d'un client.
+
+Prévoir une séparation stricte entre les autorisations des visiteurs, des clients connectés et des administrateurs.
+
+# 27. Préservation du site actuel
+
+Ne modifie surtout pas :
+- L'identité graphique générale de Sticky & Kawaii.
+- La page d'accueil.
+- Le Salon des Jeux.
+- Le blog.
+- Le Club Sticky.
+- Les fonctionnalités existantes sans rapport avec ces demandes.
+- Le routage actuellement fonctionnel.
+- Les domaines et sous-domaines.
+- Les DNS.
+- Les règles et routes Cloudflare.
+- Les liens vers ma boutique SumUp actuelle, tant que la nouvelle boutique n'a pas été intégralement testée et validée.
+
+Nous avons déjà rencontré de nombreux problèmes de routage. Il est donc impératif de préserver le fonctionnement actuel.
+
+La nouvelle boutique doit conserver exactement la même identité visuelle que le reste du site.
+
+# 28. Vérifications finales
+
+Avant de considérer le travail comme terminé, effectuer les vérifications suivantes :
+
+**Catalogue et produits**
+- Affichage de quatre produits par ligne sur ordinateur.
+- Affichage adapté sur smartphone.
+- Taille des images.
+- Affichage des résumés.
+- Création, modification et enregistrement des produits.
+- Fonctionnement de la nouvelle sous-page de modification.
+- Confirmation visible de l'enregistrement.
+- Gestion des déclinaisons et de leurs différents prix, poids et stocks.
+- Affichage des descriptions enrichies.
+- Référencement SEO et métadonnées.
+
+**Promotions**
+- Promotions immédiates et programmées.
+- Ventes flash individuelles et par catégorie.
+- Activation et désactivation automatiques.
+- Bandeaux Nouveauté et Promotion.
+- Exclusion des nouveautés des promotions.
+- Codes promotionnels réservés à certains clients.
+
+**Clients et newsletter**
+- Création de comptes clients.
+- Connexion et réinitialisation du mot de passe.
+- Fonctionnement du fichier clients.
+- Liaison entre les clients et leurs commandes.
+- Consentement à la newsletter.
+- Inscription et désinscription.
+- Export CSV compatible avec Brevo.
+
+**Commandes et paiement**
+- Fonctionnement du panier.
+- Calcul des frais de livraison.
+- Cohérence des prix et des réductions.
+- Fonctionnement effectif du mode Sandbox.
+- Simulation de paiements acceptés, refusés et annulés.
+- Enregistrement et identification des commandes de test.
+- Séparation des commandes de test et des commandes réelles.
+- Sécurité des paiements SumUp.
+- Cohérence des stocks.
+- Absence de débit bancaire réel en mode test.
+
+**Paniers abandonnés et relances**
+- Conservation des paniers.
+- Détection des paniers abandonnés.
+- Enregistrement des informations disponibles.
+- Relances manuelles.
+- Programmation des relances automatiques.
+- Fonctionnement du système d'envoi d'e-mails.
+- Personnalisation des modèles.
+- Récupération du panier depuis un e-mail.
+- Arrêt automatique des relances après une commande.
+- Respect des consentements et oppositions.
+- Absence de relances en double.
+- Absence de véritables relances lors des tests.
+
+**Statistiques**
+- Collecte réelle des événements.
+- Statistiques de fréquentation.
+- Sources de trafic.
+- Temps passé sur le site.
+- Pages et produits consultés.
+- Statistiques des ventes.
+- Tunnel de conversion.
+- Statistiques des paniers abandonnés.
+- Statistiques des relances.
+- Comparaison des périodes.
+- Export des données.
+- Exclusion des commandes de test.
+- Respect des consentements.
+- Optimisation de la consommation Firebase et Cloudflare.
+
+**Absence de régression**
+- Page d'accueil.
+- Salon des Jeux.
+- Blog.
+- Club Sticky.
+- Navigation générale.
+- Liens du menu et du pied de page.
+- Fonctionnement de la boutique SumUp actuelle.
+- Fonctionnalités existantes du BV.
+
+# 29. Consignes générales de réalisation
+
+Ne te contente pas de créer des boutons ou des interfaces visuelles : toutes les fonctionnalités doivent réellement fonctionner, enregistrer leurs données et communiquer correctement avec la base de données.
+
+Analyse d'abord l'architecture existante, puis réalise les modifications par blocs cohérents, au cours de cette même demande, en réutilisant au maximum les composants existants.
+
+Traite en priorité la sécurité du paiement et le fonctionnement du mode Sandbox.
+
+Ensuite, privilégie la cohérence des fiches produits, des prix, des déclinaisons, des stocks et des commandes avant de développer les fonctionnalités statistiques et commerciales qui dépendent de ces données.
+
+Ne modifie pas inutilement des fichiers qui ne sont pas concernés par les demandes.
+
+Évite les dépendances et bibliothèques supplémentaires lorsqu'elles ne sont pas indispensables.
+
+Si une fonctionnalité ne peut pas être réalisée correctement avec l'architecture actuelle ou les offres gratuites utilisées, explique-le clairement plutôt que de créer une simulation trompeuse ou une fonctionnalité incomplète.
+
+Si l'ensemble du cahier des charges dépasse tes capacités d'exécution dans cette requête, termine des blocs fonctionnels cohérents et indique précisément ce qui reste à faire. Ne laisse pas volontairement l'application dans un état inutilisable.
+
+À la fin, fournis-moi un récapitulatif précis comprenant :
+- Les modifications réalisées.
+- Les fichiers modifiés.
+- Les fonctionnalités réellement opérationnelles.
+- Les tests effectivement réalisés et leurs résultats.
+- Les éventuels problèmes rencontrés.
+- Les fonctionnalités restant à terminer.
+- Les manipulations manuelles nécessaires dans Firebase ou Cloudflare.
+- Les éventuelles nouvelles variables d'environnement nécessaires.
+- Les éventuelles tâches planifiées à configurer.
+- La procédure exacte pour effectuer une commande de test.
+- La procédure pour tester les relances de paniers abandonnés.
+- Les limites éventuelles liées aux offres gratuites.
+
+Ne considère pas une fonctionnalité comme validée si elle n'a pas réellement été testée.

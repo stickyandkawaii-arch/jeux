@@ -46,9 +46,21 @@ export const Footer: React.FC<FooterProps> = ({ onAdminClick }) => {
           ))}
         </nav>
 
-        {/* COPYRIGHT & DISCREET ADMIN ACCESS */}
+        {/* COPYRIGHT & DISCREET ADMIN / COOKIE PREFERENCES ACCESS */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-stone-500 font-medium">
           <span>© Sticky and kawaii 2026</span>
+          <span className="hidden sm:inline text-stone-400">•</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined' && (window as any).__onOpenCookiePreferences) {
+                (window as any).__onOpenCookiePreferences();
+              }
+            }}
+            className="text-[11px] text-stone-500 hover:text-purple-700 hover:underline cursor-pointer"
+          >
+            Préférences cookies
+          </button>
           {onAdminClick && (
             <>
               <span className="hidden sm:inline text-stone-400">•</span>

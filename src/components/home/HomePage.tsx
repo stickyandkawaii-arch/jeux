@@ -111,12 +111,37 @@ const isCoreSectionId = (id: string): id is HomeBaseBlockType =>
 
 const HOME_SCHEDULES_BLOCK_ID = '__home_schedules';
 
+const inferCustomBlockType = (
+  b?: Partial<HomeCustomBlock> | null
+): HomeBaseBlockType | null => {
+  if (!b || !b.id || b.id === HOME_SCHEDULES_BLOCK_ID || b.id.startsWith('__')) {
+    return null;
+  }
+  if (b.type && isCoreSectionId(b.type)) {
+    return b.type;
+  }
+  const idLower = String(b.id).toLowerCase();
+  for (const coreId of CORE_SECTION_IDS) {
+    if (idLower === coreId || idLower.startsWith(`${coreId}-`) || idLower.startsWith(`${coreId}_copy`)) {
+      return coreId;
+    }
+  }
+  if (b.heroTitle !== undefined || b.heroSubtitle !== undefined) return 'hero';
+  if (b.products !== undefined || b.vitrineTitle !== undefined) return 'vitrine';
+  if (b.noveltiesProducts !== undefined || b.noveltiesTitle !== undefined) return 'novelties';
+  if (b.clubFormulas !== undefined || b.clubFormulasTitle !== undefined) return 'club_formulas';
+  if (b.adventBlockTitle !== undefined || b.adventBlockBadge !== undefined) return 'advent';
+  if (b.pillars !== undefined || b.pillarsTitle !== undefined) return 'pillars';
+  if (b.universeCards !== undefined || b.spacesTitle !== undefined) return 'universes';
+  return null;
+};
+
 const ensureHomeOrder = (
   rawOrder?: HomeSectionId[],
   customBlocks?: HomeCustomBlock[]
 ): HomeSectionId[] => {
   const realCustomBlocks = (customBlocks || []).filter(
-    (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+    (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID && inferCustomBlockType(b) !== null
   );
   const validIds = new Set<string>([
     ...DEFAULT_HOME_SECTION_ORDER,
@@ -165,7 +190,7 @@ const ensureHomeHidden = (
   const validIds = new Set<string>([
     ...DEFAULT_HOME_SECTION_ORDER,
     ...(customBlocks || [])
-      .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
+      .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID && inferCustomBlockType(b) !== null)
       .map((b) => b.id),
   ]);
   return rawHidden.filter((id) => validIds.has(id));
@@ -1616,10 +1641,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     customBlock?: HomeCustomBlock;
     label: string;
   } | null => {
-    if (secId === HOME_SCHEDULES_BLOCK_ID) return null;
+    if (!secId || secId === HOME_SCHEDULES_BLOCK_ID || secId.startsWith('__')) {
+      return null;
+    }
     if (secId === 'club_formulas') {
       const foundClub = (source.customBlocks || []).find(
-        (b) => b.id === 'club_formulas'
+        (b) => b?.id === 'club_formulas'
       );
       return {
         type: 'club_formulas',
@@ -1637,15 +1664,20 @@ export const HomePage: React.FC<HomePageProps> = ({
       };
     }
     if (isCoreSectionId(secId)) {
+      const coreMeta = SECTION_META[secId];
+      if (!coreMeta) return null;
       return {
         type: secId,
         isDuplicate: false,
-        label: SECTION_META[secId].label,
+        label: coreMeta.label,
       };
     }
-    const found = (source.customBlocks || []).find((b) => b.id === secId);
+    const found = (source.customBlocks || []).find((b) => b?.id === secId);
     if (!found) return null;
-    const baseMeta = SECTION_META[found.type];
+    const resolvedType = inferCustomBlockType(found);
+    if (!resolvedType) return null;
+    const baseMeta = SECTION_META[resolvedType];
+    if (!baseMeta || !baseMeta.label) return null;
     const titleHint =
       found.adminLabel ||
       found.heroTitle ||
@@ -1659,9 +1691,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     const shortTitle =
       titleHint.length > 34 ? `${titleHint.slice(0, 34)}…` : titleHint;
     return {
-      type: found.type,
+      type: resolvedType,
       isDuplicate: true,
-      customBlock: found,
+      customBlock: found.type === resolvedType ? found : { ...found, type: resolvedType },
       label: shortTitle
         ? `${baseMeta.label.split(' (')[0]} · ${shortTitle}`
         : `${baseMeta.label.split(' (')[0]} (Copie)`,
@@ -6205,6 +6237,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               const info = resolveBlockTypeAndData(secId, draft);
               if (!info) return null;
               const baseMeta = SECTION_META[info.type];
+              if (!baseMeta) return null;
               const isHidden = draftHiddenSet.has(secId);
               const scheduleTs = draftSchedules[secId];
               const isCollapsed = Boolean(collapsedEditors[secId]);

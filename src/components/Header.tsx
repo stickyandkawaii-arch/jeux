@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Mail } from 'lucide-react';
+import { Users, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Mail, ShieldCheck } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
@@ -73,6 +73,24 @@ export const Header: React.FC<HeaderProps> = ({
         <Users className="w-3.5 h-3.5 text-[#FF758F]" />
         <span>{isCreator ? 'Historique & Membres' : 'Mes Parties & Succès'}</span>
       </button>
+
+      {isCreator && (
+        <button
+          type="button"
+          onClick={() => {
+            setShowAccountMenu(false);
+            if ((window as any).__onOpenShopBV) {
+              (window as any).__onOpenShopBV();
+            } else {
+              window.location.hash = '#bv';
+            }
+          }}
+          className="w-full text-left px-3 py-2 text-xs font-bold text-[#6E3B63] hover:bg-purple-50 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-[#532989]" />
+          <span>Bureau de Vente (BV)</span>
+        </button>
+      )}
 
       {isCreator && onManualCloudSync && (
         <div className="bg-purple-50/70 border border-purple-100 rounded-xl p-2.5 space-y-2">

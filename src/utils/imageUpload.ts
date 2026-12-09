@@ -1,8 +1,16 @@
 export function compressImageFileToDataUrl(
   file: File,
-  maxDimension: number = 1400,
-  quality: number = 0.86
+  maxDimensionOrOpts: number | { maxDimension?: number; quality?: number } = 1400,
+  qualityArg: number = 0.86
 ): Promise<string> {
+  const maxDimension =
+    typeof maxDimensionOrOpts === 'number'
+      ? maxDimensionOrOpts
+      : maxDimensionOrOpts.maxDimension ?? 1400;
+  const quality =
+    typeof maxDimensionOrOpts === 'number'
+      ? qualityArg
+      : maxDimensionOrOpts.quality ?? qualityArg;
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));

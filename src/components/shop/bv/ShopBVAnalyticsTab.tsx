@@ -1,0 +1,749 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Download,
+  HelpCircle,
+  Package,
+  ShoppingCart,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import {
+  ShopAnalyticsDailyDoc,
+  ShopCartRecord,
+  ShopCustomerProfile,
+  ShopFlashSale,
+  ShopNewsletterSubscriber,
+  ShopOrder,
+  ShopProduct,
+  ShopReminderLog,
+} from '../../../types';
+import { SHOP_CATEGORY_LABELS, formatPriceCents } from '../../../data/defaultShopSettings';
+import { getParisDateKey } from '../../../utils/shopAnalytics';
+import { getEffectiveProductStock } from '../../../data/defaultShopSettings';
+
+export type StatsPeriodPreset =
+  | 'today'
+  | 'yesterday'
+  | 'last7'
+  | 'last30'
+  | 'this_week'
+  | 'this_month'
+  | 'prev_month'
+  | 'this_year'
+  | 'custom';
+
+interface ShopBVAnalyticsTabProps {
+  products: ShopProduct[];
+  orders: ShopOrder[];
+  carts: ShopCartRecord[];
+  customers: ShopCustomerProfile[];
+  newsletterSubs: ShopNewsletterSubscriber[];
+  reminderLogs: ShopReminderLog[];
+  analyticsDaily: ShopAnalyticsDailyDoc[];
+  flashSales: ShopFlashSale[];
+  currency?: string;
+}
+
+function resolvePeriodRange(
+  preset: StatsPeriodPreset,
+  customStart: string,
+  customEnd: string
+): { startMs: number; endMs: number; prevStartMs: number; prevEndMs: number; label: string } {
+  const now = new Date();
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+  const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+
+  let s = startOfDay(now);
+  let e = endOfDay(now);
+  let label = 'Aujourd’hui';
+
+  if (preset === 'yesterday') {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    s = startOfDay(y);
+    e = endOfDay(y);
+    label = 'Hier';
+  } else if (preset === 'last7') {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 6);
+    s = startOfDay(d);
+    label = '7 derniers jours';
+  } else if (preset === 'last30') {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 29);
+    s = startOfDay(d);
+    label = '30 derniers jours';
+  } else if (preset === 'this_week') {
+    const d = new Date(now);
+    const day = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - day);
+    s = startOfDay(d);
+    label = 'Cette semaine';
+  } else if (preset === 'this_month') {
+    s = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+    label = 'Ce mois';
+  } else if (preset === 'prev_month') {
+    s = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
+    e = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
+    label = 'Mois précédent';
+  } else if (preset === 'this_year') {
+    s = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0).getTime();
+    label = 'Cette année';
+  } else if (preset === 'custom' && customStart && customEnd) {
+    s = new Date(`${customStart}T00:00:00`).getTime();
+    e = new Date(`${customEnd}T23:59:59`).getTime();
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) {
+      s = startOfDay(now);
+      e = endOfDay(now);
+    }
+    label = `${customStart} → ${customEnd}`;
+  }
+
+  const span = Math.max(86400000, e - s + 1);
+  return {
+    startMs: s,
+    endMs: e,
+    prevStartMs: s - span,
+    prevEndMs: s - 1,
+    label,
+  };
+}
+
+function sumMaps(docs: ShopAnalyticsDailyDoc[], field: keyof ShopAnalyticsDailyDoc): Record<string, number> {
+  const out: Record<string, number> = {};
+  docs.forEach((doc) => {
+    const map = doc[field] as Record<string, number> | undefined;
+    if (!map || typeof map !== 'object') return;
+    Object.entries(map).forEach(([k, v]) => {
+      out[k] = (out[k] || 0) + Number(v || 0);
+    });
+  });
+  return out;
+}
+
+export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
+  products,
+  orders,
+  carts,
+  customers,
+  newsletterSubs,
+  reminderLogs,
+  analyticsDaily,
+  currency = 'EUR',
+}) => {
+  const [subView, setSubView] = useState<'overview' | 'traffic' | 'sales' | 'funnel' | 'customers'>('overview');
+  const [preset, setPreset] = useState<StatsPeriodPreset>('last30');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [comparePrev, setComparePrev] = useState(true);
+
+  const range = useMemo(
+    () => resolvePeriodRange(preset, customStart, customEnd),
+    [preset, customStart, customEnd]
+  );
+
+  const inRange = (ts: number, start: number, end: number) => ts >= start && ts <= end;
+
+  const filterDocs = (start: number, end: number) => {
+    const startKey = getParisDateKey(start);
+    const endKey = getParisDateKey(end);
+    return analyticsDaily.filter((d) => d.date >= startKey && d.date <= endKey);
+  };
+
+  const currentMetrics = useMemo(() => {
+    const docs = filterDocs(range.startMs, range.endMs);
+    const prevDocs = filterDocs(range.prevStartMs, range.prevEndMs);
+
+    const realPaid = orders.filter(
+      (o) => !o.isTestOrder && o.paymentStatus === 'PAID' && inRange(o.createdAt, range.startMs, range.endMs)
+    );
+    const prevRealPaid = orders.filter(
+      (o) => !o.isTestOrder && o.paymentStatus === 'PAID' && inRange(o.createdAt, range.prevStartMs, range.prevEndMs)
+    );
+    const refunded = orders.filter(
+      (o) => !o.isTestOrder && o.fulfillmentStatus === 'refunded' && inRange(o.createdAt, range.startMs, range.endMs)
+    );
+
+    const revenueCents = realPaid.reduce((s, o) => s + (o.totalCents || 0), 0);
+    const prevRevenueCents = prevRealPaid.reduce((s, o) => s + (o.totalCents || 0), 0);
+    const discountCents = realPaid.reduce((s, o) => s + (o.discountCents || 0), 0);
+    const shippingCents = realPaid.reduce((s, o) => s + (o.shippingCents || 0), 0);
+    const netProductSalesCents = realPaid.reduce(
+      (s, o) => s + Math.max(0, (o.subtotalCents || 0) - (o.discountCents || 0)),
+      0
+    );
+    const avgCartCents = realPaid.length > 0 ? Math.round(revenueCents / realPaid.length) : 0;
+    const prevAvgCartCents =
+      prevRealPaid.length > 0 ? Math.round(prevRevenueCents / prevRealPaid.length) : 0;
+
+    const visitors = docs.reduce((s, d) => s + (d.uniqueVisitors || 0), 0);
+    const prevVisitors = prevDocs.reduce((s, d) => s + (d.uniqueVisitors || 0), 0);
+    const sessions = docs.reduce((s, d) => s + (d.sessions || 0), 0);
+    const pageViews = docs.reduce((s, d) => s + (d.pageViews || 0), 0);
+    const bounces = docs.reduce((s, d) => s + (d.bounces || 0), 0);
+    const engaged = docs.reduce((s, d) => s + (d.engagedSessions || 0), 0);
+    const totalSec = docs.reduce((s, d) => s + (d.totalDurationSeconds || 0), 0);
+
+    const conversionRate = sessions > 0 ? (realPaid.length / sessions) * 100 : 0;
+    const bounceRate = sessions > 0 ? (bounces / sessions) * 100 : 0;
+    const engagedRate = sessions > 0 ? (engaged / sessions) * 100 : 0;
+    const avgDurationSec = sessions > 0 ? Math.round(totalSec / sessions) : 0;
+
+    // Daily trend sorted by date
+    const byDate = [...docs].sort((a, b) => a.date.localeCompare(b.date));
+
+    // Traffic maps
+    const sources = sumMaps(docs, 'sourceCounts');
+    const devices = sumMaps(docs, 'deviceCounts');
+    const osMap = sumMaps(docs, 'osCounts');
+    const browserMap = sumMaps(docs, 'browserCounts');
+    const entryPages = sumMaps(docs, 'entryPages');
+    const exitPages = sumMaps(docs, 'exitPages');
+    const pageCounts = sumMaps(docs, 'pageCounts');
+    const productViews = sumMaps(docs, 'productViews');
+    const productAddToCarts = sumMaps(docs, 'productAddToCarts');
+    const searchTerms = sumMaps(docs, 'searchTerms');
+    const zeroSearchTerms = sumMaps(docs, 'zeroResultSearchTerms');
+    const funnel = sumMaps(docs, 'funnel');
+
+    // Product performance
+    const productSalesQty = new Map<string, number>();
+    const productSalesRev = new Map<string, number>();
+    realPaid.forEach((o) => {
+      (o.items || []).forEach((it) => {
+        productSalesQty.set(it.productId, (productSalesQty.get(it.productId) || 0) + (it.quantity || 1));
+        productSalesRev.set(
+          it.productId,
+          (productSalesRev.get(it.productId) || 0) + (it.lineTotalCents || 0)
+        );
+      });
+    });
+
+    // Carts & Recovery
+    const periodCarts = carts.filter((c) => inRange(c.createdAt, range.startMs, range.endMs));
+    const abandonedCarts = periodCarts.filter((c) => c.status === 'abandoned');
+    const recoveredOrders = realPaid.filter((o) => Boolean(o.recoveredFromReminderId));
+    const recoveredRevenueCents = recoveredOrders.reduce((s, o) => s + (o.totalCents || 0), 0);
+
+    return {
+      revenueCents,
+      prevRevenueCents,
+      netProductSalesCents,
+      discountCents,
+      shippingCents,
+      refundedCount: refunded.length,
+      ordersCount: realPaid.length,
+      prevOrdersCount: prevRealPaid.length,
+      avgCartCents,
+      prevAvgCartCents,
+      visitors,
+      prevVisitors,
+      sessions,
+      pageViews,
+      bounceRate,
+      engagedRate,
+      avgDurationSec,
+      conversionRate,
+      byDate,
+      sources,
+      devices,
+      osMap,
+      browserMap,
+      entryPages,
+      exitPages,
+      pageCounts,
+      productViews,
+      productAddToCarts,
+      searchTerms,
+      zeroSearchTerms,
+      funnel,
+      productSalesQty,
+      productSalesRev,
+      abandonedCarts,
+      recoveredOrders,
+      recoveredRevenueCents,
+    };
+  }, [analyticsDaily, orders, carts, range]);
+
+  const deltaBadge = (cur: number, prev: number) => {
+    if (!comparePrev || prev <= 0) return null;
+    const pct = Math.round(((cur - prev) / prev) * 100);
+    return (
+      <span
+        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+          pct >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
+        }`}
+      >
+        {pct >= 0 ? `+${pct}%` : `${pct}%`}
+      </span>
+    );
+  };
+
+  const handleExportStatsCsv = () => {
+    const header = 'DATE;VISITEURS;SESSIONS;PAGES_VUES;COMMANDES_REELLES;CA_EUR';
+    const dayRev = new Map<string, { count: number; cents: number }>();
+    orders
+      .filter((o) => !o.isTestOrder && o.paymentStatus === 'PAID')
+      .forEach((o) => {
+        const k = getParisDateKey(o.createdAt);
+        const cur = dayRev.get(k) || { count: 0, cents: 0 };
+        cur.count += 1;
+        cur.cents += o.totalCents || 0;
+        dayRev.set(k, cur);
+      });
+    const rows = currentMetrics.byDate.map((d) => {
+      const dr = dayRev.get(d.date) || { count: 0, cents: 0 };
+      return [
+        d.date,
+        d.uniqueVisitors || 0,
+        d.sessions || 0,
+        d.pageViews || 0,
+        dr.count,
+        (dr.cents / 100).toFixed(2).replace('.', ','),
+      ].join(';');
+    });
+    const blob = new Blob(['\uFEFF' + [header, ...rows].join('\r\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stats-boutique-${preset}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const renderTopEntries = (map: Record<string, number>, resolveLabel?: (k: string) => string) => {
+    const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (sorted.length === 0) return <p className="text-xs text-[#8E8478]">Aucune donnée mesurée sur cette période.</p>;
+    const maxVal = sorted[0][1] || 1;
+    return (
+      <div className="space-y-2 text-xs">
+        {sorted.map(([k, val]) => (
+          <div key={k} className="space-y-1">
+            <div className="flex justify-between gap-2">
+              <span className="font-semibold text-[#1E1B18] truncate">
+                {resolveLabel ? resolveLabel(k) : k}
+              </span>
+              <span className="font-bold tabular-nums shrink-0">{val}</span>
+            </div>
+            <div className="h-1.5 bg-[#FAF7F2] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#C83E4D]"
+                style={{ width: `${Math.round((val / maxVal) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const maxDailyVisitors = Math.max(1, ...currentMetrics.byDate.map((d) => d.uniqueVisitors || 0));
+
+  return (
+    <div className="space-y-6">
+      {/* Period Selector & Actions */}
+      <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-editorial text-xl font-bold text-[#1E1B18] inline-flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-[#532989]" />
+              <span>Pilotage &amp; Statistiques réelles ({range.label})</span>
+            </h2>
+            <p className="text-xs text-[#5C534A] inline-flex items-center gap-1 mt-0.5">
+              <HelpCircle className="w-3.5 h-3.5 text-[#532989]" />
+              <span>
+                Données réelles uniquement : les visites sans consentement RGPD, les admins et les commandes test sont automatiquement exclus.
+              </span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={comparePrev}
+                onChange={(e) => setComparePrev(e.target.checked)}
+              />
+              <span>Comparer période précédente</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleExportStatsCsv}
+              className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 9 Period Presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'today', label: 'Aujourd’hui' },
+              { id: 'yesterday', label: 'Hier' },
+              { id: 'last7', label: '7j' },
+              { id: 'last30', label: '30j' },
+              { id: 'this_week', label: 'Cette semaine' },
+              { id: 'this_month', label: 'Ce mois' },
+              { id: 'prev_month', label: 'Mois dernier' },
+              { id: 'this_year', label: 'Cette année' },
+              { id: 'custom', label: 'Personnalisée' },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPreset(p.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                preset === p.id
+                  ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
+                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        {preset === 'custom' && (
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <input
+              type="date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+              className="px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+            />
+            <span>→</span>
+            <input
+              type="date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+              className="px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+            />
+          </div>
+        )}
+
+        {/* Sub-view Nav */}
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E5DDD0]">
+          {(
+            [
+              { id: 'overview', label: 'Vue d’ensemble', icon: TrendingUp },
+              { id: 'traffic', label: 'Fréquentation & Sources', icon: Users },
+              { id: 'sales', label: 'Ventes & Produits', icon: Package },
+              { id: 'funnel', label: 'Tunnel & Paniers', icon: ShoppingCart },
+              { id: 'customers', label: 'Clients & Fidélisation', icon: Users },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubView(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${
+                  subView === tab.id
+                    ? 'bg-[#C83E4D] text-white border-[#C83E4D]'
+                    : 'bg-white text-[#5C534A] border-[#E5DDD0]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* SUBVIEW: OVERVIEW */}
+      {subView === 'overview' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-[#5C534A]">Chiffre d’affaires TTC</span>
+                {deltaBadge(currentMetrics.revenueCents, currentMetrics.prevRevenueCents)}
+              </div>
+              <p className="font-editorial text-2xl font-bold text-[#C83E4D] tabular-nums">
+                {formatPriceCents(currentMetrics.revenueCents, currency)}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-[#5C534A]">Commandes payées</span>
+                {deltaBadge(currentMetrics.ordersCount, currentMetrics.prevOrdersCount)}
+              </div>
+              <p className="font-editorial text-2xl font-bold text-[#1E1B18] tabular-nums">
+                {currentMetrics.ordersCount}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-[#5C534A]">Visiteurs consentants</span>
+                {deltaBadge(currentMetrics.visitors, currentMetrics.prevVisitors)}
+              </div>
+              <p className="font-editorial text-2xl font-bold text-[#532989] tabular-nums">
+                {currentMetrics.visitors}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-[#5C534A]">Panier moyen TTC</span>
+                {deltaBadge(currentMetrics.avgCartCents, currentMetrics.prevAvgCartCents)}
+              </div>
+              <p className="font-editorial text-2xl font-bold text-[#21463A] tabular-nums">
+                {formatPriceCents(currentMetrics.avgCartCents, currency)}
+              </p>
+            </div>
+          </div>
+
+          {/* Visitors Daily Chart (Pure SVG/Flex bars — zero dependency) */}
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4">
+            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+              Évolution quotidienne (Visiteurs &amp; Sessions)
+            </h3>
+            {currentMetrics.byDate.length === 0 ? (
+              <p className="text-xs text-[#5C534A] py-6 text-center">
+                Aucune visite consentante enregistrée sur cette période.
+              </p>
+            ) : (
+              <div className="flex items-end gap-1.5 h-44 pt-4 overflow-x-auto">
+                {currentMetrics.byDate.map((d) => {
+                  const hPct = Math.max(4, Math.round(((d.uniqueVisitors || 0) / maxDailyVisitors) * 100));
+                  return (
+                    <div
+                      key={d.date}
+                      title={`${d.date} : ${d.uniqueVisitors || 0} visiteur(s), ${d.pageViews || 0} pages vues`}
+                      className="flex-1 min-w-[18px] flex flex-col items-center gap-1 h-full justify-end"
+                    >
+                      <span className="text-[10px] font-bold text-[#1E1B18] tabular-nums">
+                        {d.uniqueVisitors || 0}
+                      </span>
+                      <div
+                        className="w-full max-w-[28px] bg-[#C83E4D] rounded-t-md transition-all"
+                        style={{ height: `${hPct}%` }}
+                      />
+                      <span className="text-[9px] text-[#8E8478] font-postal-mono">{d.date.slice(5)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUBVIEW: TRAFFIC */}
+      {subView === 'traffic' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Sessions totales</span>
+              <strong className="text-xl font-bold tabular-nums">{currentMetrics.sessions}</strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Pages vues</span>
+              <strong className="text-xl font-bold tabular-nums">{currentMetrics.pageViews}</strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Temps moyen session</span>
+              <strong className="text-xl font-bold tabular-nums">{currentMetrics.avgDurationSec}s</strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Taux de rebond</span>
+              <strong className="text-xl font-bold tabular-nums">{currentMetrics.bounceRate.toFixed(1)}%</strong>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+              <h3 className="font-editorial text-base font-bold">Sources de trafic</h3>
+              {renderTopEntries(currentMetrics.sources)}
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+              <h3 className="font-editorial text-base font-bold">Appareils &amp; Navigateurs</h3>
+              {renderTopEntries(currentMetrics.devices)}
+              <div className="pt-2 border-t border-[#E5DDD0]">
+                {renderTopEntries(currentMetrics.browserMap)}
+              </div>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+              <h3 className="font-editorial text-base font-bold">Pages les plus consultées</h3>
+              {renderTopEntries(currentMetrics.pageCounts)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+              <h3 className="font-editorial text-base font-bold">Recherches boutique</h3>
+              {renderTopEntries(currentMetrics.searchTerms)}
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
+              <h3 className="font-editorial text-base font-bold">Recherches sans résultat</h3>
+              {renderTopEntries(currentMetrics.zeroSearchTerms)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBVIEW: SALES & PRODUCTS */}
+      {subView === 'sales' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Ventes nettes produits</span>
+              <strong className="text-xl font-bold tabular-nums">
+                {formatPriceCents(currentMetrics.netProductSalesCents, currency)}
+              </strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Remises accordées</span>
+              <strong className="text-xl font-bold tabular-nums text-[#C83E4D]">
+                −{formatPriceCents(currentMetrics.discountCents, currency)}
+              </strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Frais de port facturés</span>
+              <strong className="text-xl font-bold tabular-nums">
+                {formatPriceCents(currentMetrics.shippingCents, currency)}
+              </strong>
+            </div>
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+              <span className="text-[#5C534A] block">Commandes remboursées</span>
+              <strong className="text-xl font-bold tabular-nums">{currentMetrics.refundedCount}</strong>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 overflow-x-auto">
+            <h3 className="font-editorial text-lg font-bold text-[#1E1B18] mb-3">
+              Performance par produit (Vues, Ajouts panier, Ventes réelles &amp; Stock)
+            </h3>
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAF7F2] border-b border-[#E5DDD0]">
+                <tr>
+                  <th className="py-2.5 px-3">Produit</th>
+                  <th className="py-2.5 px-3">Vues</th>
+                  <th className="py-2.5 px-3">Ajouts panier</th>
+                  <th className="py-2.5 px-3">Qté vendue</th>
+                  <th className="py-2.5 px-3">CA produit</th>
+                  <th className="py-2.5 px-3">Stock actuel</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5DDD0]">
+                {products.map((p) => {
+                  const key = p.id.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+                  const views = currentMetrics.productViews[key] || 0;
+                  const adds = currentMetrics.productAddToCarts[key] || 0;
+                  const sold = currentMetrics.productSalesQty.get(p.id) || 0;
+                  const rev = currentMetrics.productSalesRev.get(p.id) || 0;
+                  return (
+                    <tr key={p.id}>
+                      <td className="py-2.5 px-3 font-semibold">
+                        {p.name}
+                        <span className="block text-[10px] text-[#8E8478]">
+                          {SHOP_CATEGORY_LABELS[p.category]?.shortLabel}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums">{views}</td>
+                      <td className="py-2.5 px-3 tabular-nums">{adds}</td>
+                      <td className="py-2.5 px-3 font-bold tabular-nums">{sold}</td>
+                      <td className="py-2.5 px-3 font-bold tabular-nums text-[#C83E4D]">
+                        {formatPriceCents(rev, currency)}
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums">{getEffectiveProductStock(p)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* SUBVIEW: FUNNEL & RECOVERY */}
+      {subView === 'funnel' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 space-y-3">
+            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">Tunnel de conversion réel</h3>
+            {(
+              [
+                ['cart_added', '1. Ajouts au panier'],
+                ['cart_viewed', '2. Vues du panier'],
+                ['checkout_started', '3. Début commande'],
+                ['shipping_entered', '4. Adresse & Livraison validées'],
+                ['payment_opened', '5. Module SumUp ouvert'],
+                ['payment_completed', '6. Paiements confirmés'],
+                ['payment_failed', 'Échecs paiement'],
+                ['payment_cancelled', 'Annulations paiement'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <div key={k} className="flex justify-between items-center py-2 border-b border-[#E5DDD0]/60 text-xs">
+                <span className="font-semibold">{lbl}</span>
+                <span className="font-bold tabular-nums">{currentMetrics.funnel[k] || 0}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 space-y-4 text-xs">
+            <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">Paniers abandonnés &amp; Relances</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#E5DDD0]">
+                <span className="text-[#5C534A] block">Paniers abandonnés</span>
+                <strong className="text-xl font-bold tabular-nums">{currentMetrics.abandonedCarts.length}</strong>
+              </div>
+              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#E5DDD0]">
+                <span className="text-[#5C534A] block">CA récupéré via relance</span>
+                <strong className="text-xl font-bold text-[#21463A] tabular-nums">
+                  {formatPriceCents(currentMetrics.recoveredRevenueCents, currency)}
+                </strong>
+              </div>
+              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#E5DDD0]">
+                <span className="text-[#5C534A] block">E-mails relance envoyés</span>
+                <strong className="text-xl font-bold tabular-nums">
+                  {reminderLogs.filter((l) => l.status === 'sent').length}
+                </strong>
+              </div>
+              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#E5DDD0]">
+                <span className="text-[#5C534A] block">Taux conversion global</span>
+                <strong className="text-xl font-bold tabular-nums">
+                  {currentMetrics.conversionRate.toFixed(2)}%
+                </strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBVIEW: CUSTOMERS */}
+      {subView === 'customers' && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+            <span className="text-[#5C534A] block">Comptes clients inscrits</span>
+            <strong className="text-2xl font-bold tabular-nums">{customers.length}</strong>
+          </div>
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+            <span className="text-[#5C534A] block">Abonnés newsletter actifs</span>
+            <strong className="text-2xl font-bold text-[#21463A] tabular-nums">
+              {newsletterSubs.filter((s) => s.subscribed).length}
+            </strong>
+          </div>
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+            <span className="text-[#5C534A] block">Commandes réelles totales</span>
+            <strong className="text-2xl font-bold tabular-nums">
+              {orders.filter((o) => !o.isTestOrder && o.paymentStatus === 'PAID').length}
+            </strong>
+          </div>
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
+            <span className="text-[#5C534A] block">Commandes de test isolées</span>
+            <strong className="text-2xl font-bold text-amber-700 tabular-nums">
+              {orders.filter((o) => Boolean(o.isTestOrder)).length}
+            </strong>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

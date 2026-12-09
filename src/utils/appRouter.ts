@@ -2,12 +2,15 @@ export type SubAppRoute = 'games' | 'poste' | 'avent' | 'mailclub' | 'home' | 'c
 
 export type ShopTabRoute =
   | 'all'
+  | 'flash'
   | 'collections_actuelles'
   | 'anciennes_collections'
   | 'hors_collections'
   | 'product'
   | 'cart'
   | 'checkout'
+  | 'account'
+  | 'newsletter_unsub'
   | 'bv';
 
 export const MAIN_HOME_HOSTS = new Set(['stickyandkawaii.eu', 'www.stickyandkawaii.eu']);
@@ -66,6 +69,12 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'shop',
   'cart',
   'checkout',
+  'compte-client',
+  'client',
+  'mon-compte',
+  'newsletter-unsub',
+  'vente-flash',
+  'ventes-flash',
   'jeux',
   'games',
 ]);
@@ -321,6 +330,15 @@ export function parseShopRoute(loc?: LocationInput): {
     if (!low) return null;
     if (low === 'bv' || low === 'bv-admin') {
       return { isShop: true, shopTab: 'bv', productSlug: null };
+    }
+    if (low === 'compte-client' || low === 'client' || low === 'mon-compte') {
+      return { isShop: true, shopTab: 'account', productSlug: null };
+    }
+    if (low === 'newsletter-unsub') {
+      return { isShop: true, shopTab: 'newsletter_unsub', productSlug: null };
+    }
+    if (low === 'vente-flash' || low === 'ventes-flash' || low === 'boutique/ventes-flash') {
+      return { isShop: true, shopTab: 'flash', productSlug: null };
     }
     if (low === 'panier' || low === 'cart') {
       return { isShop: true, shopTab: 'cart', productSlug: null };

@@ -358,20 +358,32 @@
       "fields": {
         "id": { "type": "string", "required": true },
         "slug": { "type": "string", "required": true },
+        "previousSlugs": { "type": "array" },
         "sku": { "type": "string" },
         "name": { "type": "string", "required": true },
         "shortDescription": { "type": "string" },
         "description": { "type": "string", "required": true },
         "category": { "type": "string", "required": true },
         "isNew": { "type": "boolean" },
+        "newUntilAt": { "type": "number" },
         "featured": { "type": "boolean" },
         "status": { "type": "string", "required": true },
         "priceCents": { "type": "number", "required": true },
         "compareAtPriceCents": { "type": "number" },
+        "promoActive": { "type": "boolean" },
+        "promoMode": { "type": "string" },
+        "promoPriceCents": { "type": "number" },
+        "promoPercent": { "type": "number" },
+        "promoStartsAt": { "type": "number" },
+        "promoEndsAt": { "type": "number" },
+        "priceHistory": { "type": "array" },
         "tagColor": { "type": "string" },
         "badgeLabel": { "type": "string" },
         "imageUrl": { "type": "string", "required": true },
+        "mainImageAlt": { "type": "string" },
         "galleryUrls": { "type": "array" },
+        "galleryAlts": { "type": "array" },
+        "seo": { "type": "object" },
         "weightGrams": { "type": "number" },
         "stock": { "type": "number", "required": true },
         "lowStockThreshold": { "type": "number" },
@@ -393,8 +405,15 @@
         "freeShippingGlobalThresholdCents": { "type": "number" },
         "orderConfirmationNote": { "type": "string" },
         "sumupStatementDescriptor": { "type": "string" },
+        "sumupTestMode": { "type": "boolean" },
         "shippingRules": { "type": "array", "required": true },
         "promoCodes": { "type": "array", "required": true },
+        "autoRemindersEnabled": { "type": "boolean" },
+        "autoReminderRules": { "type": "array" },
+        "emailTemplates": { "type": "array" },
+        "brevoListId": { "type": "string" },
+        "brevoSyncEnabled": { "type": "boolean" },
+        "hiddenCategories": { "type": "array" },
         "updatedAt": { "type": "number" }
       },
       "accessControl": {
@@ -416,23 +435,166 @@
         "totalCents": { "type": "number", "required": true },
         "currency": { "type": "string", "required": true },
         "customer": { "type": "object", "required": true },
+        "customerUid": { "type": "string" },
         "paymentProvider": { "type": "string", "required": true },
         "sumupCheckoutId": { "type": "string" },
         "sumupCheckoutReference": { "type": "string" },
         "sumupTransactionId": { "type": "string" },
         "sumupTransactionCode": { "type": "string" },
+        "sumupMode": { "type": "string" },
         "paymentStatus": { "type": "string", "required": true },
         "fulfillmentStatus": { "type": "string", "required": true },
         "trackingNumber": { "type": "string" },
         "trackingUrl": { "type": "string" },
         "adminNotes": { "type": "string" },
+        "isTestOrder": { "type": "boolean" },
+        "recoveredFromReminderId": { "type": "string" },
         "createdAt": { "type": "number", "required": true },
         "updatedAt": { "type": "number", "required": true },
         "paidAt": { "type": "number" }
       },
       "accessControl": {
-        "read": "isAdmin()",
+        "read": "isAdmin() || isCustomerOwner()",
         "write": "create on verified checkout; update/delete isAdmin()"
+      }
+    },
+    "shop_flash_sales": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true },
+        "discountType": { "type": "string", "required": true },
+        "discountValue": { "type": "number", "required": true },
+        "productIds": { "type": "array", "required": true },
+        "categoryIds": { "type": "array", "required": true },
+        "startsAt": { "type": "number", "required": true },
+        "endsAt": { "type": "number", "required": true },
+        "active": { "type": "boolean", "required": true },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_customers": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "uid": { "type": "string" },
+        "email": { "type": "string", "required": true },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "phone": { "type": "string" },
+        "addresses": { "type": "array" },
+        "marketingOptIn": { "type": "boolean" },
+        "cartReminderOptIn": { "type": "boolean" },
+        "consentUpdatedAt": { "type": "number" },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin() || isOwner()",
+        "write": "isAdmin() || isOwner()"
+      }
+    },
+    "shop_newsletter": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "email": { "type": "string", "required": true },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "subscribed": { "type": "boolean", "required": true },
+        "consentTimestamp": { "type": "number", "required": true },
+        "unsubscribedAt": { "type": "number" },
+        "unsubReason": { "type": "string" },
+        "source": { "type": "string", "required": true },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin() || isOwner()",
+        "write": "allow valid subscriber opt-in/out; delete isAdmin()"
+      }
+    },
+    "shop_carts": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "visitorSessionId": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "customerFirstName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "stage": { "type": "string", "required": true },
+        "status": { "type": "string", "required": true },
+        "items": { "type": "array", "required": true },
+        "subtotalCents": { "type": "number", "required": true },
+        "promoCodeEntered": { "type": "string" },
+        "lastPaymentError": { "type": "string" },
+        "marketingOptIn": { "type": "boolean" },
+        "consentTimestamp": { "type": "number" },
+        "remindersSentCount": { "type": "number" },
+        "lastReminderAt": { "type": "number" },
+        "recoveryToken": { "type": "string" },
+        "recoveryUrl": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true },
+        "abandonedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "isAdmin() || isCartOwner()",
+        "write": "allow schema-valid cart lifecycle; delete isAdmin()"
+      }
+    },
+    "shop_reminder_logs": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "cartId": { "type": "string", "required": true },
+        "recipientEmail": { "type": "string", "required": true },
+        "kind": { "type": "string", "required": true },
+        "subject": { "type": "string", "required": true },
+        "promoCodeAttached": { "type": "string" },
+        "sentAt": { "type": "number", "required": true },
+        "status": { "type": "string", "required": true },
+        "errorMessage": { "type": "string" }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_analytics_daily": {
+      "fields": {
+        "id": { "type": "string" },
+        "date": { "type": "string", "required": true },
+        "uniqueVisitors": { "type": "number" },
+        "sessions": { "type": "number" },
+        "newVisitors": { "type": "number" },
+        "returningVisitors": { "type": "number" },
+        "pageViews": { "type": "number" },
+        "engagedSessions": { "type": "number" },
+        "bounces": { "type": "number" },
+        "totalDurationSeconds": { "type": "number" },
+        "sourceCounts": { "type": "object" },
+        "campaignCounts": { "type": "object" },
+        "deviceCounts": { "type": "object" },
+        "browserCounts": { "type": "object" },
+        "osCounts": { "type": "object" },
+        "entryPages": { "type": "object" },
+        "exitPages": { "type": "object" },
+        "pageCounts": { "type": "object" },
+        "pageTransitions": { "type": "object" },
+        "categoryViews": { "type": "object" },
+        "productViews": { "type": "object" },
+        "productClicks": { "type": "object" },
+        "productAddToCarts": { "type": "object" },
+        "searchTerms": { "type": "object" },
+        "zeroResultSearchTerms": { "type": "object" },
+        "funnel": { "type": "object" },
+        "updatedAt": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "allow consent-gated counters; delete isAdmin()"
       }
     }
   }

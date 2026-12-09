@@ -693,36 +693,97 @@ export type ShopOrderStatus =
   | 'cancelled'
   | 'refunded';
 
+export interface ShopPriceHistoryEntry {
+  id?: string;
+  priceCents: number;
+  referencePriceCents?: number;
+  source?: 'manual' | 'promo' | 'flash_sale';
+  note?: string;
+  changedAt?: number;
+  recordedAt?: number;
+}
+
+export interface ShopProductSeo {
+  primaryKeyword?: string;
+  focusKeyword?: string;
+  secondaryKeywords?: string[];
+  seoTitle?: string;
+  metaDescription?: string;
+  mainImageAlt?: string;
+  canonicalSlug?: string;
+  canonicalUrl?: string;
+  noIndex?: boolean;
+}
+
 export interface ShopProductVariant {
   id: string;
   label: string;
   priceCents?: number;
+  promoPriceCents?: number;
+  promoActive?: boolean;
+  promoStartsAt?: number;
+  promoEndsAt?: number;
   stock: number;
+  weightGrams?: number;
   sku?: string;
+  imageUrl?: string;
 }
 
 export interface ShopProduct {
   id: string;
   slug: string;
+  previousSlugs?: string[];
   sku?: string;
   name: string;
   shortDescription?: string;
   description: string;
   category: ShopCollectionCategory;
   isNew?: boolean;
+  newUntilAt?: number;
   featured?: boolean;
   status: 'active' | 'draft' | 'archived';
   priceCents: number;
   compareAtPriceCents?: number;
+  promoActive?: boolean;
+  promoMode?: 'fixed_price' | 'percent';
+  promoPriceCents?: number;
+  promoPercent?: number;
+  promoStartsAt?: number;
+  promoEndsAt?: number;
+  priceHistory?: ShopPriceHistoryEntry[];
   tagColor?: HomeTagColor;
   badgeLabel?: string;
   imageUrl: string;
+  mainImageAlt?: string;
   galleryUrls?: string[];
+  galleryAlts?: string[];
   weightGrams?: number;
   stock: number;
   lowStockThreshold?: number;
   variants?: ShopProductVariant[];
+  seo?: ShopProductSeo;
   sumupSourceUrl?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopFlashSale {
+  id: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  active: boolean;
+  cancelled?: boolean;
+  cancelledAt?: number;
+  discountType: 'percent' | 'fixed' | 'fixed_amount';
+  value?: number;
+  discountValue?: number;
+  targetType?: 'products' | 'categories';
+  targetMode?: 'products' | 'categories';
+  productIds: string[];
+  categories: ShopCollectionCategory[];
+  startsAt: number;
+  endsAt: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -741,18 +802,61 @@ export interface ShopShippingRule {
   active: boolean;
 }
 
+export interface ShopPromoUsageRecord {
+  orderId?: string;
+  orderNumber: string;
+  customerEmail: string;
+  discountCents: number;
+  usedAt: number;
+  isTestOrder?: boolean;
+}
+
 export interface ShopPromoCode {
   id: string;
   code: string;
   description?: string;
   discountType: 'percent' | 'fixed';
+  type?: 'percent' | 'fixed';
   value: number;
   minSubtotalCents?: number;
+  startsAt?: number;
   expiresAt?: number;
   maxUses?: number;
   usedCount: number;
+  assignedCustomerEmails?: string[];
+  usageHistory?: ShopPromoUsageRecord[];
+  source?: 'manual' | 'abandoned_cart';
   active: boolean;
   createdAt: number;
+}
+
+export interface ShopEmailTemplate {
+  id: string;
+  name: string;
+  subject: string;
+  htmlBody: string;
+  bodyHtml?: string;
+  updatedAt: number;
+}
+
+export interface ShopAutoReminderRule {
+  id: string;
+  name: string;
+  enabled?: boolean;
+  active?: boolean;
+  delayMinutes: number;
+  subject?: string;
+  templateId?: string;
+  htmlBody?: string;
+  minSubtotalCents?: number;
+  promoCode?: string;
+  attachedPromoCode?: string;
+  maxSendsPerCart?: number;
+  stepOrder?: number;
+  requireMarketingConsent?: boolean;
+  requireConsent?: boolean;
+  stopOnOrderOrRecovery?: boolean;
+  updatedAt?: number;
 }
 
 export interface ShopStoreSettings {
@@ -763,8 +867,17 @@ export interface ShopStoreSettings {
   orderConfirmationNote?: string;
   sumupStatementDescriptor?: string;
   sumupTestMode?: boolean;
+  abandonedCartTimeoutMinutes?: number;
+  maxRemindersPerCart?: number;
+  maxAutoRemindersPerCart?: number;
+  autoRemindersEnabled?: boolean;
+  brevoListId?: string;
+  brevoSyncEnabled?: boolean;
+  emailTemplates?: ShopEmailTemplate[];
+  autoReminderRules?: ShopAutoReminderRule[];
   shippingRules: ShopShippingRule[];
   promoCodes: ShopPromoCode[];
+  hiddenCategories?: ShopCollectionCategory[];
   updatedAt?: number;
 }
 
@@ -786,14 +899,236 @@ export interface ShopCustomerAddress {
   customerNote?: string;
 }
 
+export interface ShopCustomerSavedAddress {
+  id: string;
+  label?: string;
+  type?: 'shipping' | 'billing' | 'both';
+  fullName: string;
+  phone?: string;
+  addressLine1: string;
+  addressLine2?: string;
+  postalCode: string;
+  city: string;
+  countryCode: 'FR' | 'BE' | 'CH' | 'LU' | 'EU' | 'WORLD';
+  isDefault?: boolean;
+}
+
+export interface ShopCustomerProfile {
+  id: string;
+  uid?: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  phone?: string;
+  addresses?: ShopCustomerSavedAddress[];
+  savedAddresses?: ShopCustomerSavedAddress[];
+  newsletterOptIn?: boolean;
+  marketingOptIn?: boolean;
+  newsletterOptInAt?: number;
+  newsletterConsentAt?: number;
+  newsletterSource?: string;
+  newsletterConsentSource?: string;
+  newsletterUnsubscribedAt?: number;
+  abandonedCartEmailOptIn?: boolean;
+  abandonedCartOptInAt?: number;
+  abandonedCartOptOutAt?: number;
+  cartReminderOptIn?: boolean;
+  reminderOptOut?: boolean;
+  reminderOptOutAt?: number;
+  adminNotes?: string;
+  createdAt: number;
+  updatedAt: number;
+  lastLoginAt?: number;
+}
+
+export interface ShopNewsletterSubscriber {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  status?: 'subscribed' | 'unsubscribed';
+  subscribed?: boolean;
+  source:
+    | 'signup'
+    | 'footer_form'
+    | 'shop_banner'
+    | 'checkout'
+    | 'admin'
+    | 'import'
+    | 'account_signup'
+    | 'account_profile';
+  consentGiven?: boolean;
+  consentAt?: number;
+  consentTimestamp?: number;
+  consentProofText?: string;
+  unsubscribedAt?: number;
+  unsubReason?: string;
+  brevoSyncedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ShopCartStage =
+  | 'cart_added'
+  | 'cart_viewed'
+  | 'checkout_started'
+  | 'shipping_entered'
+  | 'payment_opened'
+  | 'payment_failed'
+  | 'payment_cancelled'
+  | 'payment_pending'
+  | 'payment_completed';
+
+export type ShopCartStatus =
+  | 'active'
+  | 'abandoned'
+  | 'converted'
+  | 'recovered'
+  | 'expired';
+
+export interface ShopCartLineSnapshot {
+  productId: string;
+  variantId?: string;
+  variantLabel?: string;
+  name: string;
+  imageUrl?: string;
+  unitPriceCents: number;
+  quantity: number;
+  lineTotalCents?: number;
+  category?: ShopCollectionCategory;
+}
+
+export interface ShopCartRecord {
+  id: string;
+  sessionId?: string;
+  visitorSessionId?: string;
+  customerUid?: string;
+  customerEmail?: string;
+  customerName?: string;
+  customerFirstName?: string;
+  customerLastName?: string;
+  customerPhone?: string;
+  marketingEmailAllowed?: boolean;
+  marketingOptIn?: boolean;
+  reminderConsent?: boolean;
+  consentTimestamp?: number;
+  items: ShopCartLineSnapshot[];
+  promoCode?: string;
+  promoCodeEntered?: string;
+  lastPaymentError?: string;
+  subtotalCents: number;
+  stage: ShopCartStage;
+  status: ShopCartStatus;
+  deviceType?: 'desktop' | 'mobile' | 'tablet';
+  trafficSource?: string;
+  utmSource?: string;
+  utmCampaign?: string;
+  convertedOrderId?: string;
+  convertedOrderNumber?: string;
+  recoveredViaReminderId?: string;
+  recoveredRevenueCents?: number;
+  remindersSentCount: number;
+  lastReminderRuleId?: string;
+  lastReminderAt?: number;
+  recoveryToken?: string;
+  recoveryUrl?: string;
+  isTestCart?: boolean;
+  createdAt: number;
+  lastActivityAt?: number;
+  abandonedDetectedAt?: number;
+  abandonedAt?: number;
+  updatedAt: number;
+}
+
+export interface ShopReminderLog {
+  id: string;
+  cartId: string;
+  ruleId?: string;
+  ruleName?: string;
+  templateId?: string;
+  mode?: 'manual' | 'auto' | 'test_preview';
+  kind?: 'manual' | 'auto' | 'test_preview';
+  recipientEmail: string;
+  customerEmail?: string;
+  subject: string;
+  promoCode?: string;
+  promoCodeAttached?: string;
+  cartSubtotalCents?: number;
+  status: 'scheduled' | 'sent' | 'cancelled' | 'failed' | 'skipped_no_consent';
+  errorMessage?: string;
+  recoveredOrderId?: string;
+  recoveredOrderTotalCents?: number;
+  discountAppliedCents?: number;
+  sentAt: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export type ShopTrafficSourceBucket =
+  | 'direct'
+  | 'google'
+  | 'search_engine'
+  | 'instagram'
+  | 'facebook'
+  | 'tiktok'
+  | 'patreon'
+  | 'newsletter'
+  | 'campaign'
+  | 'referral'
+  | 'unknown';
+
+export interface ShopAnalyticsConsent {
+  decided: boolean;
+  necessary?: boolean;
+  analytics: boolean;
+  marketingCartRecovery: boolean;
+  updatedAt: number;
+}
+
+export interface ShopAnalyticsDailyDoc {
+  id: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD
+  uniqueVisitors?: number;
+  sessions?: number;
+  newVisitors?: number;
+  returningVisitors?: number;
+  pageViews?: number;
+  engagedSessions?: number;
+  bounces?: number;
+  totalDurationSeconds?: number;
+  sourceCounts?: Record<string, number>;
+  campaignCounts?: Record<string, number>;
+  deviceCounts?: Record<string, number>;
+  browserCounts?: Record<string, number>;
+  osCounts?: Record<string, number>;
+  entryPages?: Record<string, number>;
+  exitPages?: Record<string, number>;
+  pageCounts?: Record<string, number>;
+  pageTransitions?: Record<string, number>;
+  categoryViews?: Record<string, number>;
+  productViews?: Record<string, number>;
+  productClicks?: Record<string, number>;
+  productAddToCarts?: Record<string, number>;
+  searchTerms?: Record<string, number>;
+  zeroResultSearchTerms?: Record<string, number>;
+  funnel?: Record<string, number>;
+  updatedAt?: number;
+}
+
 export interface ShopOrderItem {
   productId: string;
   variantId?: string;
   variantLabel?: string;
   name: string;
   sku?: string;
+  category?: ShopCollectionCategory;
   imageUrl?: string;
+  regularUnitPriceCents?: number;
   unitPriceCents: number;
+  weightGrams?: number;
+  discountSource?: 'none' | 'product_promo' | 'variant_promo' | 'flash_sale';
+  flashSaleId?: string;
   quantity: number;
   lineTotalCents: number;
 }
@@ -810,20 +1145,26 @@ export interface ShopOrder {
   shippingCents: number;
   totalCents: number;
   currency: string;
+  customerUid?: string;
   customer: ShopCustomerAddress;
   paymentProvider: 'sumup';
   sumupCheckoutId?: string;
   sumupCheckoutReference?: string;
   sumupTransactionId?: string;
   sumupTransactionCode?: string;
-  paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
   fulfillmentStatus: ShopOrderStatus;
   trackingNumber?: string;
   trackingUrl?: string;
   adminNotes?: string;
   isTestOrder?: boolean;
+  sourceCartId?: string;
+  recoveredFromReminderId?: string;
+  trafficSource?: string;
+  deviceType?: 'desktop' | 'mobile' | 'tablet';
   createdAt: number;
   updatedAt: number;
   paidAt?: number;
 }
+
 

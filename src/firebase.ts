@@ -15,7 +15,9 @@ import {
   query, 
   orderBy, 
   limit,
-  where 
+  where,
+  increment,
+  runTransaction
 } from 'firebase/firestore';
 import { 
   getAuth, 
@@ -23,6 +25,10 @@ import {
   signInWithPopup, 
   signOut as firebaseSignOut, 
   onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  sendEmailVerification,
   type User as FirebaseUser
 } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -198,7 +204,13 @@ export {
   orderBy, 
   limit,
   where,
+  increment,
+  runTransaction,
   signInWithPopup,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  sendEmailVerification,
   firebaseSignOut,
   onAuthStateChanged,
   FirebaseUser

@@ -2,8 +2,17 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import https from "https";
+import crypto from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import {
+  resolveEffectiveProductPricing,
+  evaluatePromoCodeExtended,
+} from "./src/utils/shopPricing";
+import {
+  getEligibleShippingRules,
+  computeRuleShippingCents,
+} from "./src/data/defaultShopSettings";
 
 dotenv.config();
 
@@ -25,6 +34,7 @@ const CONTACT_SETTINGS_FILE = path.join(process.cwd(), "shared_contact_settings.
 const SHOP_PRODUCTS_FILE = path.join(process.cwd(), "shared_shop_products.json");
 const SHOP_SETTINGS_FILE = path.join(process.cwd(), "shared_shop_settings.json");
 const SHOP_ORDERS_FILE = path.join(process.cwd(), "shared_shop_orders.json");
+const SHOP_FLASH_SALES_FILE = path.join(process.cwd(), "shared_shop_flash_sales.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -657,7 +667,7 @@ function createServerBackupSnapshot(games: any[], scores: any[], subscribers?: a
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Reverse proxy for Firebase Auth handlers
   app.use("/__/auth", (req, res) => {
@@ -2479,30 +2489,425 @@ async function startServer() {
     }
   });
 
-  app.get("/api/sumup/status", (_req, res) => {
-    const apiKey = (process.env.SUMUP_API_KEY || "").trim();
-    const merchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
-    const currency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
-    const isTestMode = process.env.SUMUP_TEST_MODE === "true";
-    const hasRealCredentials = Boolean(apiKey && merchantCode);
-    res.json({
-      configured: hasRealCredentials || isTestMode,
-      hasRealCredentials,
-      merchantCodeSet: Boolean(merchantCode),
+  function loadSharedShopFlashSales(): any[] {
+    try {
+      if (fs.existsSync(SHOP_FLASH_SALES_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_FLASH_SALES_FILE, "utf-8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function saveSharedShopFlashSales(list: any[]) {
+    try {
+      fs.writeFileSync(SHOP_FLASH_SALES_FILE, JSON.stringify(Array.isArray(list) ? list : [], null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_flash_sales.json:", e);
+    }
+  }
+
+  app.get("/api/shop/flash-sales", (_req, res) => {
+    try {
+      res.json({ success: true, flashSales: loadSharedShopFlashSales() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/flash-sales", (req, res) => {
+    try {
+      const incoming = req.body?.flashSales;
+      if (Array.isArray(incoming)) {
+        saveSharedShopFlashSales(incoming);
+        return res.json({ success: true, flashSales: incoming });
+      }
+      const single = req.body?.flashSale;
+      if (!single || !single.id) {
+        return res.status(400).json({ success: false, error: "Vente flash invalide." });
+      }
+      const list = loadSharedShopFlashSales();
+      const idx = list.findIndex((f) => f.id === single.id);
+      if (idx >= 0) list[idx] = single;
+      else list.unshift(single);
+      saveSharedShopFlashSales(list);
+      res.json({ success: true, flashSale: single });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  function evaluateServerSumupConfig() {
+    const rawTestMode = String(process.env.SUMUP_TEST_MODE ?? "").trim().toLowerCase();
+    const currency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase() || "EUR";
+    const liveApiKey = (process.env.SUMUP_API_KEY || "").trim();
+    const liveMerchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
+    const sandboxApiKey = (process.env.SUMUP_SANDBOX_API_KEY || "").trim();
+    const sandboxMerchantCode = (process.env.SUMUP_SANDBOX_MERCHANT_CODE || "").trim();
+    const useOfficialSandbox = String(process.env.SUMUP_USE_OFFICIAL_SANDBOX || "").trim().toLowerCase() === "true";
+
+    if (rawTestMode !== "true" && rawTestMode !== "false") {
+      return {
+        configured: false,
+        testMode: false,
+        safeTestGuaranteed: false,
+        paymentMode: "blocked" as const,
+        currency,
+        hasRealCredentials: Boolean(liveApiKey && liveMerchantCode),
+        hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
+        merchantCodeSet: Boolean(liveMerchantCode),
+        misconfiguredReason:
+          "La variable SUMUP_TEST_MODE est absente ou invalide (attendu : 'true' ou 'false'). Paiement bloqué par sécurité.",
+        apiKey: "",
+        merchantCode: "",
+      };
+    }
+
+    if (rawTestMode === "true") {
+      if (useOfficialSandbox) {
+        if (!sandboxApiKey || !sandboxMerchantCode) {
+          return {
+            configured: false,
+            testMode: true,
+            safeTestGuaranteed: false,
+            paymentMode: "blocked" as const,
+            currency,
+            hasRealCredentials: Boolean(liveApiKey && liveMerchantCode),
+            hasSandboxCredentials: false,
+            merchantCodeSet: false,
+            misconfiguredReason:
+              "SUMUP_USE_OFFICIAL_SANDBOX=true requiert SUMUP_SANDBOX_API_KEY et SUMUP_SANDBOX_MERCHANT_CODE distincts.",
+            apiKey: "",
+            merchantCode: "",
+          };
+        }
+        return {
+          configured: true,
+          testMode: true,
+          safeTestGuaranteed: true,
+          paymentMode: "official_sandbox" as const,
+          currency,
+          hasRealCredentials: Boolean(liveApiKey && liveMerchantCode),
+          hasSandboxCredentials: true,
+          merchantCodeSet: true,
+          misconfiguredReason: null,
+          apiKey: sandboxApiKey,
+          merchantCode: sandboxMerchantCode,
+        };
+      }
+
+      // Safe isolated simulation even when production SUMUP_API_KEY exists
+      return {
+        configured: true,
+        testMode: true,
+        safeTestGuaranteed: true,
+        paymentMode: "simulation" as const,
+        currency,
+        hasRealCredentials: Boolean(liveApiKey && liveMerchantCode),
+        hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
+        merchantCodeSet: Boolean(liveMerchantCode),
+        misconfiguredReason: null,
+        apiKey: "",
+        merchantCode: "",
+      };
+    }
+
+    if (!liveApiKey || !liveMerchantCode) {
+      return {
+        configured: false,
+        testMode: false,
+        safeTestGuaranteed: false,
+        paymentMode: "blocked" as const,
+        currency,
+        hasRealCredentials: false,
+        hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
+        merchantCodeSet: Boolean(liveMerchantCode),
+        misconfiguredReason:
+          "SUMUP_API_KEY et SUMUP_MERCHANT_CODE sont requis en mode production.",
+        apiKey: "",
+        merchantCode: "",
+      };
+    }
+
+    return {
+      configured: true,
+      testMode: false,
+      safeTestGuaranteed: false,
+      paymentMode: "live" as const,
       currency,
-      testMode: isTestMode,
+      hasRealCredentials: true,
+      hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
+      merchantCodeSet: true,
+      misconfiguredReason: null,
+      apiKey: liveApiKey,
+      merchantCode: liveMerchantCode,
+    };
+  }
+
+  function signNodeQuoteToken(payloadObj: Record<string, any>): string {
+    const secret = process.env.SUMUP_QUOTE_SECRET || process.env.SUMUP_API_KEY || "sk-sticky-kawaii-quote-v1";
+    const payloadStr = JSON.stringify(payloadObj);
+    const sig = crypto.createHmac("sha256", secret).update(payloadStr).digest("hex");
+    return Buffer.from(payloadStr, "utf-8").toString("base64") + "." + sig;
+  }
+
+  function verifyNodeQuoteToken(token: string): Record<string, any> | null {
+    if (!token || typeof token !== "string" || !token.includes(".")) return null;
+    const [b64, sigHex] = token.split(".");
+    const secret = process.env.SUMUP_QUOTE_SECRET || process.env.SUMUP_API_KEY || "sk-sticky-kawaii-quote-v1";
+    try {
+      const payloadStr = Buffer.from(b64, "base64").toString("utf-8");
+      const expectedHex = crypto.createHmac("sha256", secret).update(payloadStr).digest("hex");
+      if (sigHex !== expectedHex) return null;
+      const parsed = JSON.parse(payloadStr);
+      if (parsed.exp && Date.now() > parsed.exp) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function computeNodeAuthoritativeQuote(body: any) {
+    const items = Array.isArray(body?.items) ? body.items : [];
+    const products = loadSharedShopProducts();
+    const settings = loadSharedShopSettings();
+    const flashSales = loadSharedShopFlashSales();
+    if (products.length === 0 || items.length === 0) {
+      return { ok: true, skippedCatalogMissing: true };
+    }
+    const nowMs = Date.now();
+    let subtotalCents = 0;
+    let totalWeightGrams = 0;
+    for (const item of items) {
+      const prod = products.find((p) => p.id === item.productId);
+      if (!prod || prod.status !== "active") {
+        return { ok: false, error: `Produit indisponible (${item.productId || "inconnu"}).` };
+      }
+      const qty = Math.max(1, Math.round(Number(item.quantity || 1)));
+      const pricing = resolveEffectiveProductPricing(prod, item.variantId, flashSales, nowMs);
+      if (pricing.stock < qty) {
+        return { ok: false, error: `Stock insuffisant pour "${prod.name}".` };
+      }
+      subtotalCents += pricing.unitPriceCents * qty;
+      totalWeightGrams += pricing.weightGrams * qty;
+    }
+
+    let discountCents = 0;
+    if (body?.promoCode) {
+      const promoRes = evaluatePromoCodeExtended(
+        body.promoCode,
+        settings?.promoCodes || [],
+        subtotalCents,
+        body?.customerEmail,
+        nowMs
+      );
+      if (!promoRes.valid) {
+        return { ok: false, error: promoRes.error || "Code promo invalide." };
+      }
+      discountCents = promoRes.discountCents;
+    }
+
+    const afterDiscount = Math.max(0, subtotalCents - discountCents);
+    const rules = Array.isArray(settings?.shippingRules) ? settings.shippingRules : [];
+    const eligible = getEligibleShippingRules(
+      rules,
+      body?.countryCode || "FR",
+      afterDiscount,
+      totalWeightGrams
+    );
+    const chosenRule = eligible.find((r) => r.id === body?.shippingRuleId) || eligible[0];
+    const shippingCents = chosenRule
+      ? computeRuleShippingCents(chosenRule, afterDiscount, settings?.freeShippingGlobalThresholdCents)
+      : 0;
+    const totalCents = Math.max(1, afterDiscount + shippingCents);
+    return { ok: true, subtotalCents, discountCents, shippingCents, totalCents, totalWeightGrams };
+  }
+
+  async function sendShopEmailViaSmtpOrBrevo(params: {
+    toEmail: string;
+    toName?: string;
+    subject: string;
+    htmlContent: string;
+    bcc?: string;
+    replyTo?: string;
+  }) {
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+    const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
+    const smtpPass = process.env.SMTP_PASS;
+    if (smtpHost && smtpPass) {
+      const nodemailer = await import("nodemailer");
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      await transporter.sendMail({
+        from: `"Atelier Sticky & Kawaii" <${smtpUser}>`,
+        to: params.toEmail,
+        ...(params.bcc ? { bcc: params.bcc } : {}),
+        ...(params.replyTo ? { replyTo: params.replyTo } : {}),
+        subject: params.subject,
+        html: params.htmlContent,
+      });
+      return { sent: true, transport: "smtp" };
+    }
+
+    const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+    if (brevoKey) {
+      const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "Atelier Sticky & Kawaii", email: smtpUser },
+          to: [{ email: params.toEmail, ...(params.toName ? { name: params.toName } : {}) }],
+          ...(params.replyTo ? { replyTo: { email: params.replyTo } } : {}),
+          subject: params.subject,
+          htmlContent: params.htmlContent,
+        }),
+      });
+      if (!r.ok) {
+        const d: any = await r.json().catch(() => ({}));
+        return { sent: false, code: "BREVO_API_ERROR", error: d?.message || `HTTP ${r.status}` };
+      }
+      return { sent: true, transport: "brevo" };
+    }
+
+    return {
+      sent: false,
+      code: "EMAIL_NOT_CONFIGURED",
+      error: "Configurez SMTP_HOST/SMTP_PASS ou BREVO_API_KEY pour envoyer des e-mails.",
+    };
+  }
+
+  app.post("/api/shop/validate-promo", (req, res) => {
+    try {
+      const settings = loadSharedShopSettings();
+      const promoEval = evaluatePromoCodeExtended(
+        req.body?.code || "",
+        settings?.promoCodes || [],
+        Math.max(0, Math.round(Number(req.body?.subtotalCents || 0))),
+        req.body?.customerEmail,
+        Date.now()
+      );
+      res.json(promoEval);
+    } catch (err: any) {
+      res.status(500).json({ valid: false, discountCents: 0, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/send-email", async (req, res) => {
+    try {
+      const { toEmail, toName, subject, htmlContent, replyTo } = req.body || {};
+      if (!toEmail || !subject || !htmlContent) {
+        return res.status(400).json({ sent: false, error: "Champs e-mail manquants." });
+      }
+      const mailRes = await sendShopEmailViaSmtpOrBrevo({ toEmail, toName, subject, htmlContent, replyTo });
+      res.json(mailRes);
+    } catch (err: any) {
+      res.status(500).json({ sent: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/brevo-sync", async (req, res) => {
+    try {
+      const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+      if (!brevoKey) {
+        return res.json({
+          synced: false,
+          code: "BREVO_API_KEY_MISSING",
+          error: "BREVO_API_KEY manquante dans .env.",
+        });
+      }
+      const subscribers = Array.isArray(req.body?.subscribers) ? req.body.subscribers : [];
+      const listId = Number(req.body?.listId || process.env.BREVO_LIST_ID || 0);
+      let successCount = 0;
+      let errorCount = 0;
+      for (const sub of subscribers.slice(0, 200)) {
+        if (!sub?.email) continue;
+        const isUnsubscribed = sub.status === "unsubscribed" || !sub.consentGiven;
+        const r = await fetch("https://api.brevo.com/v3/contacts", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            email: String(sub.email).trim().toLowerCase(),
+            attributes: { PRENOM: sub.firstName || "", NOM: sub.lastName || "" },
+            emailBlacklisted: isUnsubscribed,
+            updateEnabled: true,
+            ...(listId > 0 && !isUnsubscribed ? { listIds: [listId] } : {}),
+            ...(listId > 0 && isUnsubscribed ? { unlinkListIds: [listId] } : {}),
+          }),
+        });
+        if (r.ok || r.status === 204 || r.status === 201) successCount++;
+        else errorCount++;
+      }
+      res.json({ synced: true, successCount, errorCount });
+    } catch (err: any) {
+      res.status(500).json({ synced: false, error: err.message });
+    }
+  });
+
+  app.get("/api/sumup/status", (_req, res) => {
+    const cfg = evaluateServerSumupConfig();
+    res.json({
+      configured: cfg.configured,
+      hasRealCredentials: cfg.hasRealCredentials,
+      hasSandboxCredentials: cfg.hasSandboxCredentials,
+      merchantCodeSet: cfg.merchantCodeSet,
+      currency: cfg.currency,
+      testMode: cfg.testMode,
+      safeTestGuaranteed: cfg.safeTestGuaranteed,
+      paymentMode: cfg.paymentMode,
+      misconfiguredReason: cfg.misconfiguredReason,
+      brevoConfigured: Boolean((process.env.BREVO_API_KEY || "").trim() || (process.env.SMTP_HOST && process.env.SMTP_PASS)),
     });
   });
 
   app.post("/api/sumup/checkout", async (req, res) => {
     try {
-      const apiKey = (process.env.SUMUP_API_KEY || "").trim();
-      const merchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
-      const defaultCurrency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
-      const isTestMode = process.env.SUMUP_TEST_MODE === "true";
+      const cfg = evaluateServerSumupConfig();
+      if (!cfg.configured || cfg.paymentMode === "blocked") {
+        return res.status(503).json({
+          success: false,
+          code: "SUMUP_CONFIG_BLOCKED",
+          error: cfg.misconfiguredReason || "Configuration SumUp bloquée par sécurité.",
+        });
+      }
 
       const body = req.body || {};
-      const amountCents = Number(body.amountCents);
+      const checkoutReference = String(
+        body.checkoutReference || body.orderNumber || `SK-${Date.now()}`
+      ).slice(0, 90);
+      const currency = String(body.currency || cfg.currency).toUpperCase().slice(0, 3);
+
+      let amountCents = Number(body.amountCents);
+      if (Array.isArray(body.items) && body.items.length > 0) {
+        const quote = computeNodeAuthoritativeQuote(body);
+        if (!quote.ok) {
+          return res.status(400).json({ success: false, error: quote.error });
+        }
+        if (!quote.skippedCatalogMissing && typeof quote.totalCents === "number") {
+          if (Math.abs(quote.totalCents - amountCents) > 2) {
+            return res.status(409).json({
+              success: false,
+              code: "PRICE_MISMATCH",
+              error: "Les tarifs ou promotions ont évolué. Actualisez le panier.",
+              expectedTotalCents: quote.totalCents,
+            });
+          }
+          amountCents = quote.totalCents;
+        }
+      }
+
       if (!Number.isFinite(amountCents) || amountCents <= 0) {
         return res.status(400).json({
           success: false,
@@ -2510,62 +2915,16 @@ async function startServer() {
         });
       }
 
-      const checkoutReference = String(
-        body.checkoutReference || body.orderNumber || `SK-${Date.now()}`
-      ).slice(0, 90);
+      const quoteToken = signNodeQuoteToken({
+        checkoutReference,
+        amountCents,
+        currency,
+        testMode: cfg.testMode,
+        paymentMode: cfg.paymentMode,
+        exp: Date.now() + 2 * 60 * 60 * 1000,
+      });
 
-      // Official SumUp API Call (works in Production AND with official SumUp Sandbox credentials)
-      if (apiKey && merchantCode) {
-        const amount = Number((amountCents / 100).toFixed(2));
-        const currency = String(body.currency || defaultCurrency).toUpperCase().slice(0, 3);
-        const description = String(
-          body.description || `Commande Sticky & Kawaii ${checkoutReference}`
-        ).slice(0, 250);
-
-        const payload: Record<string, any> = {
-          checkout_reference: checkoutReference,
-          amount,
-          currency,
-          merchant_code: merchantCode,
-          description,
-        };
-        if (body.returnUrl && typeof body.returnUrl === "string") {
-          payload.return_url = body.returnUrl;
-        }
-
-        const sumupRes = await fetch("https://api.sumup.com/v0.1/checkouts", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const sumupData: any = await sumupRes.json().catch(() => ({}));
-        if (!sumupRes.ok || !sumupData?.id) {
-          return res.status(sumupRes.status || 502).json({
-            success: false,
-            error:
-              sumupData?.message ||
-              sumupData?.error_message ||
-              "Impossible de créer la session de paiement SumUp auprès de l'API officielle.",
-            details: sumupData,
-          });
-        }
-
-        return res.json({
-          success: true,
-          checkoutId: sumupData.id,
-          checkoutReference: sumupData.checkout_reference || checkoutReference,
-          status: sumupData.status || "PENDING",
-          testMode: isTestMode,
-          isOfficialApi: true,
-        });
-      }
-
-      // Fallback local simulation ONLY if no SumUp keys configured yet AND testMode is true
-      if (isTestMode) {
+      if (cfg.paymentMode === "simulation") {
         const testCheckoutId = `chk_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
         return res.json({
           success: true,
@@ -2573,15 +2932,60 @@ async function startServer() {
           checkoutReference,
           status: "PENDING",
           testMode: true,
+          safeTestGuaranteed: true,
+          paymentMode: "simulation",
           isOfficialApi: false,
+          quoteToken,
         });
       }
 
-      return res.status(503).json({
-        success: false,
-        code: "SUMUP_NOT_CONFIGURED",
-        error:
-          "Les identifiants API SumUp (SUMUP_API_KEY et SUMUP_MERCHANT_CODE) ne sont pas encore configurés côté serveur.",
+      const amount = Number((amountCents / 100).toFixed(2));
+      const description = String(
+        body.description || `Commande Sticky & Kawaii ${checkoutReference}`
+      ).slice(0, 250);
+
+      const payload: Record<string, any> = {
+        checkout_reference: checkoutReference,
+        amount,
+        currency,
+        merchant_code: cfg.merchantCode,
+        description,
+      };
+      if (body.returnUrl && typeof body.returnUrl === "string") {
+        payload.return_url = body.returnUrl;
+      }
+
+      const sumupRes = await fetch("https://api.sumup.com/v0.1/checkouts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${cfg.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const sumupData: any = await sumupRes.json().catch(() => ({}));
+      if (!sumupRes.ok || !sumupData?.id) {
+        return res.status(sumupRes.status || 502).json({
+          success: false,
+          error:
+            sumupData?.message ||
+            sumupData?.error_message ||
+            "Impossible de créer la session de paiement SumUp.",
+          details: sumupData,
+        });
+      }
+
+      return res.json({
+        success: true,
+        checkoutId: sumupData.id,
+        checkoutReference: sumupData.checkout_reference || checkoutReference,
+        status: sumupData.status || "PENDING",
+        testMode: cfg.testMode,
+        safeTestGuaranteed: cfg.safeTestGuaranteed,
+        paymentMode: cfg.paymentMode,
+        isOfficialApi: true,
+        quoteToken,
       });
     } catch (err: any) {
       console.error("Error in POST /api/sumup/checkout:", err);
@@ -2591,51 +2995,98 @@ async function startServer() {
 
   app.post("/api/sumup/verify", async (req, res) => {
     try {
+      const cfg = evaluateServerSumupConfig();
+      if (!cfg.configured || cfg.paymentMode === "blocked") {
+        return res.status(503).json({
+          success: false,
+          code: "SUMUP_CONFIG_BLOCKED",
+          error: cfg.misconfiguredReason || "Configuration SumUp bloquée par sécurité.",
+        });
+      }
+
       const checkoutId = String(req.body?.checkoutId || "").trim();
       if (!checkoutId) {
         return res.status(400).json({ success: false, error: "checkoutId manquant." });
       }
 
-      const isTestMode = process.env.SUMUP_TEST_MODE === "true";
       const isLocalSimulation = checkoutId.startsWith("chk_test_");
-      const apiKey = (process.env.SUMUP_API_KEY || "").trim();
+      if (isLocalSimulation && (!cfg.testMode || cfg.paymentMode !== "simulation")) {
+        return res.status(403).json({
+          success: false,
+          error: "Sessions simulées refusées en mode production.",
+        });
+      }
 
+      const quote = req.body?.quoteToken ? verifyNodeQuoteToken(req.body.quoteToken) : null;
+      if (req.body?.quoteToken && !quote) {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_QUOTE_TOKEN",
+          error: "Jeton de devis invalide ou expiré.",
+        });
+      }
       let checkoutData: any = {};
       let isPaid = false;
       let firstTx: any = null;
 
       if (isLocalSimulation) {
+        const outcome = String(req.body?.simulatedOutcome || "PAID").toUpperCase();
+        if (outcome === "FAILED" || outcome === "CANCELLED") {
+          return res.json({
+            success: true,
+            paid: false,
+            status: outcome,
+            transactionId: `tx_test_${outcome.toLowerCase()}_${Date.now()}`,
+            transactionCode: `TEST-${outcome}-${Math.floor(Math.random() * 9000 + 1000)}`,
+            isTestOrder: true,
+            safeTestGuaranteed: true,
+            paymentMode: "simulation",
+          });
+        }
         isPaid = true;
         checkoutData = {
           status: "PAID",
-          amount: Number((req.body?.order?.totalCents || 1000) / 100),
-          currency: req.body?.order?.currency || "EUR",
+          amount: quote ? Number((quote.amountCents / 100).toFixed(2)) : Number((req.body?.order?.totalCents || 1000) / 100),
+          currency: quote?.currency || req.body?.order?.currency || cfg.currency,
           transaction_id: `tx_test_${Date.now()}`,
           transaction_code: `TEST-TR-${Math.floor(Math.random() * 90000 + 10000)}`,
         };
         firstTx = { id: checkoutData.transaction_id, transaction_code: checkoutData.transaction_code };
       } else {
-        if (!apiKey) {
-          return res.status(503).json({
-            success: false,
-            code: "SUMUP_NOT_CONFIGURED",
-            error: "SUMUP_API_KEY manquante côté serveur.",
-          });
-        }
         const sumupRes = await fetch(
           `https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`,
           {
-            headers: { Authorization: `Bearer ${apiKey}` },
+            headers: { Authorization: `Bearer ${cfg.apiKey}` },
           }
         );
         checkoutData = await sumupRes.json().catch(() => ({}));
         if (!sumupRes.ok) {
           return res.status(sumupRes.status || 502).json({
             success: false,
-            error: checkoutData?.message || "Erreur lors de la vérification du paiement auprès de SumUp.",
+            error: checkoutData?.message || "Erreur vérification SumUp.",
           });
         }
         const status = String(checkoutData?.status || "").toUpperCase();
+        const sumupAmountCents = Math.round(Number(checkoutData?.amount || 0) * 100);
+        const expectedCents = quote ? quote.amountCents : Number(req.body?.order?.totalCents || 0);
+        const expectedCurrency = quote ? quote.currency : String(req.body?.order?.currency || cfg.currency).toUpperCase();
+        const sumupCurrency = String(checkoutData?.currency || "").toUpperCase();
+
+        if (status === "PAID") {
+          if (expectedCents > 0 && Math.abs(expectedCents - sumupAmountCents) > 2) {
+            return res.status(400).json({
+              success: false,
+              error: "Incohérence de montant détectée entre SumUp et la commande.",
+            });
+          }
+          if (sumupCurrency && expectedCurrency && sumupCurrency !== expectedCurrency) {
+            return res.status(400).json({
+              success: false,
+              error: "Incohérence de devise détectée lors de la vérification SumUp.",
+            });
+          }
+        }
+
         isPaid = status === "PAID";
         firstTx = Array.isArray(checkoutData?.transactions)
           ? checkoutData.transactions.find((t: any) => String(t?.status).toUpperCase() === "SUCCESSFUL") ||
@@ -2648,22 +3099,24 @@ async function startServer() {
           success: true,
           paid: false,
           status: checkoutData?.status || "PENDING",
+          isTestOrder: cfg.testMode || isLocalSimulation,
+          safeTestGuaranteed: cfg.safeTestGuaranteed,
+          paymentMode: cfg.paymentMode,
         });
       }
 
-      // If full order payload passed, store order server-side
       const orderPayload = req.body?.order;
       if (orderPayload && typeof orderPayload === "object" && orderPayload.id) {
-        const expectedAmountCents = Number(orderPayload.totalCents || 0);
+        const expectedAmountCents = quote ? quote.amountCents : Number(orderPayload.totalCents || 0);
         const sumupAmountCents = Math.round(Number(checkoutData.amount || 0) * 100);
-        const isTestOrder = isTestMode || isLocalSimulation;
+        const isTestOrder = cfg.testMode || isLocalSimulation;
 
         if (isLocalSimulation || Math.abs(expectedAmountCents - sumupAmountCents) <= 2) {
           const confirmedOrder = {
             ...orderPayload,
             paymentStatus: "PAID",
             fulfillmentStatus: "paid_to_prepare",
-            isTestOrder: isTestOrder ? true : false,
+            isTestOrder: Boolean(isTestOrder),
             sumupCheckoutId: checkoutId,
             sumupTransactionId: firstTx?.id || checkoutData.transaction_id || undefined,
             sumupTransactionCode: firstTx?.transaction_code || checkoutData.transaction_code || undefined,
@@ -2676,23 +3129,19 @@ async function startServer() {
             existingOrders.unshift(confirmedOrder);
             saveSharedShopOrders(existingOrders);
 
-            // Decrement physical JSON inventory ONLY for real production orders (never for test orders)
+            // Decrement real stock ONLY for real production orders (never for test orders!)
             if (!isTestOrder) {
               const products = loadSharedShopProducts();
               if (products.length > 0 && Array.isArray(confirmedOrder.items)) {
                 const updatedProducts = products.map((prod) => {
-                  const orderedForProd = confirmedOrder.items.filter(
-                    (it: any) => it.productId === prod.id
-                  );
+                  const orderedForProd = confirmedOrder.items.filter((it: any) => it.productId === prod.id);
                   if (orderedForProd.length === 0) return prod;
-                  let nextProd = { ...prod };
+                  const nextProd = { ...prod };
                   orderedForProd.forEach((it: any) => {
                     const qty = Math.max(1, Number(it.quantity || 1));
                     if (it.variantId && Array.isArray(nextProd.variants)) {
                       nextProd.variants = nextProd.variants.map((v: any) =>
-                        v.id === it.variantId
-                          ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) }
-                          : v
+                        v.id === it.variantId ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) } : v
                       );
                       nextProd.stock = nextProd.variants.reduce(
                         (acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)),
@@ -2709,20 +3158,9 @@ async function startServer() {
               }
             }
 
-            // Optional SMTP order confirmation email
-            const smtpHost = process.env.SMTP_HOST;
-            const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
-            const smtpUser = process.env.SMTP_USER || "contact@stickyandkawaii.eu";
-            const smtpPass = process.env.SMTP_PASS;
-            if (smtpHost && smtpPass && confirmedOrder.customer?.email) {
+            // Send order confirmation email (explicitly tagged [TEST SIMULATION] when test!)
+            if (confirmedOrder.customer?.email) {
               try {
-                const nodemailer = await import("nodemailer");
-                const transporter = nodemailer.createTransport({
-                  host: smtpHost,
-                  port: smtpPort,
-                  secure: smtpPort === 465,
-                  auth: { user: smtpUser, pass: smtpPass },
-                });
                 const totalFormatted = `${(confirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
                 const itemsHtml = (confirmedOrder.items || [])
                   .map(
@@ -2732,17 +3170,22 @@ async function startServer() {
                       } × ${it.quantity} — ${(it.lineTotalCents / 100).toFixed(2).replace(".", ",")} €</li>`
                   )
                   .join("");
-
-                await transporter.sendMail({
-                  from: `"Boutique Sticky & Kawaii" <${smtpUser}>`,
-                  to: confirmedOrder.customer.email,
-                  bcc: Array.from(new Set([smtpUser, "stickyandkawaii@gmail.com"])).join(","),
-                  subject: `Confirmation de votre commande ${confirmedOrder.orderNumber} · Sticky & Kawaii`,
-                  html: `
+                const testPrefix = isTestOrder ? "[TEST SIMULATION — AUCUN DÉBIT] " : "";
+                await sendShopEmailViaSmtpOrBrevo({
+                  toEmail: confirmedOrder.customer.email,
+                  toName: confirmedOrder.customer.fullName,
+                  bcc: "stickyandkawaii@gmail.com",
+                  subject: `${testPrefix}Confirmation de commande ${confirmedOrder.orderNumber} · Sticky & Kawaii`,
+                  htmlContent: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 16px; background: #FAF7F2; color: #1E1B18;">
+                      ${
+                        isTestOrder
+                          ? `<div style="background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;padding:10px 14px;border-radius:10px;font-size:12px;font-weight:bold;margin-bottom:14px;">⚠️ COMMANDE DE TEST SANDBOX — Aucun débit bancaire réel et aucune expédition physique.</div>`
+                          : ""
+                      }
                       <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Boutique Sticky &amp; Kawaii</p>
                       <h2 style="margin: 0 0 12px 0;">Merci ${escapeContactHtml(confirmedOrder.customer.fullName)} !</h2>
-                      <p style="font-size: 14px; line-height: 1.6;">Votre commande <strong>${escapeContactHtml(confirmedOrder.orderNumber)}</strong> d’un montant de <strong>${totalFormatted}</strong> a bien été réglée via SumUp et est transmise à l’atelier pour préparation.</p>
+                      <p style="font-size: 14px; line-height: 1.6;">Votre commande <strong>${escapeContactHtml(confirmedOrder.orderNumber)}</strong> d’un montant de <strong>${totalFormatted}</strong> a bien été enregistrée.</p>
                       <ul style="font-size: 14px; line-height: 1.7; background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 12px; padding: 16px 28px;">${itemsHtml}</ul>
                       <p style="font-size: 13px; color: #5C534A;">Livraison : ${escapeContactHtml(confirmedOrder.shippingLabel)}<br/>${escapeContactHtml(confirmedOrder.customer.addressLine1)}, ${escapeContactHtml(confirmedOrder.customer.postalCode)} ${escapeContactHtml(confirmedOrder.customer.city)}</p>
                     </div>
@@ -2764,6 +3207,9 @@ async function startServer() {
         transactionCode: firstTx?.transaction_code || checkoutData.transaction_code || null,
         amount: checkoutData.amount,
         currency: checkoutData.currency,
+        isTestOrder: cfg.testMode || isLocalSimulation,
+        safeTestGuaranteed: cfg.safeTestGuaranteed,
+        paymentMode: cfg.paymentMode,
       });
     } catch (err: any) {
       console.error("Error in POST /api/sumup/verify:", err);

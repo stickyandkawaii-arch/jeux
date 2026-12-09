@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings, HomePageSettings, ContactPageSettings, ShopProduct, ShopStoreSettings, ShopOrder, ShopCartItem } from './types';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { GameItem, PlayerScore, GameType, UploadedImage, GameCategory, PostInteraction, PostInteractionLog, PostOfficeSettings, AdventDay, AdventCalendarSettings, AdventOpenLog, MailClubPageSettings, HomePageSettings, ContactPageSettings, ShopProduct, ShopStoreSettings, ShopOrder, ShopCartItem, ShopFlashSale, ShopCustomerProfile, ShopNewsletterSubscriber, ShopCartRecord, ShopReminderLog, ShopAnalyticsDailyDoc, ShopCartStage, ShopCustomerAddress } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
@@ -24,7 +24,9 @@ import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { ContactPage } from './components/contact/ContactPage';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopPortal } from './components/shop/ShopPortal';
-import { DEFAULT_SHOP_PRODUCTS, DEFAULT_SHOP_SETTINGS } from './data/defaultShopSettings';
+import { DEFAULT_SHOP_PRODUCTS, DEFAULT_SHOP_SETTINGS, DEFAULT_SHOP_EMAIL_TEMPLATES, formatPriceCents } from './data/defaultShopSettings';
+import { resolveEffectiveProductPricing } from './utils/shopPricing';
+import { readStoredConsent, shopAnalytics } from './utils/shopAnalytics';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import {
@@ -33,7 +35,7 @@ import {
   navigateToGamesSalon,
   ShopTabRoute,
 } from './utils/appRouter';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, runTransaction, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { CloudSyncBar } from './components/CloudSyncBar';
 import { AdminChangelogModal } from './components/AdminChangelogModal';
@@ -725,6 +727,83 @@ export default function App() {
       localStorage.setItem('sticky_shop_cart', JSON.stringify(shopCart));
     } catch (e) {}
   }, [shopCart]);
+
+  const [firebaseUserUid, setFirebaseUserUid] = useState<string>('');
+  const prevFirebaseUidRef = useRef<string>('');
+
+  const [shopFlashSales, setShopFlashSales] = useState<ShopFlashSale[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_flash_sales');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [shopCustomers, setShopCustomers] = useState<ShopCustomerProfile[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_customers');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [shopNewsletterSubs, setShopNewsletterSubs] = useState<ShopNewsletterSubscriber[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_newsletter');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [shopCarts, setShopCarts] = useState<ShopCartRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_carts');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [shopReminderLogs, setShopReminderLogs] = useState<ShopReminderLog[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_reminder_logs');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [shopAnalyticsDaily, setShopAnalyticsDaily] = useState<ShopAnalyticsDailyDoc[]>([]);
+  const [recoveredFromReminderId, setRecoveredFromReminderId] = useState<string | undefined>(undefined);
+  const [recoveredPromoCode, setRecoveredPromoCode] = useState<string | undefined>(undefined);
+  const [recoveryBannerMsg, setRecoveryBannerMsg] = useState<string | null>(null);
+  const activeCartIdRef = useRef<string>(
+    (() => {
+      try {
+        const existing = localStorage.getItem('sticky_shop_active_cart_id');
+        if (existing) return existing;
+        const created = `cart_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        localStorage.setItem('sticky_shop_active_cart_id', created);
+        return created;
+      } catch {
+        return `cart_${Date.now()}`;
+      }
+    })()
+  );
+  const cartSyncTimerRef = useRef<number | null>(null);
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -790,6 +869,9 @@ export default function App() {
       if (shopTab === 'bv') nextTitle = 'Bureau Admin (BV) · Boutique - Sticky and Kawaii';
       else if (shopTab === 'cart') nextTitle = 'Mon Panier · Boutique - Sticky and Kawaii';
       else if (shopTab === 'checkout') nextTitle = 'Validation de commande · Boutique - Sticky and Kawaii';
+      else if (shopTab === 'account') nextTitle = 'Mon Compte Client · Boutique - Sticky and Kawaii';
+      else if (shopTab === 'flash') nextTitle = 'Ventes Flash · Boutique - Sticky and Kawaii';
+      else if (shopTab === 'newsletter_unsub') nextTitle = 'Désinscription Newsletter - Sticky and Kawaii';
       else nextTitle = 'Boutique - Sticky and Kawaii';
     } else if (playingGame?.title) {
       nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
@@ -1023,6 +1105,15 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setIsFirebaseAuthed(!!user);
+      const nextUid = user?.uid || '';
+      setFirebaseUserUid(nextUid);
+      if (user?.email) {
+        const clean = user.email.trim().toLowerCase();
+        setCurrentUserEmail((prev) => prev || clean);
+      } else if (prevFirebaseUidRef.current && !nextUid) {
+        setCurrentUserEmail('');
+      }
+      prevFirebaseUidRef.current = nextUid;
     });
     return () => unsubscribe();
   }, []);
@@ -1488,11 +1579,13 @@ export default function App() {
               ? getDocs(collection(db, 'shop_products')).catch(() => null)
               : getDocs(query(collection(db, 'shop_products'), where('status', '==', 'active'))).catch(() => null);
 
-          const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap] = await Promise.all([
+          const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap, dataFlash, fsFlashSnap] = await Promise.all([
             fetchApiJson('/api/shop/products'),
             productsQuery,
             fetchApiJson('/api/shop/settings'),
             getDoc(doc(db, 'shop_settings', 'default')).catch(() => null),
+            fetchApiJson('/api/shop/flash-sales'),
+            getDocs(collection(db, 'shop_flash_sales')).catch(() => null),
           ]);
 
           const prodMap = new Map<string, ShopProduct>();
@@ -1518,6 +1611,30 @@ export default function App() {
             try { localStorage.setItem('sticky_shop_products', JSON.stringify(mergedList)); } catch (e) {}
           }
 
+          // Flash sales merge
+          const flashMap = new Map<string, ShopFlashSale>();
+          if (dataFlash && Array.isArray(dataFlash.flashSales)) {
+            dataFlash.flashSales.forEach((fs: ShopFlashSale) => {
+              if (fs && fs.id) flashMap.set(fs.id, fs);
+            });
+          }
+          if (fsFlashSnap && !fsFlashSnap.empty) {
+            fsFlashSnap.docs.forEach((d) => {
+              const fsData = deserializeFromFirestore(d.data()) as ShopFlashSale;
+              if (fsData && fsData.id) {
+                const ex = flashMap.get(fsData.id);
+                if (!ex || (fsData.updatedAt || 0) >= (ex.updatedAt || 0)) {
+                  flashMap.set(fsData.id, fsData);
+                }
+              }
+            });
+          }
+          if (isMounted && flashMap.size > 0) {
+            const flashList = Array.from(flashMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            setShopFlashSales(flashList);
+            try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(flashList)); } catch (e) {}
+          }
+
           let remoteShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
           if (fsShopSetSnap && fsShopSetSnap.exists()) {
             const fsData = deserializeFromFirestore(fsShopSetSnap.data()) as ShopStoreSettings;
@@ -1537,15 +1654,58 @@ export default function App() {
           }
         })());
 
+        // 5f. Authenticated customer own profile & orders
+        if (isFirebaseAuthed && currentUserEmail && !isAdmin) {
+          tasks.push((async () => {
+            const cleanEmail = currentUserEmail.trim().toLowerCase();
+            const [custSnap, custOrdersSnap] = await Promise.all([
+              getDoc(doc(db, 'shop_customers', cleanEmail)).catch(() => null),
+              getDocs(query(collection(db, 'shop_orders'), where('customer.email', '==', cleanEmail))).catch(() => null),
+            ]);
+            if (custSnap && custSnap.exists() && isMounted) {
+              const prof = deserializeFromFirestore(custSnap.data()) as ShopCustomerProfile;
+              setShopCustomers((prev) => {
+                const filtered = prev.filter((c) => c.email.trim().toLowerCase() !== cleanEmail);
+                return [prof, ...filtered];
+              });
+            }
+            if (custOrdersSnap && !custOrdersSnap.empty && isMounted) {
+              const ownOrders = custOrdersSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopOrder);
+              setShopOrders((prev) => {
+                const map = new Map<string, ShopOrder>();
+                prev.forEach((o) => { if (o?.id) map.set(o.id, o); });
+                ownOrders.forEach((o) => { if (o?.id) map.set(o.id, o); });
+                return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              });
+            }
+          })());
+        }
+
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
         if (isAdmin && isFirebaseAuthed) {
           tasks.push((async () => {
-            const [playsSnap, subSnap, fsLogsSnap, dataOrders, fsOrdersSnap] = await Promise.all([
+            const [
+              playsSnap,
+              subSnap,
+              fsLogsSnap,
+              dataOrders,
+              fsOrdersSnap,
+              fsCustomersSnap,
+              fsNewsletterSnap,
+              fsCartsSnap,
+              fsRemindersSnap,
+              fsAnalyticsSnap,
+            ] = await Promise.all([
               getDocs(collection(db, 'plays')).catch(() => null),
               getDocs(collection(db, 'subscribers')).catch(() => null),
               getDocs(collection(db, 'advent_logs')).catch(() => null),
               fetchApiJson('/api/shop/orders'),
               getDocs(collection(db, 'shop_orders')).catch(() => null),
+              getDocs(collection(db, 'shop_customers')).catch(() => null),
+              getDocs(collection(db, 'shop_newsletter')).catch(() => null),
+              getDocs(collection(db, 'shop_carts')).catch(() => null),
+              getDocs(collection(db, 'shop_reminder_logs')).catch(() => null),
+              getDocs(collection(db, 'shop_analytics_daily')).catch(() => null),
             ]);
 
             if (playsSnap && !playsSnap.empty && isMounted) {
@@ -1612,6 +1772,38 @@ export default function App() {
                 const sortedOrders = Array.from(ordMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 setShopOrders(sortedOrders);
                 try { localStorage.setItem('sticky_shop_orders', JSON.stringify(sortedOrders)); } catch (e) {}
+              }
+
+              if (fsCustomersSnap && !fsCustomersSnap.empty) {
+                const custList = fsCustomersSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopCustomerProfile);
+                setShopCustomers(custList);
+                try { localStorage.setItem('sticky_shop_customers', JSON.stringify(custList)); } catch (e) {}
+              }
+              if (fsNewsletterSnap && !fsNewsletterSnap.empty) {
+                const nlList = fsNewsletterSnap.docs.map((d) => deserializeFromFirestore(d.data()) as ShopNewsletterSubscriber);
+                setShopNewsletterSubs(nlList);
+                try { localStorage.setItem('sticky_shop_newsletter', JSON.stringify(nlList)); } catch (e) {}
+              }
+              if (fsCartsSnap && !fsCartsSnap.empty) {
+                const cList = fsCartsSnap.docs
+                  .map((d) => deserializeFromFirestore(d.data()) as ShopCartRecord)
+                  .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+                setShopCarts(cList);
+                try { localStorage.setItem('sticky_shop_carts', JSON.stringify(cList)); } catch (e) {}
+              }
+              if (fsRemindersSnap && !fsRemindersSnap.empty) {
+                const rList = fsRemindersSnap.docs
+                  .map((d) => deserializeFromFirestore(d.data()) as ShopReminderLog)
+                  .sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0));
+                setShopReminderLogs(rList);
+                try { localStorage.setItem('sticky_shop_reminder_logs', JSON.stringify(rList)); } catch (e) {}
+              }
+              if (fsAnalyticsSnap && !fsAnalyticsSnap.empty) {
+                const aList = fsAnalyticsSnap.docs.map((d) => {
+                  const data = deserializeFromFirestore(d.data()) as ShopAnalyticsDailyDoc;
+                  return { ...data, id: d.id, date: data.date || d.id };
+                });
+                setShopAnalyticsDaily(aList);
               }
             }
           })());
@@ -2851,6 +3043,9 @@ export default function App() {
     setSubApp('shop');
 
     if (nextTab === 'bv') window.location.hash = '#bv';
+    else if (nextTab === 'account') window.location.hash = '#compte-client';
+    else if (nextTab === 'newsletter_unsub') window.location.hash = '#newsletter-unsub';
+    else if (nextTab === 'flash') window.location.hash = '#vente-flash';
     else if (nextTab === 'cart') window.location.hash = '#panier';
     else if (nextTab === 'checkout') window.location.hash = '#commande';
     else if (nextTab === 'product' && productSlug) window.location.hash = `#produit/${encodeURIComponent(productSlug)}`;
@@ -3011,8 +3206,32 @@ export default function App() {
       console.warn('Firestore shop_orders create notice:', e);
     }
 
-    // 3. Decrement product stocks locally & on server/Firestore ONLY for real orders
+    // 3. Decrement product stocks atomically in Firestore + server ONLY for real orders
     if (!cleanOrder.isTestOrder) {
+      for (const item of cleanOrder.items || []) {
+        const qty = Math.max(1, Number(item.quantity || 1));
+        const prodRef = doc(db, 'shop_products', item.productId);
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(prodRef);
+            if (!snap.exists()) return;
+            const pData = deserializeFromFirestore(snap.data()) as ShopProduct;
+            if (item.variantId && Array.isArray(pData.variants) && pData.variants.length > 0) {
+              const nextVars = pData.variants.map((v) =>
+                v.id === item.variantId ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) } : v
+              );
+              const totalStock = nextVars.reduce((acc, v) => acc + Math.max(0, Number(v.stock || 0)), 0);
+              tx.update(prodRef, sanitizeForFirestore({ variants: nextVars, stock: totalStock, updatedAt: Date.now() }));
+            } else {
+              const nextStock = Math.max(0, Number(pData.stock || 0) - qty);
+              tx.update(prodRef, sanitizeForFirestore({ stock: nextStock, updatedAt: Date.now() }));
+            }
+          });
+        } catch (e) {
+          console.warn('Transaction stock update notice:', e);
+        }
+      }
+
       const updatedProducts = shopProducts.map((prod) => {
         const ordered = (cleanOrder.items || []).filter((it) => it.productId === prod.id);
         if (ordered.length === 0) return prod;
@@ -3040,23 +3259,75 @@ export default function App() {
           body: JSON.stringify({ products: updatedProducts }),
         });
       } catch (e) {}
+
+      // 4. Increment promo usage + usageHistory ONLY for real paid orders
+      if (cleanOrder.promoCode) {
+        const nextPromos = (shopSettings.promoCodes || []).map((p) =>
+          p.code.toUpperCase() === cleanOrder.promoCode!.toUpperCase()
+            ? {
+                ...p,
+                usedCount: (p.usedCount || 0) + 1,
+                usageHistory: [
+                  {
+                    orderNumber: cleanOrder.orderNumber,
+                    customerEmail: cleanOrder.customer.email,
+                    discountCents: cleanOrder.discountCents || 0,
+                    usedAt: Date.now(),
+                  },
+                  ...(p.usageHistory || []).slice(0, 99),
+                ],
+              }
+            : p
+        );
+        const nextSettings = { ...shopSettings, promoCodes: nextPromos, updatedAt: Date.now() };
+        setShopSettings(nextSettings);
+        try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
+        try {
+          await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(nextSettings), { merge: true });
+        } catch (e) {}
+      }
+
+      // Mark active cart record as converted/recovered
+      try {
+        const cid = activeCartIdRef.current;
+        const convertedStatus = cleanOrder.recoveredFromReminderId ? 'recovered' : 'converted';
+        setShopCarts((prev) =>
+          prev.map((c) => (c.id === cid ? { ...c, status: convertedStatus, updatedAt: Date.now() } : c))
+        );
+        await setDoc(
+          doc(db, 'shop_carts', cid),
+          sanitizeForFirestore({ status: convertedStatus, updatedAt: Date.now() }),
+          { merge: true }
+        );
+      } catch (e) {}
+
+      shopAnalytics.trackFunnelStage('payment_completed');
+
+      // Best-effort transactional confirmation email
+      try {
+        await fetch('/api/shop/send-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: cleanOrder.customer.email,
+            subject: `Merci pour votre commande ${cleanOrder.orderNumber} · Sticky & Kawaii`,
+            html: `<p>Bonjour ${cleanOrder.customer.fullName},</p><p>Votre commande <strong>${cleanOrder.orderNumber}</strong> d'un montant de <strong>${formatPriceCents(cleanOrder.totalCents, cleanOrder.currency)}</strong> est bien confirmée.</p><p>${shopSettings.orderConfirmationNote || ''}</p>`,
+          }),
+        });
+      } catch (e) {}
     }
 
-    // 4. Increment promo usage if applicable
-    if (cleanOrder.promoCode) {
-      const nextPromos = (shopSettings.promoCodes || []).map((p) =>
-        p.code.toUpperCase() === cleanOrder.promoCode!.toUpperCase()
-          ? { ...p, usedCount: (p.usedCount || 0) + 1 }
-          : p
-      );
-      const nextSettings = { ...shopSettings, promoCodes: nextPromos, updatedAt: Date.now() };
-      setShopSettings(nextSettings);
-      try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
-    }
-
-    // 5. Clear cart
+    // 5. Clear active cart & reset active cart token for next session
     setShopCart([]);
-    try { localStorage.removeItem('sticky_shop_cart'); } catch (e) {}
+    setRecoveredFromReminderId(undefined);
+    setRecoveredPromoCode(undefined);
+    setRecoveryBannerMsg(null);
+    try {
+      localStorage.removeItem('sticky_shop_cart');
+      const nextCid = `cart_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      activeCartIdRef.current = nextCid;
+      localStorage.setItem('sticky_shop_active_cart_id', nextCid);
+    } catch (e) {}
   };
 
   const handleUpdateShopOrder = async (orderId: string, updates: Partial<ShopOrder>) => {
@@ -3106,6 +3377,452 @@ export default function App() {
       }
     }
   };
+
+  const handleSaveShopFlashSale = async (sale: ShopFlashSale) => {
+    const clean = stripUndefinedFields({ ...sale, updatedAt: Date.now() });
+    let nextAll: ShopFlashSale[] = [];
+    setShopFlashSales((prev) => {
+      const idx = prev.findIndex((s) => s.id === clean.id);
+      nextAll = idx >= 0 ? prev.map((s, i) => (i === idx ? clean : s)) : [clean, ...prev];
+      try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(nextAll)); } catch (e) {}
+      return nextAll;
+    });
+    try {
+      await fetch('/api/shop/flash-sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flashSales: nextAll.length > 0 ? nextAll : [clean] }),
+      });
+    } catch (e) {}
+    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+      try {
+        await setDoc(doc(db, 'shop_flash_sales', clean.id), sanitizeForFirestore(clean), { merge: true });
+      } catch (e) {
+        console.warn('Firestore shop_flash_sales notice:', e);
+      }
+    }
+  };
+
+  const handleDeleteShopFlashSale = async (saleId: string) => {
+    let nextAll: ShopFlashSale[] = [];
+    setShopFlashSales((prev) => {
+      nextAll = prev.filter((s) => s.id !== saleId);
+      try { localStorage.setItem('sticky_shop_flash_sales', JSON.stringify(nextAll)); } catch (e) {}
+      return nextAll;
+    });
+    try {
+      await fetch('/api/shop/flash-sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flashSales: nextAll }),
+      });
+    } catch (e) {}
+    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+      try {
+        await deleteDoc(doc(db, 'shop_flash_sales', saleId));
+      } catch (e) {}
+    }
+  };
+
+  const handleSaveShopCustomerProfile = async (profile: ShopCustomerProfile) => {
+    const emailKey = profile.email.trim().toLowerCase();
+    const clean = stripUndefinedFields({ ...profile, id: emailKey, email: emailKey, updatedAt: Date.now() });
+    setShopCustomers((prev) => {
+      const next = [clean, ...prev.filter((c) => c.email.trim().toLowerCase() !== emailKey)];
+      try { localStorage.setItem('sticky_shop_customers', JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
+    if (isFirebaseAuthed) {
+      try {
+        await setDoc(doc(db, 'shop_customers', emailKey), sanitizeForFirestore(clean), { merge: true });
+      } catch (e) {
+        console.warn('Firestore shop_customers notice:', e);
+      }
+    }
+  };
+
+  const handleSaveShopCustomerNotes = async (email: string, notes: string) => {
+    const emailKey = email.trim().toLowerCase();
+    const existing = shopCustomers.find((c) => c.email.trim().toLowerCase() === emailKey);
+    const updated: ShopCustomerProfile = stripUndefinedFields({
+      ...(existing || {
+        id: emailKey,
+        uid: '',
+        email: emailKey,
+        addresses: [],
+        marketingOptIn: false,
+        cartReminderOptIn: false,
+        createdAt: Date.now(),
+      }),
+      adminNotes: notes,
+      updatedAt: Date.now(),
+    });
+    await handleSaveShopCustomerProfile(updated);
+  };
+
+  const handleUpdateShopNewsletter = async (params: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    subscribed: boolean;
+    source: ShopNewsletterSubscriber['source'];
+    unsubReason?: string;
+  }) => {
+    const emailKey = params.email.trim().toLowerCase();
+    if (!emailKey) return;
+    const now = Date.now();
+    const existing = shopNewsletterSubs.find((s) => s.email.trim().toLowerCase() === emailKey);
+    const rec: ShopNewsletterSubscriber = stripUndefinedFields({
+      id: emailKey,
+      email: emailKey,
+      firstName: params.firstName ?? existing?.firstName,
+      lastName: params.lastName ?? existing?.lastName,
+      status: params.subscribed ? 'subscribed' : 'unsubscribed',
+      subscribed: params.subscribed,
+      consentGiven: params.subscribed,
+      consentAt: params.subscribed ? now : (existing?.consentAt || existing?.consentTimestamp || now),
+      consentTimestamp: params.subscribed ? now : (existing?.consentTimestamp || existing?.consentAt || now),
+      unsubscribedAt: !params.subscribed ? now : undefined,
+      unsubReason: !params.subscribed ? params.unsubReason : undefined,
+      source: params.source,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    });
+    setShopNewsletterSubs((prev) => {
+      const next = [rec, ...prev.filter((s) => s.email.trim().toLowerCase() !== emailKey)];
+      try { localStorage.setItem('sticky_shop_newsletter', JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
+    try {
+      await setDoc(doc(db, 'shop_newsletter', emailKey), sanitizeForFirestore(rec), { merge: true });
+    } catch (e) {}
+    if (shopSettings.brevoSyncEnabled) {
+      try {
+        await fetch('/api/shop/brevo-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: params.subscribed ? 'subscribe' : 'unsubscribe',
+            email: emailKey,
+            firstName: rec.firstName,
+            lastName: rec.lastName,
+            listId: shopSettings.brevoListId,
+          }),
+        });
+      } catch (e) {}
+    }
+  };
+
+  const handleCartStageChange = (
+    stage: ShopCartStage,
+    meta?: {
+      customer?: Partial<ShopCustomerAddress>;
+      promoCode?: string;
+      reminderConsent?: boolean;
+      errorReason?: string;
+    }
+  ) => {
+    if (shopCart.length === 0) return;
+    if (cartSyncTimerRef.current !== null) {
+      window.clearTimeout(cartSyncTimerRef.current);
+    }
+    cartSyncTimerRef.current = window.setTimeout(async () => {
+      const consent = readStoredConsent();
+      const customerEmail = (meta?.customer?.email || currentUserEmail || '').trim().toLowerCase();
+      const hasConsent = Boolean(meta?.reminderConsent || consent.marketingCartRecovery);
+      if (!customerEmail && !hasConsent) return;
+
+      const resolvedItems = shopCart
+        .map((it) => {
+          const prod = shopProducts.find((p) => p.id === it.productId);
+          if (!prod) return null;
+          const pr = resolveEffectiveProductPricing(prod, it.variantId, shopFlashSales);
+          return {
+            productId: prod.id,
+            variantId: it.variantId,
+            variantLabel: pr.variantLabel,
+            name: prod.name,
+            imageUrl: prod.imageUrl,
+            unitPriceCents: pr.effectivePriceCents,
+            quantity: it.quantity,
+            lineTotalCents: pr.effectivePriceCents * it.quantity,
+            category: prod.category,
+          };
+        })
+        .filter(Boolean) as ShopCartRecord['items'];
+
+      const subtotalCents = resolvedItems.reduce(
+        (s, it) => s + (it.lineTotalCents ?? it.unitPriceCents * it.quantity),
+        0
+      );
+      const now = Date.now();
+      const cid = activeCartIdRef.current;
+      const existingCart = shopCarts.find((c) => c.id === cid);
+      const isAbandoned = stage !== 'payment_completed' && subtotalCents > 0 && Boolean(customerEmail);
+
+      const record: ShopCartRecord = stripUndefinedFields({
+        id: cid,
+        sessionId: cid,
+        visitorSessionId: cid,
+        customerEmail: customerEmail || undefined,
+        customerName: meta?.customer?.fullName || undefined,
+        customerFirstName: meta?.customer?.fullName?.split(' ')[0] || undefined,
+        customerPhone: meta?.customer?.phone || undefined,
+        stage,
+        status: existingCart?.status === 'converted' || existingCart?.status === 'recovered'
+          ? existingCart.status
+          : isAbandoned
+          ? 'abandoned'
+          : 'active',
+        items: resolvedItems,
+        subtotalCents,
+        promoCode: meta?.promoCode || undefined,
+        promoCodeEntered: meta?.promoCode || undefined,
+        lastPaymentError: meta?.errorReason || undefined,
+        marketingEmailAllowed: hasConsent,
+        marketingOptIn: hasConsent,
+        reminderConsent: hasConsent,
+        consentTimestamp: hasConsent ? now : existingCart?.consentTimestamp,
+        remindersSentCount: existingCart?.remindersSentCount || 0,
+        lastReminderAt: existingCart?.lastReminderAt,
+        recoveryToken: cid,
+        recoveryUrl: `${typeof window !== 'undefined' ? window.location.origin : 'https://stickyandkawaii.eu'}/?recover=${encodeURIComponent(cid)}${meta?.promoCode ? `&promo=${encodeURIComponent(meta.promoCode)}` : ''}`,
+        createdAt: existingCart?.createdAt || now,
+        lastActivityAt: now,
+        updatedAt: now,
+        ...(isAbandoned && !existingCart?.abandonedAt ? { abandonedAt: now, abandonedDetectedAt: now } : {}),
+      });
+
+      setShopCarts((prev) => {
+        const next = [record, ...prev.filter((c) => c.id !== cid)];
+        try { localStorage.setItem('sticky_shop_carts', JSON.stringify(next)); } catch (e) {}
+        return next;
+      });
+      try {
+        await setDoc(doc(db, 'shop_carts', cid), sanitizeForFirestore(record), { merge: true });
+      } catch (e) {}
+    }, 1200);
+  };
+
+  const renderReminderEmailContent = (
+    rawSubject: string,
+    rawHtml: string,
+    cart: ShopCartRecord,
+    promoCode?: string
+  ) => {
+    const firstName = cart.customerFirstName || cart.customerName?.split(' ')[0] || 'là';
+    const itemsHtml = `<ul>${(cart.items || [])
+      .map((it) => `<li><strong>${it.name}</strong> × ${it.quantity} — ${formatPriceCents(it.lineTotalCents ?? it.unitPriceCents * it.quantity, shopSettings.currency)}</li>`)
+      .join('')}</ul>`;
+    const totalStr = formatPriceCents(cart.subtotalCents, shopSettings.currency);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://stickyandkawaii.eu';
+    const cartUrl = `${origin}/?recover=${encodeURIComponent(cart.id)}${promoCode ? `&promo=${encodeURIComponent(promoCode)}` : ''}`;
+    const unsubUrl = `${origin}/#newsletter-unsub?email=${encodeURIComponent(cart.customerEmail || '')}`;
+    const promoObj = promoCode
+      ? (shopSettings.promoCodes || []).find((p) => p.code.toUpperCase() === promoCode.toUpperCase())
+      : undefined;
+    const expiryStr = promoObj?.expiresAt
+      ? new Date(promoObj.expiresAt).toLocaleDateString('fr-FR')
+      : 'bientôt';
+
+    const replaceVars = (str: string) =>
+      str
+        .replace(/\{\{firstName\}\}/g, firstName)
+        .replace(/\{\{cartItemsHtml\}\}/g, itemsHtml)
+        .replace(/\{\{cartItems\}\}/g, itemsHtml)
+        .replace(/\{\{cartTotal\}\}/g, totalStr)
+        .replace(/\{\{recoveryUrl\}\}/g, cartUrl)
+        .replace(/\{\{cartUrl\}\}/g, cartUrl)
+        .replace(/\{\{promoCode\}\}/g, promoCode || '')
+        .replace(/\{\{promoExpiry\}\}/g, expiryStr)
+        .replace(/\{\{unsubscribeUrl\}\}/g, unsubUrl);
+
+    return { subject: replaceVars(rawSubject), html: replaceVars(rawHtml) };
+  };
+
+  const handleSendManualReminder = async (params: {
+    cart: ShopCartRecord;
+    subject: string;
+    bodyHtml: string;
+    attachedPromoCode?: string;
+    testOnlyToEmail?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const targetEmail = (params.testOnlyToEmail || params.cart.customerEmail || '').trim().toLowerCase();
+    if (!targetEmail) return { ok: false, error: 'Adresse e-mail destinataire manquante.' };
+    const { subject, html } = renderReminderEmailContent(
+      params.subject,
+      params.bodyHtml,
+      params.cart,
+      params.attachedPromoCode
+    );
+    try {
+      const res = await fetch('/api/shop/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: targetEmail, subject, html }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        return { ok: false, error: data?.error || 'Serveur SMTP/Brevo non configuré.' };
+      }
+
+      if (!params.testOnlyToEmail) {
+        const now = Date.now();
+        const log: ShopReminderLog = {
+          id: `rem_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          cartId: params.cart.id,
+          recipientEmail: targetEmail,
+          customerEmail: targetEmail,
+          mode: 'manual',
+          kind: 'manual',
+          subject,
+          promoCode: params.attachedPromoCode || undefined,
+          promoCodeAttached: params.attachedPromoCode || undefined,
+          cartSubtotalCents: params.cart.subtotalCents || 0,
+          sentAt: now,
+          createdAt: now,
+          status: 'sent',
+        };
+        setShopReminderLogs((prev) => [log, ...prev]);
+        try {
+          await setDoc(doc(db, 'shop_reminder_logs', log.id), sanitizeForFirestore(log));
+        } catch (e) {}
+
+        const nextCount = (params.cart.remindersSentCount || 0) + 1;
+        setShopCarts((prev) =>
+          prev.map((c) =>
+            c.id === params.cart.id
+              ? { ...c, remindersSentCount: nextCount, lastReminderAt: now, updatedAt: now }
+              : c
+          )
+        );
+        try {
+          await setDoc(
+            doc(db, 'shop_carts', params.cart.id),
+            sanitizeForFirestore({ remindersSentCount: nextCount, lastReminderAt: now, updatedAt: now }),
+            { merge: true }
+          );
+        } catch (e) {}
+      }
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Erreur réseau lors de l’envoi.' };
+    }
+  };
+
+  const handleRunAutoRemindersNow = async (): Promise<{
+    sent: number;
+    skipped: number;
+    failed: number;
+    note?: string;
+  }> => {
+    if (!shopSettings.autoRemindersEnabled) {
+      return { sent: 0, skipped: 0, failed: 0, note: 'Les relances automatiques sont désactivées.' };
+    }
+    const rules = (shopSettings.autoReminderRules || []).filter((r) => r.active ?? r.enabled);
+    const templates = shopSettings.emailTemplates || DEFAULT_SHOP_EMAIL_TEMPLATES;
+    const now = Date.now();
+    let sent = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const cart of shopCarts) {
+      if (cart.status !== 'abandoned' || !cart.customerEmail || (cart.items || []).length === 0) {
+        continue;
+      }
+      const hasPaidLater = shopOrders.some(
+        (o) =>
+          !o.isTestOrder &&
+          o.paymentStatus === 'PAID' &&
+          o.customer.email.trim().toLowerCase() === cart.customerEmail!.trim().toLowerCase() &&
+          o.createdAt >= cart.createdAt
+      );
+      if (hasPaidLater) {
+        skipped += 1;
+        continue;
+      }
+      const nextStepIdx = cart.remindersSentCount || 0;
+      const rule = rules[nextStepIdx];
+      if (!rule) {
+        skipped += 1;
+        continue;
+      }
+      const needsConsent = rule.requireConsent ?? rule.requireMarketingConsent ?? true;
+      const hasConsent = Boolean(cart.reminderConsent ?? cart.marketingOptIn ?? cart.marketingEmailAllowed);
+      if (needsConsent && !hasConsent) {
+        skipped += 1;
+        continue;
+      }
+      const baseTs = cart.lastReminderAt || cart.abandonedAt || cart.abandonedDetectedAt || cart.updatedAt;
+      if (now - baseTs < rule.delayMinutes * 60 * 1000) {
+        skipped += 1;
+        continue;
+      }
+      const tpl = templates.find((t) => t.id === rule.templateId) || templates[0];
+      if (!tpl) {
+        skipped += 1;
+        continue;
+      }
+      const result = await handleSendManualReminder({
+        cart,
+        subject: rule.subject || tpl.subject,
+        bodyHtml: tpl.bodyHtml || tpl.htmlBody || rule.htmlBody || '',
+        attachedPromoCode: rule.attachedPromoCode || rule.promoCode,
+      });
+      if (result.ok) sent += 1;
+      else failed += 1;
+    }
+
+    return {
+      sent,
+      skipped,
+      failed,
+      note: failed > 0 ? 'Configurez SMTP ou BREVO_API_KEY sur votre serveur.' : undefined,
+    };
+  };
+
+  // Restore cart from ?recover=<cartId>&promo=<code>
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const recoverId = sp.get('recover');
+    const promo = sp.get('promo') || undefined;
+    if (!recoverId || shopProducts.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'shop_carts', recoverId)).catch(() => null);
+        const rec = snap?.exists()
+          ? (deserializeFromFirestore(snap.data()) as ShopCartRecord)
+          : shopCarts.find((c) => c.id === recoverId);
+        if (!rec || cancelled || !Array.isArray(rec.items) || rec.items.length === 0) return;
+
+        const restored: ShopCartItem[] = [];
+        rec.items.forEach((it) => {
+          const prod = shopProducts.find((p) => p.id === it.productId && p.status === 'active');
+          if (prod) {
+            restored.push({
+              productId: prod.id,
+              ...(it.variantId ? { variantId: it.variantId } : {}),
+              quantity: Math.max(1, it.quantity),
+            });
+          }
+        });
+        if (restored.length > 0 && !cancelled) {
+          setShopCart(restored);
+          setRecoveredFromReminderId(recoverId);
+          if (promo) setRecoveredPromoCode(promo);
+          setRecoveryBannerMsg('Votre panier a été restauré avec les tarifs et stocks en vigueur !');
+          handleChangeShopTab('cart', null);
+        }
+      } catch (e) {}
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shopProducts.length]);
 
   // Expose global navigators for Header components
   if (typeof window !== 'undefined') {
@@ -3455,15 +4172,32 @@ export default function App() {
   }
 
   if (subApp === 'shop') {
+    const cleanEmailLower = currentUserEmail.trim().toLowerCase();
+    const activeCustomerProf =
+      cleanEmailLower
+        ? shopCustomers.find((c) => c.email.trim().toLowerCase() === cleanEmailLower) || null
+        : null;
+
     return (
       <ShopPortal
         products={shopProducts}
         settings={shopSettings}
         orders={shopOrders}
         cart={shopCart}
+        flashSales={shopFlashSales}
+        customers={shopCustomers}
+        currentCustomerProfile={activeCustomerProf}
+        carts={shopCarts}
+        newsletterSubs={shopNewsletterSubs}
+        reminderLogs={shopReminderLogs}
+        analyticsDaily={shopAnalyticsDaily}
         activeTab={shopTab}
         selectedProductSlug={selectedShopProductSlug}
+        recoveredFromReminderId={recoveredFromReminderId}
+        recoveredPromoCode={recoveredPromoCode}
+        recoveryBannerMsg={recoveryBannerMsg}
         currentUserEmail={currentUserEmail}
+        currentUserUid={firebaseUserUid}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         isFirebaseAuthed={isFirebaseAuthed}
         isWinterTheme={homeSettings.seasonalTheme === 'christmas_winter'}
@@ -3478,6 +4212,23 @@ export default function App() {
         onSaveSettings={handleSaveShopSettings}
         onUpdateOrder={handleUpdateShopOrder}
         onDeleteOrder={handleDeleteShopOrder}
+        onSaveFlashSale={handleSaveShopFlashSale}
+        onDeleteFlashSale={handleDeleteShopFlashSale}
+        onSaveCustomerProfile={handleSaveShopCustomerProfile}
+        onSaveCustomerNotes={handleSaveShopCustomerNotes}
+        onUpdateNewsletter={handleUpdateShopNewsletter}
+        onToggleSubscriberStatus={async (sub, subscribed) => {
+          await handleUpdateShopNewsletter({
+            email: sub.email,
+            firstName: sub.firstName,
+            lastName: sub.lastName,
+            subscribed,
+            source: sub.source,
+          });
+        }}
+        onCartStageChange={handleCartStageChange}
+        onSendManualReminder={handleSendManualReminder}
+        onRunAutoRemindersNow={handleRunAutoRemindersNow}
         onSwitchToHome={handleOpenHome}
         onSwitchToMailClub={handleOpenMailClub}
         onSwitchToPostOffice={handleOpenPostOffice}
