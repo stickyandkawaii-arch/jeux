@@ -5,7 +5,7 @@ export function extractHomeRoute(): boolean {
   const search = window.location.search || '';
   const pathname = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').toLowerCase().trim();
 
-  if ((host === 'stickyandkawaii.eu' || host === 'www.stickyandkawaii.eu') && (pathname === '' || pathname === 'accueil' || pathname === 'home')) {
+  if ((host === 'stickyandkawaii.eu' || host === 'www.stickyandkawaii.eu') && (pathname === 'accueil' || pathname === 'home')) {
     return true;
   }
 

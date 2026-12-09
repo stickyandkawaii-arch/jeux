@@ -157,7 +157,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <a
           href="https://jeux.stickyandkawaii.eu/#avent"
           onClick={handleGoAdvent}
-          className="hover:text-[#BE185D] text-[#BE185D] transition-colors py-1 whitespace-nowrap"
+          className="hover:text-[#4C2882] transition-colors py-1 whitespace-nowrap"
         >
           CALENDRIER DE L'AVENT
         </a>
