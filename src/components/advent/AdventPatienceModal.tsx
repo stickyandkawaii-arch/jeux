@@ -1,5 +1,12 @@
 import React, { useEffect } from 'react';
 import { Lock, Sparkles, X, Calendar } from 'lucide-react';
+import {
+  FestiveModalGarland,
+  FestiveCornerHolly,
+  FestiveSnowCapTop,
+  FestiveSnowCornerBottom,
+  FestiveSnowflakeBorderOverlay,
+} from './FestiveDecors';
 
 interface AdventPatienceModalProps {
   dayNum: number;
@@ -59,70 +66,105 @@ export const AdventPatienceModal: React.FC<AdventPatienceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="advent-patience-title"
-      className="fixed inset-0 z-50 bg-[#1E1B18]/50 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
+      className="fixed inset-0 z-50 bg-[#0E241C]/65 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-sm rounded-[28px] border-2 border-[#DFB342] bg-gradient-to-b from-[#FFFFFF] via-[#FFFDF9] to-[#FDF6E8] shadow-2xl p-6 sm:p-7 text-center cursor-default animate-advent-unwrap"
+        className="relative w-full max-w-sm animate-advent-unwrap cursor-default"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Fermer"
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#5C534A] cursor-pointer transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Festive Locked Emblem */}
-        <div className="relative w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#C5384B] to-[#9E2436] border-2 border-[#DFB342] shadow-md flex items-center justify-center text-white">
-            <span className="font-editorial text-xl font-extrabold tabular-nums">
-              {dayNum}
-            </span>
-          </div>
-          <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FDF3DF] border-2 border-[#DFB342] text-[#9E2436] flex items-center justify-center shadow-sm">
-            <Lock className="w-3.5 h-3.5" />
-          </span>
+        {/* Top fluffy snow cap overhanging upper border */}
+        <div className="pointer-events-none select-none px-4 -mb-2.5 relative z-30">
+          <FestiveSnowCapTop className="h-4 sm:h-5" />
         </div>
 
-        <p className="text-[11px] font-bold uppercase tracking-widest text-[#215847] inline-flex items-center gap-1 mb-1">
-          <Sparkles className="w-3.5 h-3.5 text-[#DFB342]" />
-          <span>Calendrier de l’Avent</span>
-        </p>
+        <div className="relative rounded-[28px] border-[3px] border-[#143D2E] ring-2 ring-[#F3C95E] bg-gradient-to-b from-[#FFFFFF] via-[#FBF7F0] to-[#EDF5F0] shadow-[0_22px_50px_rgba(12,35,26,0.45),0_0_0_3px_rgba(255,255,255,0.72)] overflow-hidden">
+          <FestiveSnowflakeBorderOverlay compact />
 
-        <h3
-          id="advent-patience-title"
-          className="font-editorial text-2xl font-bold text-[#B5354B] leading-tight"
-        >
-          Patience !
-        </h3>
+          {/* Pine garland banner */}
+          <div className="relative w-full overflow-hidden bg-gradient-to-r from-[#12382A] via-[#1B4D3B] to-[#12382A] pt-1 select-none">
+            <FestiveModalGarland className="h-6" />
+          </div>
 
-        <p className="mt-2.5 text-sm sm:text-base font-semibold text-[#1E1B18] leading-snug text-balance">
-          {isDraft
-            ? `${subjectLabel} du ${dayFormatted} ${monthLabel} est encore en cours de préparation à l’atelier.`
-            : `${subjectLabel} s’ouvrira le ${dayFormatted} ${monthLabel}.`}
-        </p>
+          {/* Christmas Crimson Header Band */}
+          <div className="relative bg-gradient-to-r from-[#9E1F2E] via-[#B82E3D] to-[#911927] border-b-2 border-[#F3C95E] px-5 pt-4 pb-6 text-center text-white">
+            <FestiveCornerHolly
+              position="top-left"
+              size={34}
+              className="absolute top-0.5 left-0.5 opacity-80 pointer-events-none"
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="absolute top-2.5 right-2.5 z-30 p-1.5 rounded-xl bg-white/95 hover:bg-[#FDF3DF] border border-[#F3C95E] text-[#143D2E] hover:text-[#9E1F2E] cursor-pointer transition-colors shadow-xs"
+            >
+              <X className="w-4 h-4" />
+            </button>
 
-        {!isDraft && countdownLabel && (
-          <p className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FDF3DF] border border-[#DFB342]/70 text-xs font-bold text-[#215847]">
-            <Calendar className="w-3.5 h-3.5 text-[#B5354B]" />
-            <span>{countdownLabel}</span>
-          </p>
-        )}
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#FFE484] inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#FFE484]" />
+              <span>Calendrier de l’Avent</span>
+            </p>
 
-        <p className="mt-3 text-xs text-[#6E655B] leading-relaxed">
-          Reviens le jour J pour découvrir la surprise cachée à l’intérieur !
-        </p>
+            {/* Festive Locked Ornament */}
+            <div className="relative w-16 h-16 mx-auto mt-3 flex items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1B4D3B] to-[#113326] border-2 border-[#F3C95E] shadow-md flex items-center justify-center text-white ring-2 ring-white/25">
+                <span className="font-editorial text-xl font-extrabold tabular-nums">
+                  {dayNum}
+                </span>
+              </div>
+              <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FDF3DF] border-2 border-[#F3C95E] text-[#9E1F2E] flex items-center justify-center shadow-sm">
+                <Lock className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-5 w-full py-2.5 px-6 bg-[#B5354B] hover:bg-[#992330] text-white text-sm font-semibold rounded-xl shadow-sm transition-colors cursor-pointer min-h-[44px]"
-        >
-          Compris !
-        </button>
+          {/* Body */}
+          <div className="relative p-6 pt-5 pb-7 text-center">
+            <h3
+              id="advent-patience-title"
+              className="font-editorial text-2xl font-bold text-[#9E1F2E] leading-tight"
+            >
+              Patience !
+            </h3>
+
+            <p className="mt-2.5 text-sm sm:text-base font-semibold text-[#1E1B18] leading-snug text-balance">
+              {isDraft
+                ? `${subjectLabel} du ${dayFormatted} ${monthLabel} est encore en cours de préparation à l’atelier.`
+                : `${subjectLabel} s’ouvrira le ${dayFormatted} ${monthLabel}.`}
+            </p>
+
+            {!isDraft && countdownLabel && (
+              <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-[#1B4D3B]/25 text-xs font-bold text-[#143D2E] shadow-2xs">
+                <Calendar className="w-3.5 h-3.5 text-[#B5354B] shrink-0" />
+                <span>{countdownLabel}</span>
+              </div>
+            )}
+
+            <p className="mt-3 text-xs text-[#5C534A] leading-relaxed">
+              Reviens le jour J pour découvrir la surprise cachée à l’intérieur !
+            </p>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-5 relative z-30 w-full py-2.5 px-6 bg-gradient-to-r from-[#143D2E] via-[#1B4D3B] to-[#143D2E] hover:from-[#9E1F2E] hover:via-[#B82E3D] hover:to-[#9E1F2E] text-white text-sm font-semibold rounded-xl border border-[#F3C95E]/70 shadow-sm transition-all cursor-pointer min-h-[44px]"
+            >
+              Compris !
+            </button>
+          </div>
+
+          {/* Bottom corner snow drifts */}
+          <FestiveSnowCornerBottom
+            side="left"
+            className="absolute bottom-0 left-0 z-10 pointer-events-none"
+          />
+          <FestiveSnowCornerBottom
+            side="right"
+            className="absolute bottom-0 right-0 z-10 pointer-events-none"
+          />
+        </div>
       </div>
     </div>
   );

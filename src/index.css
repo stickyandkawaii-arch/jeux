@@ -173,28 +173,6 @@ img {
   animation-duration: 1.5s;
 }
 
-@keyframes winter-snowfall {
-  0% {
-    transform: translate3d(0, -12vh, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12% {
-    opacity: 0.85;
-  }
-  85% {
-    opacity: 0.8;
-  }
-  100% {
-    transform: translate3d(var(--snow-drift, 28px), 108vh, 0) rotate(180deg);
-    opacity: 0;
-  }
-}
-
-.animate-winter-snow {
-  animation: winter-snowfall linear infinite;
-  will-change: transform, opacity;
-}
-
 @keyframes festive-twinkle {
   0%, 100% {
     opacity: 0.55;
@@ -214,7 +192,6 @@ img {
   .animate-advent-unwrap,
   .animate-vault-result,
   .animate-price-tag-swing,
-  .animate-winter-snow,
   .animate-festive-twinkle {
     animation: none !important;
   }

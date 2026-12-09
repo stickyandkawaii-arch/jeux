@@ -449,6 +449,14 @@ export interface MailClubFormula {
   ctaUrl: string;
   highlighted?: boolean;
   hideImage?: boolean;
+  colorTheme?: 'crimson' | 'pine';
+  giftTagLabel?: string;
+  subscriptionBadge?: string;
+  oneShotBadge?: string;
+  oneShotOptions?: Array<{ label: string; price: string }>;
+  oneShotNote?: string;
+  oneShotCtaLabel?: string;
+  oneShotCtaUrl?: string;
 }
 
 export interface MailClubPrincipleStep {
@@ -524,6 +532,17 @@ export type HomeBaseBlockType =
 
 export type HomeSectionId = string;
 
+export interface HomeUniverseCard {
+  id: string;
+  title: string;
+  description: string;
+  ctaLabel: string;
+  action: 'mailclub' | 'poste' | 'games' | 'advent' | 'url';
+  customUrl?: string;
+  themeColor: 'crimson' | 'pine' | 'violet';
+  popupEyebrow?: string;
+}
+
 export interface HomeCustomBlock {
   id: string;
   type: HomeBaseBlockType;
@@ -566,6 +585,8 @@ export interface HomeCustomBlock {
   pillars?: HomeReassuranceItem[];
   spacesTitle?: string;
   spacesSubtitle?: string;
+  universeCards?: HomeUniverseCard[];
+  sectionSchedules?: Record<string, number>;
 }
 
 export interface HomePageSettings {
@@ -605,9 +626,11 @@ export interface HomePageSettings {
   pillars?: HomeReassuranceItem[];
   spacesTitle?: string;
   spacesSubtitle?: string;
+  universeCards?: HomeUniverseCard[];
   customBlocks?: HomeCustomBlock[];
   sectionsOrder?: HomeSectionId[];
   hiddenSections?: HomeSectionId[];
+  sectionSchedules?: Record<string, number>;
   updatedAt?: number;
 }
 

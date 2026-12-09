@@ -20,7 +20,13 @@ import { AdventDay, GameItem, PostResultPage } from '../../types';
 import { RewardPreviewModal } from '../postoffice/RewardPreviewModal';
 import { FortuneWheelPlayer } from '../players/FortuneWheelPlayer';
 import { AdventSurpriseRenderer } from './AdventSurpriseRenderer';
-import { FestiveModalGarland, FestiveCornerHolly } from './FestiveDecors';
+import {
+  FestiveModalGarland,
+  FestiveCornerHolly,
+  FestiveSnowCapTop,
+  FestiveSnowCornerBottom,
+  FestiveSnowflakeBorderOverlay,
+} from './FestiveDecors';
 import { RichTextRenderer } from '../common/RichTextRenderer';
 import {
   isSafeHttpOrRelativeUrl,
@@ -169,87 +175,96 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1E1B18]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 font-postal-sans"
+      className="fixed inset-0 z-50 bg-[#0D221A]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 font-postal-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="advent-day-modal-title"
       onClick={onClose}
     >
       <div
-        className="bg-gradient-to-b from-[#FFFDF9] via-[#FAF6EE] to-[#F5ECE1] border-2 sm:border-[3px] border-[#1B4D3B] ring-2 ring-inset ring-[#DFB342]/75 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-advent-unwrap relative"
+        className="relative w-full max-w-2xl max-h-[92vh] flex flex-col animate-advent-unwrap"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Festive Pine Garland running across the frame */}
-        <div className="relative w-full overflow-hidden bg-gradient-to-r from-[#143B2D] via-[#1B4D3B] to-[#143B2D] select-none">
-          <FestiveModalGarland />
+        {/* Top fluffy snow cap overhanging upper border */}
+        <div className="pointer-events-none select-none px-4 sm:px-6 -mb-2.5 relative z-30 shrink-0">
+          <FestiveSnowCapTop />
         </div>
 
-        {/* Top Modal Header */}
-        <div className="bg-gradient-to-r from-[#FAF5EC] via-[#FFFDF9] to-[#FAF5EC] border-b-2 border-[#DFB342]/40 px-4 sm:px-7 py-3 sm:py-3.5 flex items-start sm:items-center justify-between gap-3 shrink-0 relative">
-          <FestiveCornerHolly position="top-right" size={38} className="absolute top-1 right-1 opacity-70 pointer-events-none hidden md:block" />
+        <div className="bg-gradient-to-b from-[#FFFFFF] via-[#FBF7F0] to-[#EDF5F0] border-[3px] border-[#143D2E] ring-2 ring-[#F3C95E] rounded-3xl flex-1 min-h-0 flex flex-col shadow-[0_24px_60px_rgba(12,35,26,0.48),0_0_0_3px_rgba(255,255,255,0.72)] overflow-hidden relative">
+          {/* Frosted snow edges & snowflakes around perimeter */}
+          <FestiveSnowflakeBorderOverlay />
 
-          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#C83E4D] via-[#B82E3D] to-[#871A26] border-2 border-[#DFB342] flex items-center justify-center font-postal-mono text-sm sm:text-base font-bold text-white shadow-xs shrink-0 ring-1 ring-white/40">
-              {String(dayItem.day).padStart(2, '0')}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E655B]">
-                <span className="font-postal-mono font-bold text-[#1B4D3B]">
-                  Case {String(dayItem.day).padStart(2, '0')}
-                </span>
-                <span className="text-[#DFB342]" aria-hidden="true">✦</span>
-                <span className="font-semibold text-[#B82E3D]">
-                  {dayItem.day === 1 ? '1er' : dayItem.day} {monthLabel}
-                </span>
-                {isEarlyAdminPreview && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#92400E]">
-                      Aperçu admin
-                    </span>
-                  </>
-                )}
-                {dayItem.isDraft && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#991B1B]">Brouillon</span>
-                  </>
-                )}
-              </div>
-              <h3
-                id="advent-day-modal-title"
-                className="font-editorial text-base sm:text-xl font-bold text-[#1E1B18] leading-snug break-words mt-0.5"
-              >
-                {dayItem.title}
-              </h3>
-            </div>
+          {/* Top Festive Pine Garland running across the frame */}
+          <div className="relative w-full overflow-hidden bg-gradient-to-r from-[#113326] via-[#1B4D3B] to-[#113326] pt-1 select-none shrink-0">
+            <FestiveModalGarland />
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {isAdmin && onEditDay && (
+          {/* Top Modal Header in rich Christmas Crimson */}
+          <div className="bg-gradient-to-r from-[#9E1F2E] via-[#B82E3D] to-[#911927] border-b-2 border-[#F3C95E] px-4 sm:px-7 py-3 sm:py-3.5 flex items-start sm:items-center justify-between gap-3 shrink-0 relative">
+            <FestiveCornerHolly
+              position="top-right"
+              size={38}
+              className="absolute top-1 right-1 opacity-75 pointer-events-none hidden md:block"
+            />
+
+            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 relative z-10">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#1B4D3B] via-[#164232] to-[#0E2B20] border-2 border-[#F3C95E] flex items-center justify-center font-postal-mono text-sm sm:text-base font-bold text-white shadow-xs shrink-0 ring-1 ring-white/35">
+                {String(dayItem.day).padStart(2, '0')}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#FDF3DF]">
+                  <span className="font-semibold text-[#FFE484]">
+                    {dayItem.day === 1 ? '1er' : dayItem.day} {monthLabel}
+                  </span>
+                  {isEarlyAdminPreview && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#FFE484]">
+                        Aperçu admin
+                      </span>
+                    </>
+                  )}
+                  {dayItem.isDraft && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#FECDD3]">Brouillon</span>
+                    </>
+                  )}
+                </div>
+                <h3
+                  id="advent-day-modal-title"
+                  className="font-editorial text-base sm:text-xl font-bold text-white leading-snug break-words mt-0.5 drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]"
+                >
+                  {dayItem.title}
+                </h3>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative z-30">
+              {isAdmin && onEditDay && (
+                <button
+                  type="button"
+                  onClick={() => onEditDay(dayItem)}
+                  className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#F3C95E] bg-white/95 hover:bg-[#FDF3DF] text-xs font-semibold text-[#143D2E] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors shadow-2xs"
+                  aria-label="Modifier cette case"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#143D2E]" />
+                  <span className="hidden sm:inline">Modifier</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onEditDay(dayItem)}
-                className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#DFB342] bg-[#FAF5EC] hover:bg-[#FDF3DF] text-xs font-semibold text-[#1B4D3B] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors shadow-2xs"
-                aria-label="Modifier cette case"
+                onClick={onClose}
+                className="p-2 rounded-xl border border-[#F3C95E] bg-white/95 hover:bg-[#FDF3DF] text-[#143D2E] hover:text-[#9E1F2E] cursor-pointer transition-colors shadow-2xs"
+                aria-label="Fermer la surprise"
               >
-                <Edit3 className="w-3.5 h-3.5 text-[#1B4D3B]" />
-                <span className="hidden sm:inline">Modifier</span>
+                <X className="w-4 h-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl border border-[#DFB342]/50 bg-white hover:bg-[#FDF2F4] text-[#1E1B18] hover:text-[#B82E3D] cursor-pointer transition-colors shadow-2xs"
-              aria-label="Fermer la surprise"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            </div>
           </div>
-        </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6">
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 relative z-10">
           {!canAccessContent ? (
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-7 text-center space-y-4">
               <div className="w-12 h-12 mx-auto rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center text-[#B91C1C]">
@@ -457,37 +472,47 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
           )}
         </div>
 
-        {/* Modal Footer Navigation */}
-        <div className="bg-gradient-to-r from-[#FAF5EC] via-[#FFFDF9] to-[#FAF5EC] border-t-2 border-[#DFB342]/40 px-3.5 sm:px-7 py-3 sm:py-3.5 flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onPrev}
-            disabled={!canGoPrev}
-            className="px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#DFB342]/70 bg-white hover:bg-[#1B4D3B] hover:text-white hover:border-[#1B4D3B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-[#1B4D3B] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
-          >
-            <ChevronLeft className="w-4 h-4 shrink-0" />
-            <span className="sm:hidden">Précédente</span>
-            <span className="hidden sm:inline">Case précédente</span>
-          </button>
+          {/* Modal Footer Navigation in Christmas Pine Green with snowy corners */}
+          <div className="relative bg-gradient-to-r from-[#12382A] via-[#1B4D3B] to-[#12382A] border-t-2 border-[#F3C95E] px-3.5 sm:px-7 py-3 sm:py-3.5 flex items-center justify-between gap-2 shrink-0 overflow-hidden">
+            <FestiveSnowCornerBottom
+              side="left"
+              className="absolute bottom-0 left-0 opacity-90 pointer-events-none"
+            />
+            <FestiveSnowCornerBottom
+              side="right"
+              className="absolute bottom-0 right-0 opacity-90 pointer-events-none"
+            />
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold text-[#6E655B] hover:text-[#B82E3D] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            Fermer
-          </button>
+            <button
+              type="button"
+              onClick={onPrev}
+              disabled={!canGoPrev}
+              className="relative z-10 px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#F3C95E] bg-white hover:bg-[#FDF3DF] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-[#143D2E] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span className="sm:hidden">Précédente</span>
+              <span className="hidden sm:inline">Case précédente</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={!canGoNext}
-            className="px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#DFB342]/70 bg-white hover:bg-[#1B4D3B] hover:text-white hover:border-[#1B4D3B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-[#1B4D3B] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
-          >
-            <span className="sm:hidden">Suivante</span>
-            <span className="hidden sm:inline">Case suivante</span>
-            <ChevronRight className="w-4 h-4 shrink-0" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="relative z-10 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold text-[#FDF3DF] hover:text-white hover:bg-white/10 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              Fermer
+            </button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={!canGoNext}
+              className="relative z-10 px-3 sm:px-3.5 py-2 rounded-xl border-2 border-[#F3C95E] bg-white hover:bg-[#FDF3DF] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-[#143D2E] flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-all shadow-2xs"
+            >
+              <span className="sm:hidden">Suivante</span>
+              <span className="hidden sm:inline">Case suivante</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
         </div>
       </div>
 

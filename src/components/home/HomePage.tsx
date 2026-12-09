@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
+import { triggerAdventSnowBurst } from '../../utils/confetti';
 import {
   ShoppingBag,
   Sparkles,
@@ -31,6 +31,7 @@ import {
   Gamepad2,
   Check,
   ExternalLink,
+  Clock,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -44,6 +45,7 @@ import {
   HomeSeasonalTheme,
   HomeSectionId,
   HomeTagColor,
+  HomeUniverseCard,
   MailClubFormula,
   MailClubPageSettings,
 } from '../../types';
@@ -105,13 +107,18 @@ const CORE_SECTION_IDS: HomeBaseBlockType[] = [
 const isCoreSectionId = (id: string): id is HomeBaseBlockType =>
   (CORE_SECTION_IDS as string[]).includes(id);
 
+const HOME_SCHEDULES_BLOCK_ID = '__home_schedules';
+
 const ensureHomeOrder = (
   rawOrder?: HomeSectionId[],
   customBlocks?: HomeCustomBlock[]
 ): HomeSectionId[] => {
+  const realCustomBlocks = (customBlocks || []).filter(
+    (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+  );
   const validIds = new Set<string>([
     ...DEFAULT_HOME_SECTION_ORDER,
-    ...(customBlocks || []).map((b) => b.id),
+    ...realCustomBlocks.map((b) => b.id),
   ]);
   const base = Array.isArray(rawOrder) ? rawOrder : [];
   const seen = new Set<string>();
@@ -138,7 +145,7 @@ const ensureHomeOrder = (
     }
   });
 
-  (customBlocks || []).forEach((b) => {
+  realCustomBlocks.forEach((b) => {
     if (b?.id && !seen.has(b.id)) {
       seen.add(b.id);
       res.push(b.id);
@@ -155,9 +162,92 @@ const ensureHomeHidden = (
   if (!Array.isArray(rawHidden)) return [];
   const validIds = new Set<string>([
     ...DEFAULT_HOME_SECTION_ORDER,
-    ...(customBlocks || []).map((b) => b.id),
+    ...(customBlocks || [])
+      .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
+      .map((b) => b.id),
   ]);
   return rawHidden.filter((id) => validIds.has(id));
+};
+
+const extractSectionSchedules = (
+  src?: Partial<HomePageSettings>
+): Record<string, number> => {
+  const result: Record<string, number> = {};
+  const schedBlock = Array.isArray(src?.customBlocks)
+    ? src.customBlocks.find((b) => b?.id === HOME_SCHEDULES_BLOCK_ID)
+    : undefined;
+  const merged = {
+    ...(schedBlock?.sectionSchedules || {}),
+    ...(src?.sectionSchedules || {}),
+  };
+  Object.entries(merged).forEach(([k, v]) => {
+    if (
+      k &&
+      k !== HOME_SCHEDULES_BLOCK_ID &&
+      typeof v === 'number' &&
+      Number.isFinite(v) &&
+      v > 0
+    ) {
+      result[k] = v;
+    }
+  });
+  return result;
+};
+
+const isSectionCurrentlyHidden = (
+  secId: string,
+  hiddenSet: Set<string>,
+  schedules: Record<string, number>,
+  nowMs: number
+): boolean => {
+  if (!hiddenSet.has(secId)) return false;
+  const reopenAt = schedules[secId];
+  if (typeof reopenAt === 'number' && Number.isFinite(reopenAt) && reopenAt > 0) {
+    return nowMs < reopenAt;
+  }
+  return true;
+};
+
+const defaultTomorrowMorningMs = (): number => {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+};
+
+const toDateTimeLocalValue = (ms?: number): string => {
+  const ts =
+    typeof ms === 'number' && Number.isFinite(ms) && ms > 0
+      ? ms
+      : defaultTomorrowMorningMs();
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+};
+
+const fromDateTimeLocalValue = (val: string): number | null => {
+  if (!val) return null;
+  const ms = new Date(val).getTime();
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+};
+
+const formatFrenchSchedule = (ms: number): string => {
+  try {
+    const d = new Date(ms);
+    const dateStr = d.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    const timeStr = d.toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return `${dateStr} à ${timeStr}`;
+  } catch {
+    return '';
+  }
 };
 
 const TAG_COLOR_STYLES: Record<
@@ -324,6 +414,11 @@ const normalizeHomeAdventOrder = (order?: number[]): number[] => {
       result.push(num);
     }
   });
+  const isStrictlySequential =
+    result.length === 24 && result.every((n, idx) => n === idx + 1);
+  if (isStrictlySequential) {
+    return [...DEFAULT_ADVENT_ORDER];
+  }
   return result;
 };
 
@@ -351,70 +446,6 @@ const GiftCardIllustration: React.FC = () => (
         </div>
       </div>
     </div>
-  </div>
-);
-
-const SNOWFLAKE_PARTICLES = [
-  { left: '4%', size: 12, duration: 13, delay: 0, drift: '22px', crystal: true },
-  { left: '11%', size: 6, duration: 16, delay: 2.5, drift: '-18px', crystal: false },
-  { left: '18%', size: 10, duration: 14, delay: 5.1, drift: '15px', crystal: true },
-  { left: '24%', size: 5, duration: 18, delay: 1.2, drift: '-24px', crystal: false },
-  { left: '31%', size: 13, duration: 15, delay: 7.4, drift: '28px', crystal: true },
-  { left: '38%', size: 7, duration: 12, delay: 3.3, drift: '-14px', crystal: false },
-  { left: '44%', size: 11, duration: 17, delay: 8.6, drift: '20px', crystal: true },
-  { left: '52%', size: 6, duration: 14, delay: 0.7, drift: '-22px', crystal: false },
-  { left: '59%', size: 14, duration: 16, delay: 4.4, drift: '24px', crystal: true },
-  { left: '66%', size: 5, duration: 13, delay: 6.2, drift: '-16px', crystal: false },
-  { left: '72%', size: 11, duration: 19, delay: 2.1, drift: '18px', crystal: true },
-  { left: '79%', size: 7, duration: 15, delay: 9.0, drift: '-20px', crystal: false },
-  { left: '86%', size: 12, duration: 14, delay: 3.8, drift: '22px', crystal: true },
-  { left: '93%', size: 6, duration: 17, delay: 5.7, drift: '-15px', crystal: false },
-  { left: '15%', size: 8, duration: 18, delay: 10.2, drift: '14px', crystal: false },
-  { left: '48%', size: 9, duration: 15, delay: 11.4, drift: '-24px', crystal: true },
-  { left: '83%', size: 8, duration: 16, delay: 7.9, drift: '18px', crystal: false },
-];
-
-const WinterSnowfallOverlay: React.FC = () => (
-  <div
-    className="fixed inset-0 pointer-events-none z-20 overflow-hidden select-none"
-    aria-hidden="true"
-  >
-    {SNOWFLAKE_PARTICLES.map((flake, idx) => (
-      <span
-        key={idx}
-        className="absolute -top-8 animate-winter-snow"
-        style={
-          {
-            left: flake.left,
-            animationDuration: `${flake.duration}s`,
-            animationDelay: `-${flake.delay}s`,
-            '--snow-drift': flake.drift,
-          } as React.CSSProperties
-        }
-      >
-        {flake.crystal ? (
-          <svg
-            width={flake.size}
-            height={flake.size}
-            viewBox="0 0 24 24"
-            fill="none"
-            className="text-white drop-shadow-[0_1px_2px_rgba(88,118,144,0.28)]"
-          >
-            <path
-              d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        ) : (
-          <span
-            className="block rounded-full bg-white/90 shadow-[0_0_6px_rgba(255,255,255,0.9)]"
-            style={{ width: flake.size, height: flake.size }}
-          />
-        )}
-      </span>
-    ))}
   </div>
 );
 
@@ -813,6 +844,83 @@ const AdaptiveHeroImage: React.FC<{
   );
 };
 
+const ClubFormulaTopDecor: React.FC<{ theme: 'crimson' | 'pine' }> = ({
+  theme,
+}) => {
+  const isCrimson = theme === 'crimson';
+  return (
+    <>
+      {/* White scalloped snow ridge sitting along the gold card border */}
+      <svg
+        viewBox="0 0 420 22"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(195,212,208,0.6)]"
+      >
+        <path
+          d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
+          fill="#FFFFFF"
+        />
+      </svg>
+
+      {/* Festive ribbon bow perched on top of the snow */}
+      <svg
+        viewBox="0 0 96 64"
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -top-[24px] left-1/2 -translate-x-1/2 w-[66px] sm:w-[74px] h-auto z-20 drop-shadow-[0_3px_4px_rgba(92,54,48,0.16)]"
+      >
+        {!isCrimson && (
+          <path
+            d="M14 4 L16 9 L21 11 L16 13 L14 18 L12 13 L7 11 L12 9 Z"
+            fill="#E7BE52"
+          />
+        )}
+        {/* Ribbon tails */}
+        <path
+          d="M44 27 L32 56 L40 50 L45 57 L48 28 Z"
+          fill={isCrimson ? '#C33F56' : '#2E6A50'}
+        />
+        <path
+          d="M52 27 L64 56 L56 50 L51 57 L48 28 Z"
+          fill={isCrimson ? '#B23349' : '#245842'}
+        />
+        {/* Left bow loop */}
+        <path
+          d="M46 23 C33 10 15 11 16 24 C17 35 34 33 46 25 Z"
+          fill={isCrimson ? '#DC526A' : '#3C7E61'}
+        />
+        <path
+          d="M42 23 C33 15 23 16 23 23 C23 28 33 27 42 24 Z"
+          fill={isCrimson ? '#EC7287' : '#539879'}
+          opacity="0.6"
+        />
+        {/* Right bow loop */}
+        <path
+          d="M50 23 C63 10 81 11 80 24 C79 35 62 33 50 25 Z"
+          fill={isCrimson ? '#DC526A' : '#3C7E61'}
+        />
+        <path
+          d="M54 23 C63 15 73 16 73 23 C73 28 63 27 54 24 Z"
+          fill={isCrimson ? '#EC7287' : '#539879'}
+          opacity="0.6"
+        />
+        {/* Center knot */}
+        <rect
+          x="42"
+          y="17"
+          width="12"
+          height="13"
+          rx="5"
+          fill={isCrimson ? '#B5354B' : '#E7BE52'}
+        />
+        {!isCrimson && (
+          <rect x="44.5" y="19.5" width="7" height="8" rx="3" fill="#2A614A" />
+        )}
+      </svg>
+    </>
+  );
+};
+
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
   mailClubSettings,
@@ -865,8 +973,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [collapsedEditors, setCollapsedEditors] = useState<
     Record<string, boolean>
   >({});
-  const [draggedSecId, setDraggedSecId] = useState<string | null>(null);
-  const [dragOverSecId, setDragOverSecId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [disableModalState, setDisableModalState] = useState<{
+    secId: string;
+    mode: 'manual' | 'scheduled';
+    datetimeStr: string;
+  } | null>(null);
 
   // Embedded Advent block interaction states
   const [selectedAdventDayNum, setSelectedAdventDayNum] = useState<number | null>(
@@ -879,18 +991,20 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [patienceAdventDay, setPatienceAdventDay] = useState<AdventDay | null>(
     null
   );
-  const [activeUniversePopup, setActiveUniversePopup] = useState<
-    'mailclub' | 'poste' | 'games' | null
-  >(null);
+  const [activeUniversePopup, setActiveUniversePopup] =
+    useState<HomeUniverseCard | null>(null);
 
   useEffect(() => {
-    if (!activeUniversePopup) return;
+    if (!activeUniversePopup && !disableModalState) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveUniversePopup(null);
+      if (e.key === 'Escape') {
+        setActiveUniversePopup(null);
+        setDisableModalState(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeUniversePopup]);
+  }, [activeUniversePopup, disableModalState]);
 
   useEffect(() => {
     if (!editMode) {
@@ -1017,18 +1131,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
 
     const firstTimeForVisitor = !avail.isOpened && avail.canVisitorOpen;
-    if (
-      firstTimeForVisitor &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      try {
-        confetti({
-          particleCount: 45,
-          spread: 62,
-          origin: { y: 0.6 },
-          colors: ['#C5384B', '#E3B346', '#F7C7D2', '#3C7B65', '#FDF3DF'],
-        });
-      } catch {}
+    if (firstTimeForVisitor) {
+      triggerAdventSnowBurst();
     }
 
     if (avail.canVisitorOpen) {
@@ -1066,16 +1170,68 @@ export const HomePage: React.FC<HomePageProps> = ({
     }));
   }, [mailClubSettings]);
 
+  const cloneClubFormulaItem = (
+    f: MailClubFormula,
+    fallbackIdx = 0,
+    customId?: string
+  ): MailClubFormula => ({
+    ...f,
+    id: customId || f.id || `club-formula-${fallbackIdx + 1}`,
+    contents: Array.isArray(f.contents) ? [...f.contents] : [],
+    ...(Array.isArray(f.oneShotOptions)
+      ? { oneShotOptions: f.oneShotOptions.map((o) => ({ ...o })) }
+      : {}),
+  });
+
   const defaultClubFormulasBlock = useMemo<HomeCustomBlock>(
     () => ({
       ...DEFAULT_CLUB_FORMULAS_BLOCK,
-      clubFormulas: inheritedClubFormulas.map((f) => ({
-        ...f,
-        contents: [...(f.contents || [])],
-      })),
+      clubFormulas: (DEFAULT_CLUB_FORMULAS_BLOCK.clubFormulas || []).map(
+        (f, idx) => cloneClubFormulaItem(f, idx)
+      ),
     }),
-    [inheritedClubFormulas]
+    []
   );
+
+  const cloneUniverseCardItem = (
+    c: HomeUniverseCard,
+    fallbackIdx = 0,
+    customId?: string
+  ): HomeUniverseCard => ({
+    id: customId || c.id || `universe-${fallbackIdx + 1}`,
+    title: c.title || '',
+    description: c.description || '',
+    ctaLabel: c.ctaLabel || 'Découvrir',
+    action: c.action || 'mailclub',
+    ...(c.customUrl ? { customUrl: c.customUrl } : {}),
+    themeColor: c.themeColor || 'crimson',
+    ...(c.popupEyebrow ? { popupEyebrow: c.popupEyebrow } : {}),
+  });
+
+  const cleanUniverseCardsList = (
+    raw?: HomeUniverseCard[],
+    idPrefix = 'univ'
+  ): HomeUniverseCard[] =>
+    (raw || []).map((c, idx) => ({
+      id: c.id || `${idPrefix}-${Date.now()}-${idx}`,
+      title: (c.title || '').trim() || `Espace ${idx + 1}`,
+      description: (c.description || '').trim(),
+      ctaLabel: (c.ctaLabel || '').trim() || 'Découvrir',
+      action: (['mailclub', 'poste', 'games', 'advent', 'url'].includes(
+        c.action
+      )
+        ? c.action
+        : 'mailclub') as HomeUniverseCard['action'],
+      ...((c.customUrl || '').trim()
+        ? { customUrl: (c.customUrl || '').trim() }
+        : {}),
+      themeColor: (['crimson', 'pine', 'violet'].includes(c.themeColor)
+        ? c.themeColor
+        : 'crimson') as HomeUniverseCard['themeColor'],
+      ...(c.popupEyebrow !== undefined && c.popupEyebrow.trim()
+        ? { popupEyebrow: c.popupEyebrow.trim() }
+        : {}),
+    }));
 
   const activeData: HomePageSettings = useMemo(() => {
     const base: HomePageSettings =
@@ -1097,45 +1253,71 @@ export const HomePage: React.FC<HomePageProps> = ({
   const activeSeasonalTheme: HomeSeasonalTheme =
     activeData.seasonalTheme || 'christmas_winter';
   const isWinter = activeSeasonalTheme === 'christmas_winter';
-  const showSnowfall = isWinter && activeData.showSnowfall !== false;
 
   const activeCustomBlocks = activeData.customBlocks || [];
   const activeOrder = ensureHomeOrder(activeData.sectionsOrder, activeCustomBlocks);
-  const activeHiddenSet = new Set(
-    ensureHomeHidden(activeData.hiddenSections, activeCustomBlocks)
+  const activeHiddenSet = useMemo(
+    () => new Set(ensureHomeHidden(activeData.hiddenSections, activeCustomBlocks)),
+    [activeData.hiddenSections, activeCustomBlocks]
   );
+  const activeSchedules = useMemo(
+    () => extractSectionSchedules(activeData),
+    [activeData]
+  );
+
+  // Automatic wake-up timer so scheduled blocks appear live when their date & time arrive
+  useEffect(() => {
+    const currentNow = Date.now();
+    const upcomingTimestamps = Array.from(activeHiddenSet)
+      .map((secId) => activeSchedules[secId])
+      .filter(
+        (ts): ts is number =>
+          typeof ts === 'number' && Number.isFinite(ts) && ts > currentNow
+      );
+    if (upcomingTimestamps.length === 0) return;
+
+    const soonest = Math.min(...upcomingTimestamps);
+    const delayMs = Math.min(Math.max(soonest - currentNow + 250, 1000), 60000);
+    const timer = window.setTimeout(() => {
+      setNowMs(Date.now());
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [activeHiddenSet, activeSchedules, nowMs]);
 
   const draftCustomBlocks = draft.customBlocks || [];
   const draftOrder = ensureHomeOrder(draft.sectionsOrder, draftCustomBlocks);
   const draftHiddenSet = new Set(
     ensureHomeHidden(draft.hiddenSections, draftCustomBlocks)
   );
+  const draftSchedules = extractSectionSchedules(draft);
 
   const cloneSettingsForDraft = (src: HomePageSettings): HomePageSettings => {
+    const extractedSchedules = extractSectionSchedules(src);
     const customBlocks: HomeCustomBlock[] = Array.isArray(src.customBlocks)
-      ? src.customBlocks.map((b) => ({
-          ...b,
-          products: b.products ? b.products.map((p) => ({ ...p })) : undefined,
-          noveltiesProducts: b.noveltiesProducts
-            ? b.noveltiesProducts.map((p) => ({ ...p }))
-            : undefined,
-          clubFormulas: b.clubFormulas
-            ? b.clubFormulas.map((f) => ({
-                ...f,
-                contents: Array.isArray(f.contents) ? [...f.contents] : [],
-              }))
-            : undefined,
-          pillars: b.pillars ? b.pillars.map((p) => ({ ...p })) : undefined,
-        }))
+      ? src.customBlocks
+          .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
+          .map((b) => ({
+            ...b,
+            products: b.products ? b.products.map((p) => ({ ...p })) : undefined,
+            noveltiesProducts: b.noveltiesProducts
+              ? b.noveltiesProducts.map((p) => ({ ...p }))
+              : undefined,
+            clubFormulas: b.clubFormulas
+              ? b.clubFormulas.map((f, idx) => cloneClubFormulaItem(f, idx))
+              : undefined,
+            pillars: b.pillars ? b.pillars.map((p) => ({ ...p })) : undefined,
+            universeCards: b.universeCards
+              ? b.universeCards.map((c, idx) => cloneUniverseCardItem(c, idx))
+              : undefined,
+          }))
       : [];
 
     if (!customBlocks.some((b) => b.id === 'club_formulas')) {
       customBlocks.push({
         ...defaultClubFormulasBlock,
-        clubFormulas: inheritedClubFormulas.map((f) => ({
-          ...f,
-          contents: [...(f.contents || [])],
-        })),
+        clubFormulas: (defaultClubFormulasBlock.clubFormulas || []).map(
+          (f, idx) => cloneClubFormulaItem(f, idx)
+        ),
       });
     }
 
@@ -1143,12 +1325,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       ...DEFAULT_HOME_SETTINGS,
       ...src,
       seasonalTheme: src.seasonalTheme || 'christmas_winter',
-      showSnowfall: src.showSnowfall !== false,
+      showSnowfall: false,
       enablePriceTagSwing: src.enablePriceTagSwing !== false,
       noveltiesColumns: src.noveltiesColumns || 4,
       customBlocks,
       sectionsOrder: ensureHomeOrder(src.sectionsOrder, customBlocks),
       hiddenSections: ensureHomeHidden(src.hiddenSections, customBlocks),
+      sectionSchedules: extractedSchedules,
       products:
         Array.isArray(src.products) && src.products.length > 0
           ? src.products.map((p) => ({ ...p }))
@@ -1163,14 +1346,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     };
   };
 
-  const [topOrganizerCollapsed, setTopOrganizerCollapsed] = useState(true);
-
   const startEditing = (focusSecId?: string) => {
     const nextDraft = cloneSettingsForDraft(settings);
     setDraft(nextDraft);
     setPreviewDraft(false);
     setEditMode(true);
-    setTopOrganizerCollapsed(true);
     const initialCollapsed: Record<string, boolean> = {};
     const orderList = ensureHomeOrder(nextDraft.sectionsOrder, nextDraft.customBlocks);
     orderList.forEach((sId) => {
@@ -1204,10 +1384,39 @@ export const HomePage: React.FC<HomePageProps> = ({
       contents: Array.isArray(f.contents)
         ? f.contents.map((c) => c.trim()).filter(Boolean)
         : [],
-      ctaLabel: (f.ctaLabel || '').trim() || 'Choisir cette formule',
+      ctaLabel: (f.ctaLabel || '').trim() || "Je m'abonne",
       ctaUrl: (f.ctaUrl || '').trim() || 'https://stickyandkawaii.eu',
       highlighted: Boolean(f.highlighted),
       hideImage: Boolean(f.hideImage),
+      ...(f.colorTheme ? { colorTheme: f.colorTheme } : {}),
+      ...(f.giftTagLabel !== undefined
+        ? { giftTagLabel: f.giftTagLabel.trim() }
+        : {}),
+      ...(f.subscriptionBadge !== undefined
+        ? { subscriptionBadge: f.subscriptionBadge.trim() }
+        : {}),
+      ...(f.oneShotBadge !== undefined
+        ? { oneShotBadge: f.oneShotBadge.trim() }
+        : {}),
+      ...(Array.isArray(f.oneShotOptions)
+        ? {
+            oneShotOptions: f.oneShotOptions
+              .map((o) => ({
+                label: (o.label || '').trim(),
+                price: (o.price || '').trim(),
+              }))
+              .filter((o) => o.label || o.price),
+          }
+        : {}),
+      ...(f.oneShotNote !== undefined
+        ? { oneShotNote: f.oneShotNote.trim() }
+        : {}),
+      ...(f.oneShotCtaLabel !== undefined
+        ? { oneShotCtaLabel: f.oneShotCtaLabel.trim() }
+        : {}),
+      ...(f.oneShotCtaUrl !== undefined
+        ? { oneShotCtaUrl: f.oneShotCtaUrl.trim() }
+        : {}),
     }));
 
   const buildCleanedPayload = (raw: HomePageSettings): HomePageSettings => {
@@ -1242,60 +1451,94 @@ export const HomePage: React.FC<HomePageProps> = ({
     }));
 
     const rawCustomList = Array.isArray(raw.customBlocks)
-      ? raw.customBlocks
+      ? raw.customBlocks.filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
       : [];
     const customWithClub = rawCustomList.some((b) => b.id === 'club_formulas')
       ? rawCustomList
       : [...rawCustomList, defaultClubFormulasBlock];
 
-    const cleanedCustomBlocks: HomeCustomBlock[] = customWithClub.map(
-      (b) => ({
-        ...b,
-        products: b.products
-          ? b.products.map((p, idx) => ({
-              ...p,
-              id: p.id || `cprod-${Date.now()}-${idx}`,
-              name: p.name.trim() || 'Création Sticky & Kawaii',
-              subtitle: p.subtitle.trim(),
-              priceLabel: p.priceLabel.trim() || 'Sur commande',
-              productUrl:
-                p.productUrl.trim() || 'https://stickyandkawaii.eu/produits',
-              tagColor: p.tagColor || 'emerald',
-              elevated: Boolean(p.elevated),
-              hideImage: Boolean(p.hideImage),
-            }))
-          : undefined,
-        noveltiesProducts: b.noveltiesProducts
-          ? b.noveltiesProducts.map((p, idx) => ({
-              ...p,
-              id: p.id || `cnov-${Date.now()}-${idx}`,
-              name: p.name.trim() || 'Nouveauté Sticky & Kawaii',
-              kicker: (p.kicker || '').trim(),
-              description: (p.description || '').trim(),
-              priceLabel: (p.priceLabel || '').trim(),
-              imageUrl: (p.imageUrl || '').trim(),
-              productUrl:
-                (p.productUrl || '').trim() ||
-                'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes',
-              ctaLabel: (p.ctaLabel || '').trim() || 'Voir la fiche produit',
-              tagColor: p.tagColor || 'rose',
-              hideImage: Boolean(p.hideImage),
-            }))
-          : undefined,
-        clubFormulas: b.clubFormulas
-          ? cleanClubFormulasList(b.clubFormulas, `cclub-${b.id}`)
-          : b.type === 'club_formulas'
-          ? cleanClubFormulasList(inheritedClubFormulas, `cclub-${b.id}`)
-          : undefined,
-      })
-    );
+    const cleanedCustomBlocks: HomeCustomBlock[] = customWithClub.map((b) => ({
+      ...b,
+      products: b.products
+        ? b.products.map((p, idx) => ({
+            ...p,
+            id: p.id || `cprod-${Date.now()}-${idx}`,
+            name: p.name.trim() || 'Création Sticky & Kawaii',
+            subtitle: p.subtitle.trim(),
+            priceLabel: p.priceLabel.trim() || 'Sur commande',
+            productUrl:
+              p.productUrl.trim() || 'https://stickyandkawaii.eu/produits',
+            tagColor: p.tagColor || 'emerald',
+            elevated: Boolean(p.elevated),
+            hideImage: Boolean(p.hideImage),
+          }))
+        : undefined,
+      noveltiesProducts: b.noveltiesProducts
+        ? b.noveltiesProducts.map((p, idx) => ({
+            ...p,
+            id: p.id || `cnov-${Date.now()}-${idx}`,
+            name: p.name.trim() || 'Nouveauté Sticky & Kawaii',
+            kicker: (p.kicker || '').trim(),
+            description: (p.description || '').trim(),
+            priceLabel: (p.priceLabel || '').trim(),
+            imageUrl: (p.imageUrl || '').trim(),
+            productUrl:
+              (p.productUrl || '').trim() ||
+              'https://stickyandkawaii.eu/cat%C3%A9gorie/nouveautes',
+            ctaLabel: (p.ctaLabel || '').trim() || 'Voir la fiche produit',
+            tagColor: p.tagColor || 'rose',
+            hideImage: Boolean(p.hideImage),
+          }))
+        : undefined,
+      clubFormulas: b.clubFormulas
+        ? cleanClubFormulasList(b.clubFormulas, `cclub-${b.id}`)
+        : b.type === 'club_formulas'
+        ? cleanClubFormulasList(
+            defaultClubFormulasBlock.clubFormulas,
+            `cclub-${b.id}`
+          )
+        : undefined,
+      universeCards: b.universeCards
+        ? cleanUniverseCardsList(b.universeCards, `cuniv-${b.id}`)
+        : undefined,
+    }));
 
-    return {
+    const cleanedHidden = ensureHomeHidden(
+      raw.hiddenSections,
+      cleanedCustomBlocks
+    );
+    const cleanedHiddenSet = new Set(cleanedHidden);
+    const rawSchedules = extractSectionSchedules(raw);
+    const cleanedSchedules: Record<string, number> = {};
+    Object.entries(rawSchedules).forEach(([secId, ts]) => {
+      if (
+        cleanedHiddenSet.has(secId) &&
+        typeof ts === 'number' &&
+        Number.isFinite(ts) &&
+        ts > 0
+      ) {
+        cleanedSchedules[secId] = ts;
+      }
+    });
+
+    if (Object.keys(cleanedSchedules).length > 0) {
+      cleanedCustomBlocks.push({
+        id: HOME_SCHEDULES_BLOCK_ID,
+        type: 'hero',
+        adminLabel: HOME_SCHEDULES_BLOCK_ID,
+        sectionSchedules: cleanedSchedules,
+      });
+    }
+
+    const coreUnivBlock = cleanedCustomBlocks.find((b) => b.id === 'universes');
+    const payload: HomePageSettings = {
       ...raw,
       seasonalTheme: raw.seasonalTheme || 'christmas_winter',
-      showSnowfall: raw.showSnowfall !== false,
+      showSnowfall: false,
       enablePriceTagSwing: raw.enablePriceTagSwing !== false,
       noveltiesColumns: raw.noveltiesColumns || 4,
+      spacesTitle: coreUnivBlock?.spacesTitle ?? raw.spacesTitle,
+      spacesSubtitle: coreUnivBlock?.spacesSubtitle ?? raw.spacesSubtitle,
       products:
         cleanedProducts.length > 0
           ? cleanedProducts
@@ -1303,9 +1546,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       noveltiesProducts: cleanedNovelties,
       customBlocks: cleanedCustomBlocks,
       sectionsOrder: ensureHomeOrder(raw.sectionsOrder, cleanedCustomBlocks),
-      hiddenSections: ensureHomeHidden(raw.hiddenSections, cleanedCustomBlocks),
+      hiddenSections: cleanedHidden,
       updatedAt: Date.now(),
     };
+    // Keep top-level keys strictly within Firestore home_settings allowlist
+    delete (payload as Partial<HomePageSettings>).sectionSchedules;
+    delete (payload as Partial<HomePageSettings>).universeCards;
+    return payload;
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -1326,6 +1573,36 @@ export const HomePage: React.FC<HomePageProps> = ({
   // BLOCK DATA HELPERS (UNIFIED FOR CORE + DUPLICATED CUSTOM BLOCKS)
   // =========================================================================
 
+  const buildMergedCoreUniversesBlock = (
+    source: HomePageSettings
+  ): HomeCustomBlock => {
+    const foundUniv = (source.customBlocks || []).find(
+      (b) => b.id === 'universes'
+    );
+    const fallbackCards =
+      Array.isArray(source.universeCards) && source.universeCards.length > 0
+        ? source.universeCards
+        : DEFAULT_HOME_SETTINGS.universeCards || [];
+    return {
+      ...(foundUniv || {}),
+      id: 'universes',
+      type: 'universes',
+      spacesTitle:
+        foundUniv?.spacesTitle ??
+        source.spacesTitle ??
+        DEFAULT_HOME_SETTINGS.spacesTitle,
+      spacesSubtitle:
+        foundUniv?.spacesSubtitle ??
+        source.spacesSubtitle ??
+        DEFAULT_HOME_SETTINGS.spacesSubtitle,
+      universeCards:
+        Array.isArray(foundUniv?.universeCards) &&
+        foundUniv.universeCards.length > 0
+          ? foundUniv.universeCards
+          : fallbackCards,
+    };
+  };
+
   const resolveBlockTypeAndData = (
     secId: string,
     source: HomePageSettings
@@ -1335,6 +1612,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     customBlock?: HomeCustomBlock;
     label: string;
   } | null => {
+    if (secId === HOME_SCHEDULES_BLOCK_ID) return null;
     if (secId === 'club_formulas') {
       const foundClub = (source.customBlocks || []).find(
         (b) => b.id === 'club_formulas'
@@ -1344,6 +1622,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         isDuplicate: false,
         customBlock: foundClub || defaultClubFormulasBlock,
         label: SECTION_META.club_formulas.label,
+      };
+    }
+    if (secId === 'universes') {
+      return {
+        type: 'universes',
+        isDuplicate: false,
+        customBlock: buildMergedCoreUniversesBlock(source),
+        label: SECTION_META.universes.label,
       };
     }
     if (isCoreSectionId(secId)) {
@@ -1382,8 +1668,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     secId: string,
     source: HomePageSettings
   ): { nextSettings: HomePageSettings; newBlockId: string } | null => {
-    const existingCustom = source.customBlocks || [];
-    if (existingCustom.length >= 12) {
+    const existingCustom = (source.customBlocks || []).filter(
+      (b) => b.id !== HOME_SCHEDULES_BLOCK_ID
+    );
+    if (existingCustom.length >= 11) {
       return null;
     }
 
@@ -1465,7 +1753,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         })),
       };
     } else if (resolved.type === 'club_formulas') {
-      const fList = srcObj.clubFormulas || inheritedClubFormulas;
+      const fList =
+        srcObj.clubFormulas || defaultClubFormulasBlock.clubFormulas || [];
       newBlock = {
         ...newBlock,
         adminLabel: `Copie Formules du Club`,
@@ -1482,11 +1771,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         clubFormulasCtaLabel:
           srcObj.clubFormulasCtaLabel ??
           defaultClubFormulasBlock.clubFormulasCtaLabel,
-        clubFormulas: fList.map((f, i) => ({
-          ...f,
-          id: `${newId}-f-${i}`,
-          contents: Array.isArray(f.contents) ? [...f.contents] : [],
-        })),
+        clubFormulas: fList.map((f, i) =>
+          cloneClubFormulaItem(f, i, `${newId}-f-${i}`)
+        ),
       };
     } else if (resolved.type === 'pillars') {
       const pil = srcObj.pillars || source.pillars || [];
@@ -1506,20 +1793,31 @@ export const HomePage: React.FC<HomePageProps> = ({
           srcObj.adventBlockTitle ?? source.adventBlockTitle,
         adventBlockCtaLabel:
           srcObj.adventBlockCtaLabel ?? source.adventBlockCtaLabel,
-        adventDoorSequence:
-          srcObj.adventDoorSequence ?? source.adventDoorSequence ?? 'sequential',
+        adventDoorSequence: 'scrambled',
       };
     } else if (resolved.type === 'universes') {
+      const cards =
+        (Array.isArray(srcObj.universeCards) && srcObj.universeCards.length > 0
+          ? srcObj.universeCards
+          : DEFAULT_HOME_SETTINGS.universeCards) || [];
       newBlock = {
         ...newBlock,
         adminLabel: `Copie Espaces`,
         spacesTitle: srcObj.spacesTitle ?? source.spacesTitle,
         spacesSubtitle: srcObj.spacesSubtitle ?? source.spacesSubtitle,
+        universeCards: cards.map((c, i) =>
+          cloneUniverseCardItem(c, i, `${newId}-u-${i}`)
+        ),
       };
     }
 
-    const nextCustomBlocks = [...existingCustom, newBlock];
-    const currentOrder = ensureHomeOrder(source.sectionsOrder, existingCustom);
+    const schedBlock = (source.customBlocks || []).find(
+      (b) => b.id === HOME_SCHEDULES_BLOCK_ID
+    );
+    const nextCustomBlocks = schedBlock
+      ? [...existingCustom, newBlock, schedBlock]
+      : [...existingCustom, newBlock];
+    const currentOrder = ensureHomeOrder(source.sectionsOrder, nextCustomBlocks);
     const idx = currentOrder.indexOf(secId);
     const nextOrder = [...currentOrder];
     if (idx >= 0) {
@@ -1561,6 +1859,24 @@ export const HomePage: React.FC<HomePageProps> = ({
             : [...list, updated],
         };
       }
+      if (secId === 'universes') {
+        const list = Array.isArray(prev.customBlocks) ? prev.customBlocks : [];
+        const exists = list.some((b) => b.id === 'universes');
+        const baseBlock = buildMergedCoreUniversesBlock(prev);
+        const updated = {
+          ...(updater(baseBlock) as HomeCustomBlock),
+          id: 'universes',
+          type: 'universes' as const,
+        };
+        return {
+          ...prev,
+          spacesTitle: updated.spacesTitle,
+          spacesSubtitle: updated.spacesSubtitle,
+          customBlocks: exists
+            ? list.map((b) => (b.id === 'universes' ? updated : b))
+            : [...list, updated],
+        };
+      }
       if (isCoreSectionId(secId)) {
         return updater(prev) as HomePageSettings;
       }
@@ -1582,6 +1898,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         (source.customBlocks || []).find((b) => b.id === 'club_formulas') ||
         defaultClubFormulasBlock
       );
+    }
+    if (secId === 'universes') {
+      return buildMergedCoreUniversesBlock(source);
     }
     if (isCoreSectionId(secId)) return source;
     return (
@@ -1637,44 +1956,64 @@ export const HomePage: React.FC<HomePageProps> = ({
     });
   };
 
-  const handleDropOnSection = (targetSecId: string) => {
-    if (!draggedSecId || draggedSecId === targetSecId) {
-      setDraggedSecId(null);
-      setDragOverSecId(null);
-      return;
-    }
-    setDraft((prev) => {
-      const order = ensureHomeOrder(prev.sectionsOrder, prev.customBlocks);
-      const fromIdx = order.indexOf(draggedSecId);
-      const toIdx = order.indexOf(targetSecId);
-      if (fromIdx < 0 || toIdx < 0) return prev;
-      return {
-        ...prev,
-        sectionsOrder: reorderSectionByIndices(order, fromIdx, toIdx),
-      };
-    });
-    setDraggedSecId(null);
-    setDragOverSecId(null);
-  };
-
   const toggleHideSection = (secId: string) => {
     setDraft((prev) => {
       const hidden = new Set(
         ensureHomeHidden(prev.hiddenSections, prev.customBlocks)
       );
+      const nextSchedules = { ...extractSectionSchedules(prev) };
       if (hidden.has(secId)) {
         hidden.delete(secId);
+        delete nextSchedules[secId];
       } else {
         hidden.add(secId);
+        delete nextSchedules[secId];
       }
-      return { ...prev, hiddenSections: Array.from(hidden) };
+      return {
+        ...prev,
+        hiddenSections: Array.from(hidden),
+        sectionSchedules: nextSchedules,
+      };
+    });
+  };
+
+  const setSectionVisibilityDraft = (
+    secId: string,
+    hidden: boolean,
+    scheduleMs: number | null
+  ) => {
+    setDraft((prev) => {
+      const nextHidden = new Set(
+        ensureHomeHidden(prev.hiddenSections, prev.customBlocks)
+      );
+      const nextSchedules = { ...extractSectionSchedules(prev) };
+      if (!hidden) {
+        nextHidden.delete(secId);
+        delete nextSchedules[secId];
+      } else {
+        nextHidden.add(secId);
+        if (
+          typeof scheduleMs === 'number' &&
+          Number.isFinite(scheduleMs) &&
+          scheduleMs > 0
+        ) {
+          nextSchedules[secId] = scheduleMs;
+        } else {
+          delete nextSchedules[secId];
+        }
+      }
+      return {
+        ...prev,
+        hiddenSections: Array.from(nextHidden),
+        sectionSchedules: nextSchedules,
+      };
     });
   };
 
   const duplicateSectionInDraft = (secId: string) => {
     const result = createDuplicatedBlockFrom(secId, draft);
     if (!result) {
-      showToast('Limite atteinte : 12 blocs dupliqués maximum.');
+      showToast('Limite atteinte : 11 blocs dupliqués maximum.');
       return;
     }
     setDraft(result.nextSettings);
@@ -1702,11 +2041,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         prev.hiddenSections,
         nextCustom
       ).filter((id) => id !== secId);
+      const nextSchedules = { ...extractSectionSchedules(prev) };
+      delete nextSchedules[secId];
       return {
         ...prev,
         customBlocks: nextCustom,
         sectionsOrder: nextOrder,
         hiddenSections: nextHidden,
+        sectionSchedules: nextSchedules,
       };
     });
     showToast('Copie supprimée.');
@@ -1729,7 +2071,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const base = cloneSettingsForDraft(settings);
     const result = createDuplicatedBlockFrom(secId, base);
     if (!result) {
-      showToast('Limite atteinte : 12 blocs dupliqués maximum.');
+      showToast('Limite atteinte : 11 blocs dupliqués maximum.');
       return;
     }
     const payload = buildCleanedPayload(result.nextSettings);
@@ -1752,14 +2094,85 @@ export const HomePage: React.FC<HomePageProps> = ({
       base.hiddenSections,
       nextCustom
     ).filter((id) => id !== secId);
+    const nextSchedules = { ...extractSectionSchedules(base) };
+    delete nextSchedules[secId];
     const payload = buildCleanedPayload({
       ...base,
       customBlocks: nextCustom,
       sectionsOrder: nextOrder,
       hiddenSections: nextHidden,
+      sectionSchedules: nextSchedules,
     });
     await onSaveSettings(payload);
     showToast('Copie du bloc supprimée.');
+  };
+
+  const openDisableModalLive = (secId: string) => {
+    const schedules = extractSectionSchedules(settings);
+    const existingTs = schedules[secId];
+    setDisableModalState({
+      secId,
+      mode: existingTs && existingTs > Date.now() ? 'scheduled' : 'manual',
+      datetimeStr: toDateTimeLocalValue(existingTs),
+    });
+  };
+
+  const handleConfirmDisableLive = async () => {
+    if (!disableModalState) return;
+    const { secId, mode, datetimeStr } = disableModalState;
+    let scheduleMs: number | null = null;
+    if (mode === 'scheduled') {
+      const parsed = fromDateTimeLocalValue(datetimeStr);
+      if (!parsed || parsed <= Date.now()) {
+        showToast('Choisis une date et une heure futures.');
+        return;
+      }
+      scheduleMs = parsed;
+    }
+    const base = cloneSettingsForDraft(settings);
+    const hidden = new Set(
+      ensureHomeHidden(base.hiddenSections, base.customBlocks)
+    );
+    hidden.add(secId);
+    const nextSchedules = { ...extractSectionSchedules(base) };
+    if (scheduleMs) {
+      nextSchedules[secId] = scheduleMs;
+    } else {
+      delete nextSchedules[secId];
+    }
+    const payload = buildCleanedPayload({
+      ...base,
+      hiddenSections: Array.from(hidden),
+      sectionSchedules: nextSchedules,
+    });
+    await onSaveSettings(payload);
+    setDisableModalState(null);
+    setNowMs(Date.now());
+    showToast(
+      scheduleMs
+        ? `Bloc désactivé. Réapparition prévue le ${formatFrenchSchedule(
+            scheduleMs
+          )}.`
+        : 'Bloc désactivé manuellement.'
+    );
+  };
+
+  const handleQuickReactivateLive = async (secId: string) => {
+    const base = cloneSettingsForDraft(settings);
+    const hidden = new Set(
+      ensureHomeHidden(base.hiddenSections, base.customBlocks)
+    );
+    hidden.delete(secId);
+    const nextSchedules = { ...extractSectionSchedules(base) };
+    delete nextSchedules[secId];
+    const payload = buildCleanedPayload({
+      ...base,
+      hiddenSections: Array.from(hidden),
+      sectionSchedules: nextSchedules,
+    });
+    await onSaveSettings(payload);
+    setNowMs(Date.now());
+    showToast('Bloc réactivé sur la page d’accueil !');
   };
 
   const handleQuickToggleWinterLive = async () => {
@@ -1875,7 +2288,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       const dataUrl = await compressImageFileToDataUrl(file, 900, 0.84);
       updateBlock(secId, (b) => ({
         ...b,
-        clubFormulas: (b.clubFormulas || inheritedClubFormulas).map(
+        clubFormulas: (
+          b.clubFormulas ||
+          defaultClubFormulasBlock.clubFormulas ||
+          []
+        ).map(
           (f: MailClubFormula, idx: number) =>
             idx === index ? { ...f, imageUrl: dataUrl, hideImage: false } : f
         ),
@@ -2068,7 +2485,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                     <div className="pt-3 px-1 space-y-0.5">
                       <h3
-                        className={`font-editorial text-sm sm:text-lg font-bold transition-colors leading-tight ${
+                        className={`font-editorial text-[15px] sm:text-[19px] font-bold transition-colors leading-tight ${
                           isWinter
                             ? 'text-[#21463A] group-hover:text-[#B82E3D]'
                             : 'text-[#6E3B63] group-hover:text-[#C83E4D]'
@@ -2077,11 +2494,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {product.name}
                       </h3>
                       {product.subtitle && (
-                        <p className="text-[13px] font-medium text-[#3A6B5C] leading-snug">
+                        <p className="text-sm font-medium text-[#3A6B5C] leading-snug">
                           {product.subtitle}
                         </p>
                       )}
-                      <span className="inline-flex items-center gap-1 pt-0.5 text-[13px] font-semibold text-[#C83E4D] group-hover:underline">
+                      <span className="inline-flex items-center gap-1 pt-0.5 text-sm font-semibold text-[#C83E4D] group-hover:underline">
                         <span>Commander</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
@@ -2097,9 +2514,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderAdventSection = (blockData: Record<string, any>) => {
-    const seqMode = blockData.adventDoorSequence || 'sequential';
-    const doorsList =
-      seqMode === 'scrambled' ? scrambledAdventDays : sortedAdventDays;
+    const doorsList = scrambledAdventDays;
     const badgeText = blockData.adventBlockBadge || 'LA DOUCEUR DU JOUR';
     const titleText =
       tutoieLegacyHomeText(blockData.adventBlockTitle) ||
@@ -2117,6 +2532,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       ornamentDays.slice(10, 16),
       ornamentDays.slice(16, 23),
     ];
+    const ornamentRowOffsets = [0, 2, 5, 10, 16];
 
     const starAvail = getAdventDayAvailability(starDay);
     const isStarShaking = shakingAdventDay === starDay.day;
@@ -2287,10 +2703,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                     key={rowIdx}
                     className="flex items-center justify-center gap-1.5 min-[380px]:gap-2 sm:gap-5 md:gap-6 max-w-full"
                   >
-                    {row.map((dayItem) => {
+                    {row.map((dayItem, colIdx) => {
                       const avail = getAdventDayAvailability(dayItem);
+                      const slotIndex =
+                        (ornamentRowOffsets[rowIdx] || 0) + colIdx;
                       const palette =
-                        HOME_ADVENT_TILE_STYLES[(dayItem.day - 1) % 24] ||
+                        HOME_ADVENT_TILE_STYLES[slotIndex % 24] ||
                         HOME_ADVENT_TILE_STYLES[0];
                       const isShaking = shakingAdventDay === dayItem.day;
 
@@ -2731,7 +3149,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                     <div className={`p-2.5 sm:p-4 space-y-1 sm:space-y-1.5 ${!showPhoto ? 'pt-10 sm:pt-11' : ''}`}>
                       <h3
-                        className={`font-editorial text-xs sm:text-base font-semibold transition-colors leading-snug line-clamp-2 ${
+                        className={`font-editorial text-[13px] sm:text-[17px] font-semibold transition-colors leading-snug line-clamp-2 ${
                           isWinter
                             ? 'text-[#21463A] group-hover:text-[#B82E3D]'
                             : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
@@ -2740,7 +3158,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {item.name}
                       </h3>
                       {item.description && (
-                        <p className="hidden sm:block text-[13px] text-[#5C534A] leading-relaxed line-clamp-2">
+                        <p className="hidden sm:block text-sm text-[#5C534A] leading-relaxed line-clamp-2">
                           {tutoieLegacyHomeText(item.description)}
                         </p>
                       )}
@@ -2749,7 +3167,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                   <div className="px-2.5 pb-2.5 sm:px-4 sm:pb-4 pt-1">
                     <span
-                      className={`w-full py-2 px-2.5 sm:px-3.5 text-white text-[11px] sm:text-xs font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[38px] ${
+                      className={`w-full py-2 px-2.5 sm:px-3.5 text-white text-xs sm:text-[13px] font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[38px] ${
                         isWinter
                           ? 'bg-[#21463A] group-hover:bg-[#B82E3D]'
                           : 'bg-[#1E1B18] group-hover:bg-[#C83E4D]'
@@ -2832,155 +3250,205 @@ export const HomePage: React.FC<HomePageProps> = ({
     </section>
   );
 
-  const renderUniversesSection = (blockData: Record<string, any>) => (
-    <section
-      className={`rounded-[24px] border px-5 py-5 sm:px-7 sm:py-6 shadow-xs space-y-4 ${
-        isWinter
-          ? 'bg-gradient-to-b from-white via-[#FBFDFC] to-[#F6FAF8] border-[#D4E0DC]'
-          : 'bg-white border-[#E5DDD0]'
-      }`}
-    >
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-        <div className="w-full space-y-0.5">
-          <h2
-            className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
-              isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
-            }`}
-          >
-            {tutoieLegacyHomeText(blockData.spacesTitle) || 'Prolonge la magie en ligne'}
-          </h2>
-          {blockData.spacesSubtitle && (
-            <p className="text-sm text-[#5C534A]">
-              {tutoieLegacyHomeText(blockData.spacesSubtitle)}
-            </p>
-          )}
+  const getUniverseCardStyle = (themeColor?: HomeUniverseCard['themeColor']) => {
+    if (themeColor === 'pine') {
+      return {
+        btnClass: 'bg-[#215847] hover:bg-[#173F33]',
+        mobileIconClass: 'text-[#FBE192]',
+        desktopIconBoxClass:
+          'bg-[#EEF6F3] border border-[#CBE0D8] text-[#215847]',
+        popupEyebrowClass: 'text-[#215847]',
+        bannerKind: 'poste' as const,
+        icon: 'mail' as const,
+        mobileIcon: 'gift' as const,
+      };
+    }
+    if (themeColor === 'violet') {
+      return {
+        btnClass: 'bg-[#532989] hover:bg-[#3E1D68]',
+        mobileIconClass: 'text-[#FBE192]',
+        desktopIconBoxClass:
+          'bg-[#F4EFFB] border border-[#DDD0F2] text-[#532989]',
+        popupEyebrowClass: 'text-[#532989]',
+        bannerKind: 'games' as const,
+        icon: 'games' as const,
+        mobileIcon: 'games' as const,
+      };
+    }
+    return {
+      btnClass: 'bg-[#B82E3D] hover:bg-[#992330]',
+      mobileIconClass: 'text-[#FDF3DF]',
+      desktopIconBoxClass:
+        'bg-[#FDF2F4] border border-[#F3D2D8] text-[#B82E3D]',
+      popupEyebrowClass: 'text-[#B82E3D]',
+      bannerKind: 'mailclub' as const,
+      icon: 'sparkles' as const,
+      mobileIcon: 'mail' as const,
+    };
+  };
+
+  const triggerUniverseCardAction = (card: HomeUniverseCard) => {
+    if (card.action === 'poste') {
+      onSwitchToPostOffice();
+    } else if (card.action === 'games') {
+      onSwitchToGames();
+    } else if (card.action === 'advent' && onSwitchToAdvent) {
+      onSwitchToAdvent();
+    } else {
+      onSwitchToMailClub();
+    }
+  };
+
+  const renderUniversesSection = (blockData: Record<string, any>) => {
+    const cards: HomeUniverseCard[] =
+      Array.isArray(blockData.universeCards) &&
+      blockData.universeCards.length > 0
+        ? blockData.universeCards
+        : DEFAULT_HOME_SETTINGS.universeCards || [];
+
+    const mobileGridClass =
+      cards.length === 1
+        ? 'grid-cols-1 max-w-xs mx-auto'
+        : cards.length === 2
+        ? 'grid-cols-2'
+        : 'grid-cols-3';
+
+    const desktopGridClass =
+      cards.length === 1
+        ? 'md:grid-cols-1 max-w-md mx-auto'
+        : cards.length === 2
+        ? 'md:grid-cols-2'
+        : 'md:grid-cols-3';
+
+    return (
+      <section
+        className={`rounded-[24px] border px-5 py-5 sm:px-7 sm:py-6 shadow-xs space-y-4 ${
+          isWinter
+            ? 'bg-gradient-to-b from-white via-[#FBFDFC] to-[#F6FAF8] border-[#D4E0DC]'
+            : 'bg-white border-[#E5DDD0]'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div className="w-full space-y-0.5">
+            <h2
+              className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
+                isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
+              }`}
+            >
+              {tutoieLegacyHomeText(blockData.spacesTitle) ||
+                'Prolonge la magie en ligne'}
+            </h2>
+            {blockData.spacesSubtitle && (
+              <p className="text-sm text-[#5C534A]">
+                {tutoieLegacyHomeText(blockData.spacesSubtitle)}
+              </p>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Mobile (< md): 3 compact buttons on one row opening detail popup */}
-      <div className="grid md:hidden grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveUniversePopup('mailclub')}
-          className="group w-full px-2 py-2.5 bg-[#B82E3D] hover:bg-[#992330] text-white rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center min-h-[56px]"
-        >
-          <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-            <Mail className="w-4 h-4 text-[#FDF3DF]" />
-          </span>
-          <span className="font-editorial text-[11px] font-bold leading-tight text-balance">
-            Le Mail Club Mensuel
-          </span>
-        </button>
+        {/* Mobile (< md): compact buttons opening configurable detail popup */}
+        <div className={`grid md:hidden ${mobileGridClass} gap-2`}>
+          {cards.map((card, idx) => {
+            const st = getUniverseCardStyle(card.themeColor);
+            return (
+              <button
+                key={card.id || idx}
+                type="button"
+                onClick={() => setActiveUniversePopup(card)}
+                className={`group w-full px-2 py-2.5 ${st.btnClass} text-white rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center min-h-[56px]`}
+              >
+                <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  {st.mobileIcon === 'gift' ? (
+                    <Gift className={`w-4 h-4 ${st.mobileIconClass}`} />
+                  ) : st.mobileIcon === 'games' ? (
+                    <Gamepad2 className={`w-4 h-4 ${st.mobileIconClass}`} />
+                  ) : (
+                    <Mail className={`w-4 h-4 ${st.mobileIconClass}`} />
+                  )}
+                </span>
+                <span className="font-editorial text-[11px] font-bold leading-tight text-balance">
+                  {card.title}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveUniversePopup('poste')}
-          className="group w-full px-2 py-2.5 bg-[#215847] hover:bg-[#173F33] text-white rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center min-h-[56px]"
-        >
-          <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-            <Gift className="w-4 h-4 text-[#FBE192]" />
-          </span>
-          <span className="font-editorial text-[11px] font-bold leading-tight text-balance">
-            Bureau de Poste Virtuel
-          </span>
-        </button>
+        {/* Tablet & Desktop (md+): full configurable cards */}
+        <div className={`hidden md:grid ${desktopGridClass} gap-4 lg:gap-5 items-stretch`}>
+          {cards.map((card, idx) => {
+            const st = getUniverseCardStyle(card.themeColor);
+            return (
+              <article
+                key={card.id || idx}
+                className={`bg-white border rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-4 shadow-2xs ${
+                  isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <span
+                    className={`w-10 h-10 rounded-xl ${st.desktopIconBoxClass} flex items-center justify-center`}
+                  >
+                    {st.icon === 'mail' ? (
+                      <Mail className="w-4 h-4" />
+                    ) : st.icon === 'games' ? (
+                      <Gamepad2 className="w-4 h-4" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                  </span>
+                  <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
+                    {card.title}
+                  </h3>
+                  {card.description && (
+                    <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
+                      {card.description}
+                    </p>
+                  )}
+                </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveUniversePopup('games')}
-          className="group w-full px-2 py-2.5 bg-[#532989] hover:bg-[#3E1D68] text-white rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center min-h-[56px]"
-        >
-          <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-            <Gamepad2 className="w-4 h-4 text-[#FBE192]" />
-          </span>
-          <span className="font-editorial text-[11px] font-bold leading-tight text-balance">
-            Salon des Jeux en ligne
-          </span>
-        </button>
-      </div>
+                {card.action === 'url' ? (
+                  <a
+                    href={normalizeShopHref(
+                      card.customUrl,
+                      'https://stickyandkawaii.eu'
+                    )}
+                    target={externalLinkTarget}
+                    rel={externalLinkRel}
+                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                  >
+                    <span>{card.ctaLabel || 'Découvrir'}</span>
+                    <ChevronRight className="w-4 h-4 shrink-0" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => triggerUniverseCardAction(card)}
+                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                  >
+                    <span>{card.ctaLabel || 'Découvrir'}</span>
+                    <ChevronRight className="w-4 h-4 shrink-0" />
+                  </button>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
 
-      {/* Tablet & Desktop (md+): 3 full cards showing description & direct CTA */}
-      <div className="hidden md:grid md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
-        <article
-          className={`bg-white border rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-4 shadow-2xs ${
-            isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
-          }`}
-        >
-          <div className="space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#FDF2F4] border border-[#F3D2D8] text-[#B82E3D] flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
-            </span>
-            <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
-              Le Mail Club Mensuel
-            </h3>
-            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
-              Reçois chaque mois une enveloppe illustrée remplie de stickers, cartes et surprises exclusives directement dans ta boîte aux lettres.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSwitchToMailClub}
-            className="w-full py-2.5 px-3 lg:px-4 bg-[#B82E3D] hover:bg-[#992330] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]"
-          >
-            <span>Découvrir le Mail Club</span>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </article>
-
-        <article
-          className={`bg-white border rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-4 shadow-2xs ${
-            isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
-          }`}
-        >
-          <div className="space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#EEF6F3] border border-[#CBE0D8] text-[#215847] flex items-center justify-center">
-              <Mail className="w-4 h-4" />
-            </span>
-            <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
-              Bureau de Poste Virtuel
-            </h3>
-            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
-              Décachette les coffres secrets grâce aux codes de tes courriers et télécharge tes bonus numériques du mois.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSwitchToPostOffice}
-            className="w-full py-2.5 px-3 lg:px-4 bg-[#215847] hover:bg-[#173F33] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]"
-          >
-            <span>Ouvrir le Bureau de Poste</span>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </article>
-
-        <article
-          className={`bg-white border rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-4 shadow-2xs ${
-            isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
-          }`}
-        >
-          <div className="space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#F4EFFB] border border-[#DDD0F2] text-[#532989] flex items-center justify-center">
-              <Gamepad2 className="w-4 h-4" />
-            </span>
-            <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
-              Salon des Jeux en ligne
-            </h3>
-            <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
-              Amuse-toi avec nos puzzles, mots croisés, roues à cadeaux et mini-jeux illustrés créés à l’atelier.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSwitchToGames}
-            className="w-full py-2.5 px-3 lg:px-4 bg-[#532989] hover:bg-[#3E1D68] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]"
-          >
-            <span>Entrer au Salon des Jeux</span>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </article>
-      </div>
-    </section>
-  );
+  const splitClubPriceParts = (rawPrice: string) => {
+    const trimmed = (rawPrice || '').trim();
+    const slashIdx = trimmed.indexOf('/');
+    if (slashIdx > 0) {
+      return {
+        main: trimmed.slice(0, slashIdx).trim(),
+        period: trimmed.slice(slashIdx).trim(),
+      };
+    }
+    return { main: trimmed, period: '' };
+  };
 
   const renderClubFormulasSection = (
     secId: string,
@@ -2989,68 +3457,81 @@ export const HomePage: React.FC<HomePageProps> = ({
     const formulas: MailClubFormula[] =
       Array.isArray(blockData.clubFormulas) && blockData.clubFormulas.length > 0
         ? blockData.clubFormulas
-        : inheritedClubFormulas;
+        : defaultClubFormulasBlock.clubFormulas || [];
+
+    const hasHeader = Boolean(
+      blockData.clubFormulasEyebrow ||
+        blockData.clubFormulasTitle ||
+        blockData.clubFormulasSubtitle ||
+        blockData.clubFormulasCtaLabel
+    );
 
     return (
       <section
-        className={`rounded-[24px] border p-4 sm:p-6 shadow-sm space-y-5 scroll-mt-8 ${
+        className={`relative rounded-[28px] border px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9 space-y-6 sm:space-y-7 shadow-sm overflow-hidden scroll-mt-8 ${
           isWinter
             ? 'bg-gradient-to-b from-[#F4F9F7] via-[#FFFFFF] to-[#EDF4F0] border-[#D4E0DC]'
             : 'bg-gradient-to-b from-[#FCF7F1] to-[#F7EFE6] border-[#E5DDD0]'
         }`}
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
-          <div className="flex-1 min-w-0 space-y-0.5">
-            {blockData.clubFormulasEyebrow && (
-              <p
-                className={`text-xs font-semibold ${
-                  isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
-                }`}
-              >
-                {blockData.clubFormulasEyebrow}
-              </p>
-            )}
-            <h2
-              className={`font-editorial text-xl sm:text-2xl font-bold ${
-                isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
-              }`}
-            >
-              {blockData.clubFormulasTitle ||
-                'Les deux formules du club du mois'}
-            </h2>
+        {hasHeader && (
+          <div className="relative z-10 space-y-1.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                {blockData.clubFormulasEyebrow && (
+                  <p
+                    className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.07em] ${
+                      isWinter ? 'text-[#21463A]' : 'text-[#B5354B]'
+                    }`}
+                  >
+                    {blockData.clubFormulasEyebrow}
+                  </p>
+                )}
+                {blockData.clubFormulasTitle && (
+                  <h2
+                    className={`font-editorial text-2xl sm:text-[28px] font-bold leading-tight ${
+                      isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                    }`}
+                  >
+                    {blockData.clubFormulasTitle}
+                  </h2>
+                )}
+              </div>
+
+              {blockData.clubFormulasCtaLabel && (
+                <div className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={onSwitchToMailClub}
+                    className={`px-4 py-2 bg-white hover:bg-[#FAF7F2] border text-[13px] font-bold rounded-full shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
+                      isWinter
+                        ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                        : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+                    }`}
+                  >
+                    <span>{blockData.clubFormulasCtaLabel}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
             {blockData.clubFormulasSubtitle && (
-              <p className="text-sm text-[#5C534A]">
+              <p className="w-full text-sm text-[#5C534A] leading-relaxed">
                 {blockData.clubFormulasSubtitle}
               </p>
             )}
           </div>
-
-          {blockData.clubFormulasCtaLabel && (
-            <div className="shrink-0">
-              <button
-                type="button"
-                onClick={onSwitchToMailClub}
-                className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
-                  isWinter
-                    ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
-                    : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
-                }`}
-              >
-                <span>{blockData.clubFormulasCtaLabel}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+        )}
 
         <div
-          className={`grid grid-cols-1 ${
+          className={`relative z-10 grid grid-cols-1 ${
             formulas.length > 1 ? 'lg:grid-cols-2' : 'max-w-2xl mx-auto'
-          } gap-4 sm:gap-6 items-stretch`}
+          } gap-8 sm:gap-7 lg:gap-8 pt-3 items-stretch`}
         >
           {formulas.map((formula, idx) => {
             const defaultImg =
-              idx === 0
+              idx % 2 === 0
                 ? DEFAULT_MAIL_CLUB_IMAGES.formula1
                 : DEFAULT_MAIL_CLUB_IMAGES.formula2;
             const imgKey = `club-${secId}-${idx}`;
@@ -3058,27 +3539,65 @@ export const HomePage: React.FC<HomePageProps> = ({
               !formula.hideImage &&
               !brokenImages[imgKey] &&
               (formula.imageUrl || defaultImg);
-            const safeHref = normalizeShopHref(
+
+            const cardTheme: 'crimson' | 'pine' =
+              formula.colorTheme || (idx % 2 === 0 ? 'crimson' : 'pine');
+            const isCrimson = cardTheme === 'crimson';
+
+            const giftTagText =
+              formula.giftTagLabel !== undefined
+                ? formula.giftTagLabel
+                : 'À offrir ou à s’offrir';
+            const subBadgeText =
+              formula.subscriptionBadge !== undefined
+                ? formula.subscriptionBadge
+                : 'ABONNEMENT';
+            const oneShotBadgeText =
+              formula.oneShotBadge !== undefined
+                ? formula.oneShotBadge
+                : 'SANS ABONNEMENT';
+
+            const fallbackOneShotOptions =
+              idx % 2 === 0
+                ? [
+                    { label: 'À l’unité', price: '11,90 €' },
+                    { label: 'Pack 3 mois', price: '32,90 €' },
+                  ]
+                : [{ label: 'À l’unité', price: '15,90 €' }];
+            const oneShotOptions = Array.isArray(formula.oneShotOptions)
+              ? formula.oneShotOptions
+              : fallbackOneShotOptions;
+
+            const oneShotNote =
+              formula.oneShotNote !== undefined
+                ? formula.oneShotNote
+                : idx % 2 === 1
+                ? 'L’enquête de décembre seule'
+                : '';
+
+            const oneShotCtaLabel =
+              formula.oneShotCtaLabel ||
+              (idx % 2 === 0 ? 'Je choisis' : 'Je l’achète');
+            const subHref = normalizeShopHref(
               formula.ctaUrl,
               'https://stickyandkawaii.eu'
             );
+            const oneShotHref = normalizeShopHref(
+              formula.oneShotCtaUrl || formula.ctaUrl,
+              'https://stickyandkawaii.eu/produits'
+            );
+            const priceParts = splitClubPriceParts(formula.priceLabel);
 
             return (
               <article
                 key={formula.id || idx}
-                className={`bg-white rounded-2xl overflow-hidden flex flex-col justify-between transition-colors shadow-2xs ${
-                  formula.highlighted
-                    ? isWinter
-                      ? 'border-2 border-[#21463A]'
-                      : 'border-2 border-[#C83E4D]'
-                    : isWinter
-                    ? 'border border-[#D4E0DC]'
-                    : 'border border-[#E5DDD0]'
-                }`}
+                className="relative bg-white rounded-[28px] border-[2.5px] border-[#DFB34C] shadow-[0_10px_28px_rgba(128,82,62,0.08)] pt-6 sm:pt-7 px-5 sm:px-6 pb-5 sm:pb-6 flex flex-col justify-between"
               >
+                <ClubFormulaTopDecor theme={cardTheme} />
+
                 <div>
                   {imgSrc && (
-                    <div className="aspect-[16/10] w-full bg-[#FAF7F2] border-b border-[#EFEAE1] overflow-hidden relative">
+                    <div className="aspect-[16/10] w-full rounded-2xl overflow-hidden relative bg-[#FAF7F2]">
                       <img
                         src={imgSrc}
                         alt={formula.name}
@@ -3091,91 +3610,166 @@ export const HomePage: React.FC<HomePageProps> = ({
                         }
                         className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                       />
+                      {giftTagText && (
+                        <div className="absolute top-0 right-3.5 sm:right-4 flex flex-col items-center z-10 pointer-events-none select-none">
+                          <span
+                            className={`w-[1.5px] h-3 sm:h-3.5 ${
+                              isCrimson ? 'bg-[#B5354B]' : 'bg-[#2C6850]'
+                            }`}
+                          />
+                          <span
+                            className={`px-3 py-1 rounded-xl bg-white border-[1.5px] italic font-semibold text-xs sm:text-[13px] shadow-xs whitespace-nowrap ${
+                              isCrimson
+                                ? 'border-[#B5354B] text-[#9E2D40]'
+                                : 'border-[#2C6850] text-[#245A44]'
+                            }`}
+                          >
+                            {giftTagText}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  <div className="p-5 sm:p-6 space-y-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-3">
-                      <div>
-                        {formula.badge && (
-                          <p
-                            className={`text-xs font-semibold ${
-                              isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
-                            }`}
-                          >
-                            {formula.badge}
-                          </p>
-                        )}
-                        <h3 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E1B18] mt-0.5 leading-snug">
-                          {formula.name}
-                        </h3>
-                      </div>
-
-                      <div className="text-left sm:text-right">
-                        <div
-                          className={`font-postal-mono text-xl sm:text-2xl font-bold tabular-nums ${
-                            isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
-                          }`}
-                        >
-                          {formula.priceLabel}
-                        </div>
-                        {formula.billingNote && (
-                          <p className="text-xs text-[#6E655B]">
-                            {formula.billingNote}
-                          </p>
-                        )}
-                      </div>
+                  {!imgSrc && giftTagText && (
+                    <div className="mb-3 flex justify-end">
+                      <span
+                        className={`px-3 py-1 rounded-xl bg-white border-[1.5px] italic font-semibold text-xs whitespace-nowrap ${
+                          isCrimson
+                            ? 'border-[#B5354B] text-[#9E2D40]'
+                            : 'border-[#2C6850] text-[#245A44]'
+                        }`}
+                      >
+                        {giftTagText}
+                      </span>
                     </div>
+                  )}
 
-                    {formula.description && (
-                      <p className="text-sm text-[#5C534A] leading-relaxed">
-                        {formula.description}
+                  <div className={`${imgSrc ? 'mt-4' : ''} space-y-1.5`}>
+                    {formula.badge && (
+                      <p
+                        className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.06em] ${
+                          isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
+                        }`}
+                      >
+                        {formula.badge}
                       </p>
                     )}
 
-                    {formula.contents && formula.contents.length > 0 && (
-                      <div className="pt-3 border-t border-[#EFEAE1] space-y-2">
-                        <p className="text-xs font-semibold text-[#37322D]">
-                          Contenu du courrier chaque mois :
-                        </p>
-                        <ul className="space-y-1.5">
-                          {formula.contents.map((line, cIdx) => (
-                            <li
-                              key={cIdx}
-                              className="flex items-start gap-2 text-[13px] sm:text-sm text-[#37322D]"
-                            >
-                              <Check
-                                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                  isWinter ? 'text-[#21463A]' : 'text-[#C83E4D]'
-                                }`}
-                              />
-                              <span className="leading-snug">{line}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                    <h3 className="font-editorial text-2xl sm:text-[28px] font-bold text-[#4A272E] leading-tight">
+                      {formula.name}
+                    </h3>
+
+                    {formula.description && (
+                      <p className="text-[13px] sm:text-sm text-[#6B5458] leading-relaxed">
+                        {formula.description}
+                      </p>
                     )}
                   </div>
                 </div>
 
-                <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-1">
-                  <a
-                    href={safeHref}
-                    target={externalLinkTarget}
-                    rel={externalLinkRel}
-                    className={`w-full py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 min-h-[42px] ${
-                      formula.highlighted
-                        ? isWinter
-                          ? 'bg-[#21463A] hover:bg-[#B82E3D] text-white shadow-2xs'
-                          : 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
-                        : isWinter
-                        ? 'bg-[#1E1B18] hover:bg-[#21463A] text-white'
-                        : 'bg-[#1E1B18] hover:bg-[#C83E4D] text-white'
+                {/* Two side-by-side purchase panels */}
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
+                  {/* Left: Abonnement */}
+                  <div
+                    className={`rounded-2xl p-4 flex flex-col justify-between gap-3.5 ${
+                      isCrimson ? 'bg-[#FCECEE]' : 'bg-[#E8F4EE]'
                     }`}
                   >
-                    <span>{formula.ctaLabel || 'Choisir cette formule'}</span>
-                    <ExternalLink className="w-4 h-4 shrink-0" />
-                  </a>
+                    <div>
+                      {subBadgeText && (
+                        <span
+                          className={`inline-flex items-center px-3 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase tracking-[0.06em] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
+                            isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
+                          }`}
+                        >
+                          {subBadgeText}
+                        </span>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap items-baseline gap-1">
+                        <span
+                          className={`font-editorial text-2xl sm:text-[26px] font-extrabold tabular-nums leading-none ${
+                            isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
+                          }`}
+                        >
+                          {priceParts.main}
+                        </span>
+                        {priceParts.period && (
+                          <span className="text-xs font-semibold text-[#5E474C]">
+                            {priceParts.period}
+                          </span>
+                        )}
+                      </div>
+
+                      {formula.billingNote && (
+                        <p className="mt-1.5 text-xs text-[#6B5458] leading-snug">
+                          {formula.billingNote}
+                        </p>
+                      )}
+                    </div>
+
+                    <a
+                      href={subHref}
+                      target={externalLinkTarget}
+                      rel={externalLinkRel}
+                      className={`w-full py-2.5 px-4 rounded-full text-xs sm:text-[13px] font-bold text-white text-center inline-flex items-center justify-center transition-all min-h-[40px] ${
+                        isCrimson
+                          ? 'bg-[#B5354B] hover:bg-[#9E2B3F] shadow-[0_3px_0_#8B2235]'
+                          : 'bg-[#306A52] hover:bg-[#255541] shadow-[0_3px_0_#1D4434]'
+                      }`}
+                    >
+                      {formula.ctaLabel || "Je m'abonne"}
+                    </a>
+                  </div>
+
+                  {/* Right: Sans Abonnement */}
+                  <div className="rounded-2xl p-4 bg-white border-2 border-dashed border-[#DFB34C] flex flex-col justify-between gap-3.5">
+                    <div>
+                      {oneShotBadgeText && (
+                        <p className="text-[10px] font-extrabold uppercase tracking-[0.06em] text-[#5C464A] text-center">
+                          {oneShotBadgeText}
+                        </p>
+                      )}
+
+                      {oneShotOptions.length > 0 && (
+                        <div className="mt-3 space-y-2">
+                          {oneShotOptions.map((opt, optIdx) => (
+                            <div
+                              key={optIdx}
+                              className="flex items-baseline justify-between gap-2"
+                            >
+                              <span className="text-xs sm:text-[13px] font-bold text-[#5C464A] leading-tight">
+                                {opt.label}
+                              </span>
+                              <span className="font-editorial text-base sm:text-[17px] font-extrabold text-[#4A272E] tabular-nums shrink-0 leading-none">
+                                {opt.price}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {oneShotNote && (
+                        <p className="mt-2 text-[11px] sm:text-xs text-[#7B6569] leading-snug">
+                          {oneShotNote}
+                        </p>
+                      )}
+                    </div>
+
+                    <a
+                      href={oneShotHref}
+                      target={externalLinkTarget}
+                      rel={externalLinkRel}
+                      className={`w-full py-2.5 px-4 rounded-full bg-white text-xs sm:text-[13px] font-bold text-center inline-flex items-center justify-center border-2 transition-colors min-h-[40px] ${
+                        isCrimson
+                          ? 'border-[#EEB9C2] text-[#B5354B] hover:bg-[#FCECEE] hover:border-[#B5354B]'
+                          : 'border-[#BBE0CE] text-[#2C6850] hover:bg-[#E8F4EE] hover:border-[#2C6850]'
+                      }`}
+                    >
+                      {oneShotCtaLabel}
+                    </a>
+                  </div>
                 </div>
               </article>
             );
@@ -4368,21 +4962,11 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
-              Ordre des cases 1 à 24
+              Ordre des boules sur le sapin
             </label>
-            <select
-              value={b.adventDoorSequence || 'sequential'}
-              onChange={(e) =>
-                updateBlock(secId, (p) => ({
-                  ...p,
-                  adventDoorSequence: e.target.value as 'sequential' | 'scrambled',
-                }))
-              }
-              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-            >
-              <option value="sequential">Dans l’ordre (1 à 24)</option>
-              <option value="scrambled">Mélangé (comme le grand calendrier)</option>
-            </select>
+            <div className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#21463A]">
+              Boules 1 à 23 mélangées sur le sapin · le 24 reste dans l’étoile en haut
+            </div>
           </div>
           <div className="md:col-span-2">
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
@@ -4428,10 +5012,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderClubFormulasEditor = (secId: string) => {
     const b = getBlockFields(secId, draft);
+    const defaultList = defaultClubFormulasBlock.clubFormulas || [];
     const formulas: MailClubFormula[] =
       Array.isArray(b.clubFormulas) && b.clubFormulas.length > 0
         ? b.clubFormulas
-        : inheritedClubFormulas;
+        : defaultList;
 
     const updateFormulaItem = (
       index: number,
@@ -4441,7 +5026,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         const list =
           Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
             ? prev.clubFormulas
-            : inheritedClubFormulas;
+            : defaultList;
         return {
           ...prev,
           clubFormulas: list.map((f: MailClubFormula, i: number) =>
@@ -4457,23 +5042,35 @@ export const HomePage: React.FC<HomePageProps> = ({
         const list =
           Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
             ? prev.clubFormulas
-            : inheritedClubFormulas;
+            : defaultList;
+        const nextTheme = list.length % 2 === 0 ? 'crimson' : 'pine';
         return {
           ...prev,
           clubFormulas: [
             ...list,
             {
               id: `club-formula-${Date.now()}`,
-              badge: `Formule 0${list.length + 1}`,
+              colorTheme: nextTheme,
+              giftTagLabel: 'À offrir ou à s’offrir',
+              badge: `0${list.length + 1} · NOUVELLE FORMULE`,
               name: 'Nouvelle formule du club',
-              priceLabel: '14 € / mois',
-              billingNote: 'Frais d’envoi inclus · Sans engagement',
               description:
-                'Décris cette formule d’abonnement mensuelle.',
-              imageUrl: DEFAULT_MAIL_CLUB_IMAGES.formula1,
-              contents: ['La lettre illustrée du mois', 'Planches de stickers exclusives'],
-              ctaLabel: 'Choisir cette formule',
-              ctaUrl: 'https://stickyandkawaii.eu',
+                'Décris en une ou deux phrases ce que contient cette formule mensuelle.',
+              imageUrl:
+                nextTheme === 'crimson'
+                  ? DEFAULT_MAIL_CLUB_IMAGES.formula1
+                  : DEFAULT_MAIL_CLUB_IMAGES.formula2,
+              subscriptionBadge: 'ABONNEMENT',
+              priceLabel: '14,90 € / mois',
+              billingNote: 'Un nouveau courrier chaque mois',
+              ctaLabel: "Je m'abonne",
+              ctaUrl: 'https://www.patreon.com/c/Stickyandkawaii62',
+              oneShotBadge: 'SANS ABONNEMENT',
+              oneShotOptions: [{ label: 'À l’unité', price: '14,90 €' }],
+              oneShotNote: '',
+              oneShotCtaLabel: 'Je choisis',
+              oneShotCtaUrl: 'https://stickyandkawaii.eu/produits',
+              contents: [],
               highlighted: false,
               hideImage: false,
             },
@@ -4488,7 +5085,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         const list =
           Array.isArray(prev.clubFormulas) && prev.clubFormulas.length > 0
             ? prev.clubFormulas
-            : inheritedClubFormulas;
+            : defaultList;
         return {
           ...prev,
           clubFormulas: list.filter((_: MailClubFormula, i: number) => i !== index),
@@ -4499,11 +5096,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     const syncFromMailClubPage = () => {
       updateBlock(secId, (prev) => ({
         ...prev,
-        clubFormulas: inheritedClubFormulas.map((f, idx) => ({
-          ...f,
-          id: f.id || `club-formula-${idx + 1}`,
-          contents: [...(f.contents || [])],
-        })),
+        clubFormulas: inheritedClubFormulas.map((f, idx) =>
+          cloneClubFormulaItem(f, idx)
+        ),
       }));
       showToast('Formules importées depuis ta page Mail Club !');
     };
@@ -4512,7 +5107,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       <div className="space-y-5">
         <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-[#21463A] font-medium">
-            Tu peux modifier ces deux formules ici ou importer directement celles configurées sur ta page Mail Club.
+            Personnalise chaque carte (couleurs, bandeau cadeau, offre abonnement et achat sans abonnement).
           </span>
           <button
             type="button"
@@ -4527,7 +5122,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
-              Sur-titre (optionnel)
+              Sur-titre section (optionnel)
             </label>
             <input
               type="text"
@@ -4559,7 +5154,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
-              Titre de la section
+              Titre de la section (laisser vide pour masquer)
             </label>
             <input
               type="text"
@@ -4575,7 +5170,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
-              Sous-titre
+              Sous-titre (optionnel)
             </label>
             <input
               type="text"
@@ -4593,7 +5188,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFEAE1]">
           <span className="text-xs font-bold text-[#1E1B18]">
-            Formules affichées ({formulas.length})
+            Cartes formules ({formulas.length})
           </span>
           {formulas.length < 4 && (
             <button
@@ -4610,10 +5205,22 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="space-y-4">
           {formulas.map((formula, idx) => {
             const defaultImg =
-              idx === 0
+              idx % 2 === 0
                 ? DEFAULT_MAIL_CLUB_IMAGES.formula1
                 : DEFAULT_MAIL_CLUB_IMAGES.formula2;
             const previewSrc = formula.imageUrl || defaultImg;
+            const activeTheme: 'crimson' | 'pine' =
+              formula.colorTheme || (idx % 2 === 0 ? 'crimson' : 'pine');
+            const fallbackOneShotOptions =
+              idx % 2 === 0
+                ? [
+                    { label: 'À l’unité', price: '11,90 €' },
+                    { label: 'Pack 3 mois', price: '32,90 €' },
+                  ]
+                : [{ label: 'À l’unité', price: '15,90 €' }];
+            const oneShotList = Array.isArray(formula.oneShotOptions)
+              ? formula.oneShotOptions
+              : fallbackOneShotOptions;
 
             return (
               <div
@@ -4622,22 +5229,26 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1E1B18]">
-                    Formule #{idx + 1} · {formula.name || 'Sans nom'}
+                    Carte #{idx + 1} · {formula.name || 'Sans nom'}
                   </span>
                   <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C83E4D] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(formula.highlighted)}
+                    <div className="inline-flex items-center gap-1.5 text-xs">
+                      <span className="font-semibold text-[#5C534A]">
+                        Couleur :
+                      </span>
+                      <select
+                        value={activeTheme}
                         onChange={(e) =>
                           updateFormulaItem(idx, {
-                            highlighted: e.target.checked,
+                            colorTheme: e.target.value as 'crimson' | 'pine',
                           })
                         }
-                        className="w-4 h-4 rounded accent-[#C83E4D]"
-                      />
-                      <span>Mettre en avant (bordure)</span>
-                    </label>
+                        className="px-2.5 py-1 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                      >
+                        <option value="crimson">Framboise / Noël rose</option>
+                        <option value="pine">Vert sapin</option>
+                      </select>
+                    </div>
                     {formulas.length > 1 && (
                       <button
                         type="button"
@@ -4699,159 +5310,310 @@ export const HomePage: React.FC<HomePageProps> = ({
                       }
                       className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[11px] font-postal-mono text-[#1E1B18]"
                     />
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                        Étiquette suspendue (vide = masquée)
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          formula.giftTagLabel !== undefined
+                            ? formula.giftTagLabel
+                            : 'À offrir ou à s’offrir'
+                        }
+                        onChange={(e) =>
+                          updateFormulaItem(idx, {
+                            giftTagLabel: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                      />
+                    </div>
                   </div>
 
-                  <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Sur-titre / badge
-                      </label>
-                      <input
-                        type="text"
-                        value={formula.badge || ''}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, { badge: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Nom de la formule *
-                      </label>
-                      <input
-                        type="text"
-                        value={formula.name}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, { name: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Prix affiché
-                      </label>
-                      <input
-                        type="text"
-                        value={formula.priceLabel}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, { priceLabel: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-bold text-[#C83E4D]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Note sous le prix
-                      </label>
-                      <input
-                        type="text"
-                        value={formula.billingNote || ''}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, {
-                            billingNote: e.target.value,
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Description courte
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={formula.description}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, {
-                            description: e.target.value,
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2 space-y-2 pt-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-semibold text-[#37322D]">
-                          Contenu de l’enveloppe ({formula.contents.length})
+                  <div className="lg:col-span-8 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                          Sur-titre / numéro
                         </label>
-                        <button
-                          type="button"
-                          onClick={() =>
+                        <input
+                          type="text"
+                          value={formula.badge || ''}
+                          onChange={(e) =>
+                            updateFormulaItem(idx, { badge: e.target.value })
+                          }
+                          className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                          Nom de la formule *
+                        </label>
+                        <input
+                          type="text"
+                          value={formula.name}
+                          onChange={(e) =>
+                            updateFormulaItem(idx, { name: e.target.value })
+                          }
+                          className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                          Description courte
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={formula.description}
+                          onChange={(e) =>
                             updateFormulaItem(idx, {
-                              contents: [
-                                ...formula.contents,
-                                'Nouvelle surprise incluse',
-                              ],
+                              description: e.target.value,
                             })
                           }
-                          className="px-2.5 py-1 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Ajouter une ligne</span>
-                        </button>
+                          className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                        />
                       </div>
-                      <div className="space-y-1.5">
-                        {formula.contents.map((line, lineIdx) => (
-                          <div key={lineIdx} className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={line}
-                              onChange={(e) =>
-                                updateFormulaItem(idx, {
-                                  contents: formula.contents.map((c, cIdx) =>
-                                    cIdx === lineIdx ? e.target.value : c
-                                  ),
-                                })
-                              }
-                              className="flex-1 px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
-                            />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {/* Left editor sub-box: Abonnement */}
+                      <div className="p-3.5 bg-white border border-[#E5DDD0] rounded-xl space-y-2.5">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#B5354B]">
+                          Encadré 1 · Abonnement
+                        </p>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Badge haut
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              formula.subscriptionBadge !== undefined
+                                ? formula.subscriptionBadge
+                                : 'ABONNEMENT'
+                            }
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                subscriptionBadge: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Prix mensuel (ex: 11,90 € / mois)
+                          </label>
+                          <input
+                            type="text"
+                            value={formula.priceLabel}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                priceLabel: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-bold text-[#B5354B]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Texte sous le prix
+                          </label>
+                          <input
+                            type="text"
+                            value={formula.billingNote || ''}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                billingNote: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Texte bouton abonnement
+                          </label>
+                          <input
+                            type="text"
+                            value={formula.ctaLabel}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                ctaLabel: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Lien abonnement (URL)
+                          </label>
+                          <input
+                            type="url"
+                            value={formula.ctaUrl}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                ctaUrl: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-postal-mono text-[#1E1B18]"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Right editor sub-box: Sans Abonnement */}
+                      <div className="p-3.5 bg-white border border-dashed border-[#DFB34C] rounded-xl space-y-2.5">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C464A]">
+                          Encadré 2 · Sans abonnement
+                        </p>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Titre haut
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              formula.oneShotBadge !== undefined
+                                ? formula.oneShotBadge
+                                : 'SANS ABONNEMENT'
+                            }
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                oneShotBadge: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-semibold text-[#37322D]">
+                              Tarifs ({oneShotList.length})
+                            </label>
                             <button
                               type="button"
                               onClick={() =>
                                 updateFormulaItem(idx, {
-                                  contents: formula.contents.filter(
-                                    (_, cIdx) => cIdx !== lineIdx
-                                  ),
+                                  oneShotOptions: [
+                                    ...oneShotList,
+                                    { label: 'Nouvelle option', price: '0,00 €' },
+                                  ],
                                 })
                               }
-                              className="p-1.5 text-[#C83E4D] hover:bg-rose-50 rounded-lg cursor-pointer"
-                              aria-label="Supprimer cette ligne"
+                              className="px-2 py-0.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[10px] font-semibold rounded-md cursor-pointer inline-flex items-center gap-1"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Plus className="w-3 h-3" />
+                              <span>Tarif</span>
                             </button>
                           </div>
-                        ))}
-                      </div>
-                    </div>
+                          {oneShotList.map((opt, optIdx) => (
+                            <div key={optIdx} className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                placeholder="Libellé (ex: À l’unité)"
+                                value={opt.label}
+                                onChange={(e) =>
+                                  updateFormulaItem(idx, {
+                                    oneShotOptions: oneShotList.map((o, i) =>
+                                      i === optIdx
+                                        ? { ...o, label: e.target.value }
+                                        : o
+                                    ),
+                                  })
+                                }
+                                className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Prix"
+                                value={opt.price}
+                                onChange={(e) =>
+                                  updateFormulaItem(idx, {
+                                    oneShotOptions: oneShotList.map((o, i) =>
+                                      i === optIdx
+                                        ? { ...o, price: e.target.value }
+                                        : o
+                                    ),
+                                  })
+                                }
+                                className="w-24 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-bold text-[#1E1B18]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateFormulaItem(idx, {
+                                    oneShotOptions: oneShotList.filter(
+                                      (_, i) => i !== optIdx
+                                    ),
+                                  })
+                                }
+                                className="p-1 text-[#C83E4D] hover:bg-rose-50 rounded-md cursor-pointer"
+                                aria-label="Supprimer ce tarif"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Texte du bouton
-                      </label>
-                      <input
-                        type="text"
-                        value={formula.ctaLabel}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, { ctaLabel: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Lien d’abonnement (URL) *
-                      </label>
-                      <input
-                        type="url"
-                        value={formula.ctaUrl}
-                        onChange={(e) =>
-                          updateFormulaItem(idx, { ctaUrl: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-postal-mono text-[#1E1B18]"
-                      />
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Note courte sous les prix (optionnelle)
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              formula.oneShotNote !== undefined
+                                ? formula.oneShotNote
+                                : idx % 2 === 1
+                                ? 'L’enquête de décembre seule'
+                                : ''
+                            }
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                oneShotNote: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Texte bouton achat sans abonnement
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              formula.oneShotCtaLabel ||
+                              (idx % 2 === 0 ? 'Je choisis' : 'Je l’achète')
+                            }
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                oneShotCtaLabel: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Lien achat boutique (URL)
+                          </label>
+                          <input
+                            type="url"
+                            value={formula.oneShotCtaUrl || formula.ctaUrl}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                oneShotCtaUrl: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-postal-mono text-[#1E1B18]"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -4865,47 +5627,333 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderUniversesEditor = (secId: string) => {
     const b = getBlockFields(secId, draft);
+    const cards: HomeUniverseCard[] =
+      Array.isArray(b.universeCards) && b.universeCards.length > 0
+        ? b.universeCards
+        : (DEFAULT_HOME_SETTINGS.universeCards || []).map((c, i) =>
+            cloneUniverseCardItem(c, i)
+          );
+
+    const updateCards = (nextCards: HomeUniverseCard[]) => {
+      updateBlock(secId, (prev) => ({
+        ...prev,
+        universeCards: nextCards,
+      }));
+    };
+
+    const updateCardItem = (
+      index: number,
+      patch: Partial<HomeUniverseCard>
+    ) => {
+      updateCards(
+        cards.map((card, i) => (i === index ? { ...card, ...patch } : card))
+      );
+    };
+
+    const moveCardItem = (index: number, dir: -1 | 1) => {
+      const target = index + dir;
+      if (target < 0 || target >= cards.length) return;
+      const next = [...cards];
+      [next[index], next[target]] = [next[target], next[index]];
+      updateCards(next);
+    };
+
+    const addCardItem = () => {
+      if (cards.length >= 6) return;
+      const palette: HomeUniverseCard['themeColor'][] = [
+        'crimson',
+        'pine',
+        'violet',
+      ];
+      const nextColor = palette[cards.length % palette.length];
+      updateCards([
+        ...cards,
+        {
+          id: `univ-${Date.now()}`,
+          title: 'Nouvel espace',
+          description:
+            'Décris cet espace ou ce lien complémentaire à découvrir.',
+          ctaLabel: 'Découvrir',
+          action: 'url',
+          customUrl: 'https://stickyandkawaii.eu',
+          themeColor: nextColor,
+          popupEyebrow: 'Espace atelier',
+        },
+      ]);
+    };
+
+    const removeCardItem = (index: number) => {
+      if (cards.length <= 1) return;
+      updateCards(cards.filter((_, i) => i !== index));
+    };
+
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-[#37322D] mb-1">
-            Titre de la section
-          </label>
-          <input
-            type="text"
-            value={b.spacesTitle || ''}
-            onChange={(e) =>
-              updateBlock(secId, (p) => ({
-                ...p,
-                spacesTitle: e.target.value,
-              }))
-            }
-            className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold text-[#1E1B18]"
-          />
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Titre de la section
+            </label>
+            <input
+              type="text"
+              value={b.spacesTitle || ''}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  spacesTitle: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold text-[#1E1B18]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Sous-titre
+            </label>
+            <input
+              type="text"
+              value={b.spacesSubtitle || ''}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  spacesSubtitle: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+            />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-[#37322D] mb-1">
-            Sous-titre
-          </label>
-          <input
-            type="text"
-            value={b.spacesSubtitle || ''}
-            onChange={(e) =>
-              updateBlock(secId, (p) => ({
-                ...p,
-                spacesSubtitle: e.target.value,
-              }))
-            }
-            className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-          />
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#5C534A]">
+              Cartes des espaces ({cards.length}/6)
+            </h4>
+            {cards.length < 6 && (
+              <button
+                type="button"
+                onClick={addCardItem}
+                className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Ajouter un espace</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {cards.map((card, idx) => (
+              <div
+                key={card.id || idx}
+                className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#E5DDD0] pb-2">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    Espace n° {idx + 1} · {card.title || 'Sans titre'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveCardItem(idx, -1)}
+                      className="p-1 bg-white border border-stone-200 rounded-lg disabled:opacity-30 cursor-pointer"
+                      title="Déplacer avant"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === cards.length - 1}
+                      onClick={() => moveCardItem(idx, 1)}
+                      className="p-1 bg-white border border-stone-200 rounded-lg disabled:opacity-30 cursor-pointer"
+                      title="Déplacer après"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    {cards.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeCardItem(idx)}
+                        className="p-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#C83E4D] rounded-lg cursor-pointer"
+                        title="Supprimer cet espace"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                      Titre de la carte
+                    </label>
+                    <input
+                      type="text"
+                      value={card.title}
+                      onChange={(e) =>
+                        updateCardItem(idx, { title: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                      Texte du bouton
+                    </label>
+                    <input
+                      type="text"
+                      value={card.ctaLabel}
+                      onChange={(e) =>
+                        updateCardItem(idx, { ctaLabel: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                    Description (carte &amp; popup mobile)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={card.description}
+                    onChange={(e) =>
+                      updateCardItem(idx, { description: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                      Destination au clic
+                    </label>
+                    <select
+                      value={card.action}
+                      onChange={(e) =>
+                        updateCardItem(idx, {
+                          action: e.target.value as HomeUniverseCard['action'],
+                        })
+                      }
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                    >
+                      <option value="mailclub">Le Mail Club Mensuel</option>
+                      <option value="poste">Bureau de Poste Virtuel</option>
+                      <option value="games">Salon des Jeux en ligne</option>
+                      <option value="advent">Calendrier de l’Avent</option>
+                      <option value="url">Lien personnalisé (URL)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                      Sur-titre popup mobile
+                    </label>
+                    <input
+                      type="text"
+                      value={card.popupEyebrow || ''}
+                      onChange={(e) =>
+                        updateCardItem(idx, { popupEyebrow: e.target.value })
+                      }
+                      placeholder="Ex : Courrier créatif..."
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                    />
+                  </div>
+                </div>
+
+                {card.action === 'url' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                      Lien URL de destination
+                    </label>
+                    <input
+                      type="url"
+                      value={card.customUrl || ''}
+                      onChange={(e) =>
+                        updateCardItem(idx, { customUrl: e.target.value })
+                      }
+                      placeholder="https://stickyandkawaii.eu/..."
+                      className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono text-[#1E1B18]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#37322D] mb-1.5">
+                    Couleur de la carte
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        {
+                          id: 'crimson',
+                          label: 'Rouge framboise',
+                          swatch: 'bg-[#B82E3D]',
+                        },
+                        {
+                          id: 'pine',
+                          label: 'Vert sapin',
+                          swatch: 'bg-[#215847]',
+                        },
+                        {
+                          id: 'violet',
+                          label: 'Violet atelier',
+                          swatch: 'bg-[#532989]',
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateCardItem(idx, { themeColor: opt.id })
+                        }
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
+                          card.themeColor === opt.id
+                            ? 'bg-white border-[#1E1B18] text-[#1E1B18] shadow-2xs ring-1 ring-[#1E1B18]'
+                            : 'bg-white/60 border-[#D6CEC2] text-[#5C534A]'
+                        }`}
+                      >
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full ${opt.swatch}`}
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
   };
 
   const visibleActiveOrder = activeOrder.filter(
-    (secId) => !activeHiddenSet.has(secId)
+    (secId) =>
+      !isSectionCurrentlyHidden(secId, activeHiddenSet, activeSchedules, nowMs)
   );
+
+  const disabledBlocksForAdminBar = isAdmin
+    ? activeOrder
+        .filter((secId) =>
+          isSectionCurrentlyHidden(
+            secId,
+            activeHiddenSet,
+            activeSchedules,
+            nowMs
+          )
+        )
+        .map((secId) => ({
+          secId,
+          info: resolveBlockTypeAndData(secId, activeData),
+          scheduleTs: activeSchedules[secId],
+        }))
+        .filter((item) => Boolean(item.info))
+    : [];
 
   return (
     <div
@@ -4915,8 +5963,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           : 'bg-[#F5EEFE]'
       }`}
     >
-      {showSnowfall && !editMode && <WinterSnowfallOverlay />}
-
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -4940,71 +5986,119 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* ADMIN ACTION BAR */}
       {isAdmin && (
         <div className="bg-[#FAF7F2] border-b border-[#E5DDD0] relative z-30">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5">
-              <Gift className="w-3.5 h-3.5 text-[#C83E4D]" />
-              <span>Administration · Page d’accueil Boutique (#accueil)</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              {editMode ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewDraft((p) => !p)}
-                    className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    {previewDraft ? (
-                      <>
-                        <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                        <span>Retour éditeur</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-[#532989]" />
-                        <span>Aperçu avant enregistrement</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditMode(false);
-                      setPreviewDraft(false);
-                    }}
-                    className="px-3 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleQuickToggleWinterLive}
-                    className={`px-3 py-1.5 border text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                      isWinter
-                        ? 'bg-[#21463A] hover:bg-[#19372D] border-[#21463A] text-white'
-                        : 'bg-white hover:bg-[#EFEAE1] border-[#D6CEC2] text-[#37322D]'
-                    }`}
-                  >
-                    <Snowflake className="w-3.5 h-3.5" />
-                    <span>
-                      {isWinter
-                        ? 'Déco : Noël & Hiver (active)'
-                        : 'Activer déco Noël & Hiver'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEditing()}
-                    className="px-3.5 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Personnaliser &amp; réorganiser la page</span>
-                  </button>
-                </>
-              )}
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5">
+                <Gift className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Administration · Page d’accueil Boutique (#accueil)</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {editMode ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewDraft((p) => !p)}
+                      className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      {previewDraft ? (
+                        <>
+                          <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
+                          <span>Retour éditeur</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5 text-[#532989]" />
+                          <span>Aperçu avant enregistrement</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditMode(false);
+                        setPreviewDraft(false);
+                      }}
+                      className="px-3 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleQuickToggleWinterLive}
+                      className={`px-3 py-1.5 border text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                        isWinter
+                          ? 'bg-[#21463A] hover:bg-[#19372D] border-[#21463A] text-white'
+                          : 'bg-white hover:bg-[#EFEAE1] border-[#D6CEC2] text-[#37322D]'
+                      }`}
+                    >
+                      <Snowflake className="w-3.5 h-3.5" />
+                      <span>
+                        {isWinter
+                          ? 'Déco : Noël & Hiver (active)'
+                          : 'Activer déco Noël & Hiver'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEditing()}
+                      className="px-3.5 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Personnaliser &amp; réorganiser la page</span>
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
+
+            {!editMode && disabledBlocksForAdminBar.length > 0 && (
+              <div className="p-2.5 bg-amber-50/90 border border-amber-200 rounded-xl flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-amber-900 inline-flex items-center gap-1.5 mr-1">
+                  <EyeOff className="w-3.5 h-3.5 text-amber-700" />
+                  <span>
+                    Blocs désactivés ({disabledBlocksForAdminBar.length}) :
+                  </span>
+                </span>
+                {disabledBlocksForAdminBar.map(
+                  ({ secId, info, scheduleTs }) => (
+                    <div
+                      key={secId}
+                      className="flex flex-wrap items-center gap-1.5 bg-white border border-amber-300 rounded-lg px-2.5 py-1 text-[11px]"
+                    >
+                      <span className="font-bold text-[#1E1B18]">
+                        {info?.label}
+                      </span>
+                      <span className="text-amber-800 inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        <span>
+                          {scheduleTs
+                            ? `Prévu le ${formatFrenchSchedule(scheduleTs)}`
+                            : 'Réapparition manuelle'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openDisableModalLive(secId)}
+                        className="px-2 py-0.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded text-[#37322D] font-semibold cursor-pointer"
+                      >
+                        Programmer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickReactivateLive(secId)}
+                        className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Réactiver</span>
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -5012,39 +6106,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
         {editMode && !previewDraft ? (
           <form onSubmit={handleSave} className="space-y-6">
-            {/* TOP ORGANIZER WITH SEASONAL DECORATION + DRAG-AND-DROP + DUPLICATE + REORDER */}
-            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-[#C83E4D]" />
-                  <div>
-                    <h2 className="font-editorial text-lg font-semibold text-[#1E1B18]">
-                      Ambiance, emplacement &amp; duplication des blocs
-                    </h2>
-                    <p className="text-xs text-[#6E655B]">
-                      Glissez-déposez un bloc (ou utilisez ↑ / ↓) pour changer son emplacement, ou cliquez sur Dupliquer.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((p) => ({
-                      ...p,
-                      sectionsOrder: ensureHomeOrder(
-                        DEFAULT_HOME_SECTION_ORDER,
-                        p.customBlocks
-                      ),
-                      hiddenSections: [],
-                    }))
-                  }
-                  className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Réinitialiser l’ordre</span>
-                </button>
-              </div>
-
+            {/* CLEAN AMBIANCE TOGGLE CARD */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:p-5 shadow-2xs">
               <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5">
@@ -5085,149 +6148,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </button>
                   </div>
                 </div>
-
-                {(draft.seasonalTheme || 'christmas_winter') ===
-                  'christmas_winter' && (
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#21463A] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.showSnowfall !== false}
-                      onChange={(e) =>
-                        setDraft((p) => ({
-                          ...p,
-                          showSnowfall: e.target.checked,
-                        }))
-                      }
-                      className="w-4 h-4 rounded accent-[#21463A]"
-                    />
-                    <span>Chute douce de flocons de neige</span>
-                  </label>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {draftOrder.map((secId, idx) => {
-                  const info = resolveBlockTypeAndData(secId, draft);
-                  if (!info) return null;
-                  const isHidden = draftHiddenSet.has(secId);
-                  const isDragOver =
-                    dragOverSecId === secId && draggedSecId !== secId;
-
-                  return (
-                    <div
-                      key={secId}
-                      draggable
-                      onDragStart={() => setDraggedSecId(secId)}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        if (dragOverSecId !== secId) {
-                          setDragOverSecId(secId);
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        handleDropOnSection(secId);
-                      }}
-                      onDragEnd={() => {
-                        setDraggedSecId(null);
-                        setDragOverSecId(null);
-                      }}
-                      className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 transition-all cursor-grab active:cursor-grabbing ${
-                        isDragOver
-                          ? 'border-[#C83E4D] bg-rose-50/70 ring-2 ring-[#C83E4D]/30'
-                          : isHidden
-                          ? 'bg-amber-50/40 border-amber-300'
-                          : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                      } ${draggedSecId === secId ? 'opacity-50' : ''}`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <GripVertical className="w-4 h-4 text-[#A8A29E] shrink-0" />
-                        <span className="w-6 h-6 rounded-full bg-white border border-[#D6CEC2] text-[11px] font-bold text-[#C83E4D] flex items-center justify-center shrink-0">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#1E1B18] truncate">
-                            {info.label}
-                          </p>
-                          {info.isDuplicate && (
-                            <p className="text-[10px] font-semibold text-[#532989]">
-                              Bloc dupliqué (contenu indépendant)
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveSectionUp(secId)}
-                          className="p-1.5 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg disabled:opacity-30 cursor-pointer"
-                          title="Monter d’un cran"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === draftOrder.length - 1}
-                          onClick={() => moveSectionDown(secId)}
-                          className="p-1.5 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg disabled:opacity-30 cursor-pointer"
-                          title="Descendre d’un cran"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => duplicateSectionInDraft(secId)}
-                          className="px-2.5 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-lg text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
-                          title="Dupliquer ce bloc juste en dessous"
-                        >
-                          <Copy className="w-3 h-3 text-[#532989]" />
-                          <span>Dupliquer</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCollapsedEditors((p) => ({ ...p, [secId]: false }));
-                            const el = document.getElementById(
-                              `editor-block-${secId}`
-                            );
-                            if (el) {
-                              el.scrollIntoView({
-                                behavior: 'smooth',
-                                block: 'start',
-                              });
-                            }
-                          }}
-                          className="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-200 text-[#37322D] rounded-lg text-[11px] font-semibold cursor-pointer"
-                        >
-                          Éditer
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleHideSection(secId)}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                            isHidden
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-rose-50 text-[#C83E4D] border border-rose-200'
-                          }`}
-                        >
-                          {isHidden ? 'Réafficher' : 'Masquer'}
-                        </button>
-                        {info.isDuplicate && (
-                          <button
-                            type="button"
-                            onClick={() => deleteDuplicateInDraft(secId)}
-                            className="p-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[#C83E4D] cursor-pointer"
-                            title="Supprimer ce bloc dupliqué"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             </div>
 
@@ -5237,6 +6157,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               if (!info) return null;
               const baseMeta = SECTION_META[info.type];
               const isHidden = draftHiddenSet.has(secId);
+              const scheduleTs = draftSchedules[secId];
               const isCollapsed = Boolean(collapsedEditors[secId]);
 
               return (
@@ -5287,6 +6208,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Copy className="w-3.5 h-3.5 text-[#532989]" />
                         <span>Dupliquer</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleHideSection(secId)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                          isHidden
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900'
+                        }`}
+                      >
+                        {isHidden ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Réactiver</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Désactiver</span>
+                          </>
+                        )}
+                      </button>
                       {info.isDuplicate && (
                         <button
                           type="button"
@@ -5323,11 +6265,81 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
 
                   {isHidden && (
-                    <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-                      <span>
-                        Ce bloc est masqué pour les visiteurs. Cliquez sur « Réafficher » dans la liste en haut pour le rendre visible.
-                      </span>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-3 text-xs text-amber-900">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 font-bold">
+                          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                          <span>
+                            Ce bloc est actuellement désactivé pour les visiteurs.
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSectionVisibilityDraft(secId, false, null)
+                          }
+                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Réactiver maintenant</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSectionVisibilityDraft(secId, true, null)
+                          }
+                          className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ${
+                            !scheduleTs
+                              ? 'bg-[#1E1B18] border-[#1E1B18] text-white'
+                              : 'bg-white border-amber-300 text-amber-900'
+                          }`}
+                        >
+                          Réapparition manuelle uniquement
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSectionVisibilityDraft(
+                              secId,
+                              true,
+                              scheduleTs || defaultTomorrowMorningMs()
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
+                            Boolean(scheduleTs)
+                              ? 'bg-[#21463A] border-[#21463A] text-white'
+                              : 'bg-white border-amber-300 text-amber-900'
+                          }`}
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Réapparition automatique à une date &amp; heure précise</span>
+                        </button>
+                      </div>
+
+                      {Boolean(scheduleTs) && (
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <input
+                            type="datetime-local"
+                            value={toDateTimeLocalValue(scheduleTs)}
+                            onChange={(e) => {
+                              const parsed = fromDateTimeLocalValue(
+                                e.target.value
+                              );
+                              if (parsed) {
+                                setSectionVisibilityDraft(secId, true, parsed);
+                              }
+                            }}
+                            className="px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-[#1E1B18]"
+                          />
+                          <span className="text-[11px] font-semibold text-amber-800">
+                            Le bloc réapparaîtra tout seul le{' '}
+                            {formatFrenchSchedule(scheduleTs)}.
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -5415,6 +6427,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                         >
                           <Copy className="w-3 h-3" />
                           <span>Dupliquer</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDisableModalLive(secId)}
+                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-amber-900 cursor-pointer inline-flex items-center gap-1 font-semibold"
+                          title="Désactiver ce bloc (manuellement ou avec date de réapparition)"
+                        >
+                          <EyeOff className="w-3 h-3" />
+                          <span>Désactiver</span>
                         </button>
                         <button
                           type="button"
@@ -5533,123 +6554,218 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
       )}
 
-      {activeUniversePopup && (
+      {disableModalState && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="universe-popup-title"
-          className="fixed inset-0 z-50 bg-[#1E1B18]/65 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
-          onClick={() => setActiveUniversePopup(null)}
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDisableModalState(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md rounded-[28px] border-2 border-[#DFD5C5] bg-white shadow-2xl overflow-hidden cursor-default animate-advent-unwrap"
+            className="w-full max-w-md bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
           >
-            <button
-              type="button"
-              onClick={() => setActiveUniversePopup(null)}
-              aria-label="Fermer"
-              className="absolute top-3 right-3 z-20 p-2 rounded-full bg-white/90 hover:bg-white border border-[#E5DDD0] text-[#1E1B18] shadow-sm cursor-pointer transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFEAE1] pb-3">
+              <div>
+                <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                  Désactiver ce bloc
+                </h3>
+                <p className="text-xs text-[#6E655B]">
+                  {
+                    resolveBlockTypeAndData(disableModalState.secId, activeData)
+                      ?.label
+                  }
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDisableModalState(null)}
+                className="p-1.5 rounded-lg hover:bg-stone-100 text-[#5C534A] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <UniverseSceneBanner kind={activeUniversePopup} isWinter={isWinter} />
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setDisableModalState((prev) =>
+                    prev ? { ...prev, mode: 'manual' } : prev
+                  )
+                }
+                className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer space-y-1 ${
+                  disableModalState.mode === 'manual'
+                    ? 'border-[#1E1B18] bg-[#FAF7F2] ring-1 ring-[#1E1B18]'
+                    : 'border-[#E5DDD0] bg-white hover:bg-[#FAF7F2]/60'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    Réapparition manuelle uniquement
+                  </span>
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full border ${
+                      disableModalState.mode === 'manual'
+                        ? 'bg-[#1E1B18] border-[#1E1B18]'
+                        : 'border-[#A8A29E]'
+                    }`}
+                  />
+                </div>
+                <p className="text-[11px] text-[#5C534A]">
+                  Le bloc disparaît tout de suite et restera masqué jusqu’à ce que vous le réactiviez manuellement.
+                </p>
+              </button>
 
-            <div className="p-6 space-y-3 text-center">
-              {activeUniversePopup === 'mailclub' && (
-                <>
-                  <p className="text-xs font-semibold text-[#B82E3D]">
-                    Courrier créatif · Abonnement mensuel
-                  </p>
-                  <h3
-                    id="universe-popup-title"
-                    className="font-editorial text-2xl font-bold text-[#1E1B18]"
-                  >
-                    Le Mail Club Mensuel
-                  </h3>
-                  <p className="text-sm text-[#5C534A] leading-relaxed">
-                    Reçois chaque mois une enveloppe illustrée remplie de stickers, cartes et surprises exclusives directement dans ta boîte aux lettres.
-                  </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveUniversePopup(null);
-                        onSwitchToMailClub();
-                      }}
-                      className="w-full py-2.5 px-5 bg-[#B82E3D] hover:bg-[#992330] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      <span>Découvrir le Mail Club</span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </>
+              <button
+                type="button"
+                onClick={() =>
+                  setDisableModalState((prev) =>
+                    prev ? { ...prev, mode: 'scheduled' } : prev
+                  )
+                }
+                className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer space-y-1 ${
+                  disableModalState.mode === 'scheduled'
+                    ? 'border-[#21463A] bg-[#F4F8F6] ring-1 ring-[#21463A]'
+                    : 'border-[#E5DDD0] bg-white hover:bg-[#FAF7F2]/60'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Réapparition automatique à une date et heure</span>
+                  </span>
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full border ${
+                      disableModalState.mode === 'scheduled'
+                        ? 'bg-[#21463A] border-[#21463A]'
+                        : 'border-[#A8A29E]'
+                    }`}
+                  />
+                </div>
+                <p className="text-[11px] text-[#5C534A]">
+                  Le bloc disparaît maintenant et réapparaîtra tout seul au moment programmé.
+                </p>
+              </button>
+
+              {disableModalState.mode === 'scheduled' && (
+                <div className="p-3 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl space-y-1.5">
+                  <label className="block text-[11px] font-bold text-[#21463A]">
+                    Date et heure de réapparition :
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={disableModalState.datetimeStr}
+                    onChange={(e) =>
+                      setDisableModalState((prev) =>
+                        prev ? { ...prev, datetimeStr: e.target.value } : prev
+                      )
+                    }
+                    className="w-full px-3 py-2 bg-white border border-[#C9D8D3] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                  />
+                </div>
               )}
+            </div>
 
-              {activeUniversePopup === 'poste' && (
-                <>
-                  <p className="text-xs font-semibold text-[#215847]">
-                    Coffres secrets · Bonus abonnés
-                  </p>
-                  <h3
-                    id="universe-popup-title"
-                    className="font-editorial text-2xl font-bold text-[#1E1B18]"
-                  >
-                    Bureau de Poste Virtuel
-                  </h3>
-                  <p className="text-sm text-[#5C534A] leading-relaxed">
-                    Décachette les coffres secrets grâce aux codes de tes courriers et télécharge tes bonus numériques du mois.
-                  </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveUniversePopup(null);
-                        onSwitchToPostOffice();
-                      }}
-                      className="w-full py-2.5 px-5 bg-[#215847] hover:bg-[#173F33] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      <span>Ouvrir le Bureau de Poste</span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {activeUniversePopup === 'games' && (
-                <>
-                  <p className="text-xs font-semibold text-[#532989]">
-                    Puzzles &amp; roues · Mini-jeux d’atelier
-                  </p>
-                  <h3
-                    id="universe-popup-title"
-                    className="font-editorial text-2xl font-bold text-[#1E1B18]"
-                  >
-                    Salon des Jeux en ligne
-                  </h3>
-                  <p className="text-sm text-[#5C534A] leading-relaxed">
-                    Amuse-toi avec nos puzzles, mots croisés, roues à cadeaux et mini-jeux illustrés créés à l’atelier.
-                  </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveUniversePopup(null);
-                        onSwitchToGames();
-                      }}
-                      className="w-full py-2.5 px-5 bg-[#532989] hover:bg-[#3E1D68] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      <span>Entrer au Salon des Jeux</span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </>
-              )}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EFEAE1]">
+              <button
+                type="button"
+                onClick={() => setDisableModalState(null)}
+                className="px-4 py-2 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-xs font-semibold text-[#37322D] rounded-xl cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDisableLive}
+                className="px-4 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Confirmer la désactivation</span>
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      {activeUniversePopup && (() => {
+        const st = getUniverseCardStyle(activeUniversePopup.themeColor);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="universe-popup-title"
+            className="fixed inset-0 z-50 bg-[#1E1B18]/65 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
+            onClick={() => setActiveUniversePopup(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md rounded-[28px] border-2 border-[#DFD5C5] bg-white shadow-2xl overflow-hidden cursor-default animate-advent-unwrap"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveUniversePopup(null)}
+                aria-label="Fermer"
+                className="absolute top-3 right-3 z-20 p-2 rounded-full bg-white/90 hover:bg-white border border-[#E5DDD0] text-[#1E1B18] shadow-sm cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <UniverseSceneBanner kind={st.bannerKind} isWinter={isWinter} />
+
+              <div className="p-6 space-y-3 text-center">
+                {activeUniversePopup.popupEyebrow && (
+                  <p className={`text-xs font-semibold ${st.popupEyebrowClass}`}>
+                    {activeUniversePopup.popupEyebrow}
+                  </p>
+                )}
+                <h3
+                  id="universe-popup-title"
+                  className="font-editorial text-2xl font-bold text-[#1E1B18]"
+                >
+                  {activeUniversePopup.title}
+                </h3>
+                {activeUniversePopup.description && (
+                  <p className="text-sm text-[#5C534A] leading-relaxed">
+                    {activeUniversePopup.description}
+                  </p>
+                )}
+                <div className="pt-2">
+                  {activeUniversePopup.action === 'url' ? (
+                    <a
+                      href={normalizeShopHref(
+                        activeUniversePopup.customUrl,
+                        'https://stickyandkawaii.eu'
+                      )}
+                      target={externalLinkTarget}
+                      rel={externalLinkRel}
+                      onClick={() => setActiveUniversePopup(null)}
+                      className={`w-full py-2.5 px-5 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-2 min-h-[44px]`}
+                    >
+                      <span>{activeUniversePopup.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chosen = activeUniversePopup;
+                        setActiveUniversePopup(null);
+                        triggerUniverseCardAction(chosen);
+                      }}
+                      className={`w-full py-2.5 px-5 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-2 min-h-[44px]`}
+                    >
+                      <span>{activeUniversePopup.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

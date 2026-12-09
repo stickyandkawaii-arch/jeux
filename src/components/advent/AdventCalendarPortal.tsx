@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import confetti from 'canvas-confetti';
+import { triggerAdventSnowBurst } from '../../utils/confetti';
 import {
   Calendar,
   Gift,
@@ -334,16 +334,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
       if (settings.soundEnabled !== false) {
         playFestiveChime();
       }
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        try {
-          confetti({
-            particleCount: 52,
-            spread: 68,
-            origin: { y: 0.6 },
-            colors: ['#C5384B', '#DFB342', '#215847', '#FDF3DF', '#FFFFFF'],
-          });
-        } catch {}
-      }
+      triggerAdventSnowBurst();
     }
 
     if (avail.canVisitorOpen) {

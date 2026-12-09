@@ -1,5 +1,8 @@
 import { HomeCustomBlock, HomePageSettings, HomeSectionId } from '../types';
-import { DEFAULT_MAIL_CLUB_SETTINGS } from './defaultMailClubSettings';
+import {
+  DEFAULT_MAIL_CLUB_IMAGES,
+  DEFAULT_MAIL_CLUB_SETTINGS,
+} from './defaultMailClubSettings';
 import heroAtelierImg from '../assets/images/home_atelier_hero_1796659008338.jpg';
 import stampsImg from '../assets/images/product_vintage_stamps_1796659008104.jpg';
 import discoveryPouchImg from '../assets/images/product_discovery_pouch_1796659009225.jpg';
@@ -24,10 +27,57 @@ export const DEFAULT_CLUB_FORMULAS_BLOCK: HomeCustomBlock = {
   clubFormulasSubtitle:
     'Choisis l’enveloppe illustrée qui te ressemble pour recevoir chaque mois nos créations papier dans ta boîte aux lettres.',
   clubFormulasCtaLabel: 'Découvrir tout le Mail Club',
-  clubFormulas: DEFAULT_MAIL_CLUB_SETTINGS.formulas.map((f) => ({
-    ...f,
-    contents: [...f.contents],
-  })),
+  clubFormulas: [
+    {
+      id: 'courrier-du-mois',
+      colorTheme: 'crimson',
+      giftTagLabel: 'À offrir ou à s’offrir',
+      badge: '01 · LE RENDEZ-VOUS COCOONING',
+      name: 'Le Courrier du Mois',
+      description:
+        'Une lettre illustrée tout en douceur, des stickers, une activité et les petits bonus de Noup.',
+      imageUrl: DEFAULT_MAIL_CLUB_IMAGES.formula1,
+      subscriptionBadge: 'ABONNEMENT',
+      priceLabel: '11,90 € / mois',
+      billingNote: 'Un nouveau courrier chaque mois',
+      ctaLabel: "Je m'abonne",
+      ctaUrl: 'https://www.patreon.com/c/Stickyandkawaii62',
+      oneShotBadge: 'SANS ABONNEMENT',
+      oneShotOptions: [
+        { label: 'À l’unité', price: '11,90 €' },
+        { label: 'Pack 3 mois', price: '32,90 €' },
+      ],
+      oneShotNote: '',
+      oneShotCtaLabel: 'Je choisis',
+      oneShotCtaUrl: 'https://stickyandkawaii.eu/produits',
+      contents: [...(DEFAULT_MAIL_CLUB_SETTINGS.formulas[0]?.contents || [])],
+      highlighted: false,
+      hideImage: false,
+    },
+    {
+      id: 'enquete-du-mois',
+      colorTheme: 'pine',
+      giftTagLabel: 'À offrir ou à s’offrir',
+      badge: '02 · LE RENDEZ-VOUS DES ENQUÊTEURS',
+      name: 'L’Enquête du Mois',
+      description:
+        'Un mystère, des personnages, des documents à fouiller et une solution bien cachée.',
+      imageUrl: DEFAULT_MAIL_CLUB_IMAGES.formula2,
+      subscriptionBadge: 'ABONNEMENT',
+      priceLabel: '15,90 € / mois',
+      billingNote: 'Une nouvelle enquête chaque mois',
+      ctaLabel: "Je m'abonne",
+      ctaUrl: 'https://www.patreon.com/c/Stickyandkawaii62',
+      oneShotBadge: 'SANS ABONNEMENT',
+      oneShotOptions: [{ label: 'À l’unité', price: '15,90 €' }],
+      oneShotNote: 'L’enquête de décembre seule',
+      oneShotCtaLabel: 'Je l’achète',
+      oneShotCtaUrl: 'https://stickyandkawaii.eu/produits',
+      contents: [...(DEFAULT_MAIL_CLUB_SETTINGS.formulas[1]?.contents || [])],
+      highlighted: false,
+      hideImage: false,
+    },
+  ],
 };
 
 export const DEFAULT_HOME_IMAGES = {
@@ -40,7 +90,7 @@ export const DEFAULT_HOME_IMAGES = {
 
 export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   seasonalTheme: 'christmas_winter',
-  showSnowfall: true,
+  showSnowfall: false,
   sectionsOrder: DEFAULT_HOME_SECTION_ORDER,
   hiddenSections: [],
   heroEyebrow: '',
@@ -166,7 +216,7 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   adventBlockBadge: 'LA DOUCEUR DU JOUR',
   adventBlockTitle: 'Ouvre la boule du jour pour découvrir ton petit rituel.',
   adventBlockCtaLabel: '',
-  adventDoorSequence: 'sequential',
+  adventDoorSequence: 'scrambled',
   pillarsTitle: 'Pourquoi commander chez Sticky & Kawaii ?',
   pillars: [
     {
@@ -188,5 +238,37 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   spacesTitle: 'Prolonge la magie en ligne',
   spacesSubtitle:
     'En plus de nos créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
+  universeCards: [
+    {
+      id: 'mailclub',
+      title: 'Le Mail Club Mensuel',
+      description:
+        'Reçois chaque mois une enveloppe illustrée remplie de stickers, cartes et surprises exclusives directement dans ta boîte aux lettres.',
+      ctaLabel: 'Découvrir le Mail Club',
+      action: 'mailclub',
+      themeColor: 'crimson',
+      popupEyebrow: 'Courrier créatif · Abonnement mensuel',
+    },
+    {
+      id: 'poste',
+      title: 'Bureau de Poste Virtuel',
+      description:
+        'Décachette les coffres secrets grâce aux codes de tes courriers et télécharge tes bonus numériques du mois.',
+      ctaLabel: 'Ouvrir le Bureau de Poste',
+      action: 'poste',
+      themeColor: 'pine',
+      popupEyebrow: 'Coffres secrets · Bonus abonnés',
+    },
+    {
+      id: 'games',
+      title: 'Salon des Jeux en ligne',
+      description:
+        'Amuse-toi avec nos puzzles, mots croisés, roues à cadeaux et mini-jeux illustrés créés à l’atelier.',
+      ctaLabel: 'Entrer au Salon des Jeux',
+      action: 'games',
+      themeColor: 'violet',
+      popupEyebrow: 'Puzzles & roues · Mini-jeux d’atelier',
+    },
+  ],
   updatedAt: 0,
 };
