@@ -198,7 +198,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <button
           type="button"
           onClick={handleGoMailClub}
-          className="text-[#4C2882] border-b-2 border-[#4C2882] pb-1 hover:text-[#6E3BB5] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent"
+          className="hover:text-[#4C2882] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent py-1"
         >
           LE MAIL CLUB
         </button>
