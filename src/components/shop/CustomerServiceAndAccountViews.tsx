@@ -1,27 +1,44 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Calendar,
   CheckCircle2,
+  ChevronRight,
+  Clock,
+  CreditCard,
   ExternalLink,
   FileText,
+  Gift,
+  History,
   LogOut,
   Mail,
+  MapPin,
   Package,
+  PauseCircle,
+  PlayCircle,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   Truck,
   User,
+  XCircle,
 } from 'lucide-react';
 import {
+  MailClubMonthlyExclusive,
+  ShopCustomerAddress,
   ShopCustomerProfile,
   ShopLegalPageSlug,
   ShopNewsletterSubscriber,
   ShopOrder,
   ShopReturnCase,
   ShopStoreSettings,
+  ShopSubscription,
 } from '../../types';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
@@ -37,12 +54,34 @@ import {
   renderLegalPlaceholders,
 } from '../../data/defaultLegalContent';
 import { sanitizeRichHtml } from '../../utils/htmlSanitizer';
-import { formatPriceCents } from '../../data/defaultShopSettings';
+import { DEFAULT_SHOP_SETTINGS, formatPriceCents } from '../../data/defaultShopSettings';
 import { computeFrench14DayDeadline, formatParisDateTime } from '../../utils/shopPricingEngine';
 import {
+  buildSubscriptionEmailVariables,
   getEffectiveCompanySettings,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
+import {
+  getSubscriptionPlanBadgeLabel,
+  replaceVisiteurWithVoyageur,
+} from '../../utils/mailClubEdition';
+import {
+  ShopInvoiceData,
+  buildOrderInvoiceData,
+  buildSubscriptionInvoiceData,
+  getSubscriptionPaidInvoices,
+} from '../../utils/shopInvoiceGenerator';
+import { ShopInvoiceModal } from './ShopInvoiceModal';
+import { MailClubExclusiveModal } from './MailClubExclusiveModal';
+import {
+  buildExclusiveArticleSummary,
+  filterExclusiveItemsForMember,
+  formatExclusiveLifecycleDates,
+  loadCurrentMailClubExclusive,
+  resolveCustomerMailClubAccess,
+  stripExclusiveMarkdown,
+} from '../../utils/mailClubExclusivesService';
+import { ShopRichTextEditor } from './ShopRichTextEditor';
 import {
   auth,
   createUserWithEmailAndPassword,
@@ -68,10 +107,10 @@ interface SharedNavProps {
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   pending_payment: 'En attente de paiement',
-  paid_to_prepare: 'Payée — À préparer',
-  preparing: 'En préparation',
+  paid_to_prepare: 'Validée',
+  preparing: 'En cours de préparation',
   shipped: 'Expédiée',
-  delivered: 'Livrée',
+  delivered: 'Terminée',
   cancellation_requested: 'Annulation demandée',
   cancelled: 'Annulée',
   retraction_requested: 'Rétractation demandée',
@@ -111,22 +150,50 @@ const PageShell: React.FC<SharedNavProps & { children: React.ReactNode }> = ({
 );
 
 /* ============================================================================
- * 1. LEGAL PAGES VIEWER (Mentions légales, CGV, Confidentialité, Cookies, Livraison)
+ * 1. LEGAL PAGES VIEWER & INLINE ADMIN EDITOR
+ *    (Mentions légales, CGV, Confidentialité, Cookies, Livraison)
  * ========================================================================== */
+const LEGAL_PAGE_TABS: Array<{ slug: ShopLegalPageSlug; label: string }> = [
+  { slug: 'mentions-legales', label: 'Mentions légales' },
+  { slug: 'cgv', label: 'CGV' },
+  { slug: 'politique-confidentialite', label: 'Confidentialité' },
+  { slug: 'politique-cookies', label: 'Cookies' },
+  { slug: 'livraison-retours', label: 'Livraison & retours' },
+  { slug: 'paiement-securite', label: 'Paiement & sécurité' },
+];
+
 export const LegalPageView: React.FC<
   SharedNavProps & {
     slug: ShopLegalPageSlug;
     settings: ShopStoreSettings;
     onOpenRetraction: () => void;
+    onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
+    onSelectLegalSlug?: (slug: ShopLegalPageSlug) => void;
+    onOpenShopBV?: () => void;
   }
-> = ({ slug, settings, onOpenRetraction, ...nav }) => {
+> = ({
+  slug,
+  settings,
+  onOpenRetraction,
+  onSaveSettings,
+  onSelectLegalSlug,
+  onOpenShopBV,
+  ...nav
+}) => {
   const company = getEffectiveCompanySettings(settings);
   const page = settings.legalPages?.[slug] || DEFAULT_LEGAL_PAGES[slug];
   const missingFields = getMissingLegalFields(company);
+
+  const isAdminUser = useMemo(() => {
+    const email = (nav.currentUserEmail || auth.currentUser?.email || '').trim().toLowerCase();
+    return email === 'gruyere59@gmail.com' || email === 'stickyandkawaii@gmail.com';
+  }, [nav.currentUserEmail]);
+
   const rawHtml =
     page.status === 'published' && page.publishedHtml
       ? page.publishedHtml
       : page.draftHtml || page.publishedHtml || '';
+
   const renderedHtml = sanitizeRichHtml(
     renderLegalPlaceholders(
       rawHtml,
@@ -136,17 +203,341 @@ export const LegalPageView: React.FC<
     )
   );
 
+  const [isEditing, setIsEditing] = useState(false);
+  const [showCompanyFields, setShowCompanyFields] = useState(false);
+  const [editTitle, setEditTitle] = useState(page.title);
+  const [editHtml, setEditHtml] = useState(rawHtml);
+  const [editCompany, setEditCompany] = useState(company);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    const nextPage = settings.legalPages?.[slug] || DEFAULT_LEGAL_PAGES[slug];
+    const nextRaw =
+      nextPage.status === 'published' && nextPage.publishedHtml
+        ? nextPage.publishedHtml
+        : nextPage.draftHtml || nextPage.publishedHtml || '';
+    setEditTitle(nextPage.title);
+    setEditHtml(nextRaw);
+    setEditCompany(getEffectiveCompanySettings(settings));
+    setSaveFeedback(null);
+  }, [slug, settings]);
+
+  const handleSelectTab = (targetSlug: ShopLegalPageSlug) => {
+    if (onSelectLegalSlug) {
+      onSelectLegalSlug(targetSlug);
+    } else if ((window as any).__onOpenLegalPage) {
+      (window as any).__onOpenLegalPage(targetSlug);
+    } else {
+      window.location.hash = `#${targetSlug}`;
+    }
+  };
+
+  const handleBakePlaceholdersIntoText = () => {
+    const baked = renderLegalPlaceholders(
+      editHtml,
+      editCompany,
+      settings.shippingRules || [],
+      settings.freeShippingGlobalThresholdCents
+    );
+    setEditHtml(baked);
+  };
+
+  const handleResetDefaultTemplate = () => {
+    const def = DEFAULT_LEGAL_PAGES[slug];
+    if (!def) return;
+    setEditTitle(def.title);
+    setEditHtml(def.draftHtml);
+  };
+
+  const handleSaveAndPublish = async () => {
+    if (!onSaveSettings) return;
+    setIsSaving(true);
+    setSaveFeedback(null);
+    try {
+      const now = Date.now();
+      const cleanedHtml = sanitizeRichHtml(editHtml);
+      const nextLegalPages = {
+        ...DEFAULT_LEGAL_PAGES,
+        ...(settings.legalPages || {}),
+        [slug]: {
+          ...page,
+          slug,
+          title: editTitle.trim() || page.title,
+          draftHtml: cleanedHtml,
+          publishedHtml: cleanedHtml,
+          status: 'published' as const,
+          version: (page.version || 1) + 1,
+          updatedAt: now,
+          publishedAt: now,
+        },
+      };
+
+      const nextSettings: ShopStoreSettings = {
+        ...settings,
+        company: {
+          ...(settings.company || company),
+          ...editCompany,
+        },
+        legalPages: nextLegalPages,
+        updatedAt: now,
+      };
+
+      await onSaveSettings(nextSettings);
+      setSaveFeedback('Page enregistrée et publiée avec succès !');
+      setIsEditing(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <PageShell {...nav}>
       <div className="space-y-5">
-        <button
-          type="button"
-          onClick={nav.onSwitchToShop}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#21463A] hover:text-[#B82E3D] hover:underline cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Retour à la boutique</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={nav.onSwitchToShop}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#21463A] hover:text-[#B82E3D] hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Retour à la boutique</span>
+          </button>
+
+          {/* Navigation rapide entre toutes les pages du footer */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {LEGAL_PAGE_TABS.map((t) => (
+              <button
+                key={t.slug}
+                type="button"
+                onClick={() => handleSelectTab(t.slug)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  t.slug === slug
+                    ? 'bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 shadow-2xs'
+                    : 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border border-[#D4E0DC]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* BARRE D'ÉDITION RAPIDE ADMINISTRATEUR */}
+        {isAdminUser && (
+          <div className="bg-gradient-to-r from-[#21463A] via-[#1D3B31] to-[#21463A] text-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#F3D27A] flex items-center gap-1.5">
+                  <span>Mode Administrateur · Édition directe des pages du footer</span>
+                </p>
+                <p className="text-xs text-[#E3ECE8]">
+                  Modifie directement le texte de « {page.title} » ou tes coordonnées légales ci-dessous, puis clique sur Enregistrer.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(!isEditing)}
+                  className={`px-4 py-2 rounded-full text-xs font-extrabold transition-all cursor-pointer border ${
+                    isEditing
+                      ? 'bg-white text-[#1D3B31] border-white'
+                      : 'bg-[#B82E3D] hover:bg-[#9E2431] text-white border-[#F3D27A]/50 shadow-xs'
+                  }`}
+                >
+                  {isEditing ? 'Fermer l’éditeur' : '✏️ Modifier cette page'}
+                </button>
+                {onOpenShopBV && (
+                  <button
+                    type="button"
+                    onClick={onOpenShopBV}
+                    className="px-3.5 py-2 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-[#C99A3B]/40 cursor-pointer"
+                  >
+                    Bureau de Vente (BV)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {saveFeedback && (
+              <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-400/40 text-xs font-bold text-emerald-200 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>{saveFeedback}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PANNEAU ÉDITEUR DIRECT EN LIGNE (ADMIN) */}
+        {isAdminUser && isEditing && (
+          <section className="bg-white border-2 border-[#C99A3B] rounded-[24px] p-5 sm:p-7 shadow-md space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5DDD0] pb-4">
+              <div>
+                <h2 className="font-editorial text-xl font-bold text-[#1D3B31]">
+                  Édition de la page : {editTitle}
+                </h2>
+                <p className="text-xs text-[#5C534A] mt-0.5">
+                  Tu peux modifier le texte librement ci-dessous et enregistrer pour publier immédiatement.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCompanyFields(!showCompanyFields)}
+                  className="px-3.5 py-2 rounded-xl border border-[#C99A3B]/50 bg-[#FAF6EE] hover:bg-[#F2E9D8] text-[#1D3B31] text-xs font-bold cursor-pointer"
+                >
+                  {showCompanyFields ? 'Masquer mes infos légales' : '⚙️ Mes infos légales (SIRET, adresse…)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBakePlaceholdersIntoText}
+                  className="px-3.5 py-2 rounded-xl border border-[#21463A]/30 bg-[#EEF6F3] hover:bg-[#DFECE7] text-[#21463A] text-xs font-bold cursor-pointer"
+                  title="Remplace toutes les variables {{...}} par tes informations actuelles pour éditer le texte final"
+                >
+                  Convertir les balises {'{{...}}'} en texte
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetDefaultTemplate}
+                  className="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold cursor-pointer"
+                >
+                  Modèle par défaut
+                </button>
+              </div>
+            </div>
+
+            {/* Raccourci coordonnées légales de l'entreprise */}
+            {showCompanyFields && (
+              <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#C99A3B]/45 space-y-3">
+                <p className="text-xs font-extrabold text-[#1D3B31] uppercase tracking-wider">
+                  Coordonnées légales utilisées sur toutes tes pages (Mentions légales, CGV, Livraison…)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Nom / Raison sociale</span>
+                    <input
+                      type="text"
+                      value={editCompany.legalTradeName || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, legalTradeName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Statut juridique</span>
+                    <input
+                      type="text"
+                      value={editCompany.legalForm || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, legalForm: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Numéro SIRET</span>
+                    <input
+                      type="text"
+                      value={editCompany.siret || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, siret: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Adresse du siège</span>
+                    <input
+                      type="text"
+                      value={editCompany.businessAddress || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, businessAddress: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">E-mail de contact</span>
+                    <input
+                      type="email"
+                      value={editCompany.contactEmail || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, contactEmail: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Téléphone</span>
+                    <input
+                      type="text"
+                      value={editCompany.contactPhone || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, contactPhone: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Adresse de retour (SAV / Rétractation)</span>
+                    <input
+                      type="text"
+                      value={editCompany.returnAddress || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, returnAddress: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Médiateur de la consommation</span>
+                    <input
+                      type="text"
+                      value={editCompany.mediatorName || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, mediatorName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-bold text-[#1D3B31]">Site web du médiateur</span>
+                    <input
+                      type="text"
+                      value={editCompany.mediatorWebsite || ''}
+                      onChange={(e) => setEditCompany({ ...editCompany, mediatorWebsite: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-[#1D3B31]">Titre de la page</span>
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-bold text-[#1D3B31]"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-bold text-[#1D3B31]">
+                Contenu de la page (éditeur visuel : titres, gras, listes, liens…)
+              </span>
+              <ShopRichTextEditor
+                value={editHtml}
+                onChange={setEditHtml}
+                placeholder="Rédige ou modifie le contenu de cette page légale…"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E5DDD0]">
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                className="px-4 py-2.5 rounded-full border border-[#D6CEC2] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleSaveAndPublish}
+                className="px-6 py-2.5 rounded-full bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs sm:text-sm font-extrabold cursor-pointer shadow-sm disabled:opacity-50"
+              >
+                {isSaving ? 'Enregistrement…' : '💾 Enregistrer et publier'}
+              </button>
+            </div>
+          </section>
+        )}
 
         <article className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-10 shadow-sm space-y-5 overflow-hidden">
           <HollySprigCorner className="top-3 right-3 opacity-85" />
@@ -163,15 +554,83 @@ export const LegalPageView: React.FC<
             </p>
           </div>
 
-          {page.status === 'draft' && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">Page en cours de finalisation (brouillon)</p>
-                <p className="text-[11px] leading-relaxed mt-0.5">
-                  Certaines informations légales complémentaires ({missingFields.length} champ
-                  {missingFields.length > 1 ? 's' : ''} à compléter depuis le Bureau de Vente) sont en attente de validation finale avant publication officielle.
+          {page.status === 'draft' && isAdminUser && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Page actuellement en statut brouillon ({missingFields.length} info{missingFields.length > 1 ? 's' : ''} société par défaut)</p>
+                  <p className="text-[11px] leading-relaxed mt-0.5">
+                    Clique sur « ✏️ Modifier cette page » puis sur « 💾 Enregistrer et publier » pour valider et retirer ce bandeau.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="px-3 py-1.5 rounded-lg bg-amber-800 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Modifier ici
+              </button>
+            </div>
+          )}
+
+          {slug === 'paiement-securite' && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#21463A] inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[#B82E3D]" />
+                  <span>Moyens de paiement acceptés &amp; 100 % sécurisés</span>
                 </p>
+                <span className="text-[11px] font-semibold text-[#5C534A]">
+                  SSL 256-bit · PCI-DSS · 3D Secure
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-white border border-[#E5DDD0] flex items-start gap-3">
+                  <span className="px-2 py-1 rounded-lg bg-[#EEF6F3] text-[#21463A] font-black text-[11px] shrink-0">
+                    CB / Visa
+                  </span>
+                  <div className="text-xs space-y-0.5">
+                    <p className="font-bold text-[#1E1B18]">Carte bancaire via SumUp</p>
+                    <p className="text-[#5C534A] leading-snug">
+                      CB, Visa &amp; Mastercard avec authentification forte 3D Secure.
+                    </p>
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white border border-[#E5DDD0] flex items-start gap-3">
+                  <span className="px-2 py-1 rounded-lg bg-[#0070BA] text-white font-black text-[11px] shrink-0">
+                    PayPal
+                  </span>
+                  <div className="text-xs space-y-0.5">
+                    <p className="font-bold text-[#1E1B18]">PayPal</p>
+                    <p className="text-[#5C534A] leading-snug">
+                      Règlement depuis ton compte PayPal, par carte ou en 4× selon éligibilité.
+                    </p>
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white border border-[#E5DDD0] flex items-start gap-3">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#1A73E8] text-white font-black text-[11px] shrink-0">
+                    G Pay
+                  </span>
+                  <div className="text-xs space-y-0.5">
+                    <p className="font-bold text-[#1E1B18]">Google Pay</p>
+                    <p className="text-[#5C534A] leading-snug">
+                      Paiement express en 1 clic sur Android ou navigateur compatible, protégé par tokenisation bancaire.
+                    </p>
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white border border-[#E5DDD0] flex items-start gap-3">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#111111] text-white font-black text-[11px] shrink-0">
+                     Pay
+                  </span>
+                  <div className="text-xs space-y-0.5">
+                    <p className="font-bold text-[#1E1B18]">Apple Pay</p>
+                    <p className="text-[#5C534A] leading-snug">
+                      Règlement rapide avec Face ID ou Touch ID sur iPhone, iPad et Mac (Safari) sans partager ta carte.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -182,13 +641,22 @@ export const LegalPageView: React.FC<
           />
 
           <div className="pt-4 border-t border-[#E5DDD0] flex flex-wrap gap-2.5">
-            {(slug === 'cgv' || slug === 'livraison-retours') && (
+            {(slug === 'cgv' || slug === 'livraison-retours' || slug === 'paiement-securite') && (
               <button
                 type="button"
                 onClick={onOpenRetraction}
                 className="px-4 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold rounded-full cursor-pointer"
               >
                 Exercer mon droit de rétractation
+              </button>
+            )}
+            {(slug === 'paiement-securite' || slug === 'politique-confidentialite') && (
+              <button
+                type="button"
+                onClick={nav.onSwitchToContact}
+                className="px-4 py-2.5 bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold rounded-full cursor-pointer"
+              >
+                Formulaire de contact (données / suppression de compte)
               </button>
             )}
             {slug === 'politique-cookies' && (
@@ -582,11 +1050,13 @@ export const RetractionPageView: React.FC<
  * ========================================================================== */
 const OrderHistoryWithNumberClickOnly: React.FC<{
   orders: ShopOrder[];
+  settings?: ShopStoreSettings;
   emptyMessage: string;
   onRequestCancellation?: (order: ShopOrder) => void;
   onOpenRetraction?: () => void;
-}> = ({ orders, emptyMessage, onRequestCancellation, onOpenRetraction }) => {
+}> = ({ orders, settings, emptyMessage, onRequestCancellation, onOpenRetraction }) => {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [activeInvoice, setActiveInvoice] = useState<ShopInvoiceData | null>(null);
 
   if (orders.length === 0) {
     return (
@@ -713,26 +1183,46 @@ const OrderHistoryWithNumberClickOnly: React.FC<{
                   </div>
 
                   {/* Customer actions */}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {canCancel && onRequestCancellation && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => onRequestCancellation(order)}
-                        className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 font-bold hover:bg-amber-100 cursor-pointer"
+                        onClick={() =>
+                          setActiveInvoice(
+                            buildOrderInvoiceData(order, settings || DEFAULT_SHOP_SETTINGS)
+                          )
+                        }
+                        className="px-3.5 py-2 rounded-xl border border-[#C6DAD2] bg-[#EEF6F3] hover:bg-[#DFECE8] text-[#21463A] font-bold cursor-pointer inline-flex items-center gap-1.5"
                       >
-                        Demander l’annulation avant expédition
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Voir / Imprimer ma facture</span>
                       </button>
-                    )}
-                    {onOpenRetraction &&
-                      (order.fulfillmentStatus === 'shipped' || order.fulfillmentStatus === 'delivered') && (
+
+                      {canCancel && onRequestCancellation && (
                         <button
                           type="button"
-                          onClick={onOpenRetraction}
-                          className="px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-white text-[#1E1B18] font-bold hover:border-[#C83E4D] cursor-pointer"
+                          onClick={() => onRequestCancellation(order)}
+                          className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 font-bold hover:bg-amber-100 cursor-pointer"
                         >
-                          Exercer mon droit de rétractation
+                          Demander l’annulation avant expédition
                         </button>
                       )}
+                      {onOpenRetraction &&
+                        (order.fulfillmentStatus === 'shipped' || order.fulfillmentStatus === 'delivered') && (
+                          <button
+                            type="button"
+                            onClick={onOpenRetraction}
+                            className="px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-white text-[#1E1B18] font-bold hover:border-[#C83E4D] cursor-pointer"
+                          >
+                            Exercer mon droit de rétractation
+                          </button>
+                        )}
+                    </div>
+
+                    <span className="text-[11px] text-[#5C534A]">
+                      Règlement :{' '}
+                      <strong>{order.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp (Carte)'}</strong>
+                    </span>
                   </div>
                 </div>
               )}
@@ -740,6 +1230,7 @@ const OrderHistoryWithNumberClickOnly: React.FC<{
           );
         })}
       </div>
+      <ShopInvoiceModal invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
     </div>
   );
 };
@@ -750,10 +1241,11 @@ const OrderHistoryWithNumberClickOnly: React.FC<{
 export const OrderTrackingView: React.FC<
   SharedNavProps & {
     orders: ShopOrder[];
+    settings?: ShopStoreSettings;
     onRequestCancellation: (order: ShopOrder) => Promise<void> | void;
     onOpenRetraction: () => void;
   }
-> = ({ orders, onRequestCancellation, onOpenRetraction, ...nav }) => {
+> = ({ orders, settings, onRequestCancellation, onOpenRetraction, ...nav }) => {
   const [searchOrderNum, setSearchOrderNum] = useState('');
   const [searchEmail, setSearchEmail] = useState(nav.currentUserEmail || '');
   const [hasSearched, setHasSearched] = useState(false);
@@ -838,6 +1330,7 @@ export const OrderTrackingView: React.FC<
 
           <OrderHistoryWithNumberClickOnly
             orders={visibleOrders}
+            settings={settings}
             emptyMessage={
               hasSearched
                 ? 'Aucune commande trouvée avec ce numéro et cette adresse e-mail.'
@@ -869,6 +1362,32 @@ export const NewsletterPageView: React.FC<
   const [consent, setConsent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copy, setCopy] = useState(() => {
+    try {
+      const raw = localStorage.getItem('sk_newsletter_block_copy_v1');
+      if (raw) return { ... JSON.parse(raw) };
+    } catch {
+      // ignore
+    }
+    return {
+      eyebrow: 'La gazette de l’atelier',
+      title: 'S’inscrire à la newsletter',
+      description:
+        'Reçois les coulisses de l’atelier, les nouvelles collections en avant-première et des surprises de papeterie. Aucun spam, désinscription en un clic.',
+      buttonLabel: 'Je m’inscris',
+      consentLabel:
+        'J’accepte de recevoir la newsletter Sticky & Kawaii par e-mail (désinscription possible à tout moment).',
+    };
+  });
+
+  React.useEffect(() => {
+    const onUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail) setCopy((prev: any) => ({ ...prev, ...detail }));
+    };
+    window.addEventListener('sk-newsletter-copy-updated', onUpdated);
+    return () => window.removeEventListener('sk-newsletter-copy-updated', onUpdated);
+  }, []);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -889,8 +1408,8 @@ export const NewsletterPageView: React.FC<
       firstName: firstName.trim() || existing?.firstName,
       status: 'subscribed',
       source: 'newsletter_page',
-      consentAt: now,
-      consentProof: 'Case explicite non précochée cochée sur #newsletter',
+      consentedAt: now,
+      consentText: copy.consentLabel || 'Case explicite non précochée cochée sur #newsletter',
       updatedAt: now,
     });
     setFeedback('C’est tout bon ! Tu es bien inscrit(e) à la newsletter Sticky & Kawaii.');
@@ -911,7 +1430,8 @@ export const NewsletterPageView: React.FC<
       firstName: existing?.firstName,
       status: 'unsubscribed',
       source: existing?.source || 'newsletter_page',
-      consentAt: existing?.consentAt || now,
+      consentedAt: existing?.consentedAt || now,
+      consentText: existing?.consentText || 'Désinscription sur #newsletter',
       unsubscribedAt: now,
       updatedAt: now,
     });
@@ -923,14 +1443,21 @@ export const NewsletterPageView: React.FC<
       <div className="relative max-w-xl mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
         <HollySprigCorner className="top-3 right-3 opacity-85" />
         <div className="space-y-1.5">
-          <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center">
-            <Mail className="w-5 h-5" />
+          <div className="inline-flex items-center gap-2">
+            <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center">
+              <Mail className="w-5 h-5" />
+            </div>
+            {copy.eyebrow && (
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#B82E3D]">
+                {copy.eyebrow}
+              </span>
+            )}
           </div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-            S’inscrire à la newsletter
+            {copy.title || 'S’inscrire à la newsletter'}
           </h1>
-          <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-            Reçois les coulisses de l’atelier, les nouvelles collections en avant-première et des surprises de papeterie. Aucun spam, désinscription en un clic.
+          <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed whitespace-pre-line">
+            {copy.description}
           </p>
         </div>
 
@@ -974,16 +1501,14 @@ export const NewsletterPageView: React.FC<
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-0.5 w-4 h-4 accent-[#C83E4D] shrink-0"
             />
-            <span>
-              J’accepte de recevoir la newsletter Sticky &amp; Kawaii par e-mail (désinscription possible à tout moment).
-            </span>
+            <span>{copy.consentLabel}</span>
           </label>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="submit"
               className="px-6 py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
             >
-              Je m’inscris
+              {copy.buttonLabel || 'Je m’inscris'}
             </button>
             <button
               type="button"
@@ -1005,18 +1530,24 @@ export const NewsletterPageView: React.FC<
 export const CustomerAccountView: React.FC<
   SharedNavProps & {
     orders: ShopOrder[];
+    subscriptions?: ShopSubscription[];
+    shopSettings?: ShopStoreSettings;
     customers: ShopCustomerProfile[];
     newsletterSubscribers: ShopNewsletterSubscriber[];
     onSaveCustomer: (customer: ShopCustomerProfile) => Promise<void> | void;
+    onSaveSubscription?: (sub: ShopSubscription) => Promise<void> | void;
     onSaveNewsletterSubscriber: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
     onRequestCancellation: (order: ShopOrder) => Promise<void> | void;
     onOpenRetraction: () => void;
   }
 > = ({
   orders,
+  subscriptions = [],
+  shopSettings,
   customers,
   newsletterSubscribers,
   onSaveCustomer,
+  onSaveSubscription,
   onSaveNewsletterSubscriber,
   onRequestCancellation,
   onOpenRetraction,
@@ -1034,6 +1565,31 @@ export const CustomerAccountView: React.FC<
   const [authError, setAuthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [editingSubAddressId, setEditingSubAddressId] = useState<string | null>(null);
+  const [subAddrDraft, setSubAddrDraft] = useState<{
+    addressLine1: string;
+    postalCode: string;
+    city: string;
+    countryCode: ShopCustomerAddress['countryCode'];
+  }>({ addressLine1: '', postalCode: '', city: '', countryCode: 'FR' });
+  const [confirmCancelSub, setConfirmCancelSub] = useState<{
+    subId: string;
+    mode: 'period_end' | 'immediate';
+  } | null>(null);
+  const [subActionBusyId, setSubActionBusyId] = useState<string | null>(null);
+  const [expandedSubHistoryId, setExpandedSubHistoryId] = useState<string | null>(null);
+  const [activeSubInvoice, setActiveSubInvoice] = useState<ShopInvoiceData | null>(null);
+  const [updatingPaymentSubId, setUpdatingPaymentSubId] = useState<string | null>(null);
+  const [paymentUpdateSession, setPaymentUpdateSession] = useState<{
+    subId: string;
+    checkoutId: string;
+    sumupCustomerId: string;
+    mode: string;
+    testMode: boolean;
+  } | null>(null);
+  const [paymentUpdateError, setPaymentUpdateError] = useState<string | null>(null);
+  const [paymentUpdateBusy, setPaymentUpdateBusy] = useState(false);
+
   const existingProfile = useMemo(
     () => customers.find((c) => c.email.toLowerCase() === loggedEmail) || null,
     [customers, loggedEmail]
@@ -1050,6 +1606,11 @@ export const CustomerAccountView: React.FC<
   const [postalCode, setPostalCode] = useState(existingProfile?.shippingAddress?.postalCode || '');
   const [city, setCity] = useState(existingProfile?.shippingAddress?.city || '');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [showDeletionForm, setShowDeletionForm] = useState(false);
+  const [deletionReason, setDeletionReason] = useState('');
+  const [deletionConfirmChecked, setDeletionConfirmChecked] = useState(false);
+  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+  const [deletionError, setDeletionError] = useState<string | null>(null);
 
   const myOrders = useMemo(
     () =>
@@ -1060,6 +1621,310 @@ export const CustomerAccountView: React.FC<
         : [],
     [orders, loggedEmail]
   );
+
+  const mySubscriptions = useMemo(
+    () =>
+      loggedEmail
+        ? subscriptions
+            .filter(
+              (s) => (s.customerEmail || s.customer?.email || '').trim().toLowerCase() === loggedEmail
+            )
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [],
+    [subscriptions, loggedEmail]
+  );
+
+  const mailClubAccess = useMemo(
+    () => resolveCustomerMailClubAccess(mySubscriptions),
+    [mySubscriptions]
+  );
+
+  const [currentExclusive, setCurrentExclusive] = useState<MailClubMonthlyExclusive | null>(null);
+  const [showExclusiveModal, setShowExclusiveModal] = useState(false);
+  const [selectedExclusiveItemId, setSelectedExclusiveItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!fbUser || !mailClubAccess.hasAccess) {
+      setCurrentExclusive(null);
+      return;
+    }
+    void loadCurrentMailClubExclusive()
+      .then((docData) => {
+        if (!cancelled) setCurrentExclusive(docData);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentExclusive(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fbUser?.uid, mailClubAccess.hasAccess]);
+
+  const visibleExclusiveItems = useMemo(
+    () =>
+      currentExclusive
+        ? filterExclusiveItemsForMember(currentExclusive.items, mailClubAccess.allowedAudiences)
+        : [],
+    [currentExclusive, mailClubAccess.allowedAudiences]
+  );
+
+  const exclusiveEditionDates = useMemo(
+    () => (currentExclusive ? formatExclusiveLifecycleDates(currentExclusive) : null),
+    [currentExclusive]
+  );
+
+  const handlePauseResumeSubscription = async (sub: ShopSubscription) => {
+    if (!onSaveSubscription) return;
+    setSubActionBusyId(sub.id);
+    try {
+      const now = Date.now();
+      const nextStatus = sub.status === 'paused' ? 'active' : 'paused';
+      const nextBilling =
+        nextStatus === 'active' && (!sub.nextBillingAt || sub.nextBillingAt <= now)
+          ? now + 30 * 24 * 60 * 60 * 1000
+          : sub.nextBillingAt;
+      await onSaveSubscription({
+        ...sub,
+        status: nextStatus,
+        pausedAt: nextStatus === 'paused' ? now : undefined,
+        nextBillingAt: nextBilling,
+        updatedAt: now,
+      });
+      setSavedNotice(
+        nextStatus === 'paused'
+          ? `Ton abonnement ${sub.subscriptionNumber} est mis en pause.`
+          : `Ton abonnement ${sub.subscriptionNumber} est de nouveau actif !`
+      );
+      setTimeout(() => setSavedNotice(null), 3500);
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleSaveSubscriptionAddress = async (e: React.FormEvent, sub: ShopSubscription) => {
+    e.preventDefault();
+    if (!onSaveSubscription) return;
+    setSubActionBusyId(sub.id);
+    try {
+      await onSaveSubscription({
+        ...sub,
+        customer: {
+          ...sub.customer,
+          addressLine1: subAddrDraft.addressLine1.trim(),
+          postalCode: subAddrDraft.postalCode.trim(),
+          city: subAddrDraft.city.trim(),
+          countryCode: subAddrDraft.countryCode,
+        },
+        updatedAt: Date.now(),
+      });
+      setEditingSubAddressId(null);
+      setSavedNotice('Adresse de livraison du Mail Club mise à jour !');
+      setTimeout(() => setSavedNotice(null), 3500);
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleConfirmCancelSubscription = async (
+    sub: ShopSubscription,
+    cancelMode: 'period_end' | 'immediate'
+  ) => {
+    setSubActionBusyId(sub.id);
+    try {
+      const res = await fetch('/api/sumup/subscription/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscriptionId: sub.id,
+          subscription: sub,
+          sumupCustomerId: sub.sumupCustomerId,
+          sumupPaymentToken: sub.sumupPaymentToken,
+          isTest: sub.isTest,
+          cancelMode,
+          cancelReason: 'Résiliation en 1 clic depuis Mon espace client',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de finaliser la résiliation.');
+      }
+
+      const now = Date.now();
+      const updatedSub: ShopSubscription = data.subscription
+        ? data.subscription
+        : {
+            ...sub,
+            status: cancelMode === 'immediate' ? 'cancelled' : sub.status,
+            cancelAtPeriodEnd: cancelMode === 'period_end',
+            cancelledAt: cancelMode === 'immediate' ? now : sub.cancelledAt,
+            cancelReason: 'Résiliation en 1 clic depuis Mon espace client',
+            updatedAt: now,
+          };
+
+      await onSaveSubscription?.(updatedSub);
+
+      if (!data.subscription) {
+        await sendShopTemplateEmail({
+          settings: shopSettings,
+          templateKey: 'subscription_cancelled',
+          to: updatedSub.customerEmail,
+          variables: buildSubscriptionEmailVariables(updatedSub),
+          isTest: Boolean(updatedSub.isTest),
+        });
+      }
+
+      setConfirmCancelSub(null);
+      setSavedNotice(
+        cancelMode === 'immediate'
+          ? `Ton abonnement ${sub.subscriptionNumber} est résilié immédiatement.`
+          : `Résiliation confirmée : aucun prochain prélèvement ne sera effectué après la fin du mois en cours.`
+      );
+      setTimeout(() => setSavedNotice(null), 4500);
+    } catch (err: any) {
+      setSavedNotice(err?.message || 'Erreur lors de la résiliation.');
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleOpenUpdatePaymentMethod = async (sub: ShopSubscription) => {
+    if (updatingPaymentSubId === sub.id) {
+      setUpdatingPaymentSubId(null);
+      setPaymentUpdateSession(null);
+      setPaymentUpdateError(null);
+      return;
+    }
+    setUpdatingPaymentSubId(sub.id);
+    setPaymentUpdateSession(null);
+    setPaymentUpdateError(null);
+    setPaymentUpdateBusy(true);
+    try {
+      const res = await fetch('/api/sumup/subscription/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscriptionNumber: `${sub.subscriptionNumber}-CARD`,
+          sumupCustomerId: sub.sumupCustomerId,
+          formulaName: sub.formulaName,
+          amountCents: sub.amountCents,
+          currency: sub.currency || 'EUR',
+          description: `Mise à jour carte Mail Club ${sub.formulaName} (${sub.subscriptionNumber})`,
+          customer: sub.customer,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.checkoutId) {
+        throw new Error(data?.error || 'Impossible d’initialiser le module de mise à jour de carte.');
+      }
+      setPaymentUpdateSession({
+        subId: sub.id,
+        checkoutId: data.checkoutId,
+        sumupCustomerId: data.sumupCustomerId || sub.sumupCustomerId || '',
+        mode: data.mode || 'live',
+        testMode: Boolean(data.testMode),
+      });
+
+      if (data.mode !== 'sandbox_simulator') {
+        const ensureSdk = () =>
+          new Promise<void>((resolve, reject) => {
+            if ((window as any).SumUpCard) return resolve();
+            const s = document.createElement('script');
+            s.src = 'https://gateway.sumup.com/gateway/ecom/card/v2/sdk.js';
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error('Impossible de charger le module sécurisé SumUp.'));
+            document.head.appendChild(s);
+          });
+        await ensureSdk();
+        setTimeout(() => {
+          const mountId = `sumup-update-card-${sub.id}`;
+          if ((window as any).SumUpCard && document.getElementById(mountId)) {
+            (window as any).SumUpCard.mount({
+              id: mountId,
+              checkoutId: data.checkoutId,
+              locale: 'fr-FR',
+              showFooter: false,
+              amount: (sub.amountCents / 100).toFixed(2),
+              currency: sub.currency || 'EUR',
+              onResponse: (type: string) => {
+                if (type === 'success' || type === 'sent') {
+                  void handleVerifyUpdatedPaymentMethod(
+                    sub,
+                    data.checkoutId,
+                    data.sumupCustomerId || sub.sumupCustomerId || '',
+                    'PAID'
+                  );
+                } else if (type === 'error' || type === 'fail') {
+                  setPaymentUpdateError('La carte a été refusée ou l’authentification 3D Secure a échoué.');
+                }
+              },
+            });
+          }
+        }, 120);
+      }
+    } catch (err: any) {
+      setPaymentUpdateError(err?.message || 'Erreur lors de l’ouverture du module de carte.');
+    } finally {
+      setPaymentUpdateBusy(false);
+    }
+  };
+
+  const handleVerifyUpdatedPaymentMethod = async (
+    sub: ShopSubscription,
+    checkoutId: string,
+    sumupCustomerId: string,
+    simulatedOutcome: 'PAID' | 'FAILED' = 'PAID'
+  ) => {
+    setPaymentUpdateBusy(true);
+    setPaymentUpdateError(null);
+    try {
+      const res = await fetch('/api/sumup/subscription/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          checkoutId,
+          sumupCustomerId,
+          simulatedOutcome,
+          updateExistingSubId: sub.id,
+          subscription: sub,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de vérifier la nouvelle carte.');
+      }
+      if (!data.paid) {
+        setPaymentUpdateError(data?.message || 'La validation de la nouvelle carte n’a pas abouti.');
+        return;
+      }
+      const nextSub: ShopSubscription = data.confirmedSubscription || {
+        ...sub,
+        paymentProvider: 'sumup',
+        status: 'active',
+        sumupCustomerId: data.sumupCustomerId || sumupCustomerId || sub.sumupCustomerId,
+        sumupPaymentToken: data.sumupPaymentToken || sub.sumupPaymentToken,
+        cardBrand: data.cardBrand || 'CARTE',
+        cardLast4: data.cardLast4 || sub.cardLast4,
+        failedAttempts: 0,
+        lastError: undefined,
+        updatedAt: Date.now(),
+      };
+      await onSaveSubscription?.(nextSub);
+      setUpdatingPaymentSubId(null);
+      setPaymentUpdateSession(null);
+      setSavedNotice(
+        `Ton nouveau moyen de paiement (${nextSub.cardBrand || 'Carte'} •••• ${
+          nextSub.cardLast4 || '4242'
+        }) est enregistré et ton abonnement est actif !`
+      );
+      setTimeout(() => setSavedNotice(null), 4500);
+    } catch (err: any) {
+      setPaymentUpdateError(err?.message || 'Erreur lors de la sauvegarde du nouveau moyen de paiement.');
+    } finally {
+      setPaymentUpdateBusy(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1173,6 +2038,79 @@ export const CustomerAccountView: React.FC<
     });
     setSavedNotice('Tes coordonnées ont bien été enregistrées.');
     setTimeout(() => setSavedNotice(null), 3000);
+  };
+
+  const handleRequestAccountDeletion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loggedEmail) return;
+    if (!deletionConfirmChecked) {
+      setDeletionError('Merci de cocher la case de confirmation avant d’envoyer ta demande.');
+      return;
+    }
+    setDeletionSubmitting(true);
+    setDeletionError(null);
+    try {
+      const now = Date.now();
+      const displayName =
+        profileName.trim() ||
+        existingProfile?.fullName ||
+        `${existingProfile?.firstName || ''} ${existingProfile?.lastName || ''}`.trim() ||
+        loggedEmail.split('@')[0];
+      const nameParts = displayName.split(/\s+/);
+
+      const updatedProfile: ShopCustomerProfile = {
+        id: existingProfile?.id || `cust_${loggedEmail.replace(/[^a-z0-9]/g, '_')}`,
+        ...(fbUser?.uid || existingProfile?.uid ? { uid: fbUser?.uid || existingProfile?.uid } : {}),
+        firstName: existingProfile?.firstName || nameParts[0] || displayName,
+        lastName: existingProfile?.lastName || nameParts.slice(1).join(' ') || '',
+        fullName: displayName,
+        email: loggedEmail,
+        ...(existingProfile?.phone || profilePhone.trim()
+          ? { phone: profilePhone.trim() || existingProfile?.phone }
+          : {}),
+        ...(existingProfile?.shippingAddress ? { shippingAddress: existingProfile.shippingAddress } : {}),
+        ...(existingProfile?.billingAddress ? { billingAddress: existingProfile.billingAddress } : {}),
+        newsletterSubscribed: Boolean(
+          existingProfile?.newsletterSubscribed || existingNewsletter?.status === 'subscribed'
+        ),
+        deletionRequested: true,
+        deletionRequestedAt: now,
+        ...(deletionReason.trim() ? { deletionReason: deletionReason.trim().slice(0, 500) } : {}),
+        createdAt: existingProfile?.createdAt || now,
+        updatedAt: now,
+      };
+
+      await onSaveCustomer(updatedProfile);
+
+      const company = getEffectiveCompanySettings(shopSettings);
+      const adminTarget = (company.adminNotificationEmail || 'stickyandkawaii@gmail.com').trim();
+      if (adminTarget) {
+        await sendShopTemplateEmail({
+          settings: shopSettings,
+          templateKey: 'account_deletion_request_admin',
+          to: adminTarget,
+          variables: {
+            nom: displayName,
+            email: loggedEmail,
+            date_demande: formatParisDateTime(now),
+            motif: deletionReason.trim() || 'Aucun motif précisé',
+          },
+          replyTo: loggedEmail,
+        });
+      }
+
+      setShowDeletionForm(false);
+      setDeletionConfirmChecked(false);
+      setDeletionReason('');
+      setSavedNotice(
+        'Ta demande de suppression de compte et de données a bien été transmise à l’atelier. Tu recevras un e-mail de confirmation dès qu’elle sera effectuée.'
+      );
+      setTimeout(() => setSavedNotice(null), 6500);
+    } catch (err: any) {
+      setDeletionError(err?.message || 'Impossible d’enregistrer ta demande pour le moment.');
+    } finally {
+      setDeletionSubmitting(false);
+    }
   };
 
   const handleToggleNewsletter = async (subscribed: boolean) => {
@@ -1350,15 +2288,15 @@ export const CustomerAccountView: React.FC<
           </div>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0 max-w-full">
           <div className="relative flex flex-wrap items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-5 overflow-hidden">
             <HollySprigCorner className="top-2 right-2 opacity-75" />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-bold text-[#B82E3D]">Mon espace client</p>
-              <h1 className="font-editorial text-2xl font-bold text-[#21463A]">
+              <h1 className="font-editorial text-2xl font-bold text-[#21463A] [overflow-wrap:anywhere]">
                 Coucou {profileName || loggedEmail} !
               </h1>
-              <p className="text-xs text-[#5C534A]">{loggedEmail}</p>
+              <p className="text-xs text-[#5C534A] [overflow-wrap:anywhere]">{loggedEmail}</p>
             </div>
             <button
               type="button"
@@ -1389,6 +2327,644 @@ export const CustomerAccountView: React.FC<
             </div>
           )}
 
+          {/* Mon abonnement Mail Club (Self-service SumUp) */}
+          <section className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-5 overflow-hidden min-w-0 max-w-full">
+            <HollySprigCorner className="top-2.5 right-2.5 opacity-70" />
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <h2 className="font-editorial text-xl font-bold text-[#21463A] flex items-center gap-2 min-w-0">
+                <Sparkles className="w-5 h-5 text-[#B82E3D] shrink-0" />
+                <span className="[overflow-wrap:anywhere]">Mon abonnement Mail Club ({mySubscriptions.length})</span>
+              </h2>
+              <button
+                type="button"
+                onClick={nav.onSwitchToMailClub}
+                className="text-xs font-bold text-[#B82E3D] hover:underline cursor-pointer shrink-0"
+              >
+                Découvrir les formules →
+              </button>
+            </div>
+
+            {mailClubAccess.hasAccess && currentExclusive && visibleExclusiveItems.length > 0 && exclusiveEditionDates && (
+              <div className="rounded-2xl bg-[#FAF6EE] border border-[#E5DDD0] p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#E5DDD0] min-w-0">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-xs font-semibold text-[#B82E3D] tracking-wide">
+                      Gazette du Mail Club · {currentExclusive.monthLabel} · {visibleExclusiveItems.length}{' '}
+                      article{visibleExclusiveItems.length > 1 ? 's' : ''}
+                    </p>
+                    <h3 className="font-editorial text-lg sm:text-xl font-bold text-[#21463A] leading-snug [overflow-wrap:anywhere] [text-wrap:balance]">
+                      {currentExclusive.title}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-[#6E655B] leading-relaxed [overflow-wrap:anywhere]">
+                      {exclusiveEditionDates.publishedDateLabel ? (
+                        <>Publié le {exclusiveEditionDates.publishedDateLabel} · </>
+                      ) : null}
+                      Disparaît le {exclusiveEditionDates.disappearanceDateLabel} (visible jusqu’au{' '}
+                      {exclusiveEditionDates.lastVisibleDateLabel})
+                    </p>
+                    {currentExclusive.introText && (
+                      <p className="text-xs sm:text-[13px] text-[#4A423A] leading-relaxed [overflow-wrap:anywhere] pt-1">
+                        {buildExclusiveArticleSummary(
+                          { description: currentExclusive.introText, kind: 'info' },
+                          190
+                        )}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedExclusiveItemId(null);
+                      setShowExclusiveModal(true);
+                    }}
+                    className="self-start px-3.5 py-2 rounded-xl bg-[#21463A] hover:bg-[#17352B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <span>Tout lire ({visibleExclusiveItems.length})</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 max-w-full">
+                  {visibleExclusiveItems.map((item, idx) => {
+                    const itemDates = formatExclusiveLifecycleDates(currentExclusive, item);
+                    const summaryText = buildExclusiveArticleSummary(item, 130);
+                    const hasImage = Boolean(item.imageUrl?.trim());
+                    const kindLabel =
+                      item.kind === 'visual'
+                        ? 'Visuel exclusif'
+                        : item.kind === 'bonus'
+                          ? 'Bonus'
+                          : 'Info & coulisses';
+                    const kindColor =
+                      item.kind === 'visual'
+                        ? 'text-[#B82E3D]'
+                        : item.kind === 'bonus'
+                          ? 'text-[#9A5B13]'
+                          : 'text-[#21463A]';
+                    const indexNumber = String(idx + 1).padStart(2, '0');
+
+                    return (
+                      <article
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSelectedExclusiveItemId(item.id);
+                          setShowExclusiveModal(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedExclusiveItemId(item.id);
+                            setShowExclusiveModal(true);
+                          }
+                        }}
+                        className="w-full min-w-0 overflow-hidden bg-white border border-[#E5DDD0] hover:border-[#21463A]/50 hover:-translate-y-0.5 hover:shadow-sm rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#21463A]"
+                      >
+                        <div className={hasImage ? 'flex gap-3.5 items-start min-w-0' : 'min-w-0 space-y-2'}>
+                          {hasImage && (
+                            <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF6EE] border border-[#EFE8DC] shrink-0">
+                              <img
+                                src={item.imageUrl}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className="font-mono text-[#9A8F82] tabular-nums">
+                                {indexNumber}
+                              </span>
+                              <span className="text-[#D1C7B8]" aria-hidden="true">·</span>
+                              <span className={`font-semibold ${kindColor}`}>
+                                {kindLabel}
+                              </span>
+                            </div>
+
+                            <h4 className="font-editorial text-base sm:text-[17px] font-bold text-[#1E1B18] group-hover:text-[#B82E3D] transition-colors leading-snug [overflow-wrap:anywhere]">
+                              {item.title}
+                            </h4>
+
+                            <p className="text-[11px] text-[#7D746A] [overflow-wrap:anywhere]">
+                              {itemDates.publishedDateLabel
+                                ? `Publié le ${itemDates.publishedDateLabel} · `
+                                : ''}
+                              Disparaît le {itemDates.disappearanceDateLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-xs sm:text-[13px] text-[#524940] leading-relaxed [overflow-wrap:anywhere]">
+                          {summaryText}
+                        </p>
+
+                        <div className="pt-2 border-t border-[#F2ECE2] flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#21463A] group-hover:text-[#B82E3D] transition-colors">
+                            <span>Découvrir l’article</span>
+                            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                          {item.linkUrl?.trim() && (
+                            <span className="text-[11px] text-[#7D746A]">Bonus inclus</span>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {mySubscriptions.length > 0 && !mailClubAccess.hasAccess && (
+              <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs text-[#5C534A]">
+                L’espace exclusif du mois à venir est réservé aux membres ayant réglé et conservant un abonnement ou pack actif pour l’édition suivante.
+              </div>
+            )}
+
+            {mySubscriptions.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-[#5C534A] leading-relaxed">
+                  Tu n’as pas encore d’abonnement actif au Mail Club Sticky. Reçois chaque mois mes créations papeterie et débloque tous les jeux et l’Avent !
+                </p>
+                <button
+                  type="button"
+                  onClick={nav.onSwitchToMailClub}
+                  className="px-4 py-2 rounded-full bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-bold cursor-pointer shrink-0"
+                >
+                  Rejoindre le Mail Club
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {mySubscriptions.map((sub) => {
+                  const statusLabel =
+                    sub.status === 'active'
+                      ? 'Actif'
+                      : sub.status === 'paused'
+                      ? 'En pause'
+                      : sub.status === 'past_due'
+                      ? 'Paiement à vérifier'
+                      : sub.status === 'cancelled'
+                      ? 'Résilié'
+                      : 'En cours';
+                  const statusClass =
+                    sub.status === 'active'
+                      ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
+                      : sub.status === 'paused'
+                      ? 'bg-amber-50 text-amber-900 border-amber-200'
+                      : sub.status === 'past_due'
+                      ? 'bg-rose-50 text-[#C83E4D] border-rose-200'
+                      : 'bg-stone-100 text-[#7D746A] border-stone-200';
+                  const isEditingAddr = editingSubAddressId === sub.id;
+                  const isHistoryOpen = expandedSubHistoryId === sub.id;
+                  const isBusySub = subActionBusyId === sub.id;
+                  const isConfirmingCancel = confirmCancelSub?.subId === sub.id;
+                  const isOneTimePack =
+                    sub.interval === 'one_time' ||
+                    sub.planType === 'fixed_1_month' ||
+                    sub.planType === 'fixed_3_months' ||
+                    sub.planType === 'custom_duration';
+                  const isGiftedSub = Boolean(sub.isGifted || sub.paymentProvider === 'gift');
+                  const isCashSub = sub.paymentProvider === 'cash';
+                  const isManualNoCard = isGiftedSub || isCashSub;
+                  const resolvedSettings = shopSettings || DEFAULT_SHOP_SETTINGS;
+                  const subInvoices = getSubscriptionPaidInvoices(sub, resolvedSettings);
+                  const latestSubInvoice = subInvoices[0]?.invoice || null;
+
+                  return (
+                    <div
+                      key={sub.id}
+                      className="p-4 sm:p-5 rounded-2xl bg-[#FAF7F2] border border-[#D4E0DC] space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-postal-mono text-xs font-bold text-[#1E1B18]">
+                              {sub.subscriptionNumber}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${statusClass}`}
+                            >
+                              {statusLabel}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-lg border border-[#D4E0DC] bg-white text-[#21463A] text-[11px] font-bold">
+                              {getSubscriptionPlanBadgeLabel(sub.planType, sub.durationMonths, {
+                                isGifted: sub.isGifted,
+                                paymentProvider: sub.paymentProvider,
+                              })}
+                            </span>
+                            {sub.startMonthLabel && (
+                              <span className="px-2.5 py-0.5 rounded-lg border border-[#E5DDD0] bg-white text-[#1E1B18] text-[11px] font-semibold">
+                                {(sub.durationMonths || 1) > 1 && sub.endMonthLabel
+                                  ? `Plis : ${sub.startMonthLabel} → ${sub.endMonthLabel}`
+                                  : `1er envoi : ${sub.startMonthLabel}`}
+                              </span>
+                            )}
+                            {sub.cancelAtPeriodEnd && sub.status !== 'cancelled' && (
+                              <span className="px-2.5 py-0.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-[11px] font-bold">
+                                Résiliation programmée fin de période
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-editorial text-lg font-bold text-[#21463A]">
+                            {replaceVisiteurWithVoyageur(sub.formulaName)}{' '}
+                            <span className="text-[#B82E3D] tabular-nums">
+                              {isGiftedSub
+                                ? '· Offert'
+                                : `· ${formatPriceCents(sub.amountCents, sub.currency || 'EUR')}${
+                                    isOneTimePack ? '' : ' / mois'
+                                  }`}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5C534A]">
+                            <span className="inline-flex items-center gap-1">
+                              <CreditCard className="w-3.5 h-3.5 text-[#21463A]" />
+                              {isGiftedSub
+                                ? 'Offert par l’atelier (aucun prélèvement)'
+                                : isCashSub
+                                ? 'Règlement en espèces (sans CB)'
+                                : sub.paymentProvider === 'paypal'
+                                ? `PayPal${sub.paypalPayerEmail ? ` (${sub.paypalPayerEmail})` : ''}`
+                                : sub.cardLast4
+                                ? `Carte •••• ${sub.cardLast4}`
+                                : 'Carte sécurisée SumUp'}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="w-3.5 h-3.5 text-[#21463A]" />
+                              {isGiftedSub
+                                ? isOneTimePack && sub.endMonthLabel
+                                  ? `Offert jusqu’à fin ${sub.endMonthLabel}`
+                                  : 'Abonnement offert · Aucun renouvellement bancaire'
+                                : isCashSub
+                                ? isOneTimePack && sub.endMonthLabel
+                                  ? `Valable jusqu’à fin ${sub.endMonthLabel}`
+                                  : 'Suivi mensuel en espèces · Aucun prélèvement automatique'
+                                : isOneTimePack
+                                ? 'Achat ponctuel · Aucun renouvellement automatique'
+                                : sub.status === 'cancelled'
+                                ? `Résilié le ${
+                                    sub.cancelledAt
+                                      ? new Date(sub.cancelledAt).toLocaleDateString('fr-FR')
+                                      : '—'
+                                  }`
+                                : `Prochain prélèvement : ${
+                                    sub.nextBillingAt
+                                      ? new Date(sub.nextBillingAt).toLocaleDateString('fr-FR')
+                                      : '—'
+                                  }`}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5C534A] inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                            <span>
+                              Envoi postal : {sub.customer.addressLine1}, {sub.customer.postalCode}{' '}
+                              {sub.customer.city} ({sub.customer.countryCode})
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {latestSubInvoice && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveSubInvoice(latestSubInvoice)}
+                              className="px-3 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-xs font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Ma facture</span>
+                            </button>
+                          )}
+
+                          {sub.status !== 'cancelled' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isEditingAddr) {
+                                    setEditingSubAddressId(null);
+                                  } else {
+                                    setSubAddrDraft({
+                                      addressLine1: sub.customer.addressLine1 || '',
+                                      postalCode: sub.customer.postalCode || '',
+                                      city: sub.customer.city || '',
+                                      countryCode: sub.customer.countryCode || 'FR',
+                                    });
+                                    setEditingSubAddressId(sub.id);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-white border border-[#D6CEC2] text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                              >
+                                Modifier l’adresse
+                              </button>
+
+                              {!isOneTimePack && !isManualNoCard && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusySub}
+                                    onClick={() => handleOpenUpdatePaymentMethod(sub)}
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer inline-flex items-center gap-1 ${
+                                      sub.status === 'past_due'
+                                        ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white border-[#B82E3D]'
+                                        : 'bg-white hover:bg-[#EEF6F3] text-[#21463A] border-[#C6DAD2]'
+                                    }`}
+                                  >
+                                    <CreditCard className="w-3.5 h-3.5" />
+                                    <span>
+                                      {updatingPaymentSubId === sub.id
+                                        ? 'Fermer mode de paiement'
+                                        : 'Modifier mon mode de paiement'}
+                                    </span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isBusySub}
+                                    onClick={() => handlePauseResumeSubscription(sub)}
+                                    className="px-3 py-1.5 rounded-xl bg-white border border-[#D6CEC2] text-xs font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1"
+                                  >
+                                    {sub.status === 'paused' ? (
+                                      <>
+                                        <PlayCircle className="w-3.5 h-3.5 text-[#21463A]" />
+                                        <span>Reprendre</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <PauseCircle className="w-3.5 h-3.5 text-amber-700" />
+                                        <span>Mettre en pause</span>
+                                      </>
+                                    )}
+                                  </button>
+
+                                  {!sub.cancelAtPeriodEnd && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusySub}
+                                      onClick={() =>
+                                        setConfirmCancelSub({ subId: sub.id, mode: 'period_end' })
+                                      }
+                                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-xs font-bold text-[#C83E4D] cursor-pointer inline-flex items-center gap-1"
+                                    >
+                                      <XCircle className="w-3.5 h-3.5" />
+                                      <span>Résilier en 1 clic</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSubHistoryId(isHistoryOpen ? null : sub.id)
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-white border border-[#E5DDD0] text-xs font-semibold text-[#5C534A] cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                            <span>Prélèvements ({(sub.billingHistory || []).length})</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingAddr && (
+                        <form
+                          onSubmit={(e) => handleSaveSubscriptionAddress(e, sub)}
+                          className="p-4 rounded-xl bg-white border border-[#D4E0DC] space-y-2"
+                        >
+                          <p className="text-xs font-bold text-[#21463A]">
+                            Nouvelle adresse d’expédition mensuelle
+                          </p>
+                          <input
+                            type="text"
+                            required
+                            value={subAddrDraft.addressLine1}
+                            onChange={(e) =>
+                              setSubAddrDraft((p) => ({ ...p, addressLine1: e.target.value }))
+                            }
+                            placeholder="Adresse postale complète"
+                            className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
+                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="text"
+                              required
+                              value={subAddrDraft.postalCode}
+                              onChange={(e) =>
+                                setSubAddrDraft((p) => ({ ...p, postalCode: e.target.value }))
+                              }
+                              placeholder="Code postal"
+                              className="px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
+                            />
+                            <input
+                              type="text"
+                              required
+                              value={subAddrDraft.city}
+                              onChange={(e) =>
+                                setSubAddrDraft((p) => ({ ...p, city: e.target.value }))
+                              }
+                              placeholder="Ville"
+                              className="px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
+                            />
+                            <select
+                              value={subAddrDraft.countryCode}
+                              onChange={(e) =>
+                                setSubAddrDraft((p) => ({
+                                  ...p,
+                                  countryCode: e.target.value as ShopCustomerAddress['countryCode'],
+                                }))
+                              }
+                              className="px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
+                            >
+                              <option value="FR">France</option>
+                              <option value="BE">Belgique</option>
+                              <option value="LU">Luxembourg</option>
+                              <option value="CH">Suisse</option>
+                              <option value="EU">Union Européenne</option>
+                              <option value="WORLD">International</option>
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="submit"
+                              disabled={isBusySub}
+                              className="px-4 py-1.5 rounded-full bg-[#21463A] text-white text-xs font-bold cursor-pointer"
+                            >
+                              Enregistrer l’adresse
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingSubAddressId(null)}
+                              className="px-3 py-1.5 rounded-full border border-[#D6CEC2] text-xs font-semibold text-[#5C534A] cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      {updatingPaymentSubId === sub.id && (
+                        <div className="p-4 rounded-xl bg-white border-2 border-[#C6DAD2] space-y-3 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-[#21463A] text-sm">
+                                💳 Mettre à jour mon moyen de paiement ({sub.subscriptionNumber})
+                              </p>
+                              <p className="text-[11px] text-[#5C534A] mt-0.5">
+                                Saisis ta nouvelle carte bancaire via le module sécurisé 3D Secure SumUp. Tes données bancaires restent 100 % confidentielles.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUpdatingPaymentSubId(null);
+                                setPaymentUpdateSession(null);
+                                setPaymentUpdateError(null);
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-[#D6CEC2] text-[#5C534A] font-semibold cursor-pointer"
+                            >
+                              Fermer
+                            </button>
+                          </div>
+
+                          {paymentUpdateBusy && !paymentUpdateSession && (
+                            <p className="text-xs font-semibold text-[#21463A]">
+                              Initialisation sécurisée SumUp en cours…
+                            </p>
+                          )}
+
+                          {paymentUpdateSession && paymentUpdateSession.subId === sub.id && (
+                            paymentUpdateSession.mode === 'sandbox_simulator' ? (
+                              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
+                                <p className="font-bold text-amber-950">
+                                  🧪 Mode Test Sandbox : simulation de mise à jour de carte bancaire
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={paymentUpdateBusy}
+                                    onClick={() =>
+                                      handleVerifyUpdatedPaymentMethod(
+                                        sub,
+                                        paymentUpdateSession.checkoutId,
+                                        paymentUpdateSession.sumupCustomerId,
+                                        'PAID'
+                                      )
+                                    }
+                                    className="px-4 py-2 rounded-full bg-[#21463A] hover:bg-[#19362C] text-white font-bold cursor-pointer"
+                                  >
+                                    {paymentUpdateBusy
+                                      ? 'Validation…'
+                                      : 'Valider ma nouvelle carte (Visa •••• 4242)'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                                <div id={`sumup-update-card-${sub.id}`} className="min-h-[180px]" />
+                              </div>
+                            )
+                          )}
+
+                          {paymentUpdateError && (
+                            <p className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[#B82E3D] font-semibold">
+                              {paymentUpdateError}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {isConfirmingCancel && (
+                        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-2.5 text-xs">
+                          <p className="font-bold text-[#9C2331]">
+                            Confirmes-tu la résiliation de ton abonnement {sub.subscriptionNumber} ?
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusySub}
+                              onClick={() => handleConfirmCancelSubscription(sub, 'period_end')}
+                              className="px-4 py-2 rounded-full bg-[#B82E3D] text-white font-bold cursor-pointer"
+                            >
+                              Arrêter à la fin du mois en cours
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusySub}
+                              onClick={() => handleConfirmCancelSubscription(sub, 'immediate')}
+                              className="px-4 py-2 rounded-full bg-white border border-rose-300 text-[#9C2331] font-bold cursor-pointer"
+                            >
+                              Résilier immédiatement (arrêter tout de suite)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelSub(null)}
+                              className="px-3 py-2 text-[#5C534A] underline cursor-pointer"
+                            >
+                              Finalement garder mon abonnement
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {isHistoryOpen && (
+                        <div className="p-3 rounded-xl bg-white border border-[#E5DDD0] space-y-2 text-xs">
+                          {(sub.billingHistory || []).length === 0 ? (
+                            <p className="text-[#7D746A]">Aucun prélèvement enregistré.</p>
+                          ) : (
+                            (sub.billingHistory || []).map((evt, evtIdx) => (
+                              <div
+                                key={evt.id}
+                                className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b last:border-b-0 border-[#EFEAE1]"
+                              >
+                                <span>
+                                  {evt.type === 'initial'
+                                    ? isOneTimePack
+                                      ? 'Règlement ponctuel'
+                                      : 'Souscription initiale'
+                                    : 'Renouvellement mensuel'}{' '}
+                                  · <strong>{evt.status}</strong>
+                                </span>
+                                <div className="flex items-center gap-2.5 tabular-nums text-[#5C534A]">
+                                  <span>
+                                    {formatPriceCents(evt.amountCents, sub.currency || 'EUR')} ·{' '}
+                                    {new Date(evt.at).toLocaleDateString('fr-FR')}
+                                  </span>
+                                  {evt.status === 'PAID' && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveSubInvoice(
+                                          buildSubscriptionInvoiceData(
+                                            sub,
+                                            evt,
+                                            Math.max(1, (sub.billingHistory || []).length - evtIdx),
+                                            resolvedSettings
+                                          )
+                                        )
+                                      }
+                                      className="px-2.5 py-1 rounded-lg bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-[11px] font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
+                                    >
+                                      <FileText className="w-3 h-3" />
+                                      <span>Facture</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* Order History — Click ONLY on order number to view full details */}
           <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-6 space-y-4">
             <h2 className="font-editorial text-xl font-bold text-[#1E1B18] flex items-center gap-2">
@@ -1397,6 +2973,7 @@ export const CustomerAccountView: React.FC<
             </h2>
             <OrderHistoryWithNumberClickOnly
               orders={myOrders}
+              settings={shopSettings}
               emptyMessage="Tu n’as pas encore passé de commande avec cette adresse e-mail."
               onRequestCancellation={async (ord) => {
                 await onRequestCancellation(ord);
@@ -1489,8 +3066,121 @@ export const CustomerAccountView: React.FC<
                 </button>
               </div>
             </section>
+
+            {/* RGPD ACCOUNT & DATA DELETION SECTION */}
+            <section className="bg-white border border-rose-200 rounded-[24px] p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="font-editorial text-lg font-bold text-[#1E1B18] flex items-center gap-2">
+                    <Trash2 className="w-4 h-4 text-[#C83E4D]" />
+                    <span>Supprimer mon compte &amp; mes données (RGPD)</span>
+                  </h2>
+                  <p className="text-xs text-[#5C534A] leading-relaxed">
+                    Conformément au RGPD, tu peux demander à tout moment l’effacement définitif de ton compte client, de tes adresses, de tes préférences newsletter et de ton compte fidélité.
+                  </p>
+                </div>
+              </div>
+
+              {existingProfile?.deletionRequested ? (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>
+                      Demande de suppression enregistrée
+                      {existingProfile.deletionRequestedAt
+                        ? ` le ${formatParisDateTime(existingProfile.deletionRequestedAt)}`
+                        : ''}
+                    </span>
+                  </p>
+                  <p className="leading-relaxed text-amber-900">
+                    Ton dossier a bien été transmis à l’atelier Sticky &amp; Kawaii. Tu recevras automatiquement un e-mail de confirmation sur{' '}
+                    <strong>{loggedEmail}</strong> dès que la suppression aura été validée.
+                  </p>
+                </div>
+              ) : !showDeletionForm ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeletionForm(true);
+                    setDeletionError(null);
+                  }}
+                  className="px-4 py-2.5 rounded-full border border-rose-300 bg-rose-50 hover:bg-rose-100 text-[#B82E3D] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Demander la suppression de mon compte</span>
+                </button>
+              ) : (
+                <form
+                  onSubmit={handleRequestAccountDeletion}
+                  className="p-4 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-3"
+                >
+                  <p className="text-xs font-bold text-rose-950">
+                    Confirmer ma demande de suppression définitive
+                  </p>
+                  <p className="text-[11px] text-rose-900 leading-relaxed">
+                    L’atelier sera immédiatement averti par e-mail pour procéder à l’effacement de ton compte et de tes données personnelles. Seules les factures liées à d’éventuelles commandes passées sont conservées de manière archivée selon nos obligations légales comptables.
+                  </p>
+                  <textarea
+                    rows={2}
+                    value={deletionReason}
+                    onChange={(e) => setDeletionReason(e.target.value)}
+                    placeholder="Motif ou précision (facultatif)"
+                    className="w-full px-3 py-2 rounded-xl border border-rose-200 bg-white text-xs text-[#1E1B18] select-text"
+                  />
+                  <label className="flex items-start gap-2 text-xs text-rose-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={deletionConfirmChecked}
+                      onChange={(e) => setDeletionConfirmChecked(e.target.checked)}
+                      className="mt-0.5 rounded text-[#C83E4D]"
+                    />
+                    <span>
+                      Je confirme vouloir demander la suppression définitive de mon compte client ({loggedEmail}) et de mes données personnelles associées.
+                    </span>
+                  </label>
+                  {deletionError && (
+                    <p className="text-xs font-semibold text-rose-700">{deletionError}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={deletionSubmitting}
+                      className="px-4 py-2 rounded-full bg-[#B82E3D] hover:bg-[#992230] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {deletionSubmitting ? 'Envoi de la demande…' : 'Envoyer ma demande de suppression'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletionSubmitting}
+                      onClick={() => {
+                        setShowDeletionForm(false);
+                        setDeletionError(null);
+                      }}
+                      className="px-4 py-2 rounded-full border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
           </div>
         </div>
+      )}
+      <ShopInvoiceModal invoice={activeSubInvoice} onClose={() => setActiveSubInvoice(null)} />
+      {showExclusiveModal && currentExclusive && (
+        <MailClubExclusiveModal
+          exclusive={currentExclusive}
+          visibleItems={visibleExclusiveItems}
+          initialItemId={selectedExclusiveItemId}
+          onClose={() => {
+            setShowExclusiveModal(false);
+            setSelectedExclusiveItemId(null);
+          }}
+        />
       )}
     </PageShell>
   );

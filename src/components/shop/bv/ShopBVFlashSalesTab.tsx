@@ -144,6 +144,8 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
       targetMode,
       productIds: cleanProductIds,
       categories: targetMode === 'categories' ? selectedCategories : [],
+      startAt: startsAt,
+      endAt: endsAt,
       startsAt,
       endsAt,
       createdAt:

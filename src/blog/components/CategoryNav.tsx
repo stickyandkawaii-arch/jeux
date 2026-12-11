@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, X, Layers } from 'lucide-react';
 import { Category, CategoryItem } from '../types';
 import { renderCategoryIcon } from '../utils/categoryHelpers';
+import { useSiteTheme } from '../../utils/siteTheme';
 
 interface CategoryNavProps {
   categories: CategoryItem[];
@@ -20,10 +21,22 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
   onSearchChange,
   counts,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
+  const isHiver = siteTheme === 'hiver';
+
   return (
     <div className="space-y-4 mb-8">
       {/* Category Pills & Search Row */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white p-2 sm:p-2.5 rounded-2xl border border-[#D4E0DC] shadow-xs">
+      <div
+        className={`flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-2 sm:p-2.5 rounded-2xl shadow-xs ${
+          isNoel
+            ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+            : isHiver
+            ? 'bg-white border-2 border-[#C7DCEB]'
+            : 'bg-white border border-[#D4E0DC]'
+        }`}
+      >
         {/* Horizontal Category Scroll */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none text-xs sm:text-sm">
           {/* "Tous les articles" pill */}
@@ -32,6 +45,8 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
               selectedCategory === 'all'
                 ? 'bg-[#21463A] text-white shadow-xs'
+                : isNoel
+                ? 'bg-[#FFF7F3] text-[#21463A] border border-[#F2DFD9] hover:bg-[#FFF0F1] hover:border-[#EAC8CB] hover:text-[#B82E3D]'
                 : 'bg-[#FAF6EE] text-[#21463A] hover:bg-[#EEF6F3] hover:text-[#B82E3D]'
             }`}
           >
@@ -41,6 +56,8 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
               className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                 selectedCategory === 'all'
                   ? 'bg-white/20 text-white'
+                  : isNoel
+                  ? 'bg-white text-[#9E1E2C] border border-[#EAC8CB]'
                   : 'bg-white text-[#5C534A] border border-[#D4E0DC]'
               }`}
             >
@@ -59,7 +76,9 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
                 onClick={() => onSelectCategory(cat.name)}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-[#B82E3D] text-white shadow-xs'
+                    ? 'bg-[#C62839] text-white shadow-xs'
+                    : isNoel
+                    ? 'bg-[#FFF7F3] text-[#21463A] border border-[#F2DFD9] hover:bg-[#FFF0F1] hover:border-[#EAC8CB] hover:text-[#B82E3D]'
                     : 'bg-[#FAF6EE] text-[#21463A] hover:bg-[#EEF6F3] hover:text-[#B82E3D]'
                 }`}
               >
@@ -69,6 +88,8 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                     isActive
                       ? 'bg-white/20 text-white'
+                      : isNoel
+                      ? 'bg-white text-[#9E1E2C] border border-[#EAC8CB]'
                       : 'bg-white text-[#5C534A] border border-[#D4E0DC]'
                   }`}
                 >
@@ -81,13 +102,17 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
 
         {/* Live Search Input */}
         <div className="relative shrink-0 md:w-72">
-          <Search className="w-4 h-4 text-[#6B7672] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#B82E3D]/70 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Rechercher un sticker, tuto, astuce..."
-            className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#FAF6EE] text-xs sm:text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-hidden focus:ring-2 focus:ring-[#21463A]/25 border border-[#D4E0DC] transition-all select-text"
+            className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs sm:text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-hidden focus:ring-2 transition-all select-text border ${
+              isNoel
+                ? 'bg-[#FFF9F4] border-[#EAC8CB] focus:ring-[#C62839]/25'
+                : 'bg-[#FAF6EE] border-[#D4E0DC] focus:ring-[#21463A]/25'
+            }`}
           />
           {searchQuery && (
             <button
@@ -107,7 +132,13 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <span>Filtre actif :</span>
             {selectedCategory !== 'all' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EEF6F3] text-[#21463A] font-semibold border border-[#D4E0DC]">
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold border ${
+                  isNoel
+                    ? 'bg-[#FFF5F5] text-[#9E1E2C] border-[#EAC8CB]'
+                    : 'bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
+                }`}
+              >
                 {selectedCategory}
               </span>
             )}
@@ -126,7 +157,7 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
               onSelectCategory('all');
               onSearchChange('');
             }}
-            className="text-[#B82E3D] hover:underline font-semibold text-xs cursor-pointer"
+            className="text-[#C62839] hover:underline font-semibold text-xs cursor-pointer"
           >
             Réinitialiser
           </button>

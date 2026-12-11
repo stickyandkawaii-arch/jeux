@@ -58,7 +58,7 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
   formulas: [
     {
       id: 'formule-lettre',
-      badge: 'Formule 01 · Essentielle',
+      badge: '01 · Essentielle',
       name: 'La Lettre & Stickers',
       priceLabel: '9 € / mois',
       billingNote: 'Frais d’envoi inclus · Sans engagement',
@@ -77,7 +77,7 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
     },
     {
       id: 'formule-mousquetaires',
-      badge: 'Formule 02 · Complète',
+      badge: '02 · Complète',
       name: 'Le Mail Club Sticky',
       priceLabel: '16 € / mois',
       billingNote: 'Frais d’envoi inclus · Sans engagement',
@@ -95,7 +95,7 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
       highlighted: true,
     },
   ],
-  spacesTitle: 'Prolonge ton courrier en ligne',
+  spacesTitle: 'L’expérience continue en ligne !',
   spacesSubtitle:
-    'Ton abonnement papier s’accompagne de deux espaces dédiés sur jeux.stickyandkawaii.eu.',
+    'Ton abonnement papier s’accompagne de trois espaces dédiés : le Bureau de Poste de Valbrume, le Salon des Jeux et ton Espace Privé Mail Club.',
 };

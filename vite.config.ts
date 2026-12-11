@@ -28,7 +28,16 @@ export default defineConfig(() => {
     },
     server: {
       hmr: false,
-      watch: null,
+      watch: {
+        ignored: [
+          '**/data/**',
+          '**/dist/**',
+          '**/backups/**',
+          '**/uploaded_rewards/**',
+          '**/.aistudio/**',
+          '**/shared_*.json',
+        ],
+      },
     },
   };
 });

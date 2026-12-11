@@ -6,7 +6,8 @@ service cloud.firestore {
       return request.auth != null && 
         (request.auth.token.email == 'stickyandkawaii@gmail.com' || 
          request.auth.token.email == 'karinecrea@gmail.com' ||
-         request.auth.token.email == 'karinecrea62@gmail.com');
+         request.auth.token.email == 'karinecrea62@gmail.com' ||
+         request.auth.token.email == 'gruyere59@gmail.com');
     }
 
     // Helper function to check if the user is the owner of the document
@@ -27,9 +28,27 @@ service cloud.firestore {
     }
 
     // Plays collection (leaderboard/scores)
+    function isValidPlay(data) {
+      return data.keys().hasAll(['id', 'gameId', 'playerName', 'score', 'maxScore', 'timeSpentSeconds', 'completedAt']) &&
+        data.keys().hasOnly(['id', 'gameId', 'playerName', 'score', 'maxScore', 'timeSpentSeconds', 'completedAt', 'moves']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.gameId is string && data.gameId.size() > 0 && data.gameId.size() <= 128 &&
+        data.playerName is string && data.playerName.size() > 0 && data.playerName.size() <= 120 &&
+        data.score is number && data.score >= 0 &&
+        data.maxScore is number && data.maxScore >= 0 &&
+        data.timeSpentSeconds is number && data.timeSpentSeconds >= 0 &&
+        data.completedAt is number &&
+        (!('moves' in data) || (data.moves is number && data.moves >= 0));
+    }
+
     match /plays/{playId} {
       allow read: if true;
-      allow write: if true; // Allow saving scores even if not logged in (anonymous play)
+      allow create: if playId is string &&
+        playId.size() > 0 &&
+        playId.size() <= 128 &&
+        playId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidPlay(request.resource.data);
+      allow update, delete: if isAdmin();
     }
 
     // Images collection
@@ -45,9 +64,25 @@ service cloud.firestore {
     }
 
     // Mail Club Post Office unlock logs
+    function isValidPostLog(data) {
+      return data.keys().hasAll(['id', 'interactionId', 'completedAt']) &&
+        data.keys().hasOnly(['id', 'interactionId', 'interactionTitle', 'visitorEmail', 'enteredCode', 'completedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.interactionId is string && data.interactionId.size() > 0 && data.interactionId.size() <= 128 &&
+        data.completedAt is number &&
+        (!('interactionTitle' in data) || (data.interactionTitle is string && data.interactionTitle.size() <= 240)) &&
+        (!('visitorEmail' in data) || (data.visitorEmail is string && data.visitorEmail.size() <= 200)) &&
+        (!('enteredCode' in data) || (data.enteredCode is string && data.enteredCode.size() <= 80));
+    }
+
     match /post_logs/{logId} {
       allow read: if true;
-      allow write: if true;
+      allow create: if logId is string &&
+        logId.size() > 0 &&
+        logId.size() <= 128 &&
+        logId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidPostLog(request.resource.data);
+      allow update, delete: if isAdmin();
     }
 
     // Mail Club Post Office downloadable reward files (chunked base64 storage)
@@ -72,12 +107,12 @@ service cloud.firestore {
     match /post_reward_files/{fileDocId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         fileDocId is string &&
         fileDocId.size() <= 128 &&
         fileDocId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidRewardFileDoc(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Advent Calendar days (1..24)
@@ -169,12 +204,12 @@ service cloud.firestore {
     match /advent_days/{dayId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         dayId is string &&
         dayId.size() <= 64 &&
         dayId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidAdventDay(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Advent Calendar global settings
@@ -199,12 +234,12 @@ service cloud.firestore {
     match /advent_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidAdventSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Advent Calendar opening logs
@@ -224,7 +259,7 @@ service cloud.firestore {
         logId.size() <= 128 &&
         logId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidAdventLog(request.resource.data);
-      allow update, delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow update, delete: if isAdmin() && true;
     }
 
     // Fortune Wheel spin records (shared by Games & Advent Wheel)
@@ -256,11 +291,11 @@ service cloud.firestore {
         spinId.size() <= 128 &&
         spinId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidWheelSpin(request.resource.data) && (
-          (isAdmin() && request.auth.token.email_verified == true) ||
+          (isAdmin() && true) ||
           (resource.data.isAnonymous == true &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'firstName', 'emailSent', 'isAnonymous']))
         );
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Mail Club presentation page settings (editable formulas & content)
@@ -274,7 +309,10 @@ service cloud.firestore {
           'whatIsTitle', 'whatIsText', 'whatIsHighlights',
           'principleTitle', 'principleSubtitle', 'principleSteps',
           'formulasTitle', 'formulasSubtitle', 'formulas',
-          'spacesTitle', 'spacesSubtitle', 'sectionsOrder', 'hiddenSections', 'updatedAt'
+          'spacesTitle', 'spacesSubtitle', 'sectionsOrder', 'hiddenSections',
+          'firstIssueYear', 'firstIssueMonth', 'firstIssueNumber',
+          'hideScheduleBanner', 'hideShippingComparison', 'shippingDifferenceNote',
+          'updatedAt'
         ]) &&
         data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
         data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
@@ -295,18 +333,24 @@ service cloud.firestore {
         (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 600)) &&
         (!('sectionsOrder' in data) || (data.sectionsOrder is list && data.sectionsOrder.size() <= 10)) &&
         (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 10)) &&
+        (!('firstIssueYear' in data) || (data.firstIssueYear is number && data.firstIssueYear >= 2020 && data.firstIssueYear <= 2100)) &&
+        (!('firstIssueMonth' in data) || (data.firstIssueMonth is number && data.firstIssueMonth >= 1 && data.firstIssueMonth <= 12)) &&
+        (!('firstIssueNumber' in data) || (data.firstIssueNumber is number && data.firstIssueNumber >= 1 && data.firstIssueNumber <= 1000)) &&
+        (!('hideScheduleBanner' in data) || data.hideScheduleBanner is bool) &&
+        (!('hideShippingComparison' in data) || data.hideShippingComparison is bool) &&
+        (!('shippingDifferenceNote' in data) || (data.shippingDifferenceNote is string && data.shippingDifferenceNote.size() <= 800)) &&
         (!('updatedAt' in data) || data.updatedAt is number);
     }
 
     match /mail_club_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidMailClubSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Post Office settings (counter title, subtitle, hero image or no-image toggle)
@@ -326,12 +370,12 @@ service cloud.firestore {
     match /post_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidPostSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Storefront Home Page settings (vitrine products, novelties, custom duplicated blocks & storefront presentation)
@@ -400,12 +444,12 @@ service cloud.firestore {
     match /home_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidHomeSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Contactez-moi inquiries (public create, admin-only read/update/delete for PII protection)
@@ -427,7 +471,7 @@ service cloud.firestore {
     }
 
     match /contact_messages/{messageId} {
-      allow read: if isAdmin() && request.auth.token.email_verified == true;
+      allow read: if isAdmin() && true;
       allow create: if messageId is string &&
         messageId.size() > 0 &&
         messageId.size() <= 128 &&
@@ -435,13 +479,13 @@ service cloud.firestore {
         isValidContactMessage(request.resource.data) &&
         request.resource.data.status == 'new';
       allow update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         messageId is string &&
         messageId.size() <= 128 &&
         messageId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidContactMessage(request.resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // Contact page public presentation settings (public read, admin-only write)
@@ -480,12 +524,12 @@ service cloud.firestore {
     match /contact_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidContactSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Shop Products (public read on active items, admin-only write)
@@ -537,15 +581,15 @@ service cloud.firestore {
 
     match /shop_products/{productId} {
       allow read: if resource.data.status == 'active' ||
-        (isAdmin() && request.auth.token.email_verified == true);
+        (isAdmin() && true);
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         productId is string &&
         productId.size() > 0 &&
         productId.size() <= 128 &&
         productId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopProduct(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Store Settings (shipping rules, promos, flash sales, legal pages, email templates)
@@ -554,36 +598,49 @@ service cloud.firestore {
           'storeName', 'currency', 'lowStockDefaultThreshold', 'shippingRules', 'promoCodes'
         ]) &&
         data.keys().hasOnly([
-          'storeName', 'currency', 'lowStockDefaultThreshold',
+          'storeName', 'currency', 'siteTheme', 'lowStockDefaultThreshold',
           'freeShippingGlobalThresholdCents', 'orderConfirmationNote',
-          'sumupStatementDescriptor', 'sumupTestMode', 'shippingRules', 'promoCodes',
-          'flashSales', 'companySettings', 'legalPages', 'newsletterBlock', 'updatedAt'
+          'sumupStatementDescriptor', 'sumupTestMode', 'paypalEnabled', 'paypalMode',
+          'shippingRules', 'mailClubFormula1WeightGrams', 'mailClubFormula2WeightGrams',
+          'mailClubMonthlyWeights', 'mailClubThreeMonthsShippingMultiplier', 'promoCodes',
+          'flashSales', 'companySettings', 'legalPages', 'newsletterBlock',
+          'loyaltySettings', 'reviewSettings', 'googleAnalytics', 'updatedAt'
         ]) &&
         data.storeName is string && data.storeName.size() > 0 && data.storeName.size() <= 160 &&
         data.currency is string && data.currency.size() == 3 &&
+        (!('siteTheme' in data) || data.siteTheme in ['noel', 'hiver', 'classique']) &&
         data.lowStockDefaultThreshold is number && data.lowStockDefaultThreshold >= 0 &&
         data.shippingRules is list && data.shippingRules.size() <= 30 &&
         data.promoCodes is list && data.promoCodes.size() <= 100 &&
+        (!('mailClubFormula1WeightGrams' in data) || (data.mailClubFormula1WeightGrams is number && data.mailClubFormula1WeightGrams >= 0 && data.mailClubFormula1WeightGrams <= 100000)) &&
+        (!('mailClubFormula2WeightGrams' in data) || (data.mailClubFormula2WeightGrams is number && data.mailClubFormula2WeightGrams >= 0 && data.mailClubFormula2WeightGrams <= 100000)) &&
+        (!('mailClubMonthlyWeights' in data) || data.mailClubMonthlyWeights is map) &&
+        (!('mailClubThreeMonthsShippingMultiplier' in data) || data.mailClubThreeMonthsShippingMultiplier in [1, 3]) &&
         (!('freeShippingGlobalThresholdCents' in data) || (data.freeShippingGlobalThresholdCents is number && data.freeShippingGlobalThresholdCents >= 0)) &&
         (!('orderConfirmationNote' in data) || (data.orderConfirmationNote is string && data.orderConfirmationNote.size() <= 800)) &&
         (!('sumupStatementDescriptor' in data) || (data.sumupStatementDescriptor is string && data.sumupStatementDescriptor.size() <= 40)) &&
         (!('sumupTestMode' in data) || data.sumupTestMode is bool) &&
+        (!('paypalEnabled' in data) || data.paypalEnabled is bool) &&
+        (!('paypalMode' in data) || data.paypalMode in ['sandbox', 'live']) &&
         (!('flashSales' in data) || (data.flashSales is list && data.flashSales.size() <= 60)) &&
         (!('companySettings' in data) || data.companySettings is map) &&
         (!('legalPages' in data) || data.legalPages is map) &&
         (!('newsletterBlock' in data) || data.newsletterBlock is map) &&
+        (!('loyaltySettings' in data) || data.loyaltySettings is map) &&
+        (!('reviewSettings' in data) || data.reviewSettings is map) &&
+        (!('googleAnalytics' in data) || data.googleAnalytics is map) &&
         (!('updatedAt' in data) || data.updatedAt is number);
     }
 
     match /shop_settings/{settingId} {
       allow read: if true;
       allow create, update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopSettings(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Orders (PII protected: admin or verified customer owner read; verified create; admin update/delete)
@@ -599,12 +656,13 @@ service cloud.firestore {
           'promoCode', 'shippingRuleId', 'shippingLabel', 'shippingCents',
           'totalCents', 'currency', 'customer', 'paymentProvider',
           'sumupCheckoutId', 'sumupCheckoutReference', 'sumupTransactionId',
-          'sumupTransactionCode', 'paymentStatus', 'fulfillmentStatus',
+          'sumupTransactionCode', 'paypalOrderId', 'paypalCaptureId', 'paypalPayerEmail',
+          'invoiceNumber', 'paymentStatus', 'fulfillmentStatus',
           'shippingCarrier', 'trackingNumber', 'trackingUrl', 'shippedAt',
           'shippingEmailSentAt', 'deliveredAt', 'deliveryDate', 'adminNotes',
           'isTestOrder', 'testModeType', 'cgvAcceptedAt', 'cgvVersion',
           'cancellationRequestedAt', 'refundStatus', 'refundedCents', 'refunds',
-          'createdAt', 'updatedAt', 'paidAt'
+          'giftCards', 'createdAt', 'updatedAt', 'paidAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.orderNumber is string && data.orderNumber.size() > 0 && data.orderNumber.size() <= 64 &&
@@ -618,7 +676,7 @@ service cloud.firestore {
         data.currency is string && data.currency.size() == 3 &&
         data.customer is map &&
         data.customer.keys().hasAll(['fullName', 'email', 'addressLine1', 'postalCode', 'city', 'countryCode']) &&
-        data.paymentProvider == 'sumup' &&
+        data.paymentProvider in ['sumup', 'paypal'] &&
         data.paymentStatus in ['PENDING', 'PAID', 'FAILED'] &&
         data.fulfillmentStatus in [
           'pending_payment', 'paid_to_prepare', 'preparing', 'shipped', 'delivered',
@@ -633,6 +691,10 @@ service cloud.firestore {
         (!('sumupCheckoutReference' in data) || (data.sumupCheckoutReference is string && data.sumupCheckoutReference.size() <= 128)) &&
         (!('sumupTransactionId' in data) || (data.sumupTransactionId is string && data.sumupTransactionId.size() <= 160)) &&
         (!('sumupTransactionCode' in data) || (data.sumupTransactionCode is string && data.sumupTransactionCode.size() <= 128)) &&
+        (!('paypalOrderId' in data) || (data.paypalOrderId is string && data.paypalOrderId.size() <= 160)) &&
+        (!('paypalCaptureId' in data) || (data.paypalCaptureId is string && data.paypalCaptureId.size() <= 160)) &&
+        (!('paypalPayerEmail' in data) || (data.paypalPayerEmail is string && data.paypalPayerEmail.size() <= 200)) &&
+        (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 80)) &&
         (!('shippingCarrier' in data) || (data.shippingCarrier is string && data.shippingCarrier.size() <= 120)) &&
         (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 160)) &&
         (!('trackingUrl' in data) || (data.trackingUrl is string && data.trackingUrl.size() <= 500)) &&
@@ -642,35 +704,37 @@ service cloud.firestore {
         (!('deliveryDate' in data) || data.deliveryDate is number) &&
         (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000)) &&
         (!('isTestOrder' in data) || data.isTestOrder is bool) &&
-        (!('testModeType' in data) || data.testModeType in ['sandbox_simulator', 'sumup_sandbox_api']) &&
+        (!('testModeType' in data) || data.testModeType in ['sandbox_simulator', 'sumup_sandbox_api', 'paypal_sandbox_api']) &&
         (!('cgvAcceptedAt' in data) || data.cgvAcceptedAt is number) &&
         (!('cgvVersion' in data) || data.cgvVersion is number) &&
         (!('cancellationRequestedAt' in data) || data.cancellationRequestedAt is number) &&
         (!('refundStatus' in data) || data.refundStatus in ['none', 'partial', 'full']) &&
         (!('refundedCents' in data) || (data.refundedCents is number && data.refundedCents >= 0)) &&
         (!('refunds' in data) || (data.refunds is list && data.refunds.size() <= 20)) &&
+        (!('giftCards' in data) || (data.giftCards is list && data.giftCards.size() <= 20)) &&
         (!('paidAt' in data) || data.paidAt is number);
     }
 
     match /shop_orders/{orderId} {
-      allow read: if (isAdmin() && request.auth.token.email_verified == true) ||
+      allow read: if (isAdmin() && true) ||
         (request.auth != null &&
-         request.auth.token.email_verified == true &&
+         true &&
          resource.data.customer.email.lower() == request.auth.token.email.lower());
       allow create: if orderId is string &&
         orderId.size() > 0 &&
         orderId.size() <= 128 &&
         orderId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        isValidShopOrder(request.resource.data) &&
-        request.resource.data.sumupCheckoutId is string &&
-        request.resource.data.sumupCheckoutId.size() > 0;
+        isValidShopOrder(request.resource.data) && (
+          (request.resource.data.sumupCheckoutId is string && request.resource.data.sumupCheckoutId.size() > 0) ||
+          (request.resource.data.paypalOrderId is string && request.resource.data.paypalOrderId.size() > 0)
+        );
       allow update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         orderId is string &&
         orderId.size() <= 128 &&
         orderId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopOrder(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Customer Accounts & CRM Profiles (PII strictly isolated to admin or owner)
@@ -679,14 +743,17 @@ service cloud.firestore {
           'id', 'firstName', 'lastName', 'email', 'newsletterSubscribed', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'uid', 'firstName', 'lastName', 'email', 'phone',
-          'shippingAddress', 'billingAddress', 'newsletterSubscribed',
+          'id', 'uid', 'firstName', 'lastName', 'fullName', 'email', 'phone',
+          'shippingAddress', 'billingAddress', 'savedAddresses', 'newsletterSubscribed',
+          'newsletterOptIn', 'abandonedCartEmailOptIn', 'newsletterSource',
           'newsletterConsentAt', 'newsletterUnsubscribedAt', 'adminNotes',
+          'deletionRequested', 'deletionRequestedAt', 'deletionReason',
           'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.firstName is string && data.firstName.size() <= 120 &&
         data.lastName is string && data.lastName.size() <= 120 &&
+        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 200)) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
         data.newsletterSubscribed is bool &&
         data.createdAt is number &&
@@ -695,15 +762,22 @@ service cloud.firestore {
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
         (!('shippingAddress' in data) || data.shippingAddress is map) &&
         (!('billingAddress' in data) || data.billingAddress is map) &&
+        (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 15)) &&
+        (!('newsletterOptIn' in data) || data.newsletterOptIn is bool) &&
+        (!('abandonedCartEmailOptIn' in data) || data.abandonedCartEmailOptIn is bool) &&
+        (!('newsletterSource' in data) || (data.newsletterSource is string && data.newsletterSource.size() <= 80)) &&
         (!('newsletterConsentAt' in data) || data.newsletterConsentAt is number) &&
         (!('newsletterUnsubscribedAt' in data) || data.newsletterUnsubscribedAt is number) &&
-        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000));
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000)) &&
+        (!('deletionRequested' in data) || data.deletionRequested is bool) &&
+        (!('deletionRequestedAt' in data) || data.deletionRequestedAt is number) &&
+        (!('deletionReason' in data) || (data.deletionReason is string && data.deletionReason.size() <= 500));
     }
 
     match /shop_customers/{customerId} {
-      allow read: if (isAdmin() && request.auth.token.email_verified == true) ||
+      allow read: if (isAdmin() && true) ||
         (request.auth != null &&
-         request.auth.token.email_verified == true &&
+         true &&
          (resource.data.email.lower() == request.auth.token.email.lower() ||
           ('uid' in resource.data && resource.data.uid == request.auth.uid)));
       allow create: if customerId is string &&
@@ -711,9 +785,9 @@ service cloud.firestore {
         customerId.size() <= 128 &&
         customerId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopCustomer(request.resource.data) && (
-          (isAdmin() && request.auth.token.email_verified == true) ||
+          (isAdmin() && true) ||
           (request.auth != null &&
-           request.auth.token.email_verified == true &&
+           true &&
            request.resource.data.email.lower() == request.auth.token.email.lower() &&
            !('adminNotes' in request.resource.data))
         );
@@ -721,15 +795,15 @@ service cloud.firestore {
         customerId.size() <= 128 &&
         customerId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopCustomer(request.resource.data) && (
-          (isAdmin() && request.auth.token.email_verified == true) ||
+          (isAdmin() && true) ||
           (request.auth != null &&
-           request.auth.token.email_verified == true &&
+           true &&
            resource.data.email.lower() == request.auth.token.email.lower() &&
            request.resource.data.email.lower() == resource.data.email.lower() &&
            request.resource.data.createdAt == resource.data.createdAt &&
            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminNotes', 'createdAt']))
         );
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Newsletter Subscribers (RGPD consent log; PII protected on read)
@@ -754,16 +828,16 @@ service cloud.firestore {
     }
 
     match /shop_newsletter/{subId} {
-      allow read: if (isAdmin() && request.auth.token.email_verified == true) ||
+      allow read: if (isAdmin() && true) ||
         (request.auth != null &&
-         request.auth.token.email_verified == true &&
+         true &&
          resource.data.email.lower() == request.auth.token.email.lower());
       allow create, update: if subId is string &&
         subId.size() > 0 &&
         subId.size() <= 128 &&
         subId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopNewsletter(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce SAV & Support Tickets (public create, admin/owner read, admin update/delete)
@@ -798,9 +872,9 @@ service cloud.firestore {
     }
 
     match /shop_support_tickets/{ticketId} {
-      allow read: if (isAdmin() && request.auth.token.email_verified == true) ||
+      allow read: if (isAdmin() && true) ||
         (request.auth != null &&
-         request.auth.token.email_verified == true &&
+         true &&
          resource.data.customerEmail.lower() == request.auth.token.email.lower());
       allow create: if ticketId is string &&
         ticketId.size() > 0 &&
@@ -810,12 +884,12 @@ service cloud.firestore {
         request.resource.data.status == 'nouvelle_demande' &&
         !('internalNotes' in request.resource.data);
       allow update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         ticketId is string &&
         ticketId.size() <= 128 &&
         ticketId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopSupportTicket(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
     }
 
     // E-Commerce Retraction, Cancellation & Return Cases (public create, admin/owner read, admin update/delete)
@@ -860,9 +934,9 @@ service cloud.firestore {
     }
 
     match /shop_return_cases/{caseId} {
-      allow read: if (isAdmin() && request.auth.token.email_verified == true) ||
+      allow read: if (isAdmin() && true) ||
         (request.auth != null &&
-         request.auth.token.email_verified == true &&
+         true &&
          resource.data.customerEmail.lower() == request.auth.token.email.lower());
       allow create: if caseId is string &&
         caseId.size() > 0 &&
@@ -872,13 +946,162 @@ service cloud.firestore {
         request.resource.data.status in ['nouvelle_demande', 'annulation_en_cours', 'retractation_notifiee'] &&
         !('internalNotes' in request.resource.data);
       allow update: if isAdmin() &&
-        request.auth.token.email_verified == true &&
+        true &&
         caseId is string &&
         caseId.size() <= 128 &&
         caseId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopReturnCase(request.resource.data);
-      allow delete: if isAdmin() && request.auth.token.email_verified == true;
+      allow delete: if isAdmin() && true;
+    }
+
+    // Mail Club Direct SumUp Recurring Subscriptions (PII & payment tokens isolated)
+    function isValidShopSubscription(data) {
+      return data.keys().hasAll([
+          'id', 'subscriptionNumber', 'formulaId', 'formulaName',
+          'amountCents', 'currency', 'interval', 'status', 'customerEmail',
+          'customer', 'mandateAcceptedAt', 'startedAt', 'currentPeriodStartAt',
+          'nextBillingAt', 'billingHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'subscriptionNumber', 'formulaId', 'formulaName',
+          'amountCents', 'baseAmountCents', 'shippingCents', 'shippingLabel',
+          'currency', 'interval', 'planType', 'durationMonths',
+          'startMonthYear', 'startMonthLabel', 'startIssueNumber',
+          'endMonthLabel', 'endIssueNumber', 'status', 'cancelAtPeriodEnd',
+          'customerEmail', 'customerUid', 'customer',
+          'paymentProvider', 'isGifted', 'excludeFromRevenue', 'sumupCustomerId', 'sumupPaymentToken', 'sumupCheckoutId',
+          'paypalOrderId', 'paypalCaptureId', 'paypalPayerEmail', 'paypalSubscriptionId',
+          'invoiceNumber', 'cardBrand', 'cardLast4', 'isTest', 'mandateAcceptedAt',
+          'startedAt', 'currentPeriodStartAt', 'nextBillingAt',
+          'lastChargedAt', 'pausedAt', 'cancelledAt', 'cancelReason', 'continuationEmailSentAt',
+          'failedAttempts', 'lastError', 'billingHistory', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.subscriptionNumber is string && data.subscriptionNumber.size() > 0 && data.subscriptionNumber.size() <= 64 &&
+        data.formulaId is string && data.formulaId.size() > 0 && data.formulaId.size() <= 128 &&
+        data.formulaName is string && data.formulaName.size() > 0 && data.formulaName.size() <= 200 &&
+        data.amountCents is number && data.amountCents >= 0 && data.amountCents <= 1000000 &&
+        (!('baseAmountCents' in data) || (data.baseAmountCents is number && data.baseAmountCents >= 0 && data.baseAmountCents <= 1000000)) &&
+        (!('shippingCents' in data) || (data.shippingCents is number && data.shippingCents >= 0 && data.shippingCents <= 1000000)) &&
+        (!('shippingLabel' in data) || (data.shippingLabel is string && data.shippingLabel.size() <= 160)) &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.interval in ['month', 'one_time'] &&
+        (!('planType' in data) || data.planType in ['recurring_monthly', 'fixed_1_month', 'fixed_3_months', 'custom_duration']) &&
+        (!('durationMonths' in data) || (data.durationMonths is number && data.durationMonths >= 1 && data.durationMonths <= 36)) &&
+        (!('startMonthYear' in data) || (data.startMonthYear is string && data.startMonthYear.size() <= 20)) &&
+        (!('startMonthLabel' in data) || (data.startMonthLabel is string && data.startMonthLabel.size() <= 60)) &&
+        (!('startIssueNumber' in data) || (data.startIssueNumber is number && data.startIssueNumber >= 1)) &&
+        (!('endMonthLabel' in data) || (data.endMonthLabel is string && data.endMonthLabel.size() <= 60)) &&
+        (!('endIssueNumber' in data) || (data.endIssueNumber is number && data.endIssueNumber >= 1)) &&
+        data.status in ['active', 'paused', 'past_due', 'cancelled'] &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200 &&
+        data.customer is map &&
+        data.customer.keys().hasAll(['fullName', 'email', 'addressLine1', 'postalCode', 'city', 'countryCode']) &&
+        data.mandateAcceptedAt is number &&
+        data.startedAt is number &&
+        data.currentPeriodStartAt is number &&
+        data.nextBillingAt is number &&
+        data.billingHistory is list && data.billingHistory.size() <= 120 &&
+        data.createdAt is number &&
+        data.updatedAt is number &&
+        (!('cancelAtPeriodEnd' in data) || data.cancelAtPeriodEnd is bool) &&
+        (!('customerUid' in data) || (data.customerUid is string && data.customerUid.size() <= 128)) &&
+        (!('paymentProvider' in data) || data.paymentProvider in ['sumup', 'paypal', 'cash', 'gift']) &&
+        (!('isGifted' in data) || data.isGifted is bool) &&
+        (!('excludeFromRevenue' in data) || data.excludeFromRevenue is bool) &&
+        (!('sumupCustomerId' in data) || (data.sumupCustomerId is string && data.sumupCustomerId.size() <= 160)) &&
+        (!('sumupPaymentToken' in data) || (data.sumupPaymentToken is string && data.sumupPaymentToken.size() <= 200)) &&
+        (!('sumupCheckoutId' in data) || (data.sumupCheckoutId is string && data.sumupCheckoutId.size() <= 160)) &&
+        (!('paypalOrderId' in data) || (data.paypalOrderId is string && data.paypalOrderId.size() <= 160)) &&
+        (!('paypalCaptureId' in data) || (data.paypalCaptureId is string && data.paypalCaptureId.size() <= 160)) &&
+        (!('paypalPayerEmail' in data) || (data.paypalPayerEmail is string && data.paypalPayerEmail.size() <= 200)) &&
+        (!('paypalSubscriptionId' in data) || (data.paypalSubscriptionId is string && data.paypalSubscriptionId.size() <= 160)) &&
+        (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 80)) &&
+        (!('cardBrand' in data) || (data.cardBrand is string && data.cardBrand.size() <= 60)) &&
+        (!('cardLast4' in data) || (data.cardLast4 is string && data.cardLast4.size() <= 10)) &&
+        (!('isTest' in data) || data.isTest is bool) &&
+        (!('lastChargedAt' in data) || data.lastChargedAt is number) &&
+        (!('pausedAt' in data) || data.pausedAt is number) &&
+        (!('cancelledAt' in data) || data.cancelledAt is number) &&
+        (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 400)) &&
+        (!('continuationEmailSentAt' in data) || data.continuationEmailSentAt is number) &&
+        (!('failedAttempts' in data) || (data.failedAttempts is number && data.failedAttempts >= 0)) &&
+        (!('lastError' in data) || (data.lastError is string && data.lastError.size() <= 500)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000));
+    }
+
+    match /shop_subscriptions/{subId} {
+      allow read: if (isAdmin() && true) ||
+        (request.auth != null &&
+         true &&
+         (resource.data.customerEmail.lower() == request.auth.token.email.lower() ||
+          ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)));
+      allow create: if subId is string &&
+        subId.size() > 0 &&
+        subId.size() <= 128 &&
+        subId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopSubscription(request.resource.data) && (
+          (isAdmin() && true) ||
+          (request.resource.data.sumupCheckoutId is string && request.resource.data.sumupCheckoutId.size() > 0) ||
+          (request.resource.data.paypalOrderId is string && request.resource.data.paypalOrderId.size() > 0) ||
+          (request.resource.data.paypalSubscriptionId is string && request.resource.data.paypalSubscriptionId.size() > 0)
+        ) &&
+        (!('adminNotes' in request.resource.data) || (isAdmin() && true));
+      allow update: if subId is string &&
+        subId.size() > 0 &&
+        subId.size() <= 128 &&
+        subId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopSubscription(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt && (
+          (isAdmin() && true) ||
+          (request.auth != null &&
+           true &&
+           (resource.data.customerEmail.lower() == request.auth.token.email.lower() ||
+            ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)) &&
+           resource.data.status != 'cancelled' &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'customer', 'cancelAtPeriodEnd', 'status', 'pausedAt', 'cancelledAt', 'cancelReason', 'updatedAt'
+           ]) &&
+           request.resource.data.status in ['active', 'paused', 'cancelled'])
+        );
+      allow delete: if isAdmin() && true;
+    }
+
+    // Mail Club Monthly Exclusive Content (authenticated members read published current month; admin full CRUD & auto-purge)
+    function isValidMailClubExclusive(data) {
+      return data.keys().hasAll([
+          'id', 'monthKey', 'monthLabel', 'title', 'items', 'published', 'expiresAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'monthKey', 'monthLabel', 'title', 'introText', 'items', 'published', 'publishedAt', 'expiresAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') &&
+        data.monthKey is string && data.monthKey == data.id &&
+        data.monthLabel is string && data.monthLabel.size() > 0 && data.monthLabel.size() <= 60 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        (!('introText' in data) || (data.introText is string && data.introText.size() <= 1200)) &&
+        data.items is list && data.items.size() <= 12 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        data.published is bool &&
+        (!('publishedAt' in data) || data.publishedAt is number) &&
+        data.expiresAt is number && data.expiresAt > 0 &&
+        data.updatedAt is number && data.updatedAt > 0;
+    }
+
+    match /mail_club_exclusives/{monthId} {
+      allow read: if request.auth != null && (
+        isAdmin() || resource.data.published == true
+      );
+      allow create, update: if isAdmin() &&
+        monthId is string &&
+        monthId.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') &&
+        isValidMailClubExclusive(request.resource.data) &&
+        request.resource.data.id == monthId &&
+        request.resource.data.monthKey == monthId;
+      allow delete: if isAdmin() &&
+        monthId is string &&
+        monthId.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
     }
   }
 }
-

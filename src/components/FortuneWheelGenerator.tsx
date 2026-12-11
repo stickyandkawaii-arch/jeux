@@ -106,7 +106,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
   const [senderEmail, setSenderEmail] = useState('contact@stickyandkawaii.eu');
   const [emailSubject, setEmailSubject] = useState('Félicitations {prenom} ! Voici ton gain à la Roue de la Fortune Sticky & Kawaii');
   const [emailTemplate, setEmailTemplate] = useState(
-    'Bonjour {prenom},\n\nFélicitations ! Tu viens de remporter le lot suivant :\n👉 {lot}\n\nCode promo : {code}\nInstructions : {instructions}\n\nÀ très vite sur notre boutique Sticky & Kawaii !\nhttps://stickyandkawaii.eu'
+    'Bonjour {prenom},\n\nFélicitations ! Tu viens de remporter le lot suivant :\n👉 {lot}\n\nCode promo : {code}\nInstructions : {instructions}\n\nÀ très vite sur Sticky and Kawaii !\nhttps://stickyandkawaii.eu'
   );
 
   // Tabs: editor, history (mes roues), sumup (export), spins (stats), email
@@ -515,7 +515,7 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
         <p style="font-size:12px; line-height:1.5;">Ce lot exclusif t'est envoyé directement par e-mail afin de te réserver une surprise magique lors de l'ouverture de ta boîte de réception !</p>
       </div>
 
-      <a href="https://stickyandkawaii.eu" target="_blank" class="cta-btn">Utiliser sur la Boutique Sticky & Kawaii →</a>
+      <a href="https://stickyandkawaii.eu" target="_blank" class="cta-btn">Utiliser sur Sticky and Kawaii →</a>
     </div>
   </div>
 

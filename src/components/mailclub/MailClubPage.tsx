@@ -26,12 +26,16 @@ import {
   LayoutGrid,
   Sliders,
   AlertTriangle,
+  Calendar,
+  Lock,
   X,
 } from 'lucide-react';
 import {
   MailClubFormula,
   MailClubPageSettings,
   MailClubSectionId,
+  ShopStoreSettings,
+  ShopSubscriptionPlanType,
 } from '../../types';
 import {
   DEFAULT_MAIL_CLUB_IMAGES,
@@ -43,21 +47,35 @@ import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
+  ChaletAwningStrip,
   FestivePineGarland,
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import { formatPriceCents } from '../../data/defaultShopSettings';
+import {
+  computeMailClubDeliverySchedule,
+  getMailClubPlanAmountCents,
+} from '../../utils/mailClubEdition';
+import { useSiteTheme } from '../../utils/siteTheme';
+import {
+  MailClubFormulasGrid,
+  resolveFormulaPopupImageUrl,
+} from './MailClubFormulasGrid';
 
 interface MailClubPageProps {
   settings: MailClubPageSettings;
+  storeSettings?: ShopStoreSettings;
   currentUserEmail: string;
   isSubscriber: boolean;
   onSaveSettings: (settings: MailClubPageSettings) => Promise<void> | void;
   onSwitchToGames: () => void;
   onSwitchToPostOffice: () => void;
+  onSwitchToAccount?: () => void;
   onSwitchToAdvent?: () => void;
   onOpenLoginModal: () => void;
+  onSubscribeFormula?: (formula: MailClubFormula, initialPlan?: ShopSubscriptionPlanType) => void;
 }
 
 const ensureOrder = (rawOrder?: MailClubSectionId[]): MailClubSectionId[] => {
@@ -123,23 +141,27 @@ const SECTIONS_META: Record<MailClubSectionId, SectionMeta> = {
   },
   spaces: {
     id: 'spaces',
-    label: 'Accès Bureau de Poste & Salon des Jeux',
+    label: 'Accès Bureau de Poste, Salon des Jeux & Espace Privé',
     badge: 'Passerelles',
-    description: 'Cartes d’accès rapide vers le Bureau de Poste Virtuel et le Salon des Jeux',
+    description: 'Cartes d’accès rapide vers le Bureau de Poste Virtuel, le Salon des Jeux et l’Espace Privé',
     icon: <Gamepad2 className="w-4 h-4 text-[#047857]" />,
   },
 };
 
 export const MailClubPage: React.FC<MailClubPageProps> = ({
   settings,
+  storeSettings,
   currentUserEmail,
   isSubscriber,
   onSaveSettings,
   onSwitchToGames,
   onSwitchToPostOffice,
+  onSwitchToAccount,
   onSwitchToAdvent,
+  onSubscribeFormula,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
+  const siteTheme = useSiteTheme();
 
   const [editMode, setEditMode] = useState(false);
   const [draft, setDraft] = useState<MailClubPageSettings>(() => ({
@@ -200,7 +222,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       setDraft((prev) => ({
         ...prev,
         formulas: prev.formulas.map((f, idx) =>
-          idx === formulaIdx ? { ...f, imageUrl: dataUrl, hideImage: false } : f
+          idx === formulaIdx
+            ? { ...f, imageUrl: dataUrl, hideImage: false, noPopupImage: false }
+            : f
         ),
       }));
     } catch (err: any) {
@@ -242,7 +266,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     });
   };
 
-  const deleteSection = (id: MailClubSectionId) => {
+  const hideSection = (id: MailClubSectionId) => {
     setDraft((prev) => {
       const curHidden = ensureHidden(prev.hiddenSections);
       if (curHidden.includes(id)) return prev;
@@ -262,6 +286,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       ...prev,
       sectionsOrder: [...DEFAULT_MAIL_CLUB_SECTION_ORDER],
       hiddenSections: [],
+      hideScheduleBanner: false,
+      hideShippingComparison: false,
+      formulas: prev.formulas.map((f) => ({ ...f, hidden: false })),
     }));
   };
 
@@ -291,19 +318,23 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         formulasTitle:
           draft.formulasTitle.trim() || DEFAULT_MAIL_CLUB_SETTINGS.formulasTitle,
         formulasSubtitle: draft.formulasSubtitle?.trim() || '',
-        formulas: draft.formulas.map((f) => ({
-          ...f,
-          badge: f.badge?.trim() || '',
-          name: f.name.trim() || 'Formule Mail Club',
-          priceLabel: f.priceLabel.trim() || '',
-          billingNote: f.billingNote?.trim() || '',
-          description: f.description.trim() || '',
-          imageUrl: f.hideImage ? '' : (f.imageUrl || ''),
-          hideImage: Boolean(f.hideImage),
-          contents: f.contents.map((c) => c.trim()).filter(Boolean),
-          ctaLabel: f.ctaLabel.trim() || 'Choisir cette formule',
-          ctaUrl: f.ctaUrl.trim() || 'https://www.patreon.com/c/Stickyandkawaii62',
-        })),
+        formulas: draft.formulas.map((f, fIdx) => {
+          const resolvedImg = resolveFormulaPopupImageUrl(f, fIdx);
+          return {
+            ...f,
+            badge: f.badge?.trim() || '',
+            name: f.name.trim() || 'Formule Mail Club',
+            priceLabel: f.priceLabel.trim() || '',
+            billingNote: f.billingNote?.trim() || '',
+            description: f.description.trim() || '',
+            imageUrl: resolvedImg,
+            hideImage: !resolvedImg,
+            noPopupImage: !resolvedImg,
+            contents: f.contents.map((c) => c.trim()).filter(Boolean),
+            ctaLabel: f.ctaLabel.trim() || 'Choisir cette formule',
+            ctaUrl: f.ctaUrl.trim() || 'https://www.patreon.com/c/Stickyandkawaii62',
+          };
+        }),
         spacesTitle: draft.spacesTitle?.trim() || DEFAULT_MAIL_CLUB_SETTINGS.spacesTitle,
         spacesSubtitle:
           draft.spacesSubtitle?.trim() || DEFAULT_MAIL_CLUB_SETTINGS.spacesSubtitle,
@@ -336,18 +367,20 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     const showHeroImage = !activeData.hideHeroImage && Boolean(heroSrc);
 
     return (
-      <section
-        className={`relative grid grid-cols-1 ${
-          showHeroImage ? 'lg:grid-cols-12 gap-0 lg:gap-6' : ''
-        } items-stretch bg-white border border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs`}
-      >
-        <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
+      <section className="relative bg-gradient-to-b from-[#FFFDF9] to-[#FAF4EC] border-2 border-[#C99A3B]/45 rounded-3xl overflow-hidden shadow-[0_12px_28px_rgba(33,70,58,0.08)]">
+        <ChaletAwningStrip />
         <div
-          className={`${
-            showHeroImage ? 'lg:col-span-7' : 'w-full'
-          } p-4 sm:p-10 flex flex-col justify-between space-y-4 sm:space-y-6 relative`}
+          className={`relative grid grid-cols-1 ${
+            showHeroImage ? 'lg:grid-cols-12 gap-0 lg:gap-6' : ''
+          } items-stretch`}
         >
-          <div className={`space-y-2.5 sm:space-y-3.5 ${showHeroImage ? 'max-w-xl' : 'w-full'}`}>
+          <HollySprigCorner className="bottom-2 right-2 sm:top-2.5 sm:bottom-auto sm:right-2.5 opacity-85 z-10" />
+          <div
+            className={`${
+              showHeroImage ? 'lg:col-span-7' : 'w-full'
+            } p-4 sm:p-10 flex flex-col justify-between space-y-4 sm:space-y-6 relative`}
+          >
+          <div className={`space-y-2.5 sm:space-y-3.5 sm:pr-12 ${showHeroImage ? 'max-w-xl' : 'w-full'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 w-full">
               {activeData.heroEyebrow && (
                 <p className="text-[11px] sm:text-xs font-semibold text-[#C83E4D]">
@@ -400,7 +433,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               <span>Bureau de Poste</span>
             </button>
             <a
-              href="https://jeux.stickyandkawaii.eu/"
+              href="https://stickyandkawaii.eu/#jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -435,17 +468,19 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             )}
           </div>
         )}
+        </div>
       </section>
     );
   };
 
   const renderPublicWhatIs = () => (
-    <section className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start shadow-2xs">
+    <section className="relative bg-[#FFFDF9] border border-[#C99A3B]/40 rounded-3xl p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start shadow-[0_8px_24px_rgba(33,70,58,0.06)] overflow-hidden">
+      <HollySprigCorner className="bottom-2 right-2 opacity-50" />
       <div className="lg:col-span-6 space-y-2.5 sm:space-y-3">
-        <p className="text-[11px] sm:text-xs font-semibold text-[#C83E4D]">
-          Le concept papier
+        <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
+          {siteTheme === 'classique' ? 'Le concept papier · Édition atelier' : 'Le concept papier · Édition d’hiver'}
         </p>
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#1E1B18]">
+        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
           {activeData.whatIsTitle}
         </h2>
         <p className="text-xs sm:text-base text-[#5C534A] leading-relaxed whitespace-pre-line">
@@ -453,7 +488,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         </p>
       </div>
 
-      <div className="lg:col-span-6 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl sm:rounded-2xl overflow-hidden">
+      <div className="lg:col-span-6 bg-[#FAF4EC] border border-[#E5DDD0] rounded-2xl overflow-hidden relative z-10">
         {/* SMARTPHONE UNIQUEMENT (< md) : liste dépliante */}
         <div className="md:hidden">
           <button
@@ -519,7 +554,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   const renderPublicPrinciple = () => (
     <section className="space-y-3 sm:space-y-5">
       <div className="max-w-2xl space-y-1 sm:space-y-1.5">
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#1E1B18]">
+        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
           {activeData.principleTitle}
         </h2>
         {activeData.principleSubtitle && (
@@ -534,15 +569,19 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             key={idx}
             type="button"
             onClick={() => setActiveStepModalIdx(idx)}
-            className="bg-white hover:bg-[#FAF7F2] active:scale-95 border border-[#E5DDD0] hover:border-[#C83E4D] rounded-xl py-3 px-2 flex flex-col items-center justify-center text-center gap-1 shadow-2xs transition-all cursor-pointer"
+            className="bg-[#FFFDF9] hover:bg-[#FAF4EC] active:scale-95 border border-[#C99A3B]/45 hover:border-[#B82E3D] rounded-xl py-3 px-2 flex flex-col items-center justify-center text-center gap-1 shadow-2xs transition-all cursor-pointer"
           >
-            <span className="w-6 h-6 rounded-full bg-[#C83E4D] text-white text-xs font-bold flex items-center justify-center">
+            <span
+              className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${
+                idx % 2 === 0 ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
+              }`}
+            >
               {idx + 1}
             </span>
             <span className="text-xs font-bold text-[#1E1B18] leading-tight">
               Étape {idx + 1}
             </span>
-            <span className="text-[10px] font-semibold text-[#C83E4D]">
+            <span className="text-[10px] font-semibold text-[#B82E3D]">
               Découvrir →
             </span>
           </button>
@@ -554,12 +593,18 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         {activeData.principleSteps.map((step, idx) => (
           <article
             key={idx}
-            className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-2.5 shadow-2xs min-w-0"
+            className="relative bg-[#FFFDF9] border border-[#C99A3B]/45 rounded-2xl p-6 space-y-2.5 shadow-[0_6px_18px_rgba(33,70,58,0.05)] min-w-0 overflow-hidden"
           >
-            <h3 className="font-editorial text-lg font-semibold text-[#1E1B18] leading-snug">
+            <div
+              className={`absolute top-0 inset-x-0 h-1 ${
+                idx % 2 === 0 ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
+              }`}
+            />
+            <HollySprigCorner className="bottom-1 right-1 opacity-35" />
+            <h3 className="font-editorial text-lg font-semibold text-[#21463A] leading-snug relative z-10">
               {step.title}
             </h3>
-            <p className="text-sm text-[#5C534A] leading-relaxed">
+            <p className="text-sm text-[#5C534A] leading-relaxed relative z-10">
               {step.description}
             </p>
           </article>
@@ -568,192 +613,209 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     </section>
   );
 
-  const renderPublicFormulas = () => (
-    <section id="formules-mail-club" className="space-y-5 scroll-mt-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5DDD0] pb-4">
-        <div className="space-y-1">
-          <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E1B18]">
-            {activeData.formulasTitle}
-          </h2>
-          {activeData.formulasSubtitle && (
-            <p className="text-sm text-[#5C534A]">{activeData.formulasSubtitle}</p>
+  const renderPublicFormulas = () => {
+    const baseSchedule1m = computeMailClubDeliverySchedule(Date.now(), 1, activeData);
+    return (
+      <section
+        id="formules-mail-club"
+        className="bg-white border border-[#E7DEC8] rounded-3xl sm:rounded-[28px] p-3 sm:p-6 lg:p-7 shadow-[0_8px_28px_rgba(33,70,58,0.06)] space-y-3 sm:space-y-4 scroll-mt-6"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 border-b border-[#EFE8DC] pb-3">
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B82E3D]">
+              {siteTheme === 'classique'
+                ? 'Formules mensuelles ou achats sans abonnement'
+                : 'Formules d’hiver · Abonnement ou sans engagement'}
+            </p>
+            <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
+              {activeData.formulasTitle}
+            </h2>
+            {activeData.formulasSubtitle && (
+              <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.formulasSubtitle}</p>
+            )}
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={startEditing}
+              className="self-start sm:self-auto px-3 py-1.5 bg-[#FAF7F2] hover:bg-white border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
+              <span>Modifier les formules</span>
+            </button>
           )}
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={startEditing}
-            className="self-start sm:self-auto px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shrink-0"
-          >
-            <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-            <span>Modifier les formules</span>
-          </button>
+        {/* M+1 EXPEDITION BANNER */}
+        {!activeData.hideScheduleBanner && (
+          <div className="bg-[#EEF6F3] border border-[#CBE0D8] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-[#21463A]">
+            <span className="inline-flex items-center gap-1.5 sm:gap-2 font-semibold">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B82E3D] shrink-0" />
+              <span>
+                Toute commande passée en <strong>{baseSchedule1m.purchaseMonthLabel}</strong> démarre avec le courrier de{' '}
+                <strong>{baseSchedule1m.startMonthLabel}</strong>.
+              </span>
+            </span>
+            <span className="font-postal-mono text-[10.5px] sm:text-[11px] font-bold bg-white/90 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-[#D4E0DC] text-[#21463A]">
+              Prochain courrier : {baseSchedule1m.startMonthLabel}
+            </span>
+          </div>
         )}
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        {activeData.formulas.map((formula, idx) => {
-          const defaultImg =
-            idx === 0
-              ? DEFAULT_MAIL_CLUB_IMAGES.formula1
-              : DEFAULT_MAIL_CLUB_IMAGES.formula2;
-          const imgKey = `formula-${idx}`;
-          const imgSrc =
-            !formula.hideImage && !brokenImages[imgKey] && (formula.imageUrl || defaultImg);
+        {/* SHIPPING / PRICE DIFFERENCE EXPLANATION BANNER */}
+        {!activeData.hideShippingComparison && (
+          <div className="bg-[#FFF8EB] border border-[#E5C98B] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs">
+            <p className="font-bold text-[#7D4B08]">
+              💡 Pourquoi le tarif diffère entre Abonnement et Achat sans abonnement ?
+            </p>
+            <p className="text-[#5C534A] leading-snug mt-0.5">
+              <strong>Avec abonnement :</strong> frais d’envoi postaux <strong>inclus</strong> dans le prix mensuel (rien à ajouter au paiement).{' '}
+              <strong>Sans abonnement (1 ou 3 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès 3,50 € en France).
+            </p>
+          </div>
+        )}
 
-          return (
-            <article
-              key={formula.id || idx}
-              className={`bg-white rounded-2xl overflow-hidden flex flex-col justify-between transition-colors shadow-2xs ${
-                formula.highlighted
-                  ? 'border-2 border-[#C83E4D]'
-                  : 'border border-[#E5DDD0]'
-              }`}
-            >
-              <div>
-                {imgSrc && (
-                  <div className="aspect-[4/3] w-full bg-[#FAF7F2] border-b border-[#EFEAE1] overflow-hidden relative">
-                    <img
-                      src={imgSrc}
-                      alt={formula.name}
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setBrokenImages((p) => ({ ...p, [imgKey]: true }))
-                      }
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-
-                <div className="p-6 sm:p-7 space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-3">
-                    <div>
-                      {formula.badge && (
-                        <p className="text-xs font-semibold text-[#C83E4D]">
-                          {formula.badge}
-                        </p>
-                      )}
-                      <h3 className="font-editorial text-2xl font-semibold text-[#1E1B18] mt-0.5">
-                        {formula.name}
-                      </h3>
-                    </div>
-
-                    <div className="text-left sm:text-right">
-                      <div className="font-postal-mono text-2xl font-bold text-[#C83E4D]">
-                        {formula.priceLabel}
-                      </div>
-                      {formula.billingNote && (
-                        <p className="text-[11px] text-[#6E655B]">
-                          {formula.billingNote}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-[#5C534A] leading-relaxed">
-                    {formula.description}
-                  </p>
-
-                  <div className="pt-2 border-t border-[#EFEAE1] space-y-2.5">
-                    <p className="text-xs font-semibold text-[#37322D]">
-                      Contenu du courrier chaque mois :
-                    </p>
-                    <ul className="space-y-2">
-                      {formula.contents.map((item, cIdx) => (
-                        <li
-                          key={cIdx}
-                          className="flex items-start gap-2.5 text-xs sm:text-sm text-[#37322D]"
-                        >
-                          <Check className="w-4 h-4 text-[#C83E4D] shrink-0 mt-0.5" />
-                          <span className="leading-snug">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-6 sm:px-7 pb-6 sm:pb-7 pt-2">
-                <a
-                  href={formula.ctaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`w-full py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
-                    formula.highlighted
-                      ? 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
-                      : 'bg-[#1E1B18] hover:bg-[#C83E4D] text-white'
-                  }`}
-                >
-                  <span>{formula.ctaLabel}</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
+        <MailClubFormulasGrid
+          mailClubSettings={activeData}
+          storeSettings={storeSettings}
+          isAdmin={isAdmin}
+          onUpdateFormulaImage={async (formulaId, formulaIndex, nextImageUrl) => {
+            const nextFormulas = (activeData.formulas || []).map((f, i) =>
+              f.id === formulaId || i === formulaIndex
+                ? {
+                    ...f,
+                    imageUrl: nextImageUrl,
+                    hideImage: !nextImageUrl,
+                    noPopupImage: !nextImageUrl,
+                    thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
+                  }
+                : f
+            );
+            const nextSettings: MailClubPageSettings = {
+              ...activeData,
+              formulas: nextFormulas,
+              updatedAt: Date.now(),
+            };
+            setDraft(nextSettings);
+            await onSaveSettings(nextSettings);
+          }}
+          onUpdateFormulaCrop={async (formulaId, formulaIndex, nextCrop) => {
+            const nextFormulas = (activeData.formulas || []).map((f, i) =>
+              f.id === formulaId || i === formulaIndex
+                ? { ...f, thumbnailCrop: nextCrop }
+                : f
+            );
+            const nextSettings: MailClubPageSettings = {
+              ...activeData,
+              formulas: nextFormulas,
+              updatedAt: Date.now(),
+            };
+            setDraft(nextSettings);
+            await onSaveSettings(nextSettings);
+          }}
+          onSubscribeFormula={onSubscribeFormula}
+        />
+      </section>
+    );
+  };
 
   const renderPublicSpaces = () => (
     <section className="space-y-3 sm:space-y-5">
       <div className="max-w-2xl space-y-1">
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#1E1B18]">
-          {activeData.spacesTitle || 'Prolonge ton courrier en ligne'}
+        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
+          {activeData.spacesTitle || 'L’expérience continue en ligne !'}
         </h2>
         {activeData.spacesSubtitle && (
           <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.spacesSubtitle}</p>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-5">
-        <div className="bg-white border border-[#E5DDD0] rounded-xl sm:rounded-2xl p-3.5 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-2xs min-w-0">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center">
-              <MailOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
+        <div className="relative bg-[#FFFDF9] border border-[#B82E3D]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(184,46,61,0.06)] min-w-0 overflow-hidden">
+          <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
+          <div className="space-y-2 relative z-10">
+            <div className="flex items-center gap-3 pr-10">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#B82E3D] flex items-center justify-center shrink-0">
+                <MailOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#1E1B18] leading-snug">
+                Bureau de Poste Virtuel
+              </h3>
             </div>
-            <h3 className="font-editorial text-sm sm:text-xl font-semibold text-[#1E1B18] leading-tight">
-              Bureau de Poste Virtuel
-            </h3>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
               Décachette les plis secrets du mois, ouvre les coffres à code avec les indices de ton courrier et télécharge tes récompenses exclusives.
             </p>
           </div>
           <button
             type="button"
             onClick={onSwitchToPostOffice}
-            className="w-full py-2.5 px-2.5 sm:py-3 sm:px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
           >
             <span>Bureau de Poste</span>
-            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <ChevronRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
 
-        <div className="bg-white border border-[#D4E0DC] rounded-xl sm:rounded-2xl p-3.5 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-2xs min-w-0">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] flex items-center justify-center">
-              <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5" />
+        <div className="relative bg-[#FFFDF9] border border-[#21463A]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(33,70,58,0.06)] min-w-0 overflow-hidden">
+          <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
+          <div className="space-y-2 relative z-10">
+            <div className="flex items-center gap-3 pr-10">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] flex items-center justify-center shrink-0">
+                <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#21463A] leading-snug">
+                Salon des Jeux en ligne
+              </h3>
             </div>
-            <h3 className="font-editorial text-sm sm:text-xl font-semibold text-[#21463A] leading-tight">
-              Salon des Jeux en ligne
-            </h3>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
               Retrouve les jeux de mots, mots croisés, puzzles et énigmes gratuits ainsi que tous les jeux exclusifs débloqués avec ton abonnement.
             </p>
           </div>
           <a
-            href="https://jeux.stickyandkawaii.eu/"
+            href="https://stickyandkawaii.eu/#jeux"
             onClick={(e) => {
               e.preventDefault();
               onSwitchToGames();
             }}
-            className="w-full py-2.5 px-2.5 sm:py-3 sm:px-4 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
           >
             <span>Salon des Jeux</span>
-            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <ChevronRight className="w-4 h-4 shrink-0" />
           </a>
         </div>
+      </div>
+
+      {/* Espace Privé Mail Club integrated as a full-width companion banner below */}
+      <div className="bg-[#FFFDF9] border border-[#DFD5C5] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_4px_14px_rgba(30,27,24,0.04)] min-w-0">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#8A4F09] flex items-center justify-center shrink-0 mt-0.5">
+            <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <h3 className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] leading-snug">
+              Espace Privé Mail Club
+            </h3>
+            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+              Retrouve aussi les visuels inédits, news de l’atelier et bonus éphémères du mois réservés aux abonnés directement depuis ton espace privé.
+            </p>
+          </div>
+        </div>
+        <a
+          href="https://stickyandkawaii.eu/#mon-compte"
+          onClick={(e) => {
+            e.preventDefault();
+            if (onSwitchToAccount) {
+              onSwitchToAccount();
+            } else {
+              window.location.hash = '#mon-compte';
+            }
+          }}
+          className="shrink-0 w-full sm:w-auto px-5 py-2.5 sm:py-3 bg-[#1E1B18] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+        >
+          <span>Ouvrir mon Espace Privé</span>
+          <ChevronRight className="w-4 h-4 shrink-0" />
+        </a>
       </div>
     </section>
   );
@@ -1115,19 +1177,113 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         </div>
       </div>
 
+      {/* M+1 Issue Numbering Anchor */}
+      <div className="p-4 rounded-2xl bg-[#EEF6F3] border border-[#CBE0D8] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-[#21463A]">
+              Numérotation des courriers (expédition toujours à M+1)
+            </p>
+            <p className="text-[11px] text-[#4A5A54]">
+              Ex : le N° 1 est Janvier 2027 → un achat en décembre 2026 expédie le N° 1 (et un pack 3 mois expédie les N° 1 à N° 3).
+            </p>
+          </div>
+          <span className="text-[11px] font-bold text-[#21463A] bg-white px-3 py-1 rounded-lg border border-[#CBE0D8]">
+            Aperçu aujourd’hui : {computeMailClubDeliverySchedule(Date.now(), 1, draft).summaryText}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-[#37322D] mb-1">
+              Mois du numéro de référence (1–12)
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={draft.firstIssueMonth ?? 1}
+              onChange={(e) =>
+                setDraft((p) => ({
+                  ...p,
+                  firstIssueMonth: Math.min(12, Math.max(1, Number(e.target.value) || 1)),
+                }))
+              }
+              className="w-full px-3 py-1.5 bg-white border border-[#CBE0D8] rounded-lg text-xs font-postal-mono font-bold"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-[#37322D] mb-1">
+              Année du numéro de référence
+            </span>
+            <input
+              type="number"
+              min={2024}
+              max={2035}
+              value={draft.firstIssueYear ?? 2027}
+              onChange={(e) =>
+                setDraft((p) => ({
+                  ...p,
+                  firstIssueYear: Math.max(2024, Number(e.target.value) || 2027),
+                }))
+              }
+              className="w-full px-3 py-1.5 bg-white border border-[#CBE0D8] rounded-lg text-xs font-postal-mono font-bold"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-[#37322D] mb-1">
+              Numéro attribué à ce mois
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={999}
+              value={draft.firstIssueNumber ?? 1}
+              onChange={(e) =>
+                setDraft((p) => ({
+                  ...p,
+                  firstIssueNumber: Math.max(1, Number(e.target.value) || 1),
+                }))
+              }
+              className="w-full px-3 py-1.5 bg-white border border-[#CBE0D8] rounded-lg text-xs font-postal-mono font-bold"
+            />
+          </label>
+        </div>
+        <div className="pt-2 border-t border-[#CBE0D8] flex flex-wrap gap-4">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#21463A] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.hideScheduleBanner)}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, hideScheduleBanner: e.target.checked }))
+              }
+              className="rounded border-[#CBE0D8] text-[#B82E3D]"
+            />
+            <span>Rendre invisible le bandeau d’expédition (M+1)</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#21463A] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.hideShippingComparison)}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, hideShippingComparison: e.target.checked }))
+              }
+              className="rounded border-[#CBE0D8] text-[#B82E3D]"
+            />
+            <span>Rendre invisible l’explication différence de prix / frais de port</span>
+          </label>
+        </div>
+      </div>
+
       <div className="space-y-6 pt-2">
         {draft.formulas.map((formula, idx) => {
-          const defaultImg =
-            idx === 0
-              ? DEFAULT_MAIL_CLUB_IMAGES.formula1
-              : DEFAULT_MAIL_CLUB_IMAGES.formula2;
-          const currentImg = formula.imageUrl || defaultImg;
-
           return (
             <div
               key={formula.id || idx}
               className={`p-5 rounded-2xl border ${
-                formula.highlighted
+                formula.hidden
+                  ? 'border-amber-300 bg-amber-50/35'
+                  : formula.highlighted
                   ? 'border-[#C83E4D] bg-[#FAF7F2]'
                   : 'border-[#E5DDD0] bg-[#FAF7F2]/60'
               } space-y-4`}
@@ -1140,82 +1296,160 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                   <span className="font-editorial text-base font-semibold text-[#1E1B18]">
                     {formula.name || `Formule ${idx + 1}`}
                   </span>
+                  {formula.hidden && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold inline-flex items-center gap-1">
+                      <EyeOff className="w-3 h-3" />
+                      Invisible
+                    </span>
+                  )}
                 </div>
 
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#37322D] cursor-pointer">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => updateFormula(idx, { hidden: !formula.hidden })}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                      formula.hidden
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900'
+                    }`}
+                  >
+                    {formula.hidden ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Rendre visible</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Rendre invisible</span>
+                      </>
+                    )}
+                  </button>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#37322D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formula.highlighted)}
+                      onChange={(e) =>
+                        updateFormula(idx, { highlighted: e.target.checked })
+                      }
+                      className="rounded border-[#D6CEC2] text-[#C83E4D] focus:ring-[#C83E4D]"
+                    />
+                    <span>Mettre en avant</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white border border-[#E5DDD0] flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-bold text-[#21463A]">Formats visibles sur cette carte :</span>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-[#1E1B18]">
                   <input
                     type="checkbox"
-                    checked={Boolean(formula.highlighted)}
+                    checked={formula.allowRecurringMonthly !== false}
                     onChange={(e) =>
-                      updateFormula(idx, { highlighted: e.target.checked })
+                      updateFormula(idx, { allowRecurringMonthly: e.target.checked })
                     }
-                    className="rounded border-[#D6CEC2] text-[#C83E4D] focus:ring-[#C83E4D]"
+                    className="accent-[#21463A]"
                   />
-                  <span>Mettre en avant cette formule (contour bordeaux)</span>
+                  <span>Abonnement mensuel (FDP inclus)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-[#1E1B18]">
+                  <input
+                    type="checkbox"
+                    checked={formula.allowFixed1Month !== false}
+                    onChange={(e) =>
+                      updateFormula(idx, { allowFixed1Month: e.target.checked })
+                    }
+                    className="accent-[#21463A]"
+                  />
+                  <span>1 mois sans abo (+ FDP)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-[#1E1B18]">
+                  <input
+                    type="checkbox"
+                    checked={formula.allowFixed3Months !== false}
+                    onChange={(e) =>
+                      updateFormula(idx, { allowFixed3Months: e.target.checked })
+                    }
+                    className="accent-[#21463A]"
+                  />
+                  <span>Pack 3 mois sans abo (+ FDP)</span>
                 </label>
               </div>
 
-              {/* Visuel de formule */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                {formula.hideImage ? (
-                  <div className="sm:col-span-3 aspect-[4/3] rounded-xl border border-dashed border-[#D6CEC2] bg-white flex flex-col items-center justify-center p-2 text-center">
-                    <EyeOff className="w-5 h-5 text-[#A8A29E] mb-1" />
-                    <span className="text-[10px] font-semibold text-[#6E655B]">
-                      Image supprimée
-                    </span>
-                  </div>
-                ) : (
-                  <div className="sm:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#D6CEC2] bg-white">
-                    <img
-                      src={currentImg}
-                      alt={formula.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-                <div className="sm:col-span-9 space-y-2">
-                  <label className="block text-xs font-semibold text-[#37322D]">
-                    Photo / Illustration de la formule
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="px-3 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors">
-                      <ImagePlus className="w-3.5 h-3.5" />
-                      <span>Changer le visuel</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleUploadFormulaImage(idx, e)}
-                        className="sr-only"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => updateFormula(idx, { imageUrl: defaultImg, hideImage: false })}
-                      className="px-3 py-1.5 bg-white border border-[#D6CEC2] text-xs font-semibold text-[#37322D] rounded-lg cursor-pointer hover:bg-[#FAF7F2]"
-                    >
-                      Image par défaut
-                    </button>
-                    {!formula.hideImage && (
-                      <button
-                        type="button"
-                        onClick={() => updateFormula(idx, { imageUrl: '', hideImage: true })}
-                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-[#C83E4D] rounded-lg cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Supprimer l’image</span>
-                      </button>
+              {/* Visuel de formule (ouvert en popup via le bouton "Découvrir le contenu du mois que tu recevras") */}
+              {(() => {
+                const resolvedImg = resolveFormulaPopupImageUrl(formula, idx);
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                    {!resolvedImg ? (
+                      <div className="sm:col-span-3 aspect-[4/3] rounded-xl border border-dashed border-[#D6CEC2] bg-white flex flex-col items-center justify-center p-2 text-center">
+                        <EyeOff className="w-5 h-5 text-[#A8A29E] mb-1" />
+                        <span className="text-[10px] font-semibold text-[#6E655B]">
+                          Aucun visuel (affichera « Visuel du contenu du mois en attente »)
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="sm:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#D6CEC2] bg-white">
+                        <img
+                          src={resolvedImg}
+                          alt={formula.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
                     )}
+                    <div className="sm:col-span-9 space-y-2">
+                      <label className="block text-xs font-semibold text-[#37322D]">
+                        Image du contenu du mois (s’ouvre en popup au clic sur « Découvrir le contenu du mois que tu recevras »)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="px-3 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          <span>Charger un visuel</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleUploadFormulaImage(idx, e)}
+                            className="sr-only"
+                          />
+                        </label>
+                        {Boolean(resolvedImg) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateFormula(idx, {
+                                imageUrl: '',
+                                hideImage: true,
+                                noPopupImage: true,
+                              })
+                            }
+                            className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-[#C83E4D] rounded-lg cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Retirer l’image (mettre en attente)</span>
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="url"
+                        value={resolvedImg}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateFormula(idx, {
+                            imageUrl: val,
+                            hideImage: !val.trim(),
+                            noPopupImage: !val.trim(),
+                          });
+                        }}
+                        placeholder="Ou lien de l’image (https://...) — laisser vide pour afficher « Visuel en attente »"
+                        className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type="url"
-                    value={formula.hideImage ? '' : (formula.imageUrl || '')}
-                    onChange={(e) => updateFormula(idx, { imageUrl: e.target.value, hideImage: false })}
-                    placeholder="Ou lien de l’image (https://...)"
-                    className="w-full px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs"
-                  />
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Champs principaux */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1266,6 +1500,57 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                       updateFormula(idx, { billingNote: e.target.value })
                     }
                     className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Prix achat 1 mois sans abonnement (€) — optionnel
+                  </label>
+                  <input
+                    type="number"
+                    step="0.10"
+                    min="0"
+                    value={
+                      typeof formula.oneMonthPriceCents === 'number' && formula.oneMonthPriceCents > 0
+                        ? (formula.oneMonthPriceCents / 100).toFixed(2)
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      updateFormula(idx, {
+                        oneMonthPriceCents:
+                          Number.isFinite(val) && val > 0 ? Math.round(val * 100) : undefined,
+                      });
+                    }}
+                    placeholder={`Défaut : ${(getMailClubPlanAmountCents(formula, 'fixed_1_month') / 100).toFixed(2)} €`}
+                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Prix pack 3 mois sans abonnement (€) — optionnel
+                  </label>
+                  <input
+                    type="number"
+                    step="0.10"
+                    min="0"
+                    value={
+                      typeof formula.threeMonthsPriceCents === 'number' && formula.threeMonthsPriceCents > 0
+                        ? (formula.threeMonthsPriceCents / 100).toFixed(2)
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      updateFormula(idx, {
+                        threeMonthsPriceCents:
+                          Number.isFinite(val) && val > 0 ? Math.round(val * 100) : undefined,
+                      });
+                    }}
+                    placeholder={`Défaut : ${(getMailClubPlanAmountCents(formula, 'fixed_3_months') / 100).toFixed(2)} €`}
+                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono font-semibold"
                   />
                 </div>
               </div>
@@ -1337,7 +1622,24 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Mode d’abonnement
+                  </label>
+                  <select
+                    value={formula.billingMode || 'sumup_recurring'}
+                    onChange={(e) =>
+                      updateFormula(idx, {
+                        billingMode: e.target.value as 'sumup_recurring' | 'external',
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold"
+                  >
+                    <option value="sumup_recurring">Paiement mensuel SumUp sur le site</option>
+                    <option value="external">Lien externe (Patreon, etc.)</option>
+                  </select>
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#37322D] mb-1">
                     Texte du bouton d’action
@@ -1353,7 +1655,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#37322D] mb-1">
-                    Lien d’abonnement (URL externe)
+                    Lien de secours (si mode externe)
                   </label>
                   <input
                     type="url"
@@ -1451,7 +1753,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                 {isHidden && (
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
                     <EyeOff className="w-3 h-3" />
-                    Masquée / Supprimée
+                    Bloc invisible
                   </span>
                 )}
               </div>
@@ -1461,7 +1763,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             </div>
           </div>
 
-          {/* Action buttons (Monter / Descendre / Supprimer ou Restaurer) */}
+          {/* Action buttons (Monter / Descendre / Rendre invisible ou Rendre visible) */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -1491,17 +1793,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 shadow-2xs transition-colors"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>Restaurer / Réafficher</span>
+                <span>Rendre visible</span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => deleteSection(sectionId)}
-                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-[#C83E4D] border border-rose-200 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                title="Supprimer ou masquer cette section de la page publique"
+                onClick={() => hideSection(sectionId)}
+                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                title="Rendre ce bloc invisible sur la page publique sans perdre ses textes"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Supprimer la section</span>
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Rendre invisible</span>
               </button>
             )}
           </div>
@@ -1511,17 +1813,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         {isHidden ? (
           <div className="p-5 bg-amber-50/40 text-xs text-[#5C534A] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <EyeOff className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Cette section est actuellement <strong>masquée / supprimée</strong> de la page publique. Vos textes restent en mémoire et peuvent être réactivés à tout moment.
+                Ce bloc est actuellement <strong>invisible</strong> pour les visiteurs. Tes textes et réglages sont conservés en mémoire.
               </span>
             </div>
             <button
               type="button"
               onClick={() => restoreSection(sectionId)}
-              className="text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#21463A] hover:underline cursor-pointer"
             >
-              Réactiver cette section →
+              Rendre visible ce bloc →
             </button>
           </div>
         ) : (
@@ -1616,7 +1918,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             </button>
 
             <a
-              href="https://jeux.stickyandkawaii.eu/"
+              href="https://stickyandkawaii.eu/#jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -1655,27 +1957,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           </div>
         )}
 
-        {isAdmin && !editMode && activeHiddenSet.size > 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs font-semibold text-amber-900 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-            <div className="flex items-center gap-2">
-              <EyeOff className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                Mode Admin : {activeHiddenSet.size} section{activeHiddenSet.size > 1 ? 's sont' : ' est'} actuellement masquée{activeHiddenSet.size > 1 ? 's' : ''} sur la page publique.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={startEditing}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer transition-colors"
-            >
-              Gérer les sections →
-            </button>
-          </div>
-        )}
-
         {isAdmin && editMode ? (
           /* ========================================================== */
-          /* ADMIN FULL PAGE EDITOR WITH SECTION REORDER & DELETE       */
+          /* ADMIN FULL PAGE EDITOR WITH SECTION REORDER & VISIBILITY   */
           /* ========================================================== */
           <form onSubmit={handleSave} className="space-y-6">
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
@@ -1684,10 +1968,10 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                   Éditeur de la page · Le Mail Club
                 </p>
                 <h1 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
-                  Personnaliser l'ordre, masquer ou modifier les sections
+                  Personnaliser l’ordre, rendre invisible ou modifier les blocs
                 </h1>
                 <p className="text-xs text-[#5C534A] mt-0.5">
-                  Utilisez les boutons « Monter » / « Descendre » pour réordonner et « Supprimer » pour retirer une section.
+                  Utilise « Monter » / « Descendre » pour réordonner et « Rendre invisible » pour masquer un bloc ou une formule sans rien perdre.
                 </p>
               </div>
 
@@ -1806,16 +2090,16 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                             onClick={() => restoreSection(secId)}
                             className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold cursor-pointer"
                           >
-                            Restaurer
+                            Rendre visible
                           </button>
                         ) : (
                           <button
                             type="button"
-                            onClick={() => deleteSection(secId)}
-                            className="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 text-[#C83E4D] border border-rose-200 rounded text-[10px] font-bold cursor-pointer"
-                            title="Supprimer"
+                            onClick={() => hideSection(secId)}
+                            className="px-2 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded text-[10px] font-bold cursor-pointer"
+                            title="Rendre invisible"
                           >
-                            Supprimer
+                            Masquer
                           </button>
                         )}
                       </div>
@@ -1926,14 +2210,14 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                 </button>
               </div>
 
-              <div className="p-5 sm:p-6 space-y-3">
+              <div className="p-4 sm:p-6 space-y-2.5">
                 <h3
                   id="mailclub-step-modal-title"
-                  className="font-editorial text-xl font-semibold text-[#1E1B18] leading-snug"
+                  className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] leading-snug"
                 >
                   {activeData.principleSteps[activeStepModalIdx].title}
                 </h3>
-                <p className="text-sm text-[#5C534A] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                   {activeData.principleSteps[activeStepModalIdx].description}
                 </p>
               </div>

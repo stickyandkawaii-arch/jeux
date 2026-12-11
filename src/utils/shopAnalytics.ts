@@ -224,12 +224,25 @@ class ShopAnalyticsTracker {
   private flushTimer: number | null = null;
   private isFlushing = false;
   private currentAdminEmail = '';
+  private localTrackingDisabled = false;
 
   public setCurrentUserEmail(email: string) {
     this.currentAdminEmail = (email || '').trim().toLowerCase();
   }
 
+  public setLocalTrackingDisabled(disabled: boolean) {
+    this.localTrackingDisabled = Boolean(disabled);
+    if (this.localTrackingDisabled) {
+      this.pendingIncrements = {};
+      if (this.flushTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(this.flushTimer);
+        this.flushTimer = null;
+      }
+    }
+  }
+
   public canTrackAnalytics(): boolean {
+    if (this.localTrackingDisabled) return false;
     if (typeof window === 'undefined') return false;
     if (isLikelyAutomatedBot()) return false;
     if (this.currentAdminEmail && isAdminEmail(this.currentAdminEmail)) return false;

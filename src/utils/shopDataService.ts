@@ -1,11 +1,18 @@
 import {
+  MailClubFormula,
+  LoyaltyAccount,
+  ShopAnalyticsDailyDoc,
+  ShopCartRecord,
   ShopCompanySettings,
   ShopCustomerProfile,
   ShopEmailTemplateKey,
   ShopNewsletterSubscriber,
   ShopOrder,
+  ShopProductReview,
+  ShopReminderLog,
   ShopReturnCase,
   ShopStoreSettings,
+  ShopSubscription,
   ShopSupportTicket,
 } from '../types';
 import {
@@ -22,57 +29,14 @@ import {
   DEFAULT_EMAIL_TEMPLATES,
   renderEmailTemplate,
 } from '../data/defaultLegalContent';
+import { getActiveSiteTheme } from './siteTheme';
 
-const LS_KEYS = {
-  customers: 'sk_shop_customers_v1',
-  newsletter: 'sk_shop_newsletter_v1',
-  tickets: 'sk_shop_tickets_v1',
-  returns: 'sk_shop_returns_v1',
-};
-
-function readLocal<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocal<T>(key: string, list: T[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(list));
-  } catch {
-    // ignore quota error
-  }
-}
-
-async function fetchCollectionWithFallback<T extends { id: string }>(
+async function fetchCloudCollection<T extends { id: string }>(
   fsCollection: string,
   apiUrl: string,
-  apiListKey: string,
-  lsKey: string
+  apiListKey: string
 ): Promise<T[]> {
   const byId = new Map<string, T>();
-  for (const item of readLocal<T>(lsKey)) {
-    if (item?.id) byId.set(item.id, item);
-  }
-  try {
-    const res = await fetch(apiUrl);
-    if (res.ok) {
-      const data = await res.json();
-      const arr = data?.[apiListKey];
-      if (Array.isArray(arr)) {
-        arr.forEach((it: T) => {
-          if (it?.id) byId.set(it.id, it);
-        });
-      }
-    }
-  } catch {
-    // API fallback optional
-  }
   try {
     const snap = await getDocs(collection(db, fsCollection));
     snap.forEach((d) => {
@@ -82,26 +46,37 @@ async function fetchCollectionWithFallback<T extends { id: string }>(
       }
     });
   } catch {
-    // Non-admin or offline: keep API/local data
+    // Firestore fallback to API
   }
-  const merged = Array.from(byId.values());
-  writeLocal(lsKey, merged);
-  return merged;
+  try {
+    const res = await fetch(apiUrl);
+    if (res.ok) {
+      const data = await res.json();
+      const arr = data?.[apiListKey];
+      if (Array.isArray(arr)) {
+        arr.forEach((it: T) => {
+          if (!it?.id) return;
+          const existing = byId.get(it.id) as any;
+          const incomingUpdated = Number((it as any).updatedAt || 0);
+          const existingUpdated = Number(existing?.updatedAt || 0);
+          if (!existing || incomingUpdated >= existingUpdated) {
+            byId.set(it.id, it);
+          }
+        });
+      }
+    }
+  } catch {
+    // API optional
+  }
+  return Array.from(byId.values());
 }
 
-async function upsertRecord<T extends { id: string }>(
+async function upsertCloudRecord<T extends { id: string }>(
   fsCollection: string,
   apiUrl: string,
   apiItemKey: string,
-  lsKey: string,
   item: T
 ): Promise<void> {
-  const existing = readLocal<T>(lsKey);
-  const next = existing.some((x) => x.id === item.id)
-    ? existing.map((x) => (x.id === item.id ? item : x))
-    : [item, ...existing];
-  writeLocal(lsKey, next);
-
   await Promise.allSettled([
     setDoc(doc(db, fsCollection, item.id), item, { merge: true }),
     fetch(apiUrl, {
@@ -112,17 +87,11 @@ async function upsertRecord<T extends { id: string }>(
   ]);
 }
 
-async function deleteRecord(
+async function deleteCloudRecord(
   fsCollection: string,
   apiUrl: string,
-  lsKey: string,
   id: string
 ): Promise<void> {
-  const existing = readLocal<{ id: string }>(lsKey);
-  writeLocal(
-    lsKey,
-    existing.filter((x) => x.id !== id)
-  );
   await Promise.allSettled([
     deleteDoc(doc(db, fsCollection, id)),
     fetch(`${apiUrl}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -130,65 +99,119 @@ async function deleteRecord(
 }
 
 export const loadShopCustomers = () =>
-  fetchCollectionWithFallback<ShopCustomerProfile>(
+  fetchCloudCollection<ShopCustomerProfile>(
     'shop_customers',
     '/api/shop/customers',
-    'customers',
-    LS_KEYS.customers
+    'customers'
   );
 
 export const saveShopCustomer = (customer: ShopCustomerProfile) =>
-  upsertRecord('shop_customers', '/api/shop/customers', 'customer', LS_KEYS.customers, customer);
+  upsertCloudRecord('shop_customers', '/api/shop/customers', 'customer', customer);
+
+export const deleteShopCustomer = (id: string) =>
+  deleteCloudRecord('shop_customers', '/api/shop/customers', id);
+
+export const loadShopCarts = () =>
+  fetchCloudCollection<ShopCartRecord>('shop_carts', '/api/shop/carts', 'carts');
+
+export const saveShopCart = (cart: ShopCartRecord) =>
+  upsertCloudRecord('shop_carts', '/api/shop/carts', 'cart', cart);
+
+export const deleteShopCart = (id: string) =>
+  deleteCloudRecord('shop_carts', '/api/shop/carts', id);
+
+export const deleteShopNewsletterSubscriber = (id: string) =>
+  deleteCloudRecord('shop_newsletter', '/api/shop/newsletter', id);
+
+export const loadShopReminderLogs = () =>
+  fetchCloudCollection<ShopReminderLog>('shop_reminders', '/api/shop/reminders', 'reminderLogs');
+
+export const saveShopReminderLog = (log: ShopReminderLog) =>
+  upsertCloudRecord('shop_reminders', '/api/shop/reminders', 'reminderLog', log);
+
+export const loadShopAnalyticsDaily = () =>
+  fetchCloudCollection<ShopAnalyticsDailyDoc>('shop_analytics_daily', '/api/shop/analytics', 'analytics');
+
+export const saveShopAnalyticsDaily = (docItem: ShopAnalyticsDailyDoc) =>
+  upsertCloudRecord('shop_analytics_daily', '/api/shop/analytics', 'analyticsDoc', docItem);
 
 export const loadShopNewsletter = () =>
-  fetchCollectionWithFallback<ShopNewsletterSubscriber>(
+  fetchCloudCollection<ShopNewsletterSubscriber>(
     'shop_newsletter',
     '/api/shop/newsletter',
-    'subscribers',
-    LS_KEYS.newsletter
+    'subscribers'
   );
 
-export const saveShopNewsletterSubscriber = async (sub: ShopNewsletterSubscriber) => {
-  await upsertRecord('shop_newsletter', '/api/shop/newsletter', 'subscriber', LS_KEYS.newsletter, sub);
+export const saveShopNewsletterSubscriber = async (
+  sub: ShopNewsletterSubscriber
+): Promise<{ synced: boolean; warning?: string }> => {
+  const normalizedSub: ShopNewsletterSubscriber = {
+    ...sub,
+    consentedAt: sub.consentedAt || (sub as any).consentAt || Date.now(),
+    consentText:
+      sub.consentText ||
+      (sub as any).consentProof ||
+      'Inscription explicite à la newsletter Sticky & Kawaii',
+    updatedAt: Date.now(),
+  };
+  await upsertCloudRecord(
+    'shop_newsletter',
+    '/api/shop/newsletter',
+    'subscriber',
+    normalizedSub
+  );
   try {
-    await fetch('/api/shop/newsletter-sync', {
+    const res = await fetch('/api/shop/newsletter-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: sub.email,
-        firstName: sub.firstName || '',
-        unsubscribed: sub.status === 'unsubscribed',
+        email: normalizedSub.email,
+        firstName: normalizedSub.firstName || '',
+        unsubscribed: normalizedSub.status === 'unsubscribed',
       }),
     });
-  } catch {
-    // non-blocking Brevo sync
+    const data = await res.json().catch(() => ({}));
+    if (data?.synced) {
+      const syncedSub: ShopNewsletterSubscriber = {
+        ...normalizedSub,
+        brevoSyncedAt: Date.now(),
+      };
+      await upsertCloudRecord(
+        'shop_newsletter',
+        '/api/shop/newsletter',
+        'subscriber',
+        syncedSub
+      );
+      return { synced: true };
+    }
+    return { synced: false, warning: data?.warning };
+  } catch (err: any) {
+    return { synced: false, warning: err?.message };
   }
 };
 
 export const loadShopTickets = () =>
-  fetchCollectionWithFallback<ShopSupportTicket>(
+  fetchCloudCollection<ShopSupportTicket>(
     'shop_support_tickets',
     '/api/shop/tickets',
-    'tickets',
-    LS_KEYS.tickets
+    'tickets'
   );
 
 export const saveShopTicket = (ticket: ShopSupportTicket) =>
-  upsertRecord('shop_support_tickets', '/api/shop/tickets', 'ticket', LS_KEYS.tickets, ticket);
+  upsertCloudRecord('shop_support_tickets', '/api/shop/tickets', 'ticket', ticket);
 
 export const deleteShopTicket = (id: string) =>
-  deleteRecord('shop_support_tickets', '/api/shop/tickets', LS_KEYS.tickets, id);
+  deleteCloudRecord('shop_support_tickets', '/api/shop/tickets', id);
 
 export const loadShopReturnCases = () =>
-  fetchCollectionWithFallback<ShopReturnCase>(
+  fetchCloudCollection<ShopReturnCase>(
     'shop_return_cases',
     '/api/shop/returns',
-    'returns',
-    LS_KEYS.returns
+    'returns'
   );
 
 export const saveShopReturnCase = (rc: ShopReturnCase) =>
-  upsertRecord('shop_return_cases', '/api/shop/returns', 'returnCase', LS_KEYS.returns, rc);
+  upsertCloudRecord('shop_return_cases', '/api/shop/returns', 'returnCase', rc);
 
 export function getEffectiveCompanySettings(settings?: ShopStoreSettings): ShopCompanySettings {
   const custom = settings?.companySettings;
@@ -215,7 +238,8 @@ export async function sendShopTemplateEmail(params: {
   if (!tpl || tpl.enabled === false) {
     return { sent: false, provider: 'disabled' };
   }
-  const rendered = renderEmailTemplate(tpl, params.variables, Boolean(params.isTest));
+  const activeTheme = getActiveSiteTheme(params.settings?.siteTheme);
+  const rendered = renderEmailTemplate(tpl, params.variables, Boolean(params.isTest), activeTheme);
   try {
     const res = await fetch('/api/shop/send-email', {
       method: 'POST',
@@ -224,14 +248,17 @@ export async function sendShopTemplateEmail(params: {
         to: params.to,
         subject: rendered.subject,
         text: rendered.text,
+        html: rendered.html,
+        siteTheme: activeTheme,
+        isTest: Boolean(params.isTest),
         replyTo: params.replyTo || company.contactEmail || undefined,
       }),
     });
     const data = await res.json().catch(() => ({}));
     return {
-      sent: Boolean(data?.sent),
+      sent: Boolean(data?.sent || data?.delivered),
       provider: data?.provider,
-      error: data?.error,
+      error: data?.error || data?.reason,
     };
   } catch (err: any) {
     return { sent: false, error: err?.message || 'Erreur réseau' };
@@ -275,3 +302,115 @@ export function buildOrderEmailVariables(order: ShopOrder, extra?: Record<string
     ...(extra || {}),
   };
 }
+
+export function parseFormulaPriceCents(formula: Pick<MailClubFormula, 'priceCents' | 'priceLabel'>): number {
+  if (typeof formula.priceCents === 'number' && Number.isFinite(formula.priceCents) && formula.priceCents > 0) {
+    return Math.round(formula.priceCents);
+  }
+  const match = String(formula.priceLabel || '').replace(',', '.').match(/(\d+(?:\.\d{1,2})?)/);
+  if (!match) return 900;
+  const parsed = Math.round(parseFloat(match[1]) * 100);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 900;
+}
+
+export const loadShopSubscriptions = () =>
+  fetchCloudCollection<ShopSubscription>(
+    'shop_subscriptions',
+    '/api/shop/subscriptions',
+    'subscriptions'
+  );
+
+export const saveShopSubscription = (subscription: ShopSubscription) =>
+  upsertCloudRecord(
+    'shop_subscriptions',
+    '/api/shop/subscriptions',
+    'subscription',
+    subscription
+  );
+
+export const deleteShopSubscription = (id: string) =>
+  deleteCloudRecord('shop_subscriptions', '/api/shop/subscriptions', id);
+
+export function buildSubscriptionEmailVariables(
+  subscription: ShopSubscription,
+  extra?: Record<string, string>
+): Record<string, string> {
+  const fmt = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+  const address = [
+    subscription.customer.fullName,
+    subscription.customer.addressLine1,
+    subscription.customer.addressLine2,
+    `${subscription.customer.postalCode} ${subscription.customer.city} (${subscription.customer.countryCode})`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const fullName = subscription.customer.fullName || 'Abonné(e)';
+  const firstName = fullName.split(' ')[0] || fullName;
+  const nextDate = subscription.nextBillingAt
+    ? new Date(subscription.nextBillingAt).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      })
+    : 'Prochain mois';
+
+  const endMonthInfo = subscription.endMonthLabel
+    ? `${subscription.endMonthLabel}${subscription.endIssueNumber ? ` (N° ${subscription.endIssueNumber})` : ''}`
+    : subscription.startMonthLabel
+    ? `${subscription.startMonthLabel}${subscription.startIssueNumber ? ` (N° ${subscription.startIssueNumber})` : ''}`
+    : nextDate;
+
+  return {
+    prenom: firstName,
+    nom_client: fullName,
+    email_client: subscription.customerEmail || subscription.customer.email || '',
+    numero_abonnement: subscription.subscriptionNumber,
+    formule: subscription.formulaName,
+    montant_mensuel: fmt(subscription.amountCents),
+    prochain_prelevement: nextDate,
+    fin_droit_mail_club: endMonthInfo,
+    adresse: address,
+    adresse_livraison: address,
+    motif_echec: subscription.lastError || 'Carte refusée ou expirée',
+    ...(extra || {}),
+  };
+}
+
+export const loadShopLoyaltyAccounts = () =>
+  fetchCloudCollection<LoyaltyAccount>(
+    'shop_loyalty',
+    '/api/shop/loyalty',
+    'loyaltyAccounts'
+  );
+
+export const saveShopLoyaltyAccount = (account: LoyaltyAccount) =>
+  upsertCloudRecord(
+    'shop_loyalty',
+    '/api/shop/loyalty',
+    'loyaltyAccount',
+    account
+  );
+
+export const deleteShopLoyaltyAccount = (id: string) =>
+  deleteCloudRecord('shop_loyalty', '/api/shop/loyalty', id);
+
+export const loadShopReviews = () =>
+  fetchCloudCollection<ShopProductReview>(
+    'shop_reviews',
+    '/api/shop/reviews',
+    'reviews'
+  );
+
+export const saveShopReview = (review: ShopProductReview) =>
+  upsertCloudRecord(
+    'shop_reviews',
+    '/api/shop/reviews',
+    'review',
+    review
+  );
+
+export const deleteShopReview = (id: string) =>
+  deleteCloudRecord('shop_reviews', '/api/shop/reviews', id);
+
+
+

@@ -24,7 +24,9 @@ import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
+  ChaletAwningStrip,
   FestivePineGarland,
+  HollySprigCorner,
 } from './common/ChristmasThemeDecor';
 import { getGameCategory } from '../utils/categoriesAndUrls';
 
@@ -349,22 +351,31 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10 space-y-8">
-        {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY */}
-        <section className="bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 flex-1 min-w-0">
-            <p className="text-xs font-semibold text-[#C83E4D]">
-              {isSubscriber
-                ? 'Membre Mail Club Sticky · Accès intégral actif'
-                : 'Compte joueur · Jeux publics & codes courrier'}
-            </p>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E1B18]">
-              Bonjour{subscriber?.firstName ? `, ${subscriber.firstName}` : ''} !
-            </h1>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              {isSubscriber
-                ? 'Tous les jeux secrets du Mail Club Sticky sont débloqués sur ton compte. Retrouve tes favoris et tes meilleurs scores ci-dessous.'
-                : 'Joue librement aux jeux publics, ou débloque les créations exclusives avec les codes de tes courriers ou en rejoignant le Mail Club Sticky.'}
-            </p>
+        {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY — CHALET DE NOËL */}
+        <section className="relative bg-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
+          <ChaletAwningStrip />
+          <div className="-mt-1">
+            <FestivePineGarland />
+          </div>
+          <HollySprigCorner className="top-24 right-4 opacity-85" />
+          <div className="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-white">
+            <div className="space-y-2 flex-1 min-w-0 pr-12">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
+                <span>🎄</span>
+                <span>
+                  {isSubscriber
+                    ? 'Membre Mail Club Sticky · Accès intégral actif'
+                    : 'Chalet de Noël · Jeux publics & codes courrier'}
+                </span>
+              </span>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D3B31]">
+                Bonjour{subscriber?.firstName ? `, ${subscriber.firstName}` : ''} !
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                {isSubscriber
+                  ? 'Tous les jeux secrets du Mail Club Sticky sont débloqués sur ton compte. Retrouve tes favoris et tes meilleurs scores ci-dessous.'
+                  : 'Joue librement aux jeux publics, ou débloque les créations exclusives avec les codes de tes courriers ou en rejoignant le Mail Club Sticky.'}
+              </p>
 
             {!isSubscriber && (
               <div className="pt-1 flex flex-wrap items-center gap-2.5">
@@ -404,12 +415,13 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
               </div>
               <div className="text-[11px] text-[#5C534A] font-medium">Parties</div>
             </div>
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3 text-center">
-              <div className="text-lg sm:text-xl font-semibold text-[#1E1B18] tabular-nums">
+            <div className="bg-white border border-[#C99A3B]/45 rounded-xl px-4 py-3 text-center">
+              <div className="text-lg sm:text-xl font-semibold text-[#1D3B31] tabular-nums">
                 {favorites.length}
               </div>
               <div className="text-[11px] text-[#5C534A] font-medium">Favoris</div>
             </div>
+          </div>
           </div>
         </section>
 

@@ -88,10 +88,296 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-async function sendEmailViaBrevo(env, { to, subject, text, replyTo }) {
+function getWorkerEmailThemeTokens(siteTheme) {
+  if (siteTheme === 'classique') {
+    return {
+      pageBg: '#F6F2FB',
+      cardBg: '#FFFDF9',
+      borderColor: '#5D3B82',
+      accentColor: '#8A5EB0',
+      accentBorderColor: '#694191',
+      primaryTextColor: '#5D3B82',
+      bodyTextColor: '#2E233A',
+      mutedTextColor: '#6C5E7E',
+      trimGoldColor: '#B896D8',
+      awningColors: ['#8A5EB0', '#FFFDF9', '#5D3B82', '#F4EDFA'],
+      badgeBg: '#F4EDFA',
+      badgeBorder: '#D8C5ED',
+      badgeText: '#734998',
+      bulletsBg: '#F8F4FC',
+      bulletsBorder: '#E0D2F0',
+      kvBg: '#F4EFFA',
+      kvBorder: '#D4C2EA',
+      dividerDashed: '#DFD1EF',
+      signatureBg: '#F8F4FC',
+      signatureBorder: '#D5C2EA',
+      signatureLine: '🌸 Préparé à la main avec amour dans mon atelier 🌸',
+      footerBg: '#5D3B82',
+      footerAccentText: '#EFE3FA',
+      footerMutedText: '#DECFF0',
+    };
+  }
+  if (siteTheme === 'hiver') {
+    return {
+      pageBg: '#EDF5FA',
+      cardBg: '#FFFFFF',
+      borderColor: '#2B5B7A',
+      accentColor: '#4E82A6',
+      accentBorderColor: '#366586',
+      primaryTextColor: '#2B5B7A',
+      bodyTextColor: '#1E2C36',
+      mutedTextColor: '#5B6F7E',
+      trimGoldColor: '#8BB8D4',
+      awningColors: ['#4E82A6', '#FFFFFF', '#2B5B7A', '#EBF4FA'],
+      badgeBg: '#EBF4FA',
+      badgeBorder: '#BDD7E8',
+      badgeText: '#2B5B7A',
+      bulletsBg: '#F2F8FC',
+      bulletsBorder: '#CBDCE8',
+      kvBg: '#ECF4FA',
+      kvBorder: '#C1D8E8',
+      dividerDashed: '#CBDCE8',
+      signatureBg: '#F2F8FC',
+      signatureBorder: '#BFD5E5',
+      signatureLine: '❄️ Préparé à la main avec soin dans mon atelier ❄️',
+      footerBg: '#2B5B7A',
+      footerAccentText: '#DFF0FA',
+      footerMutedText: '#C6DFEE',
+    };
+  }
+  return {
+    pageBg: '#FAF4EC',
+    cardBg: '#FFFDF9',
+    borderColor: '#1D3B31',
+    accentColor: '#B82E3D',
+    accentBorderColor: '#8E1F2C',
+    primaryTextColor: '#1D3B31',
+    bodyTextColor: '#2C221E',
+    mutedTextColor: '#6E6258',
+    trimGoldColor: '#D4AF37',
+    awningColors: ['#B82E3D', '#FFFDF9', '#1D3B31', '#FFFDF9'],
+    badgeBg: '#FDF2F3',
+    badgeBorder: '#F3C6CB',
+    badgeText: '#B82E3D',
+    bulletsBg: '#FAF4EC',
+    bulletsBorder: '#E6D7C3',
+    kvBg: '#F4F8F6',
+    kvBorder: '#C8DDD4',
+    dividerDashed: '#E6D7C3',
+    signatureBg: '#FAF4EC',
+    signatureBorder: '#D8C7B2',
+    signatureLine: '🎄 Préparé à la main avec amour dans mon atelier 🎄',
+    footerBg: '#1D3B31',
+    footerAccentText: '#F8E7B9',
+    footerMutedText: '#C8DDD4',
+  };
+}
+
+function formatWorkerEmailInline(rawLine, accentColor = '#B82E3D', primaryTextColor = '#1D3B31') {
+  const escaped = escapeHtml(rawLine);
+  const withLinks = escaped.replace(
+    /(https?:\/\/[^\s<]+)/gi,
+    (url) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:${accentColor};font-weight:bold;text-decoration:underline;word-break:break-all;">${url}</a>`
+  );
+  return withLinks.replace(
+    /^([A-Za-zÀ-ÖØ-öø-ÿ0-9’'°\s-]{2,34}\s*:)\s*/,
+    `<strong style="color:${primaryTextColor};">$1</strong> `
+  );
+}
+
+function buildWorkerBrandedEmailHtml({ subject, bodyText, siteTheme }) {
+  const tokens = getWorkerEmailThemeTokens(siteTheme);
+  const isTest =
+    /^\[TEST\]/i.test(subject || '') || /^\[COMMANDE DE TEST/i.test(bodyText || '');
+  const cleanBody = String(bodyText || '')
+    .replace(/^\[COMMANDE DE TEST[^\]]*\]\s*/i, '')
+    .trim();
+  const title = String(subject || 'Sticky & Kawaii')
+    .replace(/^\[TEST\]\s*/i, '')
+    .replace(/\s*·\s*Sticky & Kawaii$/i, '');
+  const logoSrc = 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg';
+
+  const blocks = cleanBody
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const renderedBlocksHtml = blocks
+    .map((block) => {
+      const lines = block
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) return '';
+
+      const hasBullets = lines.some((l) => /^[-•*]\s+/.test(l) || /^\d+\.\s+/.test(l));
+      const keyValueCount = lines.filter((l) =>
+        /^[A-Za-zÀ-ÖØ-öø-ÿ0-9’'°\s-]{2,34}\s*:\s*\S+/.test(l)
+      ).length;
+
+      if (hasBullets) {
+        const introLines = [];
+        const listLines = [];
+        lines.forEach((l) => {
+          if (/^[-•*]\s+/.test(l) || /^\d+\.\s+/.test(l)) {
+            listLines.push(l.replace(/^[-•*]\s+/, ''));
+          } else {
+            introLines.push(l);
+          }
+        });
+        return `
+          <div style="margin:16px 0;background-color:${tokens.bulletsBg};border:1px solid ${tokens.bulletsBorder};border-left:4px solid ${tokens.accentColor};border-radius:14px;padding:14px 18px;">
+            ${introLines
+              .map(
+                (il) =>
+                  `<p style="margin:0 0 8px 0;font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:0.05em;color:${tokens.primaryTextColor};">${formatWorkerEmailInline(
+                    il,
+                    tokens.accentColor,
+                    tokens.primaryTextColor
+                  )}</p>`
+              )
+              .join('')}
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+              ${listLines
+                .map(
+                  (li) => `
+                <tr>
+                  <td valign="top" width="20" style="padding:4px 0;color:${tokens.accentColor};font-weight:bold;font-size:14px;">✦</td>
+                  <td valign="top" style="padding:4px 0;font-size:14px;line-height:1.55;color:${tokens.bodyTextColor};">${formatWorkerEmailInline(
+                    li,
+                    tokens.accentColor,
+                    tokens.primaryTextColor
+                  )}</td>
+                </tr>`
+                )
+                .join('')}
+            </table>
+          </div>
+        `;
+      }
+
+      if (keyValueCount >= 2 || (lines.length >= 2 && keyValueCount >= 1 && lines[0].endsWith(':'))) {
+        return `
+          <div style="margin:16px 0;background-color:${tokens.kvBg};border:1px solid ${tokens.kvBorder};border-left:4px solid ${tokens.borderColor};border-radius:14px;padding:14px 18px;">
+            ${lines
+              .map(
+                (l) =>
+                  `<div style="margin:0 0 6px 0;font-size:14px;line-height:1.6;color:${tokens.bodyTextColor};">${formatWorkerEmailInline(
+                    l,
+                    tokens.accentColor,
+                    tokens.primaryTextColor
+                  )}</div>`
+              )
+              .join('')}
+          </div>
+        `;
+      }
+
+      return `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.7;color:${tokens.bodyTextColor};">${lines
+        .map((l) => formatWorkerEmailInline(l, tokens.accentColor, tokens.primaryTextColor))
+        .join('<br/>')}</p>`;
+    })
+    .join('');
+
+  const awningCells = Array.from({ length: 16 })
+    .map(
+      (_, i) =>
+        `<td width="6.25%" height="16" style="background-color:${
+          tokens.awningColors[i % tokens.awningColors.length]
+        };font-size:0;line-height:0;">&nbsp;</td>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${tokens.pageBg};font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${tokens.bodyTextColor};">
+  <div style="background-color:${tokens.pageBg};padding:24px 12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${tokens.cardBg};border:2px solid ${tokens.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.10);">
+      <tr>
+        <td style="padding:0;">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>${awningCells}</tr>
+          </table>
+          <div style="height:4px;background-color:${tokens.trimGoldColor};font-size:0;line-height:0;">&nbsp;</div>
+        </td>
+      </tr>
+      ${
+        isTest
+          ? `<tr>
+        <td style="background-color:#FEF3C7;border-bottom:1px solid #F59E0B;padding:10px 18px;text-align:center;font-size:12px;font-weight:bold;color:#92400E;letter-spacing:0.04em;">
+          🧪 COMMANDE DE TEST — AUCUN DÉBIT BANCAIRE NI EXPÉDITION RÉELLE
+        </td>
+      </tr>`
+          : ''
+      }
+      <tr>
+        <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
+          <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
+            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" style="max-width:230px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
+          </a>
+          <div style="margin-top:14px;">
+            <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.07em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
+              ✨ Atelier Sticky &amp; Kawaii
+            </span>
+          </div>
+          <h1 style="margin:12px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:1.3;color:${tokens.primaryTextColor};font-weight:bold;">
+            ${escapeHtml(title)}
+          </h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 28px 18px 28px;background-color:${tokens.cardBg};">
+          ${renderedBlocksHtml}
+          <div style="text-align:center;margin:26px 0 18px 0;">
+            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};box-shadow:0 4px 12px rgba(0,0,0,0.14);">
+              🌸 Visiter la boutique Sticky &amp; Kawaii
+            </a>
+          </div>
+          <div style="margin-top:22px;padding:14px 18px;background-color:${tokens.signatureBg};border:1px dashed ${tokens.signatureBorder};border-radius:14px;text-align:center;">
+            <p style="margin:0 0 4px 0;font-size:13px;font-weight:bold;color:${tokens.primaryTextColor};">
+              ${tokens.signatureLine}
+            </p>
+            <p style="margin:0;font-size:12px;color:${tokens.mutedTextColor};">
+              Papeterie illustrée, stickers originaux, cartes postales &amp; créations kawaii · <strong>Sticky &amp; Kawaii</strong>
+            </p>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="background-color:${tokens.footerBg};color:#FFFDF9;padding:18px 24px;text-align:center;border-top:3px solid ${tokens.trimGoldColor};">
+          <p style="margin:0 0 8px 0;font-size:12px;font-weight:bold;letter-spacing:0.04em;color:${tokens.footerAccentText};">
+            STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
+          </p>
+          <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;">
+            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
+          </p>
+          <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
+            © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+async function sendEmailViaBrevo(env, { to, subject, text, html, replyTo, siteTheme }) {
   const brevoKey = (env.BREVO_API_KEY || '').trim();
   if (!brevoKey || !to) {
-    return { delivered: false, reason: 'BREVO_NOT_CONFIGURED' };
+    return { sent: false, delivered: false, reason: 'BREVO_NOT_CONFIGURED' };
   }
   const senderEmail = (env.MAIL_FROM_EMAIL || 'contact@stickyandkawaii.eu').trim();
   const senderName = (env.MAIL_FROM_NAME || 'Boutique Sticky & Kawaii').trim();
@@ -100,13 +386,17 @@ async function sendEmailViaBrevo(env, { to, subject, text, replyTo }) {
     .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
     .map((email) => ({ email }));
   if (recipients.length === 0) {
-    return { delivered: false, reason: 'INVALID_RECIPIENT' };
+    return { sent: false, delivered: false, reason: 'INVALID_RECIPIENT' };
   }
 
-  const htmlContent = `<div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 16px; background: #FAF7F2; color: #1E1B18; line-height: 1.6;">
-    <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 12px 0;">Sticky &amp; Kawaii</p>
-    <div style="background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 12px; padding: 18px; white-space: pre-wrap; font-size: 14px;">${escapeHtml(text).replace(/\n/g, '<br />')}</div>
-  </div>`;
+  const baseHtml =
+    html && String(html).trim()
+      ? String(html)
+      : buildWorkerBrandedEmailHtml({ subject, bodyText: text, siteTheme });
+  const htmlContent = baseHtml.replace(
+    /src="\/assets\/sticky-kawaii-logo\.jpg"/g,
+    'src="https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg"'
+  );
 
   const payload = {
     sender: { name: senderName, email: senderEmail },
@@ -130,9 +420,9 @@ async function sendEmailViaBrevo(env, { to, subject, text, replyTo }) {
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    return { delivered: false, reason: `BREVO_HTTP_${res.status}`, detail: errText.slice(0, 300) };
+    return { sent: false, delivered: false, reason: `BREVO_HTTP_${res.status}`, detail: errText.slice(0, 300) };
   }
-  return { delivered: true, provider: 'brevo' };
+  return { sent: true, delivered: true, provider: 'brevo' };
 }
 
 function extractSumupProductsFromHtml(html, sourceUrl) {
@@ -505,6 +795,332 @@ export default {
       }
     }
 
+    // 4B. SumUp Mail Club Recurring Subscriptions (Setup / Verify / Renewal / Cancel)
+    if (url.pathname === '/api/sumup/subscription/setup' && request.method === 'POST') {
+      try {
+        const cfg = resolveSumupMode(env);
+        if (cfg.mode === 'blocked') {
+          return jsonResponse(
+            {
+              success: false,
+              code: 'PAYMENT_BLOCKED',
+              error: cfg.blockReason || 'Configuration SumUp invalide. Paiement bloqué par sécurité.',
+            },
+            503
+          );
+        }
+
+        const body = await request.json();
+        const amountCents = Number(body?.amountCents);
+        const customer = body?.customer || {};
+        const email = String(customer.email || '').trim().toLowerCase();
+        const fullName = String(customer.fullName || '').trim();
+        if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents > 1000000) {
+          return jsonResponse({ success: false, error: 'Montant mensuel invalide.' }, 400);
+        }
+        if (!email || !email.includes('@') || !fullName) {
+          return jsonResponse({ success: false, error: 'Nom complet et e-mail valides requis.' }, 400);
+        }
+
+        const subscriptionNumber = String(body?.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+        const safeEmailSlug = email.replace(/[^a-z0-9]/g, '_').slice(0, 28);
+        const sumupCustomerId = String(body?.sumupCustomerId || `cus_${safeEmailSlug}_${Date.now().toString(36)}`).slice(0, 60);
+        const checkoutReference = `${subscriptionNumber}-INIT`.slice(0, 90);
+
+        if (cfg.mode === 'sandbox_simulator') {
+          const testCheckoutId = `chk_sub_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+          return jsonResponse({
+            success: true,
+            mode: 'sandbox_simulator',
+            testMode: true,
+            safeTestGuaranteed: true,
+            isOfficialApi: false,
+            sumupCustomerId: `cus_test_${safeEmailSlug}`,
+            checkoutId: testCheckoutId,
+            checkoutReference,
+            status: 'PENDING',
+          });
+        }
+
+        const nameParts = fullName.split(/\s+/);
+        const firstName = nameParts[0] || fullName;
+        const lastName = nameParts.slice(1).join(' ') || firstName;
+        const custRes = await fetch('https://api.sumup.com/v0.1/customers', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfg.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            customer_id: sumupCustomerId,
+            personal_details: {
+              first_name: firstName,
+              last_name: lastName,
+              email,
+              phone: String(customer.phone || '').trim() || undefined,
+              address: {
+                country: String(customer.countryCode || 'FR').slice(0, 2).toUpperCase(),
+                postal_code: String(customer.postalCode || '').trim(),
+                city: String(customer.city || '').trim(),
+                line_1: String(customer.addressLine1 || '').trim(),
+              },
+            },
+          }),
+        });
+        if (!custRes.ok && custRes.status !== 409) {
+          const errCust = await custRes.json().catch(() => ({}));
+          return jsonResponse(
+            {
+              success: false,
+              error: errCust?.message || errCust?.error_message || 'Erreur création client SumUp.',
+            },
+            custRes.status || 502
+          );
+        }
+
+        const chkRes = await fetch('https://api.sumup.com/v0.1/checkouts', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfg.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            checkout_reference: checkoutReference,
+            amount: Number((amountCents / 100).toFixed(2)),
+            currency: String(body?.currency || cfg.currency || 'EUR').toUpperCase().slice(0, 3),
+            merchant_code: cfg.merchantCode,
+            description: String(
+              body?.description || `Abonnement Mail Club ${body?.formulaName || ''} (${subscriptionNumber})`
+            ).slice(0, 250),
+            customer_id: sumupCustomerId,
+            purpose: 'SETUP_RECURRING_PAYMENT',
+          }),
+        });
+        const chkData = await chkRes.json().catch(() => ({}));
+        if (!chkRes.ok || !chkData?.id) {
+          return jsonResponse(
+            {
+              success: false,
+              error: chkData?.message || chkData?.error_message || 'Erreur création checkout récurrent SumUp.',
+            },
+            chkRes.status || 502
+          );
+        }
+
+        return jsonResponse({
+          success: true,
+          mode: cfg.mode,
+          testMode: cfg.testMode,
+          safeTestGuaranteed: cfg.safeTestGuaranteed,
+          isOfficialApi: true,
+          sumupCustomerId,
+          checkoutId: chkData.id,
+          checkoutReference: chkData.checkout_reference || checkoutReference,
+          status: chkData.status || 'PENDING',
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur setup abonnement.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/sumup/subscription/verify' && request.method === 'POST') {
+      try {
+        const cfg = resolveSumupMode(env);
+        const body = await request.json();
+        const checkoutId = String(body?.checkoutId || '').trim();
+        const sumupCustomerId = String(body?.sumupCustomerId || '').trim();
+        const simulatedOutcome = String(body?.simulatedOutcome || 'PAID').toUpperCase();
+        if (!checkoutId) {
+          return jsonResponse({ success: false, error: 'checkoutId manquant.' }, 400);
+        }
+
+        const isSimulated = checkoutId.startsWith('chk_sub_test_');
+        if (isSimulated) {
+          if (!cfg.testMode) {
+            return jsonResponse({ success: false, error: 'Simulations désactivées hors mode test.' }, 403);
+          }
+          if (simulatedOutcome === 'FAILED' || simulatedOutcome === 'CANCELLED') {
+            return jsonResponse({ success: true, paid: false, status: simulatedOutcome, isTest: true });
+          }
+          return jsonResponse({
+            success: true,
+            paid: true,
+            status: 'PAID',
+            isTest: true,
+            sumupCustomerId,
+            sumupPaymentToken: `tok_test_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            cardBrand: 'VISA',
+            cardLast4: '4242',
+            transactionId: `tx_sub_test_${Date.now()}`,
+            transactionCode: `TEST-ABO-${Math.floor(Math.random() * 90000 + 10000)}`,
+          });
+        }
+
+        if (!cfg.apiKey) {
+          return jsonResponse({ success: false, error: 'Clé API SumUp manquante.' }, 503);
+        }
+        const chkRes = await fetch(`https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`, {
+          headers: { Authorization: `Bearer ${cfg.apiKey}` },
+        });
+        const chkData = await chkRes.json().catch(() => ({}));
+        if (!chkRes.ok) {
+          return jsonResponse({ success: false, error: chkData?.message || 'Erreur vérification SumUp.' }, chkRes.status || 502);
+        }
+        if (String(chkData?.status || '').toUpperCase() !== 'PAID') {
+          return jsonResponse({ success: true, paid: false, status: chkData?.status || 'PENDING', isTest: cfg.testMode });
+        }
+        const firstTx = Array.isArray(chkData?.transactions)
+          ? chkData.transactions.find((t) => String(t?.status).toUpperCase() === 'SUCCESSFUL') || chkData.transactions[0]
+          : null;
+
+        let token = '';
+        let cardBrand = '';
+        let cardLast4 = '';
+        if (sumupCustomerId) {
+          const instRes = await fetch(
+            `https://api.sumup.com/v0.1/customers/${encodeURIComponent(sumupCustomerId)}/payment-instruments`,
+            { headers: { Authorization: `Bearer ${cfg.apiKey}` } }
+          );
+          if (instRes.ok) {
+            const instruments = await instRes.json().catch(() => []);
+            const list = Array.isArray(instruments) ? instruments : instruments?.items || [];
+            const activeCard = list.find((pi) => pi?.active !== false && pi?.token) || list[0];
+            if (activeCard) {
+              token = String(activeCard.token || '');
+              cardBrand = String(activeCard?.card?.type || 'CARTE');
+              cardLast4 = String(activeCard?.card?.last_4_digits || '');
+            }
+          }
+        }
+
+        return jsonResponse({
+          success: true,
+          paid: true,
+          status: 'PAID',
+          isTest: cfg.testMode,
+          sumupCustomerId,
+          sumupPaymentToken: token,
+          cardBrand,
+          cardLast4,
+          transactionId: firstTx?.id || chkData?.transaction_id || null,
+          transactionCode: firstTx?.transaction_code || chkData?.transaction_code || null,
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur vérification abonnement.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/sumup/subscription/charge-renewal' && request.method === 'POST') {
+      try {
+        const cfg = resolveSumupMode(env);
+        const body = await request.json();
+        const sub = body?.subscription;
+        if (!sub || !sub.sumupCustomerId || !sub.sumupPaymentToken) {
+          return jsonResponse({ success: false, error: 'Données et jeton SumUp requis.' }, 400);
+        }
+        const isTest = Boolean(sub.isTest) || String(sub.sumupPaymentToken).startsWith('tok_test_');
+        const now = Date.now();
+        let paid = false;
+        let checkoutId = '';
+        let transactionId = '';
+        let transactionCode = '';
+        let errMsg = '';
+
+        if (isTest || cfg.mode === 'sandbox_simulator') {
+          if (!cfg.testMode && !isTest) {
+            return jsonResponse({ success: false, error: 'Test désactivé en production.' }, 403);
+          }
+          if (String(body?.simulatedOutcome || 'PAID').toUpperCase() === 'FAILED') {
+            paid = false;
+            errMsg = 'Paiement mensuel simulé comme refusé (test).';
+          } else {
+            paid = true;
+            checkoutId = `chk_ren_test_${now}`;
+            transactionId = `tx_ren_test_${now}`;
+            transactionCode = `TEST-REN-${Math.floor(Math.random() * 90000 + 10000)}`;
+          }
+        } else {
+          if (!cfg.apiKey || !cfg.merchantCode) {
+            return jsonResponse({ success: false, error: 'Clés SumUp manquantes.' }, 503);
+          }
+          const createRes = await fetch('https://api.sumup.com/v0.1/checkouts', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              checkout_reference: `REN-${sub.subscriptionNumber}-${now}`.slice(0, 90),
+              amount: Number((Number(sub.amountCents || 0) / 100).toFixed(2)),
+              currency: String(sub.currency || cfg.currency || 'EUR').toUpperCase(),
+              merchant_code: cfg.merchantCode,
+              customer_id: sub.sumupCustomerId,
+              description: `Renouvellement Mail Club ${sub.formulaName} (${sub.subscriptionNumber})`.slice(0, 250),
+            }),
+          });
+          const created = await createRes.json().catch(() => ({}));
+          if (!createRes.ok || !created?.id) {
+            errMsg = created?.message || 'Erreur création checkout renouvellement SumUp.';
+          } else {
+            checkoutId = created.id;
+            const payRes = await fetch(`https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`, {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                payment_type: 'card',
+                customer_id: sub.sumupCustomerId,
+                token: sub.sumupPaymentToken,
+              }),
+            });
+            const payData = await payRes.json().catch(() => ({}));
+            if (payRes.ok && String(payData?.status || '').toUpperCase() === 'PAID') {
+              paid = true;
+              const tx = Array.isArray(payData?.transactions)
+                ? payData.transactions.find((t) => String(t?.status).toUpperCase() === 'SUCCESSFUL') || payData.transactions[0]
+                : null;
+              transactionId = tx?.id || payData?.transaction_id || '';
+              transactionCode = tx?.transaction_code || payData?.transaction_code || '';
+            } else {
+              errMsg = payData?.message || payData?.error_message || `Échec paiement (${payData?.status || payRes.status}).`;
+            }
+          }
+        }
+
+        const event = {
+          id: `evt_${now}_${Math.random().toString(36).substring(2, 7)}`,
+          type: 'renewal',
+          status: paid ? 'PAID' : 'FAILED',
+          amountCents: Number(sub.amountCents || 0),
+          checkoutId: checkoutId || undefined,
+          transactionId: transactionId || undefined,
+          transactionCode: transactionCode || undefined,
+          errorMessage: errMsg || undefined,
+          isTest,
+          at: now,
+        };
+        return jsonResponse({ success: true, paid, event, error: paid ? undefined : errMsg });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur renouvellement.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/sumup/subscription/cancel' && request.method === 'POST') {
+      try {
+        const cfg = resolveSumupMode(env);
+        const body = await request.json();
+        const cancelMode = body?.cancelMode === 'immediate' ? 'immediate' : 'period_end';
+        const sumupCustomerId = String(body?.sumupCustomerId || '').trim();
+        const sumupPaymentToken = String(body?.sumupPaymentToken || '').trim();
+        const isTest = Boolean(body?.isTest) || sumupPaymentToken.startsWith('tok_test_');
+        if (cancelMode === 'immediate' && !isTest && cfg.apiKey && sumupCustomerId && sumupPaymentToken) {
+          await fetch(
+            `https://api.sumup.com/v0.1/customers/${encodeURIComponent(sumupCustomerId)}/payment-instruments/${encodeURIComponent(sumupPaymentToken)}`,
+            { method: 'DELETE', headers: { Authorization: `Bearer ${cfg.apiKey}` } }
+          ).catch(() => {});
+        }
+        return jsonResponse({ success: true, cancelMode });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur résiliation.' }, 500);
+      }
+    }
+
     // 5. Transactional Email via Brevo API (works natively on Cloudflare Workers!)
     if (url.pathname === '/api/shop/send-email' && request.method === 'POST') {
       try {
@@ -513,7 +1129,9 @@ export default {
           to: body?.to,
           subject: body?.subject,
           text: body?.text,
+          html: body?.html,
           replyTo: body?.replyTo,
+          siteTheme: body?.siteTheme,
         });
         return jsonResponse({ success: true, ...result });
       } catch (err) {
@@ -613,6 +1231,363 @@ export default {
           },
           500
         );
+      }
+    }
+
+    // 8. PayPal REST v2 & Isolated Sandbox Simulator
+    const resolvePaypalModeWorker = (wEnv) => {
+      const rawFlag = (wEnv.PAYPAL_TEST_MODE ?? '').trim().toLowerCase();
+      const isExplicitProd = rawFlag === 'false' || rawFlag === '0' || rawFlag === 'live';
+      const prodClientId = (wEnv.PAYPAL_CLIENT_ID || '').trim();
+      const prodSecret = (wEnv.PAYPAL_CLIENT_SECRET || '').trim();
+      const sandboxClientId = (wEnv.PAYPAL_SANDBOX_CLIENT_ID || '').trim();
+      const sandboxSecret = (wEnv.PAYPAL_SANDBOX_CLIENT_SECRET || '').trim();
+      const currency = (wEnv.PAYPAL_CURRENCY || 'EUR').trim().toUpperCase().slice(0, 3);
+
+      if (isExplicitProd) {
+        if (prodClientId && prodSecret) {
+          return {
+            mode: 'live',
+            testMode: false,
+            blocked: false,
+            safeTestGuaranteed: false,
+            isOfficialApi: true,
+            baseUrl: 'https://api-m.paypal.com',
+            activeClientId: prodClientId,
+            activeSecret: prodSecret,
+            hasRealCredentials: true,
+            hasSandboxCredentials: Boolean(sandboxClientId && sandboxSecret),
+            currency,
+          };
+        }
+        return {
+          mode: 'blocked',
+          testMode: true,
+          blocked: true,
+          safeTestGuaranteed: true,
+          isOfficialApi: false,
+          baseUrl: '',
+          activeClientId: '',
+          activeSecret: '',
+          hasRealCredentials: false,
+          hasSandboxCredentials: Boolean(sandboxClientId && sandboxSecret),
+          currency,
+        };
+      }
+
+      if (sandboxClientId && sandboxSecret) {
+        return {
+          mode: 'paypal_sandbox_api',
+          testMode: true,
+          blocked: false,
+          safeTestGuaranteed: true,
+          isOfficialApi: true,
+          baseUrl: 'https://api-m.sandbox.paypal.com',
+          activeClientId: sandboxClientId,
+          activeSecret: sandboxSecret,
+          hasRealCredentials: Boolean(prodClientId && prodSecret),
+          hasSandboxCredentials: true,
+          currency,
+        };
+      }
+
+      return {
+        mode: 'sandbox_simulator',
+        testMode: true,
+        blocked: false,
+        safeTestGuaranteed: true,
+        isOfficialApi: false,
+        baseUrl: '',
+        activeClientId: '',
+        activeSecret: '',
+        hasRealCredentials: Boolean(prodClientId && prodSecret),
+        hasSandboxCredentials: false,
+        currency,
+      };
+    };
+
+    const getPaypalTokenWorker = async (cfg) => {
+      const basic = btoa(`${cfg.activeClientId}:${cfg.activeSecret}`);
+      const r = await fetch(`${cfg.baseUrl}/v1/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.access_token) {
+        throw new Error(d?.error_description || d?.error || 'Impossible d’authentifier PayPal.');
+      }
+      return String(d.access_token);
+    };
+
+    if (url.pathname === '/api/paypal/status' && request.method === 'GET') {
+      const m = resolvePaypalModeWorker(env);
+      return jsonResponse({
+        configured: !m.blocked,
+        enabled: true,
+        mode: m.mode,
+        testMode: m.testMode,
+        blocked: m.blocked,
+        safeTestGuaranteed: m.safeTestGuaranteed,
+        isOfficialApi: m.isOfficialApi,
+        clientId: m.isOfficialApi ? m.activeClientId : '',
+        currency: m.currency,
+        hasRealCredentials: m.hasRealCredentials,
+        hasSandboxCredentials: m.hasSandboxCredentials,
+      });
+    }
+
+    if (url.pathname === '/api/paypal/create-order' && request.method === 'POST') {
+      try {
+        const m = resolvePaypalModeWorker(env);
+        if (m.blocked) {
+          return jsonResponse({ success: false, error: 'Identifiants PayPal manquants pour le mode production.' }, 503);
+        }
+        const body = await request.json();
+        const amountCents = Number(body?.amountCents);
+        if (!Number.isFinite(amountCents) || amountCents <= 0) {
+          return jsonResponse({ success: false, error: 'Montant invalide.' }, 400);
+        }
+        const orderRef = String(body?.orderNumber || `SK-${Date.now()}`).slice(0, 90);
+        const currency = String(body?.currency || m.currency || 'EUR').toUpperCase().slice(0, 3);
+
+        if (m.mode === 'sandbox_simulator') {
+          return jsonResponse({
+            success: true,
+            paypalOrderId: `pp_ord_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`,
+            mode: 'sandbox_simulator',
+            testMode: true,
+            safeTestGuaranteed: true,
+            isOfficialApi: false,
+            clientId: '',
+            currency,
+          });
+        }
+
+        const token = await getPaypalTokenWorker(m);
+        const ppRes = await fetch(`${m.baseUrl}/v2/checkout/orders`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            intent: 'CAPTURE',
+            purchase_units: [{
+              reference_id: orderRef,
+              description: String(body?.description || `Commande Sticky & Kawaii ${orderRef}`).slice(0, 127),
+              amount: { currency_code: currency, value: (amountCents / 100).toFixed(2) },
+            }],
+          }),
+        });
+        const ppData = await ppRes.json().catch(() => ({}));
+        if (!ppRes.ok || !ppData?.id) {
+          return jsonResponse({ success: false, error: ppData?.message || 'Erreur création ordre PayPal.' }, ppRes.status || 502);
+        }
+        return jsonResponse({
+          success: true,
+          paypalOrderId: ppData.id,
+          mode: m.mode,
+          testMode: m.testMode,
+          safeTestGuaranteed: m.safeTestGuaranteed,
+          isOfficialApi: true,
+          clientId: m.activeClientId,
+          currency,
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur PayPal.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/paypal/capture-order' && request.method === 'POST') {
+      try {
+        const m = resolvePaypalModeWorker(env);
+        const body = await request.json();
+        const paypalOrderId = String(body?.paypalOrderId || '').trim();
+        if (!paypalOrderId) return jsonResponse({ success: false, error: 'paypalOrderId manquant.' }, 400);
+        const isSimulated = paypalOrderId.startsWith('pp_ord_test_');
+        const outcome = String(body?.simulatedOutcome || 'PAID').toUpperCase();
+
+        if (isSimulated) {
+          if (!m.testMode) return jsonResponse({ success: false, error: 'Mode test désactivé.' }, 403);
+          if (outcome === 'FAILED' || outcome === 'CANCELLED') {
+            return jsonResponse({
+              success: true,
+              paid: false,
+              status: outcome,
+              testMode: true,
+              message: outcome === 'FAILED' ? 'Paiement PayPal test refusé.' : 'Paiement PayPal test annulé.',
+            });
+          }
+          return jsonResponse({
+            success: true,
+            paid: true,
+            status: 'PAID',
+            testMode: true,
+            paypalOrderId,
+            paypalCaptureId: `pp_cap_test_${Date.now()}`,
+            paypalPayerEmail: String(body?.order?.customer?.email || 'sandbox@paypal.test'),
+          });
+        }
+
+        const token = await getPaypalTokenWorker(m);
+        const capRes = await fetch(`${m.baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        });
+        const capData = await capRes.json().catch(() => ({}));
+        if (!capRes.ok) {
+          return jsonResponse({ success: false, error: capData?.message || 'Erreur capture PayPal.' }, capRes.status || 502);
+        }
+        const paid = String(capData?.status || '').toUpperCase() === 'COMPLETED';
+        const firstCapture = capData?.purchase_units?.[0]?.payments?.captures?.[0];
+        return jsonResponse({
+          success: true,
+          paid,
+          status: paid ? 'PAID' : (capData?.status || 'PENDING'),
+          testMode: m.testMode,
+          paypalOrderId,
+          paypalCaptureId: String(firstCapture?.id || ''),
+          paypalPayerEmail: String(capData?.payer?.email_address || ''),
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur capture PayPal.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/paypal/refund' && request.method === 'POST') {
+      try {
+        const m = resolvePaypalModeWorker(env);
+        const body = await request.json();
+        const captureId = String(body?.captureId || '').trim();
+        const amountCents = Number(body?.amountCents || 0);
+        const currency = String(body?.currency || m.currency || 'EUR').toUpperCase().slice(0, 3);
+        const isTest = Boolean(body?.isTestOrder) || m.testMode || captureId.startsWith('pp_cap_test_');
+        if (!Number.isFinite(amountCents) || amountCents <= 0) {
+          return jsonResponse({ success: false, error: 'Montant invalide.' }, 400);
+        }
+        if (isTest) {
+          return jsonResponse({ success: true, simulated: true, refundId: `pp_ref_test_${Date.now()}`, amountCents });
+        }
+        const token = await getPaypalTokenWorker(m);
+        const r = await fetch(`${m.baseUrl}/v2/payments/captures/${encodeURIComponent(captureId)}/refund`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: { value: (amountCents / 100).toFixed(2), currency_code: currency } }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return jsonResponse({ success: false, error: d?.message || 'Refus remboursement PayPal.' }, r.status || 502);
+        return jsonResponse({ success: true, simulated: false, refundId: d?.id || `pp_ref_live_${Date.now()}`, amountCents });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur remboursement PayPal.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/paypal/subscription/setup' && request.method === 'POST') {
+      try {
+        const m = resolvePaypalModeWorker(env);
+        if (m.blocked) return jsonResponse({ success: false, error: 'Identifiants PayPal requis en production.' }, 503);
+        const body = await request.json();
+        const amountCents = Number(body?.amountCents);
+        const email = String(body?.customer?.email || '').trim().toLowerCase();
+        if (!Number.isFinite(amountCents) || amountCents <= 0 || !email.includes('@')) {
+          return jsonResponse({ success: false, error: 'Montant ou e-mail invalide.' }, 400);
+        }
+        const subscriptionNumber = String(body?.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+        const currency = String(body?.currency || m.currency || 'EUR').toUpperCase().slice(0, 3);
+        if (m.mode === 'sandbox_simulator') {
+          return jsonResponse({
+            success: true,
+            mode: 'sandbox_simulator',
+            testMode: true,
+            safeTestGuaranteed: true,
+            isOfficialApi: false,
+            clientId: '',
+            paypalOrderId: `pp_sub_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`,
+            subscriptionNumber,
+            currency,
+          });
+        }
+        const token = await getPaypalTokenWorker(m);
+        const r = await fetch(`${m.baseUrl}/v2/checkout/orders`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            intent: 'CAPTURE',
+            purchase_units: [{
+              reference_id: subscriptionNumber,
+              description: String(body?.description || `Mail Club Sticky — ${body?.formulaName || ''}`).slice(0, 127),
+              amount: { currency_code: currency, value: (amountCents / 100).toFixed(2) },
+            }],
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d?.id) return jsonResponse({ success: false, error: d?.message || 'Erreur setup PayPal.' }, r.status || 502);
+        return jsonResponse({
+          success: true,
+          mode: m.mode,
+          testMode: m.testMode,
+          safeTestGuaranteed: m.safeTestGuaranteed,
+          isOfficialApi: true,
+          clientId: m.activeClientId,
+          paypalOrderId: d.id,
+          subscriptionNumber,
+          currency,
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur PayPal.' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/paypal/subscription/verify' && request.method === 'POST') {
+      try {
+        const m = resolvePaypalModeWorker(env);
+        const body = await request.json();
+        const paypalOrderId = String(body?.paypalOrderId || '').trim();
+        if (!paypalOrderId) return jsonResponse({ success: false, error: 'paypalOrderId manquant.' }, 400);
+        const isSimulated = paypalOrderId.startsWith('pp_sub_test_');
+        const outcome = String(body?.simulatedOutcome || 'PAID').toUpperCase();
+        if (isSimulated) {
+          if (!m.testMode) return jsonResponse({ success: false, error: 'Simulations désactivées.' }, 403);
+          if (outcome === 'FAILED' || outcome === 'CANCELLED') {
+            return jsonResponse({
+              success: true,
+              paid: false,
+              status: outcome,
+              testMode: true,
+              message: outcome === 'FAILED' ? 'Paiement PayPal test refusé.' : 'Paiement PayPal test annulé.',
+            });
+          }
+          return jsonResponse({
+            success: true,
+            paid: true,
+            status: 'PAID',
+            isTest: true,
+            paypalOrderId,
+            paypalCaptureId: `pp_cap_sub_test_${Date.now()}`,
+            paypalPayerEmail: String(body?.subscription?.customerEmail || 'sandbox@paypal.test'),
+          });
+        }
+        const token = await getPaypalTokenWorker(m);
+        const capRes = await fetch(`${m.baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        });
+        const capData = await capRes.json().catch(() => ({}));
+        if (!capRes.ok) return jsonResponse({ success: false, error: capData?.message || 'Erreur capture PayPal.' }, capRes.status || 502);
+        const paid = String(capData?.status || '').toUpperCase() === 'COMPLETED';
+        const firstCapture = capData?.purchase_units?.[0]?.payments?.captures?.[0];
+        return jsonResponse({
+          success: true,
+          paid,
+          status: paid ? 'PAID' : (capData?.status || 'PENDING'),
+          isTest: m.testMode,
+          paypalOrderId,
+          paypalCaptureId: String(firstCapture?.id || ''),
+          paypalPayerEmail: String(capData?.payer?.email_address || ''),
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || 'Erreur PayPal.' }, 500);
       }
     }
 

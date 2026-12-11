@@ -32,6 +32,7 @@ import {
   Check,
   ExternalLink,
   Clock,
+  Crop,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -48,6 +49,8 @@ import {
   HomeUniverseCard,
   MailClubFormula,
   MailClubPageSettings,
+  ShopSubscriptionPlanType,
+  ThumbnailCropSettings,
 } from '../../types';
 import {
   DEFAULT_CLUB_FORMULAS_BLOCK,
@@ -66,6 +69,13 @@ import {
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
+import {
+  CandyCaneRibbonTrim,
+  ChaletAwningStrip,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
+import { useSiteTheme } from '../../utils/siteTheme';
 import { AdventDayModal } from '../advent/AdventDayModal';
 import { AdventDayEditor } from '../advent/AdventDayEditor';
 import { AdventPatienceModal } from '../advent/AdventPatienceModal';
@@ -73,11 +83,32 @@ import { RichTextEditor } from '../common/RichTextEditor';
 import { RichTextRenderer } from '../common/RichTextRenderer';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import { MailClubFormulasGrid } from '../mailclub/MailClubFormulasGrid';
+import {
+  formatPriceCents,
+  getEffectiveProductStock,
+} from '../../data/defaultShopSettings';
+import {
+  isProductNewActive,
+  resolveProductCardPricing,
+} from '../../utils/shopPricingEngine';
+import { stripHtmlToPlainText } from '../../utils/htmlSanitizer';
+import { ShopProduct, ShopStoreSettings } from '../../types';
+import {
+  getShopProductThumbnailCrop,
+  getThumbnailCropStyle,
+  withShopProductThumbnailCrop,
+} from '../../utils/thumbnailCrop';
+import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
+import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
+import { ProductQuickEditModal } from '../shop/ProductQuickEditModal';
 
 interface HomePageProps {
   settings: HomePageSettings;
   isSettingsLoading?: boolean;
   mailClubSettings?: MailClubPageSettings;
+  storeSettings?: ShopStoreSettings;
+  shopProducts?: ShopProduct[];
   currentUserEmail: string;
   isSubscriber: boolean;
   adventDays?: AdventDay[];
@@ -88,13 +119,18 @@ interface HomePageProps {
   onSaveAdventDay?: (dayItem: AdventDay) => Promise<void> | void;
   onPlayGame?: (game: GameItem) => void;
   onSaveSettings: (settings: HomePageSettings) => Promise<void> | void;
+  onSaveMailClubSettings?: (settings: MailClubPageSettings) => Promise<void> | void;
+  onSaveShopProduct?: (product: ShopProduct) => Promise<void> | void;
   onSwitchToGames: () => void;
   onSwitchToPostOffice: () => void;
   onSwitchToMailClub: () => void;
   onSwitchToAdvent?: () => void;
   onSwitchToShop?: () => void;
+  onOpenShopProduct?: (slugOrId: string) => void;
   onOpenShopBV?: () => void;
+  onOpenProductInBV?: (productId: string) => void;
   onOpenLoginModal: () => void;
+  onSubscribeFormula?: (formula: MailClubFormula, initialPlan?: ShopSubscriptionPlanType) => void;
 }
 
 const CORE_SECTION_IDS: HomeBaseBlockType[] = [
@@ -314,27 +350,50 @@ const LEGACY_VOUVOIEMENT_HOME_MAP: Record<string, string> = {
   'Cliquez sur une création pour ouvrir directement sa fiche produit et commander.':
     'Clique sur une création pour ouvrir directement sa fiche produit et commander.',
   'Découvrez nos dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.':
-    'Découvre nos dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.',
+    'Découvre mes dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.',
+  'Découvre nos dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.':
+    'Découvre mes dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.',
   'Une planche illustrée aux détails dorés pour décorer vos lettres, carnets et colis avec charme.':
     'Une planche illustrée aux détails dorés pour décorer tes lettres, carnets et colis avec charme.',
   'Prolongez les fêtes avec sept enveloppes illustrées remplies de papeterie surprise à ouvrir chaque jour.':
     'Prolonge les fêtes avec sept enveloppes illustrées remplies de papeterie surprise à ouvrir chaque jour.',
   'Ouvrez la case du jour pour découvrir votre petit rituel.':
-    'Ouvre la case du jour pour découvrir ton petit rituel.',
+    'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
   'Ouvrez la boule du jour pour découvrir votre petit rituel.':
-    'Ouvre la boule du jour pour découvrir ton petit rituel.',
+    'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
   'Vos commandes sont emballées avec du papier de soie, des petites attentions et beaucoup de soin pour un vrai plaisir à l’ouverture.':
     'Tes commandes sont emballées avec du papier de soie, des petites attentions et beaucoup de soin pour un vrai plaisir à l’ouverture.',
   'Expédition soignée depuis la France vers votre boîte aux lettres, plus des bonus interactifs en ligne à débloquer.':
     'Expédition soignée depuis la France vers ta boîte aux lettres, plus des bonus interactifs en ligne à débloquer.',
   'Prolongez la magie en ligne': 'Prolonge la magie en ligne',
+  'LA DOUCEUR DU JOUR': 'CALENDRIER DE L’AVENT',
+  'La douceur du jour': 'Calendrier de l’Avent',
+  'Ouvre la case du jour pour découvrir ton petit rituel.':
+    'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
+  'Ouvre la boule du jour pour découvrir ton petit rituel.':
+    'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
   'En plus de nos créations papier, découvrez le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.':
-    'En plus de nos créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
+    'En plus de mes créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
+  'En plus de nos créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.':
+    'En plus de mes créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
 };
 
 const tutoieLegacyHomeText = (value?: string): string => {
   if (!value) return '';
-  return LEGACY_VOUVOIEMENT_HOME_MAP[value] || value;
+  const trimmed = value.trim();
+  const mapped =
+    LEGACY_VOUVOIEMENT_HOME_MAP[value] ||
+    LEGACY_VOUVOIEMENT_HOME_MAP[trimmed] ||
+    (trimmed.toLowerCase() === 'la douceur du jour'
+      ? 'CALENDRIER DE L’AVENT'
+      : value);
+  return mapped
+    .replace(/\b([Nn])os\s+(créations|creations)\b/g, (_m, n, word) =>
+      `${n === 'N' ? 'Mes' : 'mes'} ${word}`
+    )
+    .replace(/\b([Nn])os\s+(dernières|dernieres)\s+(planches)\b/g, (_m, n, d, p) =>
+      `${n === 'N' ? 'Mes' : 'mes'} ${d} ${p}`
+    );
 };
 
 const SECTION_META: Record<
@@ -349,12 +408,12 @@ const SECTION_META: Record<
   advent: {
     label: 'Le Calendrier de l’Avent (Cases 1 à 24)',
     description:
-      'Calendrier interactif directement ouvrable depuis l’accueil avec sa carte douceur du jour.',
+      'Calendrier de l’Avent interactif directement ouvrable depuis l’accueil avec sa carte explicative.',
   },
   novelties: {
     label: 'Les Nouveautés de la boutique',
     description:
-      'Bloc entièrement configurable pour présenter tes nouveautés, prix en balancier, descriptions et fiches produits.',
+      'Bloc synchronisé automatiquement avec tes dernières nouveautés en ligne de la boutique.',
   },
   club_formulas: {
     label: 'Les deux formules du club du mois',
@@ -475,88 +534,6 @@ const GiftCardIllustration: React.FC = () => (
       </div>
     </div>
   </div>
-);
-
-const FestivePineGarland: React.FC = () => (
-  <svg
-    viewBox="0 0 1200 68"
-    preserveAspectRatio="none"
-    className="w-full h-8 sm:h-10 block pointer-events-none -mt-1"
-    aria-hidden="true"
-  >
-    {/* Deep evergreen pine swags */}
-    <path
-      d="M 0 10 Q 150 48 300 14 Q 450 48 600 14 Q 750 48 900 14 Q 1050 48 1200 10"
-      fill="none"
-      stroke="#234F3E"
-      strokeWidth="9"
-      strokeLinecap="round"
-    />
-    <path
-      d="M 0 10 Q 150 48 300 14 Q 450 48 600 14 Q 750 48 900 14 Q 1050 48 1200 10"
-      fill="none"
-      stroke="#3A755E"
-      strokeWidth="4.5"
-      strokeDasharray="6 8"
-      strokeLinecap="round"
-    />
-    {/* Warm fairy-light wire */}
-    <path
-      d="M 10 14 Q 150 56 300 18 Q 450 56 600 18 Q 750 56 900 18 Q 1050 56 1190 14"
-      fill="none"
-      stroke="#C99A3B"
-      strokeWidth="1.4"
-      opacity="0.7"
-    />
-    {/* Twinkling golden fairy lights */}
-    {[75, 150, 225, 375, 450, 525, 675, 750, 825, 975, 1050, 1125].map((cx, i) => {
-      const cy = i % 3 === 1 ? 39 : 30;
-      return (
-        <g
-          key={cx}
-          className="animate-festive-twinkle"
-          style={{ animationDelay: `${(i % 4) * 0.6}s` }}
-        >
-          <circle cx={cx} cy={cy} r="8" fill="#FBE192" opacity="0.35" />
-          <circle cx={cx} cy={cy} r="3.8" fill="#F7C95C" />
-        </g>
-      );
-    })}
-    {/* Crimson holly berries & ornaments at swag crests */}
-    {[300, 600, 900].map((cx) => (
-      <g key={`crest-${cx}`}>
-        <circle cx={cx - 5} cy="16" r="4" fill="#C83E4D" />
-        <circle cx={cx + 5} cy="16" r="4" fill="#C83E4D" />
-        <circle cx={cx} cy="21" r="4.2" fill="#A92E3C" />
-        {/* Delicate hanging snowflake star */}
-        <line x1={cx} y1="24" x2={cx} y2="42" stroke="#D1A64D" strokeWidth="1.5" />
-        <circle cx={cx} cy="45" r="4.5" fill="#FBF2DE" stroke="#C83E4D" strokeWidth="1.5" />
-      </g>
-    ))}
-  </svg>
-);
-
-const HollySprigCorner: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <svg
-    viewBox="0 0 64 64"
-    className={`w-12 h-12 pointer-events-none select-none ${className}`}
-    aria-hidden="true"
-  >
-    <path
-      d="M12 46 C14 30, 24 20, 40 16 C32 28, 28 38, 12 46 Z"
-      fill="#2E6450"
-      opacity="0.9"
-    />
-    <path
-      d="M20 48 C28 34, 42 30, 56 34 C44 44, 34 48, 20 48 Z"
-      fill="#3D7B63"
-      opacity="0.9"
-    />
-    <circle cx="17" cy="45" r="4.2" fill="#C83E4D" />
-    <circle cx="24" cy="42" r="3.8" fill="#B32D3C" />
-    <circle cx="20" cy="49" r="3.6" fill="#D94F5E" />
-    <circle cx="16" cy="43.5" r="1.1" fill="#FCE7EA" />
-  </svg>
 );
 
 const PillarStampArt: React.FC<{ index: number; isWinter: boolean }> = ({
@@ -872,87 +849,12 @@ const AdaptiveHeroImage: React.FC<{
   );
 };
 
-const ClubFormulaTopDecor: React.FC<{ theme: 'crimson' | 'pine' }> = ({
-  theme,
-}) => {
-  const isCrimson = theme === 'crimson';
-  return (
-    <>
-      {/* White scalloped snow ridge sitting along the gold card border */}
-      <svg
-        viewBox="0 0 420 22"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(195,212,208,0.6)]"
-      >
-        <path
-          d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
-          fill="#FFFFFF"
-        />
-      </svg>
-
-      {/* Festive ribbon bow perched on top of the snow */}
-      <svg
-        viewBox="0 0 96 64"
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute -top-[24px] left-1/2 -translate-x-1/2 w-[66px] sm:w-[74px] h-auto z-20 drop-shadow-[0_3px_4px_rgba(92,54,48,0.16)]"
-      >
-        {!isCrimson && (
-          <path
-            d="M14 4 L16 9 L21 11 L16 13 L14 18 L12 13 L7 11 L12 9 Z"
-            fill="#E7BE52"
-          />
-        )}
-        {/* Ribbon tails */}
-        <path
-          d="M44 27 L32 56 L40 50 L45 57 L48 28 Z"
-          fill={isCrimson ? '#C33F56' : '#2E6A50'}
-        />
-        <path
-          d="M52 27 L64 56 L56 50 L51 57 L48 28 Z"
-          fill={isCrimson ? '#B23349' : '#245842'}
-        />
-        {/* Left bow loop */}
-        <path
-          d="M46 23 C33 10 15 11 16 24 C17 35 34 33 46 25 Z"
-          fill={isCrimson ? '#DC526A' : '#3C7E61'}
-        />
-        <path
-          d="M42 23 C33 15 23 16 23 23 C23 28 33 27 42 24 Z"
-          fill={isCrimson ? '#EC7287' : '#539879'}
-          opacity="0.6"
-        />
-        {/* Right bow loop */}
-        <path
-          d="M50 23 C63 10 81 11 80 24 C79 35 62 33 50 25 Z"
-          fill={isCrimson ? '#DC526A' : '#3C7E61'}
-        />
-        <path
-          d="M54 23 C63 15 73 16 73 23 C73 28 63 27 54 24 Z"
-          fill={isCrimson ? '#EC7287' : '#539879'}
-          opacity="0.6"
-        />
-        {/* Center knot */}
-        <rect
-          x="42"
-          y="17"
-          width="12"
-          height="13"
-          rx="5"
-          fill={isCrimson ? '#B5354B' : '#E7BE52'}
-        />
-        {!isCrimson && (
-          <rect x="44.5" y="19.5" width="7" height="8" rx="3" fill="#2A614A" />
-        )}
-      </svg>
-    </>
-  );
-};
-
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
   isSettingsLoading = false,
   mailClubSettings,
+  storeSettings,
+  shopProducts = [],
   currentUserEmail,
   isSubscriber,
   adventDays = [],
@@ -963,13 +865,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   onSaveAdventDay,
   onPlayGame,
   onSaveSettings,
+  onSaveMailClubSettings,
+  onSaveShopProduct,
   onSwitchToGames,
   onSwitchToPostOffice,
   onSwitchToMailClub,
   onSwitchToAdvent,
   onSwitchToShop,
+  onOpenShopProduct,
   onOpenShopBV,
+  onOpenProductInBV,
   onOpenLoginModal,
+  onSubscribeFormula,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
 
@@ -983,6 +890,20 @@ export const HomePage: React.FC<HomePageProps> = ({
       ));
   const externalLinkTarget = isAiStudioPreview ? '_blank' : '_parent';
   const externalLinkRel = isAiStudioPreview ? 'noopener noreferrer' : undefined;
+
+  const resolveInternalProductSlug = (rawUrl: string | undefined): string | null => {
+    const trimmed = (rawUrl || '').trim();
+    if (!trimmed) return null;
+    const match = /(?:^|#\/?|stickyandkawaii\.eu\/)(?:boutique\/)?produit\/([^/?#]+)/i.exec(
+      trimmed
+    );
+    if (!match || !match[1]) return null;
+    try {
+      return decodeURIComponent(match[1]).trim();
+    } catch {
+      return match[1].trim();
+    }
+  };
 
   const resolveInternalShopTab = (
     rawUrl: string | undefined
@@ -1032,6 +953,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const normalizeShopHref = (rawUrl: string | undefined, fallback: string) => {
     const trimmed = (rawUrl || '').trim();
     const candidate = trimmed || fallback;
+    const prodSlug = resolveInternalProductSlug(candidate);
+    if (prodSlug) return `#produit/${encodeURIComponent(prodSlug)}`;
     const internalTab = resolveInternalShopTab(candidate);
     if (internalTab === 'cart') return '#panier';
     if (internalTab === 'collections_actuelles') return '#boutique/collections-actuelles';
@@ -1049,6 +972,22 @@ export const HomePage: React.FC<HomePageProps> = ({
     extraOnClick?: () => void
   ) => {
     const href = normalizeShopHref(rawUrl, fallback);
+    const prodSlug = resolveInternalProductSlug(href);
+    if (prodSlug) {
+      return {
+        href,
+        onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+          e.preventDefault();
+          extraOnClick?.();
+          if (onOpenShopProduct) {
+            onOpenShopProduct(prodSlug);
+          } else {
+            window.location.hash = href;
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      };
+    }
     const internalTab = resolveInternalShopTab(href);
     if (internalTab) {
       return {
@@ -1107,6 +1046,19 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
   const [activeUniversePopup, setActiveUniversePopup] =
     useState<HomeUniverseCard | null>(null);
+  const [cropModalState, setCropModalState] = useState<{
+    imageUrl: string;
+    title: string;
+    aspectClassName?: string;
+    aspectLabel?: string;
+    initialCrop?: ThumbnailCropSettings;
+    defaultFallbackPosition?: { x?: number; y?: number };
+    onSaveCrop: (nextCrop: ThumbnailCropSettings) => Promise<void> | void;
+  } | null>(null);
+  const [draftConfirmProduct, setDraftConfirmProduct] =
+    useState<ShopProduct | null>(null);
+  const [quickEditProduct, setQuickEditProduct] =
+    useState<ShopProduct | null>(null);
 
   useEffect(() => {
     if (!activeUniversePopup && !disableModalState) return;
@@ -1364,9 +1316,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     return base;
   }, [editMode, previewDraft, draft, settings, defaultClubFormulasBlock]);
 
+  const siteTheme = useSiteTheme();
+  const isNoelTheme = siteTheme === 'noel';
   const activeSeasonalTheme: HomeSeasonalTheme =
     activeData.seasonalTheme || 'christmas_winter';
-  const isWinter = activeSeasonalTheme === 'christmas_winter';
+  const isWinter =
+    siteTheme === 'classique'
+      ? false
+      : siteTheme === 'hiver'
+      ? true
+      : activeSeasonalTheme === 'christmas_winter';
 
   const activeCustomBlocks = activeData.customBlocks || [];
   const activeOrder = ensureHomeOrder(activeData.sectionsOrder, activeCustomBlocks);
@@ -1442,6 +1401,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       showSnowfall: false,
       enablePriceTagSwing: src.enablePriceTagSwing !== false,
       noveltiesColumns: src.noveltiesColumns || 4,
+      noveltiesMaxItems: src.noveltiesMaxItems || 4,
       customBlocks,
       sectionsOrder: ensureHomeOrder(src.sectionsOrder, customBlocks),
       hiddenSections: ensureHomeHidden(src.hiddenSections, customBlocks),
@@ -1531,6 +1491,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       ...(f.oneShotCtaUrl !== undefined
         ? { oneShotCtaUrl: f.oneShotCtaUrl.trim() }
         : {}),
+      ...(f.thumbnailCrop ? { thumbnailCrop: f.thumbnailCrop } : {}),
     }));
 
   const buildCleanedPayload = (raw: HomePageSettings): HomePageSettings => {
@@ -1651,6 +1612,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       showSnowfall: false,
       enablePriceTagSwing: raw.enablePriceTagSwing !== false,
       noveltiesColumns: raw.noveltiesColumns || 4,
+      noveltiesMaxItems: raw.noveltiesMaxItems || 4,
       spacesTitle: coreUnivBlock?.spacesTitle ?? raw.spacesTitle,
       spacesSubtitle: coreUnivBlock?.spacesSubtitle ?? raw.spacesSubtitle,
       products:
@@ -1866,6 +1828,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         noveltiesSubtitle: srcObj.noveltiesSubtitle ?? source.noveltiesSubtitle,
         noveltiesColumns:
           srcObj.noveltiesColumns ?? source.noveltiesColumns ?? 4,
+        noveltiesMaxItems:
+          srcObj.noveltiesMaxItems ?? source.noveltiesMaxItems ?? 4,
         noveltiesCtaLabel: srcObj.noveltiesCtaLabel ?? source.noveltiesCtaLabel,
         noveltiesCtaUrl: srcObj.noveltiesCtaUrl ?? source.noveltiesCtaUrl,
         noveltiesProducts: novs.map((p, i) => ({
@@ -2369,32 +2333,145 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
-  const handleUploadNoveltyImage = async (
+  const buildAutoShopNovelties = (
+    maxItems: number = 4,
+    fallbackProducts: HomeNoveltyProduct[] = []
+  ): HomeNoveltyProduct[] => {
+    const activeOnline = (shopProducts || []).filter(
+      (p) => p && p.status === 'active' && !p.isGiftCard
+    );
+    if (activeOnline.length === 0) {
+      return fallbackProducts.slice(0, maxItems);
+    }
+
+    const nowTs = Date.now();
+    const sorted = [...activeOnline].sort((a, b) => {
+      const aNew = isProductNewActive(a, nowTs) ? 1 : 0;
+      const bNew = isProductNewActive(b, nowTs) ? 1 : 0;
+      if (bNew !== aNew) return bNew - aNew;
+
+      const aCurr = a.category === 'collections_actuelles' ? 1 : 0;
+      const bCurr = b.category === 'collections_actuelles' ? 1 : 0;
+      if (bCurr !== aCurr) return bCurr - aCurr;
+
+      const aInStock = getEffectiveProductStock(a) > 0 ? 1 : 0;
+      const bInStock = getEffectiveProductStock(b) > 0 ? 1 : 0;
+      if (bInStock !== aInStock) return bInStock - aInStock;
+
+      return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
+    });
+
+    const colorRotation: HomeTagColor[] = ['emerald', 'rose', 'amber', 'teal'];
+    const currency = storeSettings?.currency || 'EUR';
+
+    return sorted.slice(0, Math.max(1, maxItems)).map((product, idx) => {
+      const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
+        flashSales: storeSettings?.flashSales || [],
+        nowMs: nowTs,
+      });
+      const priceLabel = `${hasVariablePrices ? 'dès ' : ''}${formatPriceCents(
+        pricing.finalPriceCents,
+        currency
+      )}`;
+      const cleanDesc =
+        product.shortDescription?.trim() ||
+        stripHtmlToPlainText(product.description || '').slice(0, 120);
+
+      return {
+        id: product.id,
+        name: product.name,
+        description: cleanDesc,
+        priceLabel,
+        imageUrl: product.imageUrl || '',
+        productUrl: `#produit/${encodeURIComponent(product.slug || product.id)}`,
+        ctaLabel: 'Voir le produit',
+        tagColor: product.tagColor || colorRotation[idx % colorRotation.length],
+        hideImage: !product.imageUrl,
+        thumbnailCrop: getShopProductThumbnailCrop(product),
+      };
+    });
+  };
+
+  const applyVitrineProductCrop = async (
     secId: string,
-    index: number,
-    e: React.ChangeEvent<HTMLInputElement>
+    idx: number,
+    nextCrop: ThumbnailCropSettings,
+    persistImmediately: boolean
   ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const dataUrl = await compressImageFileToDataUrl(file, 900, 0.84);
-      updateBlock(secId, (b) => ({
-        ...b,
-        noveltiesProducts: (b.noveltiesProducts || []).map(
-          (p: HomeNoveltyProduct, idx: number) =>
-            idx === index ? { ...p, imageUrl: dataUrl, hideImage: false } : p
-        ),
-      }));
-      setBrokenImages((prev) => ({
-        ...prev,
-        [`novelty-${secId}-${index}`]: false,
-      }));
-      showToast('Photo de nouveauté mise à jour.');
-    } catch (err) {
-      console.error(err);
-      showToast('Impossible de traiter cette image.');
-    } finally {
-      e.target.value = '';
+    const patchProducts = (list?: HomeFeaturedProduct[]) =>
+      (list || []).map((item, i) =>
+        i === idx ? { ...item, thumbnailCrop: nextCrop } : item
+      );
+
+    updateBlock(secId, (p) => ({
+      ...p,
+      products: patchProducts(p.products),
+    }));
+
+    if (persistImmediately) {
+      const base: HomePageSettings = { ...DEFAULT_HOME_SETTINGS, ...settings };
+      let nextBase: HomePageSettings;
+      if (isCoreSectionId(secId)) {
+        nextBase = { ...base, products: patchProducts(base.products) };
+      } else {
+        const blocks = Array.isArray(base.customBlocks) ? base.customBlocks : [];
+        nextBase = {
+          ...base,
+          customBlocks: blocks.map((b) =>
+            b.id === secId ? { ...b, products: patchProducts(b.products) } : b
+          ),
+        };
+      }
+      await onSaveSettings(buildCleanedPayload(nextBase));
+      showToast('Cadrage de la miniature enregistré.');
+    }
+  };
+
+  const applyNoveltyProductCrop = async (
+    secId: string,
+    item: HomeNoveltyProduct,
+    idx: number,
+    nextCrop: ThumbnailCropSettings,
+    persistImmediately: boolean
+  ) => {
+    const backingShopProd = (shopProducts || []).find((p) => p.id === item.id);
+    if (backingShopProd && onSaveShopProduct) {
+      await onSaveShopProduct(withShopProductThumbnailCrop(backingShopProd, nextCrop));
+      showToast('Cadrage synchronisé sur la boutique et les nouveautés.');
+      return;
+    }
+
+    const patchNovelties = (list?: HomeNoveltyProduct[]) =>
+      (list || []).map((nov, i) =>
+        nov.id === item.id || i === idx ? { ...nov, thumbnailCrop: nextCrop } : nov
+      );
+
+    updateBlock(secId, (p) => ({
+      ...p,
+      noveltiesProducts: patchNovelties(p.noveltiesProducts),
+    }));
+
+    if (persistImmediately) {
+      const base: HomePageSettings = { ...DEFAULT_HOME_SETTINGS, ...settings };
+      let nextBase: HomePageSettings;
+      if (isCoreSectionId(secId)) {
+        nextBase = {
+          ...base,
+          noveltiesProducts: patchNovelties(base.noveltiesProducts),
+        };
+      } else {
+        const blocks = Array.isArray(base.customBlocks) ? base.customBlocks : [];
+        nextBase = {
+          ...base,
+          customBlocks: blocks.map((b) =>
+            b.id === secId
+              ? { ...b, noveltiesProducts: patchNovelties(b.noveltiesProducts) }
+              : b
+          ),
+        };
+      }
+      await onSaveSettings(buildCleanedPayload(nextBase));
+      showToast('Cadrage de la miniature enregistré.');
     }
   };
 
@@ -2454,55 +2531,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               : 'bg-gradient-to-b from-[#FFFDF9] via-[#FFF9F4] to-[#FDF2EE] border-[#EBDAD3]'
           }`}
         >
-          {/* BOUTIQUE SCALLOPED AWNING */}
+          {/* BOUTIQUE SCALLOPED AWNING (SEAMLESS SINGLE-PIECE SVG) */}
           <div className="relative w-full select-none" aria-hidden="true">
-            <div
-              className="h-7 sm:h-9 w-full"
-              style={{
-                background: isWinter
-                  ? 'repeating-linear-gradient(90deg, #B82E3D 0px, #B82E3D 34px, #FBF4E4 34px, #FBF4E4 68px)'
-                  : 'repeating-linear-gradient(90deg, #C83E4D 0px, #C83E4D 34px, #FBF2DE 34px, #FBF2DE 68px)',
-              }}
-            />
-            <div
-              className="h-3.5 sm:h-4 w-full overflow-hidden flex"
-              style={{ marginTop: '-1px' }}
-            >
-              <div
-                className="w-full h-full"
-                style={{
-                  backgroundImage: isWinter
-                    ? 'radial-gradient(circle at 17px 0, #B82E3D 17px, transparent 17.5px), radial-gradient(circle at 51px 0, #FBF4E4 17px, transparent 17.5px)'
-                    : 'radial-gradient(circle at 17px 0, #C83E4D 17px, transparent 17.5px), radial-gradient(circle at 51px 0, #FBF2DE 17px, transparent 17.5px)',
-                  backgroundSize: '68px 16px',
-                  backgroundRepeat: 'repeat-x',
-                }}
-              />
-            </div>
+            <ChaletAwningStrip />
 
             {blockData.showGarland !== false &&
               (isWinter ? (
                 <FestivePineGarland />
               ) : (
-                <svg
-                  viewBox="0 0 1200 44"
-                  preserveAspectRatio="none"
-                  className="w-full h-6 sm:h-8 block pointer-events-none"
-                >
-                  <path
-                    d="M 18 6 Q 160 32 300 10 Q 450 32 600 10 Q 750 32 900 10 Q 1040 32 1182 6"
-                    fill="none"
-                    stroke="#3A6B5C"
-                    strokeWidth="2"
-                  />
-                  <circle cx="160" cy="21" r="5" fill="#E6A5B0" />
-                  <circle cx="300" cy="11" r="4.5" fill="#E3BC67" />
-                  <circle cx="450" cy="21" r="5.5" fill="#3A6B5C" />
-                  <circle cx="600" cy="11" r="4.5" fill="#E6A5B0" />
-                  <circle cx="750" cy="21" r="5" fill="#E3BC67" />
-                  <circle cx="900" cy="11" r="5.5" fill="#3A6B5C" />
-                  <circle cx="1040" cy="21" r="4.5" fill="#E6A5B0" />
-                </svg>
+                <FestivePineGarland className="opacity-85" />
               ))}
           </div>
 
@@ -2549,7 +2586,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="relative w-full max-w-[225px] mx-auto px-2">
                       {product.priceLabel && (
                         <div
-                          className={`absolute top-0 right-5 sm:right-6 -mt-[3px] z-20 flex flex-col items-center pointer-events-none ${
+                          className={`absolute -top-3 right-0 sm:-top-3.5 sm:right-1 z-20 flex flex-col items-center pointer-events-none ${
                             swingActive ? 'animate-price-tag-swing' : ''
                           }`}
                           style={
@@ -2579,23 +2616,92 @@ export const HomePage: React.FC<HomePageProps> = ({
                         </div>
                       )}
 
-                      <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shadow-sm group-hover:shadow-md transition-shadow">
+                      <div className="group/img relative aspect-square w-full rounded-2xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shadow-sm group-hover:shadow-md transition-shadow">
                         {productImgSrc ? (
-                          <img
-                            src={productImgSrc}
-                            alt={product.name}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenImages((prev) => ({
-                                ...prev,
-                                [imgKey]: true,
-                              }))
-                            }
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                          />
+                          <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
+                            <img
+                              src={productImgSrc}
+                              alt={product.name}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setBrokenImages((prev) => ({
+                                  ...prev,
+                                  [imgKey]: true,
+                                }))
+                              }
+                              style={getThumbnailCropStyle(product.thumbnailCrop)}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
                         ) : (
                           <GiftCardIllustration />
                         )}
+
+                        {isAdmin && productImgSrc && (() => {
+                          const matchedShopProd = (shopProducts || []).find(
+                            (p) =>
+                              !p.isGiftCard &&
+                              (p.id === product.id ||
+                                (product.productUrl &&
+                                  p.slug &&
+                                  product.productUrl.includes(`/produit/${p.slug}`)))
+                          );
+                          return (
+                            <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                              {matchedShopProd && onSaveShopProduct && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setQuickEditProduct(matchedShopProd);
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                  title="Modifier ce produit"
+                                  aria-label="Modifier ce produit"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {matchedShopProd && onSaveShopProduct && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setDraftConfirmProduct(matchedShopProd);
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-amber-50 border border-[#D6CEC2] hover:border-amber-300 text-[#5C534A] hover:text-[#9A5B13] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                  title="Passer ce produit en brouillon"
+                                  aria-label="Passer ce produit en brouillon"
+                                >
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setCropModalState({
+                                    imageUrl: productImgSrc,
+                                    title: product.name,
+                                    aspectClassName: 'aspect-square',
+                                    aspectLabel: 'Miniature carrée 1:1 (Coup de cœur)',
+                                    initialCrop: product.thumbnailCrop,
+                                    onSaveCrop: (nextCrop) =>
+                                      applyVitrineProductCrop(secId, idx, nextCrop, true),
+                                  });
+                                }}
+                                className="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                title="Recadrer la miniature"
+                                aria-label="Recadrer la miniature"
+                              >
+                                <Crop className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -2609,11 +2715,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                       >
                         {product.name}
                       </h3>
-                      {product.subtitle && (
-                        <p className="text-sm font-medium text-[#3A6B5C] leading-snug">
-                          {product.subtitle}
-                        </p>
-                      )}
                       <span className="inline-flex items-center gap-1 pt-0.5 text-sm font-semibold text-[#C83E4D] group-hover:underline">
                         <span>Commander</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -2631,10 +2732,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderAdventSection = (blockData: Record<string, any>) => {
     const doorsList = scrambledAdventDays;
-    const badgeText = blockData.adventBlockBadge || 'LA DOUCEUR DU JOUR';
+    const badgeText =
+      blockData.adventBlockBadge !== undefined
+        ? tutoieLegacyHomeText(blockData.adventBlockBadge)
+        : 'CALENDRIER DE L’AVENT';
     const titleText =
       tutoieLegacyHomeText(blockData.adventBlockTitle) ||
-      'Ouvre la boule du jour pour découvrir ton petit rituel.';
+      'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.';
 
     const starDay =
       doorsList.find((d) => d.day === 24) ||
@@ -2653,37 +2757,94 @@ export const HomePage: React.FC<HomePageProps> = ({
     const starAvail = getAdventDayAvailability(starDay);
     const isStarShaking = shakingAdventDay === starDay.day;
 
-    return (
-      <section className="scroll-mt-8 py-2">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_340px] gap-6 lg:gap-10 items-center">
-          {/* LEFT: ILLUSTRATED CHRISTMAS TREE WITH STAR (24) & BAUBLES (1-23) */}
-          <div
-            className={`relative rounded-[28px] border px-2 py-5 sm:px-8 sm:py-8 shadow-sm overflow-hidden flex flex-col items-center justify-center ${
-              isWinter
-                ? 'bg-gradient-to-b from-[#F3F8FA] via-[#FFFFFF] to-[#EEF5F1] border-[#D4E0DC]'
-                : 'bg-gradient-to-b from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-[#E5DDD0]'
-            }`}
-          >
-            {/* Subtle background winter sparkles */}
-            <div
-              className="absolute inset-0 pointer-events-none opacity-35"
-              style={{
-                backgroundImage:
-                  'radial-gradient(rgba(33,88,71,0.16) 1.2px, transparent 1.2px)',
-                backgroundSize: '24px 24px',
-              }}
-              aria-hidden="true"
-            />
+    const progressPct = Math.min(100, Math.round((openedAdventCount / 24) * 100));
 
-            {/* Tree Wrapper */}
-            <div className="relative z-10 w-full max-w-[660px] mx-auto flex flex-col items-center">
-              {/* SVG Layered Evergreen Tree Silhouette Behind Baubles */}
-              <svg
-                viewBox="0 0 640 460"
-                preserveAspectRatio="none"
-                className="absolute inset-x-0 top-6 bottom-0 w-full h-[calc(100%-1.5rem)] pointer-events-none select-none drop-shadow-sm"
-                aria-hidden="true"
+    return (
+      <section className="scroll-mt-8 py-1">
+        <div
+          className={`relative rounded-[26px] border shadow-sm overflow-hidden ${
+            isNoelTheme
+              ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-2 border-[#EAC8CB]'
+              : isWinter
+              ? 'bg-gradient-to-br from-[#F3F8FA] via-[#FFFFFF] to-[#EEF5F1] border-[#D4E0DC]'
+              : 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-[#E5DDD0]'
+          }`}
+        >
+          <CandyCaneRibbonTrim className="shrink-0" />
+
+          {/* Subtle background winter sparkles */}
+          <div
+            className="absolute inset-0 pointer-events-none opacity-35"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(33,88,71,0.16) 1.2px, transparent 1.2px)',
+              backgroundSize: '24px 24px',
+            }}
+            aria-hidden="true"
+          />
+
+          <div className="relative z-10 p-4 sm:p-6 lg:px-7 lg:py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
+            {/* LEFT PANEL: Title, description, progress & daily action (prevents giant desktop void) */}
+            <div className="lg:col-span-5 space-y-3.5 text-left">
+              {badgeText && (
+                <p
+                  className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
+                    isWinter ? 'text-[#215847]' : 'text-[#B5354B]'
+                  }`}
+                >
+                  {badgeText}
+                </p>
+              )}
+
+              <h2
+                className={`font-editorial text-xl sm:text-2xl lg:text-[26px] font-bold leading-snug ${
+                  isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                }`}
               >
+                {titleText}
+              </h2>
+
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Chaque boule numérotée cache une attention de l’atelier (fond d’écran, jeu, bonus ou surprise du jour). Cherche et clique directement sur la boule du jour sur le sapin !
+              </p>
+
+              <div
+                className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                  isWinter
+                    ? 'bg-white/85 border-[#D4E0DC]'
+                    : 'bg-white/85 border-[#E5DDD0]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold tabular-nums text-[#37322D]">
+                  <span>Ta progression</span>
+                  <span>
+                    <strong className="text-[#B5354B]">{openedAdventCount}</strong> / 24 cases ouvertes
+                  </span>
+                </div>
+                <div
+                  className={`w-full h-2 rounded-full overflow-hidden ${
+                    isWinter ? 'bg-[#DCE8E4]' : 'bg-[#EAE2D6]'
+                  }`}
+                >
+                  <div
+                    className="h-full bg-[#215847] rounded-full transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT PANEL: Compact Interactive Christmas Tree */}
+            <div className="lg:col-span-7 w-full flex flex-col items-center justify-center">
+              {/* Tree Wrapper */}
+              <div className="relative z-10 w-full max-w-[490px] mx-auto flex flex-col items-center">
+                {/* SVG Layered Evergreen Tree Silhouette Behind Baubles */}
+                <svg
+                  viewBox="0 0 640 460"
+                  preserveAspectRatio="none"
+                  className="absolute inset-x-0 top-5 bottom-0 w-full h-[calc(100%-1.25rem)] pointer-events-none select-none drop-shadow-sm"
+                  aria-hidden="true"
+                >
                 {/* Snowy Ground Base */}
                 <ellipse cx="320" cy="442" rx="235" ry="15" fill="#DCEAE3" opacity="0.8" />
                 {/* Wooden Tree Trunk */}
@@ -2813,11 +2974,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* DAYS 1-23: 5 WIDENING ROWS OF HANGING BAUBLES */}
-              <div className="relative z-20 w-full flex flex-col items-center gap-3.5 sm:gap-5 md:gap-6 pb-7 sm:pb-11">
+              <div className="relative z-20 w-full flex flex-col items-center gap-2.5 sm:gap-3.5 md:gap-4 pb-6 sm:pb-8">
                 {ornamentRows.map((row, rowIdx) => (
                   <div
                     key={rowIdx}
-                    className="flex items-center justify-center gap-1.5 min-[380px]:gap-2 sm:gap-5 md:gap-6 max-w-full"
+                    className="flex items-center justify-center gap-1.5 min-[380px]:gap-2 sm:gap-3.5 md:gap-4 max-w-full"
                   >
                     {row.map((dayItem, colIdx) => {
                       const avail = getAdventDayAvailability(dayItem);
@@ -2838,7 +2999,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                               ? `Ouvrir la boule n° ${dayItem.day}`
                               : `Patience jusqu’au ${dayItem.day} ${adventMonthLabel}`
                           }
-                          className={`group relative w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-11 sm:h-11 md:w-12 md:h-12 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE192] rounded-full transition-transform duration-150 ${
+                          className={`group relative w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE192] rounded-full transition-transform duration-150 ${
                             avail.canClick
                               ? 'hover:-translate-y-1 hover:scale-105 active:scale-95'
                               : 'hover:scale-105'
@@ -2910,41 +3071,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
           </div>
-
-          {/* RIGHT: CRIMSON COMPANION CARD */}
-          <div className="relative bg-[#B5354B] text-white rounded-[24px] px-6 py-7 sm:px-7 sm:py-8 shadow-md flex flex-col items-center justify-center text-center space-y-3.5">
-            {/* Holly sprig & golden berries crown */}
-            <svg
-              viewBox="0 0 84 44"
-              className="w-16 h-9 absolute -top-4 left-1/2 -translate-x-1/2 pointer-events-none select-none drop-shadow-xs"
-              aria-hidden="true"
-            >
-              <path
-                d="M42 26 C32 10, 14 8, 6 18 C18 24, 28 30, 42 26 Z"
-                fill="#2E6450"
-              />
-              <path
-                d="M42 26 C52 10, 70 8, 78 18 C66 24, 56 30, 42 26 Z"
-                fill="#3C7B65"
-              />
-              <circle cx="38" cy="28" r="4.5" fill="#E3B346" />
-              <circle cx="46" cy="28" r="4.5" fill="#D59D2C" />
-              <circle cx="42" cy="23" r="4.8" fill="#F4C752" />
-            </svg>
-
-            {badgeText && (
-              <span className="inline-block bg-[#FDF3DF] text-[#215847] px-3.5 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold tracking-widest uppercase shadow-2xs">
-                {badgeText}
-              </span>
-            )}
-
-            <h3 className="font-editorial text-lg sm:text-[21px] font-bold leading-snug text-white text-balance">
-              {titleText}
-            </h3>
-
-            <p className="text-xs sm:text-sm font-semibold italic text-[#F8D06B]">
-              {openedAdventCount} / 24 douceurs ouvertes
-            </p>
           </div>
         </div>
       </section>
@@ -2986,7 +3112,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       if (secondaryAction === 'games') {
         return (
           <a
-            href="https://jeux.stickyandkawaii.eu/"
+            href="https://stickyandkawaii.eu/#jeux"
             onClick={(e) => {
               e.preventDefault();
               onSwitchToGames();
@@ -3051,11 +3177,11 @@ export const HomePage: React.FC<HomePageProps> = ({
             } p-5 sm:p-7 md:p-8 xl:p-10 flex flex-col justify-center gap-3.5 sm:gap-4 relative`}
           >
             {isWinter && (
-              <HollySprigCorner className="absolute top-3 right-3 sm:top-5 sm:right-5 opacity-90" />
+              <HollySprigCorner className="absolute bottom-2 right-2 sm:top-4 sm:bottom-auto sm:right-4 opacity-90" />
             )}
 
-            {/* TITLE: CLEAN MODERN SANS-SERIF, FULL WIDTH WITH PADDING-RIGHT ON MOBILE TO AVOID HOLLY CORNER */}
-            <h2 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight leading-snug w-full pr-14 sm:pr-16 md:pr-0">
+            {/* TITLE: CLEAN MODERN SANS-SERIF, FULL WIDTH WITH PADDING-RIGHT ON TABLET/PC TO AVOID HOLLY CORNER */}
+            <h2 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight leading-snug w-full sm:pr-14 md:pr-0">
               {tutoieLegacyHomeText(blockData.heroTitle)}
             </h2>
 
@@ -3124,8 +3250,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderNoveltiesSection = (secId: string, blockData: Record<string, any>) => {
-    const novelties: HomeNoveltyProduct[] = blockData.noveltiesProducts || [];
     const cols = blockData.noveltiesColumns || 4;
+    const maxItems = Math.max(1, Math.min(12, Number(blockData.noveltiesMaxItems || 4)));
+    const novelties: HomeNoveltyProduct[] = buildAutoShopNovelties(
+      maxItems,
+      blockData.noveltiesProducts || []
+    );
     const gridColsClass =
       cols === 2
         ? 'grid-cols-2'
@@ -3180,10 +3310,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {novelties.length === 0 ? (
           <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 text-center text-xs sm:text-sm text-[#5C534A]">
-            Aucun produit configuré dans ce bloc pour le moment.
+            Aucune nouveauté en ligne pour le moment.
           </div>
         ) : (
-          <div className={`grid ${gridColsClass} gap-3 sm:gap-4 items-stretch pt-1`}>
+          <div className={`grid ${gridColsClass} gap-2.5 sm:gap-4 items-stretch pt-1`}>
             {novelties.map((item, idx) => {
               const tagStyle =
                 TAG_COLOR_STYLES[item.tagColor || 'rose'] ||
@@ -3200,15 +3330,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <a
                   key={item.id || idx}
                   {...noveltyLinkProps}
-                  className={`group relative bg-white border rounded-2xl shadow-2xs hover:shadow-md transition-all flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D] ${
-                    isWinter
-                      ? 'border-[#D6E0DF] hover:border-[#3A6B5C]/60'
-                      : 'border-[#E5DDD0]'
+                  className={`group relative bg-white rounded-[22px] shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D] ${
+                    isNoelTheme
+                      ? 'border-2 border-[#EAC8CB] hover:border-[#C62839]'
+                      : isWinter
+                      ? 'border border-[#D6E0DF] hover:border-[#3A6B5C]/60'
+                      : 'border border-[#E5DDD0]'
                   }`}
                 >
                   {item.priceLabel && (
                     <div
-                      className={`absolute top-0 right-3 sm:right-4 -mt-[3px] z-20 flex flex-col items-center pointer-events-none ${
+                      className={`hidden sm:flex absolute -top-3.5 -right-1.5 z-20 flex-col items-center pointer-events-none ${
                         swingActive ? 'animate-price-tag-swing' : ''
                       }`}
                       style={
@@ -3221,13 +3353,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                       }
                     >
                       <span
-                        className={`w-2 h-2 rounded-full bg-white border-2 ${tagStyle.border} shadow-2xs`}
+                        className={`w-1.5 h-1.5 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
                       />
                       <span
-                        className={`w-[2px] h-1.5 sm:h-2 -mt-0.5 ${tagStyle.cord}`}
+                        className={`w-[1.5px] h-1 -mt-0.5 ${tagStyle.cord}`}
                       />
                       <span
-                        className={`-mt-0.5 bg-white border-2 ${tagStyle.border} ${tagStyle.text} px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-xl shadow-md font-editorial font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap ${
+                        className={`-mt-0.5 bg-white border-2 ${tagStyle.border} ${tagStyle.text} px-3 py-0.5 rounded-xl shadow-md font-editorial font-bold tabular-nums text-xs whitespace-nowrap ${
                           swingActive ? '' : 'rotate-[3deg]'
                         }`}
                       >
@@ -3236,73 +3368,163 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  <div>
-                    {showPhoto && (
-                      <div
-                        className={`aspect-[16/10] w-full overflow-hidden rounded-t-2xl border-b relative ${
-                          isWinter
-                            ? 'bg-[#F3F7FA] border-[#DCE4E8]'
-                            : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                        }`}
-                      >
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setBrokenImages((prev) => ({
-                              ...prev,
-                              [imgKey]: true,
-                            }))
-                          }
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                        />
-                        {isWinter && (
-                          <div
-                            className="absolute inset-x-0 bottom-0 h-1.5 bg-gradient-to-t from-white/75 to-transparent pointer-events-none"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
+                  {/* Full-height inner rounded clip so CandyCaneRibbonTrim curves seamlessly along card corners just like Boutique, while hanging price tag stays unclipped */}
+                  <div
+                    className={`relative overflow-hidden flex flex-col flex-1 w-full h-full ${
+                      isNoelTheme ? 'rounded-[20px]' : 'rounded-[21px]'
+                    }`}
+                  >
+                    <CandyCaneRibbonTrim className="shrink-0" />
+
+                    {isNoelTheme && (
+                      <HollySprigCorner className="top-1 left-1 !w-9 !h-9 z-20" />
                     )}
 
-                    <div className={`p-2.5 sm:p-4 space-y-1 sm:space-y-1.5 ${!showPhoto ? 'pt-10 sm:pt-11' : ''}`}>
-                      <h3
-                        className={`font-editorial text-[13px] sm:text-[17px] font-semibold transition-colors leading-snug line-clamp-2 ${
-                          isWinter
-                            ? 'text-[#21463A] group-hover:text-[#B82E3D]'
-                            : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
+                    <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between">
+                    <div className="flex-1 flex flex-col">
+                      {showPhoto && (
+                        <div
+                          className={`group/img mb-2.5 sm:mb-3 aspect-square w-full overflow-hidden rounded-xl border relative ${
+                            isNoelTheme
+                              ? 'bg-[#FAF6F4] border-[#F0E5E2]'
+                              : isWinter
+                              ? 'bg-[#F3F7FA] border-[#DCE4E8]'
+                              : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                          }`}
+                        >
+                          <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setBrokenImages((prev) => ({
+                                  ...prev,
+                                  [imgKey]: true,
+                                }))
+                              }
+                              style={getThumbnailCropStyle(item.thumbnailCrop, {
+                                x: 50,
+                                y: 25,
+                              })}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          {isWinter && (
+                            <div
+                              className="absolute inset-x-0 bottom-0 h-1.5 bg-gradient-to-t from-white/75 to-transparent pointer-events-none"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {isAdmin && item.imageUrl && (() => {
+                            const backingShopProd = (shopProducts || []).find(
+                              (p) => p.id === item.id && !p.isGiftCard
+                            );
+                            return (
+                              <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                                {backingShopProd && onSaveShopProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setQuickEditProduct(backingShopProd);
+                                    }}
+                                    className="w-7 h-7 rounded-lg bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                    title="Modifier ce produit"
+                                    aria-label="Modifier ce produit"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {backingShopProd && onSaveShopProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setDraftConfirmProduct(backingShopProd);
+                                    }}
+                                    className="w-7 h-7 rounded-lg bg-white/95 hover:bg-amber-50 border border-[#D6CEC2] hover:border-amber-300 text-[#5C534A] hover:text-[#9A5B13] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                    title="Passer ce produit en brouillon"
+                                    aria-label="Passer ce produit en brouillon"
+                                  >
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setCropModalState({
+                                      imageUrl: item.imageUrl || '',
+                                      title: item.name,
+                                      aspectClassName: 'aspect-square',
+                                      aspectLabel: 'Miniature carrée 1:1 (Boutique & Nouveautés)',
+                                      initialCrop: item.thumbnailCrop,
+                                      defaultFallbackPosition: { x: 50, y: 25 },
+                                      onSaveCrop: (nextCrop) =>
+                                        applyNoveltyProductCrop(secId, item, idx, nextCrop, true),
+                                    });
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                  title="Recadrer la miniature"
+                                  aria-label="Recadrer la miniature"
+                                >
+                                  <Crop className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      )}
+
+                      <div className={!showPhoto ? 'pt-3 sm:pt-8 pb-2' : 'pb-2'}>
+                        <div className="flex items-baseline justify-between gap-1.5 sm:block">
+                          <h3
+                            className={`font-editorial text-[13px] sm:text-[17px] font-bold transition-colors leading-snug line-clamp-2 min-w-0 ${
+                              isWinter
+                                ? 'text-[#21463A] group-hover:text-[#B82E3D]'
+                                : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
+                            }`}
+                          >
+                            {item.name}
+                          </h3>
+                          {item.priceLabel && (
+                            <span
+                              className={`sm:hidden shrink-0 bg-white border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
+                            >
+                              {item.priceLabel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-1.5">
+                      <span
+                        className={`w-full py-1.5 px-2.5 sm:py-2 sm:px-3.5 text-white text-[11px] sm:text-[13px] font-bold rounded-lg sm:rounded-xl transition-colors inline-flex items-center justify-center gap-1 min-h-[30px] sm:min-h-[38px] shadow-2xs ${
+                          isNoelTheme
+                            ? 'bg-[#C62839] group-hover:bg-[#9E1E2C]'
+                            : isWinter
+                            ? 'bg-[#21463A] group-hover:bg-[#B82E3D]'
+                            : 'bg-[#1E1B18] group-hover:bg-[#C83E4D]'
                         }`}
                       >
-                        {item.name}
-                      </h3>
-                      {item.description && (
-                        <p className="hidden sm:block text-sm text-[#5C534A] leading-relaxed line-clamp-2">
-                          {tutoieLegacyHomeText(item.description)}
-                        </p>
-                      )}
+                        <span className="truncate sm:hidden">
+                          {item.ctaLabel &&
+                          !item.ctaLabel.toLowerCase().includes('fiche')
+                            ? item.ctaLabel
+                            : 'Voir le produit'}
+                        </span>
+                        <span className="truncate hidden sm:inline">
+                          {item.ctaLabel || 'Voir la fiche produit'}
+                        </span>
+                        <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                      </span>
                     </div>
                   </div>
-
-                  <div className="px-2.5 pb-2.5 sm:px-4 sm:pb-4 pt-1">
-                    <span
-                      className={`w-full py-2 px-2.5 sm:px-3.5 text-white text-xs sm:text-[13px] font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[38px] ${
-                        isWinter
-                          ? 'bg-[#21463A] group-hover:bg-[#B82E3D]'
-                          : 'bg-[#1E1B18] group-hover:bg-[#C83E4D]'
-                      }`}
-                    >
-                      <span className="truncate sm:hidden">
-                        {item.ctaLabel &&
-                        !item.ctaLabel.toLowerCase().includes('fiche')
-                          ? item.ctaLabel
-                          : 'Voir le produit'}
-                      </span>
-                      <span className="truncate hidden sm:inline">
-                        {item.ctaLabel || 'Voir la fiche produit'}
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                    </span>
                   </div>
                 </a>
               );
@@ -3536,7 +3758,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </a>
                 ) : card.action === 'games' ? (
                   <a
-                    href="https://jeux.stickyandkawaii.eu/"
+                    href="https://stickyandkawaii.eu/#jeux"
                     onClick={(e) => {
                       e.preventDefault();
                       triggerUniverseCardAction(card);
@@ -3564,26 +3786,26 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
-  const splitClubPriceParts = (rawPrice: string) => {
-    const trimmed = (rawPrice || '').trim();
-    const slashIdx = trimmed.indexOf('/');
-    if (slashIdx > 0) {
-      return {
-        main: trimmed.slice(0, slashIdx).trim(),
-        period: trimmed.slice(slashIdx).trim(),
-      };
-    }
-    return { main: trimmed, period: '' };
-  };
-
   const renderClubFormulasSection = (
-    secId: string,
+    _secId: string,
     blockData: Record<string, any>
   ) => {
-    const formulas: MailClubFormula[] =
-      Array.isArray(blockData.clubFormulas) && blockData.clubFormulas.length > 0
-        ? blockData.clubFormulas
-        : defaultClubFormulasBlock.clubFormulas || [];
+    const baseMailClub = mailClubSettings || DEFAULT_MAIL_CLUB_SETTINGS;
+    const blockFormulas: MailClubFormula[] = Array.isArray(blockData.clubFormulas)
+      ? blockData.clubFormulas
+      : [];
+    const effectiveMailClub: MailClubPageSettings = {
+      ...baseMailClub,
+      formulas: (baseMailClub.formulas || []).map((f, idx) => {
+        const blockF = blockFormulas[idx];
+        const hasMailClubImg = Boolean(f.imageUrl && f.imageUrl.trim());
+        const hasBlockImg = Boolean(blockF?.imageUrl && blockF.imageUrl.trim());
+        if (!hasMailClubImg && hasBlockImg && !f.noPopupImage) {
+          return { ...f, imageUrl: blockF.imageUrl };
+        }
+        return f;
+      }),
+    };
 
     const hasHeader = Boolean(
       blockData.clubFormulasEyebrow ||
@@ -3594,7 +3816,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     return (
       <section
-        className={`relative rounded-[28px] border px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9 space-y-6 sm:space-y-7 shadow-sm overflow-hidden scroll-mt-8 ${
+        className={`relative rounded-3xl sm:rounded-[28px] border px-3 py-4 sm:px-7 sm:py-7 lg:px-9 lg:py-8 space-y-4 sm:space-y-6 shadow-sm overflow-hidden scroll-mt-8 ${
           isWinter
             ? 'bg-gradient-to-b from-[#F4F9F7] via-[#FFFFFF] to-[#EDF4F0] border-[#D4E0DC]'
             : 'bg-gradient-to-b from-[#FCF7F1] to-[#F7EFE6] border-[#E5DDD0]'
@@ -3650,249 +3872,51 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        <div
-          className={`relative z-10 grid grid-cols-1 ${
-            formulas.length > 1 ? 'lg:grid-cols-2' : 'max-w-2xl mx-auto'
-          } gap-8 sm:gap-7 lg:gap-8 pt-3 items-stretch`}
-        >
-          {formulas.map((formula, idx) => {
-            const defaultImg =
-              idx % 2 === 0
-                ? DEFAULT_MAIL_CLUB_IMAGES.formula1
-                : DEFAULT_MAIL_CLUB_IMAGES.formula2;
-            const imgKey = `club-${secId}-${idx}`;
-            const imgSrc =
-              !formula.hideImage &&
-              !brokenImages[imgKey] &&
-              (formula.imageUrl || defaultImg);
-
-            const cardTheme: 'crimson' | 'pine' =
-              formula.colorTheme || (idx % 2 === 0 ? 'crimson' : 'pine');
-            const isCrimson = cardTheme === 'crimson';
-
-            const giftTagText =
-              formula.giftTagLabel !== undefined
-                ? formula.giftTagLabel
-                : 'À offrir ou à s’offrir';
-            const subBadgeText =
-              formula.subscriptionBadge !== undefined
-                ? formula.subscriptionBadge
-                : 'ABONNEMENT';
-            const oneShotBadgeText =
-              formula.oneShotBadge !== undefined
-                ? formula.oneShotBadge
-                : 'SANS ABONNEMENT';
-
-            const fallbackOneShotOptions =
-              idx % 2 === 0
-                ? [
-                    { label: 'À l’unité', price: '11,90 €' },
-                    { label: 'Pack 3 mois', price: '32,90 €' },
-                  ]
-                : [{ label: 'À l’unité', price: '15,90 €' }];
-            const oneShotOptions = Array.isArray(formula.oneShotOptions)
-              ? formula.oneShotOptions
-              : fallbackOneShotOptions;
-
-            const oneShotNote =
-              formula.oneShotNote !== undefined
-                ? formula.oneShotNote
-                : idx % 2 === 1
-                ? 'L’enquête de décembre seule'
-                : '';
-
-            const oneShotCtaLabel =
-              formula.oneShotCtaLabel ||
-              (idx % 2 === 0 ? 'Je choisis' : 'Je l’achète');
-            const subLinkProps = getShopLinkProps(formula.ctaUrl, '#boutique');
-            const oneShotLinkProps = getShopLinkProps(
-              formula.oneShotCtaUrl || formula.ctaUrl,
-              '#boutique'
-            );
-            const priceParts = splitClubPriceParts(formula.priceLabel);
-
-            return (
-              <article
-                key={formula.id || idx}
-                className="relative bg-white rounded-[28px] border-[2.5px] border-[#DFB34C] shadow-[0_10px_28px_rgba(128,82,62,0.08)] pt-6 sm:pt-7 px-5 sm:px-6 pb-5 sm:pb-6 flex flex-col justify-between"
-              >
-                <ClubFormulaTopDecor theme={cardTheme} />
-
-                <div>
-                  {imgSrc && (
-                    <div className="aspect-[16/10] w-full rounded-2xl overflow-hidden relative bg-[#FAF7F2]">
-                      <img
-                        src={imgSrc}
-                        alt={formula.name}
-                        referrerPolicy="no-referrer"
-                        onError={() =>
-                          setBrokenImages((prev) => ({
-                            ...prev,
-                            [imgKey]: true,
-                          }))
-                        }
-                        className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
-                      />
-                      {giftTagText && (
-                        <div className="absolute top-0 right-3.5 sm:right-4 flex flex-col items-center z-10 pointer-events-none select-none">
-                          <span
-                            className={`w-[1.5px] h-3 sm:h-3.5 ${
-                              isCrimson ? 'bg-[#B5354B]' : 'bg-[#2C6850]'
-                            }`}
-                          />
-                          <span
-                            className={`px-3 py-1 rounded-xl bg-white border-[1.5px] italic font-semibold text-xs sm:text-[13px] shadow-xs whitespace-nowrap ${
-                              isCrimson
-                                ? 'border-[#B5354B] text-[#9E2D40]'
-                                : 'border-[#2C6850] text-[#245A44]'
-                            }`}
-                          >
-                            {giftTagText}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {!imgSrc && giftTagText && (
-                    <div className="mb-3 flex justify-end">
-                      <span
-                        className={`px-3 py-1 rounded-xl bg-white border-[1.5px] italic font-semibold text-xs whitespace-nowrap ${
-                          isCrimson
-                            ? 'border-[#B5354B] text-[#9E2D40]'
-                            : 'border-[#2C6850] text-[#245A44]'
-                        }`}
-                      >
-                        {giftTagText}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className={`${imgSrc ? 'mt-4' : ''} space-y-1.5`}>
-                    {formula.badge && (
-                      <p
-                        className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.06em] ${
-                          isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
-                        }`}
-                      >
-                        {formula.badge}
-                      </p>
-                    )}
-
-                    <h3 className="font-editorial text-2xl sm:text-[28px] font-bold text-[#4A272E] leading-tight">
-                      {formula.name}
-                    </h3>
-
-                    {formula.description && (
-                      <p className="text-[13px] sm:text-sm text-[#6B5458] leading-relaxed">
-                        {formula.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Two side-by-side purchase panels */}
-                <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
-                  {/* Left: Abonnement */}
-                  <div
-                    className={`rounded-2xl p-4 flex flex-col justify-between gap-3.5 ${
-                      isCrimson ? 'bg-[#FCECEE]' : 'bg-[#E8F4EE]'
-                    }`}
-                  >
-                    <div>
-                      {subBadgeText && (
-                        <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase tracking-[0.06em] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
-                            isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
-                          }`}
-                        >
-                          {subBadgeText}
-                        </span>
-                      )}
-
-                      <div className="mt-3 flex flex-wrap items-baseline gap-1">
-                        <span
-                          className={`font-editorial text-2xl sm:text-[26px] font-extrabold tabular-nums leading-none ${
-                            isCrimson ? 'text-[#B5354B]' : 'text-[#2C6850]'
-                          }`}
-                        >
-                          {priceParts.main}
-                        </span>
-                        {priceParts.period && (
-                          <span className="text-xs font-semibold text-[#5E474C]">
-                            {priceParts.period}
-                          </span>
-                        )}
-                      </div>
-
-                      {formula.billingNote && (
-                        <p className="mt-1.5 text-xs text-[#6B5458] leading-snug">
-                          {formula.billingNote}
-                        </p>
-                      )}
-                    </div>
-
-                    <a
-                      {...subLinkProps}
-                      className={`w-full py-2.5 px-4 rounded-full text-xs sm:text-[13px] font-bold text-white text-center inline-flex items-center justify-center transition-all min-h-[40px] ${
-                        isCrimson
-                          ? 'bg-[#B5354B] hover:bg-[#9E2B3F] shadow-[0_3px_0_#8B2235]'
-                          : 'bg-[#306A52] hover:bg-[#255541] shadow-[0_3px_0_#1D4434]'
-                      }`}
-                    >
-                      {formula.ctaLabel || "Je m'abonne"}
-                    </a>
-                  </div>
-
-                  {/* Right: Sans Abonnement */}
-                  <div className="rounded-2xl p-4 bg-white border-2 border-dashed border-[#DFB34C] flex flex-col justify-between gap-3.5">
-                    <div>
-                      {oneShotBadgeText && (
-                        <p className="text-[10px] font-extrabold uppercase tracking-[0.06em] text-[#5C464A] text-center">
-                          {oneShotBadgeText}
-                        </p>
-                      )}
-
-                      {oneShotOptions.length > 0 && (
-                        <div className="mt-3 space-y-2">
-                          {oneShotOptions.map((opt, optIdx) => (
-                            <div
-                              key={optIdx}
-                              className="flex items-baseline justify-between gap-2"
-                            >
-                              <span className="text-xs sm:text-[13px] font-bold text-[#5C464A] leading-tight">
-                                {opt.label}
-                              </span>
-                              <span className="font-editorial text-base sm:text-[17px] font-extrabold text-[#4A272E] tabular-nums shrink-0 leading-none">
-                                {opt.price}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {oneShotNote && (
-                        <p className="mt-2 text-[11px] sm:text-xs text-[#7B6569] leading-snug">
-                          {oneShotNote}
-                        </p>
-                      )}
-                    </div>
-
-                    <a
-                      {...oneShotLinkProps}
-                      className={`w-full py-2.5 px-4 rounded-full bg-white text-xs sm:text-[13px] font-bold text-center inline-flex items-center justify-center border-2 transition-colors min-h-[40px] ${
-                        isCrimson
-                          ? 'border-[#EEB9C2] text-[#B5354B] hover:bg-[#FCECEE] hover:border-[#B5354B]'
-                          : 'border-[#BBE0CE] text-[#2C6850] hover:bg-[#E8F4EE] hover:border-[#2C6850]'
-                      }`}
-                    >
-                      {oneShotCtaLabel}
-                    </a>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+        <div className="relative z-10">
+          <MailClubFormulasGrid
+            mailClubSettings={effectiveMailClub}
+            storeSettings={storeSettings}
+            isAdmin={isAdmin}
+            onUpdateFormulaImage={
+              onSaveMailClubSettings
+                ? async (formulaId, formulaIndex, nextImageUrl) => {
+                    const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
+                      f.id === formulaId || i === formulaIndex
+                        ? {
+                            ...f,
+                            imageUrl: nextImageUrl,
+                            hideImage: !nextImageUrl,
+                            noPopupImage: !nextImageUrl,
+                            thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
+                          }
+                        : f
+                    );
+                    await onSaveMailClubSettings({
+                      ...baseMailClub,
+                      formulas: nextFormulas,
+                      updatedAt: Date.now(),
+                    });
+                  }
+                : undefined
+            }
+            onUpdateFormulaCrop={
+              onSaveMailClubSettings
+                ? async (formulaId, formulaIndex, nextCrop) => {
+                    const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
+                      f.id === formulaId || i === formulaIndex
+                        ? { ...f, thumbnailCrop: nextCrop }
+                        : f
+                    );
+                    await onSaveMailClubSettings({
+                      ...baseMailClub,
+                      formulas: nextFormulas,
+                      updatedAt: Date.now(),
+                    });
+                  }
+                : undefined
+            }
+            onSubscribeFormula={onSubscribeFormula}
+          />
         </div>
       </section>
     );
@@ -4156,6 +4180,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           src={product.imageUrl}
                           alt={product.name}
                           referrerPolicy="no-referrer"
+                          style={getThumbnailCropStyle(product.thumbnailCrop)}
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -4173,6 +4198,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                           className="sr-only"
                         />
                       </label>
+                      {!product.hideImage && product.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCropModalState({
+                              imageUrl: product.imageUrl || '',
+                              title: product.name || 'Coup de cœur',
+                              aspectClassName: 'aspect-square',
+                              aspectLabel: 'Miniature carrée 1:1 (Coup de cœur)',
+                              initialCrop: product.thumbnailCrop,
+                              onSaveCrop: (nextCrop) =>
+                                applyVitrineProductCrop(secId, idx, nextCrop, false),
+                            })
+                          }
+                          className="px-2.5 py-1.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#21463A] text-[11px] font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Crop className="w-3 h-3" />
+                          <span>Recadrer</span>
+                        </button>
+                      )}
                       {product.imageUrl && (
                         <button
                           type="button"
@@ -4340,51 +4385,17 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderNoveltiesEditor = (secId: string) => {
     const b = getBlockFields(secId, draft);
-    const novelties: HomeNoveltyProduct[] = b.noveltiesProducts || [];
-
-    const addNovItem = () => {
-      if (novelties.length >= 12) return;
-      const colorRotation: HomeTagColor[] = ['rose', 'emerald', 'amber', 'teal'];
-      const nextColor = colorRotation[novelties.length % colorRotation.length];
-      updateBlock(secId, (prev) => ({
-        ...prev,
-        noveltiesProducts: [
-          ...(prev.noveltiesProducts || []),
-          {
-            id: `nov-${Date.now()}`,
-            name: 'Nouvelle création de l’atelier',
-            description:
-              'Décris en une phrase cette nouveauté pour donner envie de la commander.',
-            priceLabel: '9,90 €',
-            imageUrl: DEFAULT_HOME_IMAGES.product2,
-            productUrl: '#boutique/collections-actuelles',
-            ctaLabel: 'Voir la fiche produit',
-            tagColor: nextColor,
-            hideImage: false,
-          },
-        ],
-      }));
-    };
-
-    const removeNovItem = (index: number) => {
-      if (novelties.length <= 1) return;
-      updateBlock(secId, (prev) => ({
-        ...prev,
-        noveltiesProducts: (prev.noveltiesProducts || []).filter(
-          (_: any, i: number) => i !== index
-        ),
-      }));
-    };
-
-    const moveNovItem = (index: number, dir: -1 | 1) => {
-      const target = index + dir;
-      if (target < 0 || target >= novelties.length) return;
-      updateBlock(secId, (prev) => {
-        const next = [...(prev.noveltiesProducts || [])];
-        [next[index], next[target]] = [next[target], next[index]];
-        return { ...prev, noveltiesProducts: next };
-      });
-    };
+    const maxItems = Math.max(
+      1,
+      Math.min(12, Number(b.noveltiesMaxItems || 4))
+    );
+    const autoPreviewList = buildAutoShopNovelties(
+      maxItems,
+      b.noveltiesProducts || []
+    );
+    const hasLiveShopCatalog =
+      (shopProducts || []).filter((p) => p && p.status === 'active' && !p.isGiftCard)
+        .length > 0;
 
     return (
       <div className="space-y-6">
@@ -4455,10 +4466,10 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
-              Lien du bouton « Voir tout » (en _parent)
+              Lien du bouton « Voir tout »
             </label>
             <input
-              type="url"
+              type="text"
               value={b.noveltiesCtaUrl || ''}
               onChange={(e) =>
                 updateBlock(secId, (p) => ({
@@ -4488,7 +4499,28 @@ export const HomePage: React.FC<HomePageProps> = ({
               <option value={4}>4 colonnes sur ordinateur (Recommandé)</option>
             </select>
           </div>
-          <div className="flex items-end pb-1.5">
+          <div>
+            <label className="block text-xs font-semibold text-[#37322D] mb-1">
+              Nombre de nouveautés affichées automatiquement
+            </label>
+            <select
+              value={maxItems}
+              onChange={(e) =>
+                updateBlock(secId, (p) => ({
+                  ...p,
+                  noveltiesMaxItems: Number(e.target.value),
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+            >
+              <option value={2}>2 produits</option>
+              <option value={3}>3 produits</option>
+              <option value={4}>4 produits (Recommandé)</option>
+              <option value={6}>6 produits</option>
+              <option value={8}>8 produits</option>
+            </select>
+          </div>
+          <div className="md:col-span-2 flex items-center pt-1">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#37322D] cursor-pointer">
               <input
                 type="checkbox"
@@ -4507,279 +4539,117 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="space-y-4 pt-3 border-t border-[#E5DDD0]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+          <div className="p-4 sm:p-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 max-w-2xl">
               <h4 className="text-sm font-bold text-[#1E1B18] flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-[#C83E4D]" />
-                <span>Produits présentés ({novelties.length})</span>
+                <span>Synchronisation automatique avec la boutique en ligne</span>
               </h4>
-              <p className="text-xs text-[#6E655B]">
-                Chaque carte et son bouton ouvrent la fiche produit directement en <strong>_parent</strong>.
+              <p className="text-xs text-[#5C534A] leading-relaxed">
+                Ce bloc récupère automatiquement tes {maxItems} dernières nouveautés actives en
+                ligne (badge Nouveauté, collections actuelles et derniers ajouts). Chaque carte
+                ouvre directement sa fiche produit en boutique.
               </p>
             </div>
             <button
               type="button"
-              onClick={addNovItem}
-              disabled={novelties.length >= 12}
-              className="px-3.5 py-2 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-40 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+              onClick={() => {
+                if (onOpenShopBV) {
+                  onOpenShopBV();
+                } else if (typeof (window as any).__onOpenShop === 'function') {
+                  (window as any).__onOpenShop('collections_actuelles');
+                }
+              }}
+              className="px-3.5 py-2 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Ajouter un produit</span>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Gérer les produits</span>
             </button>
           </div>
 
-          <div className="space-y-4">
-            {novelties.map((item, idx) => (
-              <div
-                key={item.id || idx}
-                className="p-4 sm:p-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5DDD0]">
-                  <span className="text-xs font-bold text-[#C83E4D]">
-                    Produit #{idx + 1} · {item.name || 'Sans nom'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveNovItem(idx, -1)}
-                      className="p-1.5 bg-white hover:bg-stone-100 disabled:opacity-30 border border-[#D6CEC2] rounded-lg text-[#37322D] cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === novelties.length - 1}
-                      onClick={() => moveNovItem(idx, 1)}
-                      className="p-1.5 bg-white hover:bg-stone-100 disabled:opacity-30 border border-[#D6CEC2] rounded-lg text-[#37322D] cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    {novelties.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeNovItem(idx)}
-                        className="p-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[#C83E4D] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                  <div className="lg:col-span-4 space-y-2.5">
-                    {!item.hideImage && item.imageUrl ? (
-                      <div className="aspect-[4/3] w-full max-w-[220px] rounded-xl overflow-hidden border border-[#D6CEC2] bg-white">
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    ) : (
-                      <div className="aspect-[4/3] w-full max-w-[220px] rounded-xl border border-dashed border-[#D6CEC2] bg-white flex flex-col items-center justify-center p-3 text-center text-[11px] text-[#6E655B]">
-                        <EyeOff className="w-5 h-5 text-[#A8A29E] mb-1" />
-                        <span>{item.hideImage ? 'Photo masquée' : 'Aucune photo'}</span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <label className="px-3 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-[11px] font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5">
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>Importer photo</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => handleUploadNoveltyImage(secId, idx, e)}
-                          className="sr-only"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, hideImage: !prod.hideImage }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-[11px] font-semibold rounded-lg cursor-pointer"
-                      >
-                        {item.hideImage ? 'Afficher photo' : 'Masquer photo'}
-                      </button>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-semibold text-[#6E655B] mb-1">
-                        Ou coller une URL d’image
-                      </label>
-                      <input
-                        type="url"
-                        value={item.imageUrl || ''}
-                        placeholder="https://..."
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? {
-                                      ...prod,
-                                      imageUrl: e.target.value,
-                                      hideImage: false,
-                                    }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-2.5 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[11px] font-postal-mono text-[#1E1B18]"
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-[#6E655B]">
+              <span className="font-semibold text-[#37322D]">
+                Aperçu automatique ({autoPreviewList.length} produit{autoPreviewList.length > 1 ? 's' : ''})
+              </span>
+              <span>
+                {hasLiveShopCatalog
+                  ? 'Synchronisé avec le catalogue actif'
+                  : 'Catalogue vide : affichage de secours'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {autoPreviewList.map((item, idx) => (
+                <div
+                  key={item.id || idx}
+                  className="bg-white border border-[#E5DDD0] rounded-xl p-2.5 flex flex-col gap-2"
+                >
+                  {item.imageUrl && !item.hideImage ? (
+                    <div className="group/img relative aspect-square w-full rounded-lg overflow-hidden bg-[#FAF7F2] border border-[#EEE7DC]">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        style={getThumbnailCropStyle(item.thumbnailCrop, { x: 50, y: 25 })}
+                        className="w-full h-full object-cover"
                       />
+                      {(() => {
+                        const backingShopProd = (shopProducts || []).find(
+                          (p) => p.id === item.id && !p.isGiftCard
+                        );
+                        return (
+                          <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                            {backingShopProd && onSaveShopProduct && (
+                              <button
+                                type="button"
+                                onClick={() => setQuickEditProduct(backingShopProd)}
+                                className="w-7 h-7 rounded-md bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                                title="Modifier ce produit"
+                                aria-label="Modifier ce produit"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCropModalState({
+                                  imageUrl: item.imageUrl || '',
+                                  title: item.name,
+                                  aspectClassName: 'aspect-square',
+                                  aspectLabel: 'Miniature carrée 1:1 (Boutique & Nouveautés)',
+                                  initialCrop: item.thumbnailCrop,
+                                  defaultFallbackPosition: { x: 50, y: 25 },
+                                  onSaveCrop: (nextCrop) =>
+                                    applyNoveltyProductCrop(secId, item, idx, nextCrop, true),
+                                })
+                              }
+                              className="w-7 h-7 rounded-md bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                              title="Recadrer la miniature"
+                              aria-label="Recadrer la miniature"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
-                  </div>
-
-                  <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Nom du produit *
-                      </label>
-                      <input
-                        type="text"
-                        value={item.name}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx ? { ...prod, name: e.target.value } : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-                      />
+                  ) : (
+                    <div className="aspect-square w-full rounded-lg bg-[#FAF7F2] border border-dashed border-[#D6CEC2] flex items-center justify-center text-[10px] text-[#6E655B]">
+                      Sans image
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Prix sur l’étiquette
-                      </label>
-                      <input
-                        type="text"
-                        value={item.priceLabel}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, priceLabel: e.target.value }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-bold text-[#C83E4D]"
-                      />
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold text-[#1E1B18] truncate">
+                      {item.name}
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Couleur de l’étiquette prix
-                      </label>
-                      <select
-                        value={item.tagColor || 'rose'}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? {
-                                      ...prod,
-                                      tagColor: e.target.value as HomeTagColor,
-                                    }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-                      >
-                        {Object.entries(TAG_COLOR_STYLES).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Description courte
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={item.description}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, description: e.target.value }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Lien vers la fiche produit (_parent) *
-                      </label>
-                      <input
-                        type="url"
-                        value={item.productUrl}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, productUrl: e.target.value }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-postal-mono text-[#1E1B18]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                        Texte du bouton sur la carte
-                      </label>
-                      <input
-                        type="text"
-                        value={item.ctaLabel || ''}
-                        onChange={(e) =>
-                          updateBlock(secId, (p) => ({
-                            ...p,
-                            noveltiesProducts: (p.noveltiesProducts || []).map(
-                              (prod: HomeNoveltyProduct, i: number) =>
-                                i === idx
-                                  ? { ...prod, ctaLabel: e.target.value }
-                                  : prod
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
-                      />
+                    <div className="text-[11px] font-bold text-[#C83E4D]">
+                      {item.priceLabel}
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -5069,7 +4939,11 @@ export const HomePage: React.FC<HomePageProps> = ({
             </label>
             <input
               type="text"
-              value={b.adventBlockBadge ?? 'LA DOUCEUR DU JOUR'}
+              value={
+                b.adventBlockBadge !== undefined
+                  ? tutoieLegacyHomeText(b.adventBlockBadge)
+                  : 'CALENDRIER DE L’AVENT'
+              }
               onChange={(e) =>
                 updateBlock(secId, (p) => ({
                   ...p,
@@ -5094,8 +4968,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <input
               type="text"
               value={
-                b.adventBlockTitle ??
-                'Ouvre la boule du jour pour découvrir ton petit rituel.'
+                b.adventBlockTitle !== undefined
+                  ? tutoieLegacyHomeText(b.adventBlockTitle)
+                  : 'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.'
               }
               onChange={(e) =>
                 updateBlock(secId, (p) => ({
@@ -5567,7 +5442,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
-                            Lien abonnement (URL)
+                            Mode d’abonnement
+                          </label>
+                          <select
+                            value={formula.billingMode || 'sumup_recurring'}
+                            onChange={(e) =>
+                              updateFormulaItem(idx, {
+                                billingMode: e.target.value as 'sumup_recurring' | 'external',
+                              })
+                            }
+                            className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                          >
+                            <option value="sumup_recurring">Paiement mensuel SumUp sur le site</option>
+                            <option value="external">Lien externe (Patreon, etc.)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#37322D] mb-1">
+                            Lien abonnement (si mode externe)
                           </label>
                           <input
                             type="url"
@@ -6077,9 +5969,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div
       className={`min-h-screen font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip relative ${
-        isWinter
-          ? 'bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9]'
-          : 'bg-[#F5EEFE]'
+        siteTheme === 'classique'
+          ? 'sk-themed-page-bg bg-[#FAF6FE]'
+          : isWinter
+          ? 'sk-themed-page-bg bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9]'
+          : 'bg-[#FAF6FE]'
       }`}
     >
       <OfficialShopHeader
@@ -6168,16 +6062,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Personnaliser &amp; réorganiser la page</span>
                     </button>
-                    {onSwitchToShop && (
-                      <button
-                        type="button"
-                        onClick={onSwitchToShop}
-                        className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5 text-[#C83E4D]" />
-                        <span>Boutique (aperçu)</span>
-                      </button>
-                    )}
                     {onOpenShopBV && (
                       <button
                         type="button"
@@ -6191,52 +6075,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                 )}
               </div>
             </div>
-
-            {!editMode && disabledBlocksForAdminBar.length > 0 && (
-              <div className="p-2.5 bg-amber-50/90 border border-amber-200 rounded-xl flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold text-amber-900 inline-flex items-center gap-1.5 mr-1">
-                  <EyeOff className="w-3.5 h-3.5 text-amber-700" />
-                  <span>
-                    Blocs désactivés ({disabledBlocksForAdminBar.length}) :
-                  </span>
-                </span>
-                {disabledBlocksForAdminBar.map(
-                  ({ secId, info, scheduleTs }) => (
-                    <div
-                      key={secId}
-                      className="flex flex-wrap items-center gap-1.5 bg-white border border-amber-300 rounded-lg px-2.5 py-1 text-[11px]"
-                    >
-                      <span className="font-bold text-[#1E1B18]">
-                        {info?.label}
-                      </span>
-                      <span className="text-amber-800 inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        <span>
-                          {scheduleTs
-                            ? `Prévu le ${formatFrenchSchedule(scheduleTs)}`
-                            : 'Réapparition manuelle'}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openDisableModalLive(secId)}
-                        className="px-2 py-0.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded text-[#37322D] font-semibold cursor-pointer"
-                      >
-                        Programmer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickReactivateLive(secId)}
-                        className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>Réactiver</span>
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -6246,6 +6084,35 @@ export const HomePage: React.FC<HomePageProps> = ({
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
         {editMode && !previewDraft ? (
           <form onSubmit={handleSave} className="space-y-6">
+            {disabledBlocksForAdminBar.length > 0 && (
+              <div className="px-3 py-2 bg-stone-50 border border-[#E5DDD0] rounded-xl flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-semibold text-[#5C534A] inline-flex items-center gap-1 mr-1">
+                  <EyeOff className="w-3 h-3 text-[#8E8478]" />
+                  <span>Blocs masqués ({disabledBlocksForAdminBar.length}) :</span>
+                </span>
+                {disabledBlocksForAdminBar.map(({ secId, info, scheduleTs }) => (
+                  <span
+                    key={secId}
+                    className="inline-flex items-center gap-1.5 bg-white border border-[#D6CEC2] rounded-md px-2 py-0.5 text-[11px]"
+                  >
+                    <span className="font-semibold text-[#1E1B18]">{info?.label}</span>
+                    {scheduleTs && (
+                      <span className="text-[#6E655B]">
+                        ({formatFrenchSchedule(scheduleTs)})
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSectionVisibilityDraft(secId, false, null)}
+                      className="text-emerald-700 hover:underline font-bold cursor-pointer"
+                    >
+                      Réactiver
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
             {/* CLEAN AMBIANCE TOGGLE CARD */}
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:p-5 shadow-2xs">
               <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-wrap items-center justify-between gap-3">
@@ -6847,7 +6714,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-md rounded-[28px] border-2 border-[#DFD5C5] bg-white shadow-2xl overflow-hidden cursor-default animate-advent-unwrap"
+              className="relative w-full max-w-md max-h-[88dvh] rounded-[24px] border-2 border-[#DFD5C5] bg-white shadow-2xl flex flex-col overflow-hidden cursor-default animate-advent-unwrap"
             >
               <button
                 type="button"
@@ -6860,20 +6727,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <UniverseSceneBanner kind={st.bannerKind} isWinter={isWinter} />
 
-              <div className="p-6 space-y-3 text-center">
+              <div className="p-4 sm:p-6 space-y-2.5 text-center overflow-y-auto overscroll-contain">
                 {activeUniversePopup.popupEyebrow && (
-                  <p className={`text-xs font-semibold ${st.popupEyebrowClass}`}>
+                  <p className={`text-[11px] sm:text-xs font-semibold ${st.popupEyebrowClass}`}>
                     {activeUniversePopup.popupEyebrow}
                   </p>
                 )}
                 <h3
                   id="universe-popup-title"
-                  className="font-editorial text-2xl font-bold text-[#1E1B18]"
+                  className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]"
                 >
                   {activeUniversePopup.title}
                 </h3>
                 {activeUniversePopup.description && (
-                  <p className="text-sm text-[#5C534A] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                     {activeUniversePopup.description}
                   </p>
                 )}
@@ -6890,7 +6757,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </a>
                   ) : activeUniversePopup.action === 'games' ? (
                     <a
-                      href="https://jeux.stickyandkawaii.eu/"
+                      href="https://stickyandkawaii.eu/#jeux"
                       onClick={(e) => {
                         e.preventDefault();
                         const chosen = activeUniversePopup;
@@ -6922,6 +6789,57 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         );
       })()}
+      <ThumbnailCropModal
+        isOpen={Boolean(cropModalState)}
+        imageUrl={cropModalState?.imageUrl || ''}
+        title={cropModalState?.title || 'Recadrer la miniature'}
+        aspectClassName={cropModalState?.aspectClassName || 'aspect-square'}
+        aspectLabel={cropModalState?.aspectLabel || 'Miniature carrée 1:1'}
+        initialCrop={cropModalState?.initialCrop}
+        defaultFallbackPosition={cropModalState?.defaultFallbackPosition}
+        onClose={() => setCropModalState(null)}
+        onSave={async (nextCrop) => {
+          if (!cropModalState) return;
+          await cropModalState.onSaveCrop(nextCrop);
+        }}
+      />
+      <ProductDraftConfirmModal
+        product={draftConfirmProduct}
+        onClose={() => setDraftConfirmProduct(null)}
+        onConfirm={async (prod) => {
+          if (!onSaveShopProduct) return;
+          await onSaveShopProduct({
+            ...prod,
+            status: 'draft',
+            updatedAt: Date.now(),
+          });
+          showToast(`« ${prod.name} » passé en brouillon.`);
+        }}
+      />
+      <ProductQuickEditModal
+        product={quickEditProduct}
+        allProducts={shopProducts || []}
+        currency={storeSettings?.currency || 'EUR'}
+        onClose={() => setQuickEditProduct(null)}
+        onOpenInBV={
+          isAdmin
+            ? (prod) => {
+                if (onOpenProductInBV) {
+                  onOpenProductInBV(prod.id);
+                } else if (typeof (window as any).__onOpenShopProductInBV === 'function') {
+                  (window as any).__onOpenShopProductInBV(prod.id);
+                } else {
+                  onOpenShopBV?.();
+                }
+              }
+            : undefined
+        }
+        onSave={async (updated) => {
+          if (!onSaveShopProduct) return;
+          await onSaveShopProduct(updated);
+          showToast(`« ${updated.name} » mis à jour.`);
+        }}
+      />
     </div>
   );
 };

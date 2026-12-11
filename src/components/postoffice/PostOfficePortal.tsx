@@ -339,7 +339,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 </button>
               )}
               <a
-                href="https://jeux.stickyandkawaii.eu/"
+                href="https://stickyandkawaii.eu/#jeux"
                 onClick={(e) => {
                   e.preventDefault();
                   onSwitchToGames();
@@ -534,7 +534,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             )}
 
             <a
-              href="https://jeux.stickyandkawaii.eu/"
+              href="https://stickyandkawaii.eu/#jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -615,9 +615,9 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             )}
           </section>
         ) : (
-          <>
-            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED) */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
+          <div className="flex flex-col gap-10">
+            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — MOVES BELOW INTERACTIONS ON SMARTPHONE) */}
+            <section className="order-2 sm:order-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
               {settings.hideHeroImage ? (
                 <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
                   <div className="space-y-3 max-w-2xl flex-1">
@@ -756,7 +756,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             </section>
 
             {/* INTERACTIONS CATALOGUE */}
-            <section className="space-y-5">
+            <section className="order-1 sm:order-2 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5DDD0] pb-4">
                 <div>
                   <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
@@ -929,7 +929,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 </div>
               )}
             </section>
-          </>
+          </div>
         )}
       </main>
 

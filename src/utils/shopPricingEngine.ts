@@ -29,16 +29,52 @@ export interface ResolvedProductPricing {
   promoEndsAt?: number;
 }
 
+export const PRODUCT_NEW_WORKING_DAYS = 7;
+
+/**
+ * Adds `workingDays` business days (Monday–Friday, skipping Saturday & Sunday) to `startMs`.
+ */
+export function addWorkingDaysMs(
+  startMs: number,
+  workingDays: number = PRODUCT_NEW_WORKING_DAYS
+): number {
+  const base = Number.isFinite(startMs) && startMs > 0 ? startMs : Date.now();
+  const d = new Date(base);
+  let added = 0;
+  while (added < workingDays) {
+    d.setDate(d.getDate() + 1);
+    const dayOfWeek = d.getDay(); // 0 = Sunday, 6 = Saturday
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      added += 1;
+    }
+  }
+  return d.getTime();
+}
+
+/**
+ * Returns the exact timestamp when the 7-working-day "Nouveauté" window ends for a product.
+ */
+export function getProductNewUntilMs(
+  product: Pick<ShopProduct, 'isNew' | 'newUntil' | 'createdAt'>
+): number {
+  if (typeof product.newUntil === 'number' && product.newUntil > 0) {
+    return product.newUntil;
+  }
+  const baseCreated =
+    typeof product.createdAt === 'number' && product.createdAt > 0
+      ? product.createdAt
+      : Date.now();
+  return addWorkingDaysMs(baseCreated, PRODUCT_NEW_WORKING_DAYS);
+}
+
 /**
  * Checks whether a product is currently considered a "Nouveauté".
- * Respects optional end date (`newUntil`).
+ * Automatically programmed for 7 working days (7 jours ouvrés, Mon–Fri) from creation.
  */
 export function isProductNewActive(product: ShopProduct, now: number = Date.now()): boolean {
   if (!product.isNew) return false;
-  if (typeof product.newUntil === 'number' && product.newUntil > 0 && now > product.newUntil) {
-    return false;
-  }
-  return true;
+  const untilMs = getProductNewUntilMs(product);
+  return now <= untilMs;
 }
 
 /**
@@ -174,6 +210,60 @@ export interface ResolveProductPricingOptions {
   nowMs?: number;
 }
 
+export interface ProductCardPricingResult {
+  pricing: ResolvedProductPricing;
+  hasVariablePrices: boolean;
+}
+
+/**
+ * Resolves the display price for a product card (catalog grid, related items, upsells).
+ * When a product has multiple variants with different final prices, returns the lowest
+ * variant pricing with `hasVariablePrices: true` so the UI displays "dès X,XX €".
+ */
+export function resolveProductCardPricing(
+  product: ShopProduct,
+  options?: { flashSales?: ShopFlashSale[]; nowMs?: number }
+): ProductCardPricingResult {
+  const flashSales = options?.flashSales || [];
+  const nowMs = options?.nowMs ?? Date.now();
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+
+  if (variants.length > 1) {
+    const pricedVariants = variants
+      .map((v) =>
+        resolveProductPricing(product, {
+          variantId: v.id,
+          flashSales,
+          nowMs,
+        })
+      )
+      .filter((p) => p.finalPriceCents > 0);
+
+    if (pricedVariants.length > 1) {
+      let minPricing = pricedVariants[0];
+      let maxFinal = pricedVariants[0].finalPriceCents;
+      for (let i = 1; i < pricedVariants.length; i++) {
+        const cur = pricedVariants[i];
+        if (cur.finalPriceCents < minPricing.finalPriceCents) {
+          minPricing = cur;
+        }
+        if (cur.finalPriceCents > maxFinal) {
+          maxFinal = cur.finalPriceCents;
+        }
+      }
+      return {
+        pricing: minPricing,
+        hasVariablePrices: maxFinal > minPricing.finalPriceCents,
+      };
+    }
+  }
+
+  return {
+    pricing: resolveProductPricing(product, { flashSales, nowMs }),
+    hasVariablePrices: false,
+  };
+}
+
 export function resolveProductPricing(
   product: ShopProduct,
   variantIdOrOptions?: string | ResolveProductPricingOptions,
@@ -188,6 +278,11 @@ export function resolveProductPricing(
   const variant: ShopProductVariant | undefined =
     variantId && Array.isArray(product.variants)
       ? product.variants.find((v) => v.id === variantId)
+      : Array.isArray(product.variants) &&
+        product.variants.length > 0 &&
+        (!product.priceCents || product.priceCents <= 0)
+      ? product.variants.find((v) => typeof v.priceCents === 'number' && v.priceCents > 0) ||
+        product.variants[0]
       : undefined;
 
   const normalPriceCents =
@@ -197,7 +292,7 @@ export function resolveProductPricing(
 
   const isNewActive = isProductNewActive(product, now);
 
-  if (isNewActive || normalPriceCents <= 0) {
+  if (product.isGiftCard || isNewActive || normalPriceCents <= 0) {
     return {
       normalPriceCents,
       finalPriceCents: normalPriceCents,
@@ -292,6 +387,7 @@ export function getEffectiveProductWeightGrams(
   product: ShopProduct,
   variantId?: string
 ): number {
+  if (product.isGiftCard) return 0;
   if (variantId && Array.isArray(product.variants)) {
     const v = product.variants.find((item) => item.id === variantId);
     if (v && typeof v.weightGrams === 'number' && v.weightGrams > 0) {
@@ -334,7 +430,11 @@ export function evaluatePromoCodeAdvanced(
     };
   }
   if (found.expiresAt && now > found.expiresAt) {
-    return { valid: false, discountCents: 0, error: 'Ce code promo a expiré.' };
+    return {
+      valid: false,
+      discountCents: 0,
+      error: found.isGiftCard ? 'Cette carte cadeau a expiré (validité 1 an).' : 'Ce code promo a expiré.',
+    };
   }
   if (
     typeof found.maxUses === 'number' &&
@@ -344,7 +444,9 @@ export function evaluatePromoCodeAdvanced(
     return {
       valid: false,
       discountCents: 0,
-      error: 'Ce code promo a atteint sa limite d’utilisations.',
+      error: found.isGiftCard
+        ? 'Cette carte cadeau a déjà été utilisée.'
+        : 'Ce code promo a atteint sa limite d’utilisations.',
     };
   }
   if (found.assignedCustomerEmail && found.assignedCustomerEmail.trim()) {
@@ -354,14 +456,18 @@ export function evaluatePromoCodeAdvanced(
       return {
         valid: false,
         discountCents: 0,
-        error: 'Ce code est nominatif : renseigne d’abord ton adresse e-mail de commande.',
+        error: found.isGiftCard
+          ? 'Cette carte cadeau est nominative : renseigne d’abord ton adresse e-mail de commande.'
+          : 'Ce code est nominatif : renseigne d’abord ton adresse e-mail de commande.',
       };
     }
     if (actual !== expected) {
       return {
         valid: false,
         discountCents: 0,
-        error: 'Ce code promo est réservé à un autre compte client.',
+        error: found.isGiftCard
+          ? 'Cette carte cadeau est nominative et réservée à l’adresse e-mail de son bénéficiaire.'
+          : 'Ce code promo est réservé à un autre compte client.',
       };
     }
   }

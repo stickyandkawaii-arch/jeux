@@ -25,7 +25,7 @@ export const DEFAULT_CLUB_FORMULAS_BLOCK: HomeCustomBlock = {
   clubFormulasEyebrow: 'Le Club du mois · Abonnement papier',
   clubFormulasTitle: 'Les deux formules du club du mois',
   clubFormulasSubtitle:
-    'Choisis l’enveloppe illustrée qui te ressemble pour recevoir chaque mois nos créations papier dans ta boîte aux lettres.',
+    'Choisis l’enveloppe illustrée qui te ressemble pour recevoir chaque mois mes créations papier dans ta boîte aux lettres.',
   clubFormulasCtaLabel: 'Découvrir tout le Mail Club',
   clubFormulas: [
     {
@@ -158,8 +158,9 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   noveltiesEyebrow: 'Fraîchement sorti de l’atelier',
   noveltiesTitle: 'Les Nouveautés de la boutique',
   noveltiesSubtitle:
-    'Découvre nos dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.',
+    'Découvre mes dernières planches de stickers, papeterie illustrée et pochettes surprises tout juste arrivées en boutique.',
   noveltiesColumns: 4,
+  noveltiesMaxItems: 4,
   noveltiesCtaLabel: 'Voir toutes les nouveautés',
   noveltiesCtaUrl: '#boutique/collections-actuelles',
   noveltiesProducts: [
@@ -213,8 +214,8 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
     },
   ],
   customBlocks: [DEFAULT_CLUB_FORMULAS_BLOCK],
-  adventBlockBadge: 'LA DOUCEUR DU JOUR',
-  adventBlockTitle: 'Ouvre la boule du jour pour découvrir ton petit rituel.',
+  adventBlockBadge: 'CALENDRIER DE L’AVENT',
+  adventBlockTitle: 'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
   adventBlockCtaLabel: '',
   adventDoorSequence: 'scrambled',
   pillarsTitle: 'Pourquoi commander chez Sticky & Kawaii ?',
@@ -237,7 +238,7 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
   ],
   spacesTitle: 'Prolonge la magie en ligne',
   spacesSubtitle:
-    'En plus de nos créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
+    'En plus de mes créations papier, découvre le courrier mensuel du Mail Club, le Bureau de Poste Virtuel et le Salon des Jeux.',
   universeCards: [
     {
       id: 'mailclub',

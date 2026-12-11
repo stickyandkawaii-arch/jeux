@@ -35,7 +35,13 @@ import { BlogBackupData, createManualCloudBackup } from './lib/cloudBackupServic
 import { OfficialShopHeader } from '../components/OfficialShopHeader';
 import { Footer } from '../components/Footer';
 import { ScrollToTopButton } from '../components/ScrollToTopButton';
-import { CHRISTMAS_PAGE_BG, FestivePineGarland } from '../components/common/ChristmasThemeDecor';
+import {
+  CHRISTMAS_PAGE_BG,
+  FestivePineGarland,
+  CandyCaneRibbonTrim,
+  HollySprigCorner,
+} from '../components/common/ChristmasThemeDecor';
+import { useSiteTheme } from '../utils/siteTheme';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { ShopTabRoute } from '../utils/appRouter';
 
@@ -76,6 +82,8 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
   onSwitchToAdvent,
   onSwitchToContact,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
   const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(true);
   const isSiteAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
 
@@ -862,13 +870,25 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
       />
 
       {/* Compact Blog Utility Bar */}
-      <div className="bg-white/95 backdrop-blur-sm border-b border-[#D4E0DC] sticky top-0 z-30">
+      <div
+        className={`backdrop-blur-sm border-b sticky top-0 z-30 ${
+          isNoel
+            ? 'bg-[#FFFDFB]/95 border-[#EAC8CB]'
+            : siteTheme === 'hiver'
+            ? 'bg-white/95 border-[#C7DCEB]'
+            : 'bg-white/95 border-[#D4E0DC]'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setIsSidebarOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DCECE6] text-[#21463A] border border-[#D4E0DC] text-xs font-bold transition-colors cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
+                isNoel
+                  ? 'bg-[#FFF5F5] hover:bg-[#FCE8EA] text-[#9E1E2C] border-[#EAC8CB]'
+                  : 'bg-[#EEF6F3] hover:bg-[#DCECE6] text-[#21463A] border-[#D4E0DC]'
+              }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Catégories</span>
@@ -982,8 +1002,22 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
             />
 
             {/* Section Heading */}
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
+            <div
+              className={`flex items-center justify-between gap-3 mb-6 pb-3.5 border-b ${
+                isNoel
+                  ? 'border-[#EAC8CB]'
+                  : siteTheme === 'hiver'
+                  ? 'border-[#C7DCEB]'
+                  : 'border-[#D4E0DC]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                {isNoel && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2.5 h-7 rounded-full bg-gradient-to-b from-[#C62839] via-[#C99A3B] to-[#21463A] shrink-0"
+                  />
+                )}
                 <h3 className="font-editorial text-lg sm:text-2xl font-extrabold text-[#1E3A30]">
                   {searchQuery ? (
                     <span>Résultats pour « {searchQuery} »</span>
@@ -993,51 +1027,89 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                     <span>{selectedCategory}</span>
                   )}
                 </h3>
-                <Sparkles className="w-4 h-4 text-[#C99A3B]" />
+                <Sparkles className={`w-4 h-4 ${isNoel ? 'text-[#C62839]' : 'text-[#C99A3B]'}`} />
               </div>
 
-              <span className="text-xs font-bold text-[#5C534A] bg-white/80 px-3 py-1 rounded-full border border-[#D4E0DC]">
+              <span
+                className={`text-xs font-bold px-3.5 py-1.5 rounded-full border shrink-0 ${
+                  isNoel
+                    ? 'text-[#9E1E2C] bg-[#FFF5F5] border-[#EAC8CB] shadow-xs'
+                    : 'text-[#5C534A] bg-white/80 border-[#D4E0DC]'
+                }`}
+              >
                 {filteredArticles.length} article{filteredArticles.length > 1 ? 's' : ''}
               </span>
             </div>
 
             {/* Articles Grid */}
             {isLoadingCloud && articles.length === 0 ? (
-              <div className="bg-white rounded-3xl border border-[#D4E0DC] p-12 text-center max-w-lg mx-auto shadow-xs">
-                <div className="w-16 h-16 rounded-3xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center mx-auto mb-4 border border-[#D4E0DC]">
-                  <Sparkles className="w-8 h-8 animate-spin text-[#C99A3B]" />
+              <div
+                className={`relative rounded-3xl overflow-hidden text-center max-w-lg mx-auto shadow-xs ${
+                  isNoel
+                    ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+                    : 'bg-white border border-[#D4E0DC]'
+                }`}
+              >
+                {siteTheme !== 'classique' && <CandyCaneRibbonTrim />}
+                <HollySprigCorner className="top-3 right-3 opacity-85" />
+                <div className="p-12">
+                  <div
+                    className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 border ${
+                      isNoel
+                        ? 'bg-[#FFF5F5] text-[#C62839] border-[#EAC8CB]'
+                        : 'bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
+                    }`}
+                  >
+                    <Sparkles className="w-8 h-8 animate-spin text-[#C99A3B]" />
+                  </div>
+                  <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
+                    Synchronisation avec le Cloud... ✨
+                  </h4>
+                  <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                    Chargement des derniers articles publiés en direct...
+                  </p>
                 </div>
-                <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
-                  Synchronisation avec le Cloud... ✨
-                </h4>
-                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                  Chargement des derniers articles publiés en direct...
-                </p>
               </div>
             ) : filteredArticles.length === 0 ? (
-              <div className="bg-white rounded-3xl border border-[#D4E0DC] p-12 text-center max-w-lg mx-auto shadow-xs">
-                <div className="w-16 h-16 rounded-3xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center mx-auto mb-4 border border-[#D4E0DC]">
-                  <BookOpen className="w-8 h-8" />
-                </div>
-                <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
-                  {articles.length === 0 ? 'Aucun article publié pour le moment' : 'Aucun article trouvé'}
-                </h4>
-                <p className="text-xs sm:text-sm text-[#5C534A] mb-6 leading-relaxed">
-                  {articles.length === 0
-                    ? "Aucun article n'est actuellement en ligne sur le blog. Revenez très vite pour découvrir mon actualité !"
-                    : "Aucun article ne correspond à votre recherche ou catégorie actuelle. Essayez d'autres mots-clés ou réinitialisez les filtres."}
-                </p>
-                {articles.length > 0 && (
-                  <button
-                    onClick={() => {
-                      setSelectedCategory('all');
-                      setSearchQuery('');
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9A2330] text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+              <div
+                className={`relative rounded-3xl overflow-hidden text-center max-w-lg mx-auto shadow-xs ${
+                  isNoel
+                    ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+                    : 'bg-white border border-[#D4E0DC]'
+                }`}
+              >
+                {siteTheme !== 'classique' && <CandyCaneRibbonTrim />}
+                <HollySprigCorner className="top-3 right-3 opacity-85" />
+                <div className="p-12">
+                  <div
+                    className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 border ${
+                      isNoel
+                        ? 'bg-[#FFF5F5] text-[#C62839] border-[#EAC8CB]'
+                        : 'bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
+                    }`}
                   >
-                    Voir tous les articles
-                  </button>
-                )}
+                    <BookOpen className="w-8 h-8" />
+                  </div>
+                  <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
+                    {articles.length === 0 ? 'Aucun article publié pour le moment' : 'Aucun article trouvé'}
+                  </h4>
+                  <p className="text-xs sm:text-sm text-[#5C534A] mb-6 leading-relaxed">
+                    {articles.length === 0
+                      ? "Aucun article n'est actuellement en ligne sur le blog. Revenez très vite pour découvrir mon actualité !"
+                      : "Aucun article ne correspond à votre recherche ou catégorie actuelle. Essayez d'autres mots-clés ou réinitialisez les filtres."}
+                  </p>
+                  {articles.length > 0 && (
+                    <button
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setSearchQuery('');
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-[#C62839] hover:bg-[#A61E2D] text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                    >
+                      Voir tous les articles
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">

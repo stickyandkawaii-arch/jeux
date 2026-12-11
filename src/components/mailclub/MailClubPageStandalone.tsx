@@ -1,10 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2 } from 'lucide-react';
-import { MailClubPageSettings } from '../../types';
+import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2, Calendar } from 'lucide-react';
+import {
+  MailClubFormula,
+  MailClubPageSettings,
+  ShopSubscriptionPlanType,
+} from '../../types';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from '../../data/defaultMailClubSettings';
+import { DEFAULT_SHOP_SETTINGS, formatPriceCents } from '../../data/defaultShopSettings';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
+import { MailClubSubscribeModal } from '../shop/MailClubSubscribeModal';
+import { saveShopSubscription } from '../../utils/shopDataService';
+import {
+  buildFormulaPriceDifferenceText,
+  computeMailClubDeliverySchedule,
+  getEnabledMailClubPlans,
+  getMailClubPlanAmountCents,
+  normalizeFormulaVoyageurWording,
+} from '../../utils/mailClubEdition';
 import {
   CHRISTMAS_PAGE_BG,
   FestivePineGarland,
@@ -40,6 +54,11 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
     } catch (e) {}
     return DEFAULT_MAIL_CLUB_SETTINGS;
   });
+  const [modalSelection, setModalSelection] = useState<{
+    formula: MailClubFormula;
+    planType: ShopSubscriptionPlanType;
+  } | null>(null);
+  const [selectedPlans, setSelectedPlans] = useState<Record<string, ShopSubscriptionPlanType>>({});
 
   return (
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
@@ -75,7 +94,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               <span>Bureau de Poste</span>
             </button>
             <a
-              href="https://jeux.stickyandkawaii.eu/"
+              href="https://stickyandkawaii.eu/#jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -180,11 +199,46 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {settings.formulas.map((formula, idx) => (
+          <div className="bg-[#FFF8EB] border border-[#E5C98B] rounded-2xl px-4 py-3 text-xs">
+            <p className="font-bold text-[#7D4B08]">
+              💡 Pourquoi le tarif diffère entre Abonnement et Achat sans abonnement ?
+            </p>
+            <p className="text-[#5C534A] leading-snug mt-0.5">
+              <strong>Avec abonnement :</strong> frais d’envoi postaux <strong>inclus</strong> dans le prix mensuel.{' '}
+              <strong>Sans abonnement (1 ou 3 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès 3,50 € en France).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-8">
+            {settings.formulas
+              .filter((f) => !f.hidden)
+              .map((rawFormula, idx) => {
+              const formula = normalizeFormulaVoyageurWording(rawFormula);
+              const fKey = formula.id || String(idx);
+              const enabledPlans = getEnabledMailClubPlans(formula);
+              const rawChosen = selectedPlans[fKey] || 'recurring_monthly';
+              const chosenPlan: ShopSubscriptionPlanType = enabledPlans.includes(rawChosen)
+                ? rawChosen
+                : enabledPlans[0] || 'recurring_monthly';
+              const planCents = getMailClubPlanAmountCents(formula, chosenPlan);
+              const schedule = computeMailClubDeliverySchedule(
+                Date.now(),
+                chosenPlan === 'fixed_3_months' ? 3 : 1,
+                settings
+              );
+              const pRec = getMailClubPlanAmountCents(formula, 'recurring_monthly');
+              const p1 = getMailClubPlanAmountCents(formula, 'fixed_1_month');
+              const p3 = getMailClubPlanAmountCents(formula, 'fixed_3_months');
+              const diffInfo = buildFormulaPriceDifferenceText({
+                formula,
+                planType: chosenPlan,
+                shippingCents: 350,
+              });
+
+              return (
               <div
-                key={formula.id || idx}
-                className={`bg-white border-2 rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6 shadow-md transition-all relative ${
+                key={fKey}
+                className={`bg-white border-2 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between space-y-6 shadow-md transition-all relative ${
                   formula.highlighted
                     ? 'border-[#C83E4D] ring-4 ring-[#C83E4D]/10'
                     : 'border-[#E5DDD0]'
@@ -217,18 +271,76 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
 
                   <div className="flex items-baseline gap-2 pt-2">
                     <span className="text-3xl font-black text-[#1E1B18] font-postal-mono">
-                      {formula.priceLabel}
+                      {chosenPlan === 'recurring_monthly' ? formula.priceLabel : formatPriceCents(planCents, 'EUR')}
                     </span>
-                    {formula.billingNote && (
-                      <span className="text-xs text-[#6E655B] font-medium">
-                        {formula.billingNote}
-                      </span>
-                    )}
+                    <span
+                      className={`text-xs font-bold ${
+                        chosenPlan === 'recurring_monthly' ? 'text-[#21463A]' : 'text-[#9A5B13]'
+                      }`}
+                    >
+                      {chosenPlan === 'recurring_monthly'
+                        ? formula.billingNote || 'Frais d’envoi inclus · Sans engagement'
+                        : chosenPlan === 'fixed_3_months'
+                        ? 'Pack 3 mois sans abo · Hors frais d’envoi (+ dès 3,50 €)'
+                        : '1 mois sans abo · Hors frais d’envoi (+ dès 3,50 €)'}
+                    </span>
                   </div>
 
                   <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                     {formula.description}
                   </p>
+
+                  {formula.billingMode !== 'external' && enabledPlans.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <div
+                        className={`grid ${
+                          enabledPlans.length === 1
+                            ? 'grid-cols-1'
+                            : enabledPlans.length === 2
+                            ? 'grid-cols-2'
+                            : enabledPlans.includes('recurring_monthly')
+                            ? 'grid-cols-[minmax(0,1.26fr)_minmax(0,0.87fr)_minmax(0,0.87fr)] sm:grid-cols-3'
+                            : 'grid-cols-3'
+                        } gap-1.5`}
+                      >
+                        {(
+                          [
+                            { id: 'recurring_monthly' as ShopSubscriptionPlanType, label: 'Abonnement', sub: `${formatPriceCents(pRec, 'EUR')}/mois` },
+                            { id: 'fixed_1_month' as ShopSubscriptionPlanType, label: '1 mois', sub: formatPriceCents(p1, 'EUR') },
+                            { id: 'fixed_3_months' as ShopSubscriptionPlanType, label: '3 mois', sub: formatPriceCents(p3, 'EUR') },
+                          ]
+                        )
+                          .filter((opt) => enabledPlans.includes(opt.id))
+                          .map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setSelectedPlans((p) => ({ ...p, [fKey]: opt.id }))}
+                              className={`min-w-0 overflow-hidden px-1.5 sm:px-2 py-1.5 sm:py-2 rounded-xl border text-center cursor-pointer ${
+                                chosenPlan === opt.id
+                                  ? 'bg-[#B82E3D] border-[#B82E3D] text-white'
+                                  : 'bg-[#FAF7F2] border-[#D6CEC2] text-[#1E1B18]'
+                              }`}
+                            >
+                              <span className="block text-[11px] sm:text-xs font-bold whitespace-nowrap truncate">{opt.label}</span>
+                              <span className={`block text-[10px] whitespace-nowrap ${chosenPlan === opt.id ? 'text-white/90' : 'text-[#5C534A]'}`}>{opt.sub}</span>
+                            </button>
+                          ))}
+                      </div>
+                      <p className="text-[11px] font-semibold text-[#21463A] inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#B82E3D]" />
+                        <span>Prochain courrier (M+1) : {schedule.summaryText}</span>
+                      </p>
+                      {enabledPlans.length > 1 && (
+                        <p className="text-[11px] text-[#5C534A] bg-amber-50/70 border border-amber-200/80 rounded-xl px-3 py-2 leading-snug">
+                          <strong className="text-[#8A4F09]">
+                            {chosenPlan === 'recurring_monthly' ? '✓ Port inclus : ' : '+ Frais d’envoi : '}
+                          </strong>
+                          {diffInfo.detail}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="space-y-2 pt-2 border-t border-[#E5DDD0]">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-[#37322D]">
@@ -246,18 +358,36 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                 </div>
 
                 <div className="pt-4">
-                  <a
-                    href={formula.ctaUrl || 'https://www.patreon.com/c/Stickyandkawaii62'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3.5 px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-xl text-center shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>{formula.ctaLabel}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </a>
+                  {formula.billingMode === 'external' ? (
+                    <a
+                      href={formula.ctaUrl || 'https://www.patreon.com/c/Stickyandkawaii62'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-3.5 px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-xl text-center shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>{formula.ctaLabel}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setModalSelection({ formula, planType: chosenPlan })}
+                      className="w-full py-3.5 px-4 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-xl text-center shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>
+                        {chosenPlan === 'fixed_1_month'
+                          ? `Commander 1 mois · ${formatPriceCents(planCents, 'EUR')}`
+                          : chosenPlan === 'fixed_3_months'
+                          ? `Commander 3 mois · ${formatPriceCents(planCents, 'EUR')}`
+                          : formula.ctaLabel}
+                      </span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
@@ -279,7 +409,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               <span>Entrer au Bureau de Poste</span>
             </button>
             <a
-              href="https://jeux.stickyandkawaii.eu/"
+              href="https://stickyandkawaii.eu/#jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -295,6 +425,22 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
 
       <Footer />
       <ScrollToTopButton />
+
+      {modalSelection && (
+        <MailClubSubscribeModal
+          formula={modalSelection.formula}
+          initialPlanType={modalSelection.planType}
+          mailClubSettings={settings}
+          settings={DEFAULT_SHOP_SETTINGS}
+          prefillEmail={currentUserEmail}
+          onClose={() => setModalSelection(null)}
+          onSubscriptionCreated={async (sub) => {
+            await saveShopSubscription(sub);
+          }}
+          onNavigateToPostOffice={onSwitchToPostOffice}
+          onNavigateToGames={onSwitchToGames}
+        />
+      )}
     </div>
   );
 };

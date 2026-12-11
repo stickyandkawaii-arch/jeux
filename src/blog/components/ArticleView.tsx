@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { Article, Comment, ReactionType, UserReactions, Category, Poll, UserPollVotes } from '../types';
 import { SocialShareBar } from './SocialShareBar';
-import { HollySprigCorner } from '../../components/common/ChristmasThemeDecor';
+import { CandyCaneRibbonTrim, HollySprigCorner } from '../../components/common/ChristmasThemeDecor';
+import { useSiteTheme } from '../../utils/siteTheme';
 
 interface TocItem {
   id: string;
@@ -66,6 +67,8 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   onSelectArticle,
   onOpenShop,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
   const [commentAuthor, setCommentAuthor] = useState('');
   const [commentContent, setCommentContent] = useState('');
   const [selectedAvatarIcon, setSelectedAvatarIcon] = useState('🎄');
@@ -285,9 +288,21 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       </div>
 
       {/* Main Reading Card */}
-      <div className="relative bg-white rounded-3xl border border-[#D4E0DC] shadow-sm overflow-hidden">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]" />
-        <HollySprigCorner className="top-4 right-4 opacity-80 z-10" />
+      <div
+        className={`relative rounded-3xl shadow-sm overflow-hidden ${
+          isNoel
+            ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+            : siteTheme === 'hiver'
+            ? 'bg-white border-2 border-[#C7DCEB]'
+            : 'bg-white border border-[#D4E0DC]'
+        }`}
+      >
+        {siteTheme !== 'classique' ? (
+          <CandyCaneRibbonTrim />
+        ) : (
+          <div className="h-1.5 w-full bg-gradient-to-r from-[#8A5EB0] via-[#B896D8] to-[#5D3B82]" />
+        )}
+        <HollySprigCorner className="top-4 right-4 opacity-85 z-10" />
 
         <div className="p-6 sm:p-10">
           {/* Article Header & Categories */}

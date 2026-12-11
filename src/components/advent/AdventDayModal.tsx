@@ -23,7 +23,6 @@ import { AdventSurpriseRenderer } from './AdventSurpriseRenderer';
 import {
   FestiveModalGarland,
   FestiveCornerHolly,
-  FestiveSnowCapTop,
   FestiveSnowCornerBottom,
   FestiveSnowflakeBorderOverlay,
 } from './FestiveDecors';
@@ -185,11 +184,6 @@ export const AdventDayModal: React.FC<AdventDayModalProps> = ({
         className="relative w-full max-w-2xl max-h-[92vh] flex flex-col animate-advent-unwrap"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top fluffy snow cap overhanging upper border */}
-        <div className="pointer-events-none select-none px-4 sm:px-6 -mb-2.5 relative z-30 shrink-0">
-          <FestiveSnowCapTop />
-        </div>
-
         <div className="bg-gradient-to-b from-[#FFFFFF] via-[#FBF7F0] to-[#EDF5F0] border-[3px] border-[#143D2E] ring-2 ring-[#F3C95E] rounded-3xl flex-1 min-h-0 flex flex-col shadow-[0_24px_60px_rgba(12,35,26,0.48),0_0_0_3px_rgba(255,255,255,0.72)] overflow-hidden relative">
           {/* Frosted snow edges & snowflakes around perimeter */}
           <FestiveSnowflakeBorderOverlay />

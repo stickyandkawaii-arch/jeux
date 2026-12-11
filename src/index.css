@@ -187,12 +187,133 @@ img {
   will-change: opacity;
 }
 
+@keyframes santa-letter-idle {
+  0%, 100% {
+    transform: translateY(0px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1deg);
+  }
+}
+
+@keyframes santa-letter-post {
+  0% {
+    transform: translate(0px, 0px) rotate(-3deg) scale(1);
+    opacity: 1;
+  }
+  26% {
+    transform: translate(0px, -16px) rotate(0deg) scale(0.96);
+    opacity: 1;
+  }
+  58% {
+    transform: translate(0px, 34px) rotate(0deg) scale(0.84);
+    opacity: 1;
+  }
+  78% {
+    transform: translate(0px, 56px) rotate(0deg) scale(0.76);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(0px, 60px) rotate(0deg) scale(0.72);
+    opacity: 0;
+  }
+}
+
+@keyframes santa-slot-flap {
+  0%, 22% {
+    transform: scaleY(1);
+  }
+  38%, 70% {
+    transform: scaleY(0.18);
+  }
+  84%, 100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes santa-mailbox-bounce {
+  0%, 66% {
+    transform: translateY(0) scale(1);
+  }
+  76% {
+    transform: translateY(4px) scale(1.03, 0.96);
+  }
+  88% {
+    transform: translateY(-5px) scale(0.98, 1.03);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes santa-flag-raise {
+  0%, 72% {
+    transform: rotate(0deg);
+  }
+  90% {
+    transform: rotate(-88deg);
+  }
+  100% {
+    transform: rotate(-82deg);
+  }
+}
+
+@keyframes santa-star-pop {
+  0%, 64% {
+    transform: translate(0, 0) scale(0);
+    opacity: 0;
+  }
+  74% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--sx, 0px), var(--sy, -44px)) scale(1.1) rotate(25deg);
+    opacity: 0;
+  }
+}
+
+.animate-santa-letter-idle {
+  animation: santa-letter-idle 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-santa-letter-post {
+  animation: santa-letter-post 1.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-santa-slot-flap {
+  transform-origin: center top;
+  animation: santa-slot-flap 1.65s ease-in-out forwards;
+}
+
+.animate-santa-mailbox-bounce {
+  transform-origin: center bottom;
+  animation: santa-mailbox-bounce 1.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-santa-flag-raise {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: santa-flag-raise 1.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-santa-star-pop {
+  animation: santa-star-pop 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-advent-shake,
   .animate-advent-unwrap,
   .animate-vault-result,
   .animate-price-tag-swing,
-  .animate-festive-twinkle {
+  .animate-festive-twinkle,
+  .animate-santa-letter-idle,
+  .animate-santa-letter-post,
+  .animate-santa-slot-flap,
+  .animate-santa-mailbox-bounce,
+  .animate-santa-flag-raise,
+  .animate-santa-star-pop {
     animation: none !important;
   }
 }
@@ -265,6 +386,210 @@ img {
   border-radius: 0.75rem;
   margin: 1rem 0;
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body.sk-printing-invoice * {
+    visibility: hidden !important;
+  }
+
+  body.sk-printing-invoice #sk-invoice-print-root,
+  body.sk-printing-invoice #sk-invoice-print-root * {
+    visibility: visible !important;
+  }
+
+  body.sk-printing-invoice #sk-invoice-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    z-index: 999999 !important;
+  }
+}
+
+/* ============================================================================
+   GLOBAL SITE THEME OVERRIDES: HIVER (SANS NOËL) & CLASSIQUE (VIOLET PARME)
+   ============================================================================ */
+
+html[data-sk-theme="hiver"],
+html[data-sk-theme="hiver"] body {
+  background-color: #EDF5FA;
+}
+
+html[data-sk-theme="hiver"] .sk-themed-page-bg {
+  background-image: linear-gradient(to bottom, #EBF4FA, #F4F9FC, #EDF5FA) !important;
+}
+
+html[data-sk-theme="hiver"] .bg-\[\#21463A\],
+html[data-sk-theme="hiver"] .bg-\[\#1D3B31\],
+html[data-sk-theme="hiver"] .bg-\[\#1A382E\],
+html[data-sk-theme="hiver"] .bg-\[\#19362C\],
+html[data-sk-theme="hiver"] .hover\:bg-\[\#21463A\]:hover,
+html[data-sk-theme="hiver"] .hover\:bg-\[\#19362C\]:hover,
+html[data-sk-theme="hiver"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: #2B5B7A !important;
+}
+
+html[data-sk-theme="hiver"] .text-\[\#21463A\],
+html[data-sk-theme="hiver"] .text-\[\#1D3B31\],
+html[data-sk-theme="hiver"] .hover\:text-\[\#21463A\]:hover {
+  color: #2B5B7A !important;
+}
+
+html[data-sk-theme="hiver"] .border-\[\#21463A\],
+html[data-sk-theme="hiver"] .border-\[\#1D3B31\],
+html[data-sk-theme="hiver"] .border-\[\#2E5547\] {
+  border-color: #2B5B7A !important;
+}
+
+html[data-sk-theme="hiver"] .bg-\[\#B82E3D\],
+html[data-sk-theme="hiver"] .bg-\[\#C83E4D\],
+html[data-sk-theme="hiver"] .hover\:bg-\[\#B82E3D\]:hover,
+html[data-sk-theme="hiver"] .hover\:bg-\[\#A9313F\]:hover,
+html[data-sk-theme="hiver"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: #4E82A6 !important;
+}
+
+html[data-sk-theme="hiver"] .text-\[\#B82E3D\],
+html[data-sk-theme="hiver"] .text-\[\#C83E4D\],
+html[data-sk-theme="hiver"] .hover\:text-\[\#B82E3D\]:hover {
+  color: #3D7195 !important;
+}
+
+html[data-sk-theme="hiver"] .border-\[\#B82E3D\],
+html[data-sk-theme="hiver"] .border-\[\#C83E4D\] {
+  border-color: #4E82A6 !important;
+}
+
+html[data-sk-theme="hiver"] .bg-\[\#EEF6F3\],
+html[data-sk-theme="hiver"] .bg-\[\#F3F8F6\],
+html[data-sk-theme="hiver"] .bg-\[\#F4F8F6\],
+html[data-sk-theme="hiver"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: #EBF4FA !important;
+}
+
+html[data-sk-theme="hiver"] .border-\[\#D4E0DC\],
+html[data-sk-theme="hiver"] .border-\[\#CBE0D8\] {
+  border-color: #C4D9E8 !important;
+}
+
+html[data-sk-theme="hiver"] .text-\[\#F3D27A\],
+html[data-sk-theme="hiver"] .hover\:text-\[\#FBE192\]:hover {
+  color: #CFE6F5 !important;
+}
+
+html[data-sk-theme="hiver"] .article-content th {
+  background-color: #EBF4FA;
+  color: #2B5B7A;
+  border-color: #C4D9E8;
+}
+
+html[data-sk-theme="hiver"] .article-content td,
+html[data-sk-theme="hiver"] .article-content table {
+  border-color: #C4D9E8;
+}
+
+/* --- CLASSIQUE VIOLET PARME --- */
+
+html[data-sk-theme="classique"],
+html[data-sk-theme="classique"] body {
+  background-color: #F6F2FB;
+}
+
+html[data-sk-theme="classique"] .sk-themed-page-bg {
+  background-image: linear-gradient(to bottom, #F6F2FB, #FAF7FD, #F3ECF9) !important;
+}
+
+html[data-sk-theme="classique"] .bg-\[\#21463A\],
+html[data-sk-theme="classique"] .bg-\[\#1D3B31\],
+html[data-sk-theme="classique"] .bg-\[\#1A382E\],
+html[data-sk-theme="classique"] .bg-\[\#19362C\],
+html[data-sk-theme="classique"] .hover\:bg-\[\#21463A\]:hover,
+html[data-sk-theme="classique"] .hover\:bg-\[\#19362C\]:hover,
+html[data-sk-theme="classique"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: #5D3B82 !important;
+}
+
+html[data-sk-theme="classique"] .text-\[\#21463A\],
+html[data-sk-theme="classique"] .text-\[\#1D3B31\],
+html[data-sk-theme="classique"] .hover\:text-\[\#21463A\]:hover {
+  color: #5D3B82 !important;
+}
+
+html[data-sk-theme="classique"] .border-\[\#21463A\],
+html[data-sk-theme="classique"] .border-\[\#1D3B31\],
+html[data-sk-theme="classique"] .border-\[\#2E5547\] {
+  border-color: #5D3B82 !important;
+}
+
+html[data-sk-theme="classique"] .bg-\[\#B82E3D\],
+html[data-sk-theme="classique"] .bg-\[\#C83E4D\],
+html[data-sk-theme="classique"] .hover\:bg-\[\#B82E3D\]:hover,
+html[data-sk-theme="classique"] .hover\:bg-\[\#A9313F\]:hover,
+html[data-sk-theme="classique"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: #8A5EB0 !important;
+}
+
+html[data-sk-theme="classique"] .text-\[\#B82E3D\],
+html[data-sk-theme="classique"] .text-\[\#C83E4D\],
+html[data-sk-theme="classique"] .hover\:text-\[\#B82E3D\]:hover {
+  color: #734998 !important;
+}
+
+html[data-sk-theme="classique"] .border-\[\#B82E3D\],
+html[data-sk-theme="classique"] .border-\[\#C83E4D\] {
+  border-color: #8A5EB0 !important;
+}
+
+html[data-sk-theme="classique"] .bg-\[\#EEF6F3\],
+html[data-sk-theme="classique"] .bg-\[\#F3F8F6\],
+html[data-sk-theme="classique"] .bg-\[\#F4F8F6\],
+html[data-sk-theme="classique"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: #EFE7F8 !important;
+}
+
+html[data-sk-theme="classique"] .bg-\[\#FAF6EE\],
+html[data-sk-theme="classique"] .bg-\[\#FAF4EC\] {
+  background-color: #F6F1FC !important;
+}
+
+html[data-sk-theme="classique"] .border-\[\#D4E0DC\],
+html[data-sk-theme="classique"] .border-\[\#CBE0D8\] {
+  border-color: #D8C8EC !important;
+}
+
+html[data-sk-theme="classique"] .text-\[\#F3D27A\],
+html[data-sk-theme="classique"] .hover\:text-\[\#FBE192\]:hover {
+  color: #E7D4FA !important;
+}
+
+html[data-sk-theme="classique"] .border-\[\#C99A3B\],
+html[data-sk-theme="classique"] .border-\[\#C99A3B\]\/45,
+html[data-sk-theme="classique"] .border-\[\#C99A3B\]\/40 {
+  border-color: rgba(184, 150, 216, 0.55) !important;
+}
+
+html[data-sk-theme="classique"] .article-content th {
+  background-color: #EFE7F8;
+  color: #5D3B82;
+  border-color: #D8C8EC;
+}
+
+html[data-sk-theme="classique"] .article-content td,
+html[data-sk-theme="classique"] .article-content table {
+  border-color: #D8C8EC;
+}
+
 
 
 

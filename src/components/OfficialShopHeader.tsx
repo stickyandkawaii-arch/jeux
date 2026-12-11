@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search, ShoppingCart, ChevronDown, Menu, X } from 'lucide-react';
 import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute } from '../utils/appRouter';
+import { ThemeBrandLogo } from './ThemeBrandLogo';
 
 export interface OfficialShopHeaderProps {
   currentUserEmail?: string | null;
@@ -44,11 +45,14 @@ export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
 
 const SHOP_TAB_HASH: Record<ShopTabRoute, string> = {
   all: '#boutique',
+  flash: '#ventes-flash',
   collections_actuelles: '#boutique/collections-actuelles',
   anciennes_collections: '#boutique/anciennes-collections',
   hors_collections: '#boutique/hors-collections',
   cart: '#panier',
   checkout: '#commande',
+  account: '#mon-compte',
+  newsletter_unsub: '#newsletter-unsub',
   bv: '#bv',
   product: '#boutique',
 };
@@ -178,7 +182,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       )}
 
       {/* 2. MAIN HEADER BAR (CENTERED LOGO & RIGHT ACTION ICONS) */}
-      <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-7 pb-3 flex items-center justify-between relative">
+      <div className="max-w-7xl mx-auto px-4 sm:px-12 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between relative">
         
         {/* MOBILE MENU TOGGLE / LEFT SPACER */}
         <div className="flex items-center w-20 sm:w-32">
@@ -195,14 +199,10 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <a
           href={MAIN_HOME_URL}
           onClick={handleGoHome}
-          className="flex flex-col items-center group transition-transform hover:scale-105 my-1"
+          className="flex flex-col items-center group transition-transform hover:scale-105 my-0.5 sm:my-1 relative"
           title="Sticky & Kawaii"
         >
-          <img
-            src="/assets/logo.png"
-            alt="Sticky & Kawaii Logo"
-            className="h-24 sm:h-28 lg:h-32 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
-          />
+          <ThemeBrandLogo className="h-20 sm:h-36 lg:h-40 w-auto object-contain transition-transform duration-200 group-hover:scale-105" />
         </a>
 
         {/* RIGHT ICONS (SEARCH & SHOPPING CART) */}
@@ -246,32 +246,32 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             <ChevronDown className="w-4 h-4 text-[#3A6B5C] group-hover:text-[#B82E3D] transition-transform duration-200 group-hover:rotate-180" />
           </a>
           {/* BOUTIQUE DROPDOWN */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-[#D4E0DC] rounded-xl shadow-xl py-2 px-2 w-60 z-50 animate-fade-in font-menu-jost">
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-[#D4E0DC] rounded-xl shadow-xl py-2 px-2 w-64 z-50 animate-fade-in font-menu-jost">
             <a
               href="#boutique"
               onClick={(e) => handleGoShop(e, 'all')}
-              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[12px] font-bold text-[#37433E] transition-colors cursor-pointer"
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Tous les produits
             </a>
             <a
               href="#boutique/collections-actuelles"
               onClick={(e) => handleGoShop(e, 'collections_actuelles')}
-              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[12px] font-bold text-[#37433E] transition-colors cursor-pointer"
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Collections actuelles
             </a>
             <a
               href="#boutique/anciennes-collections"
               onClick={(e) => handleGoShop(e, 'anciennes_collections')}
-              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[12px] font-bold text-[#37433E] transition-colors cursor-pointer"
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Anciennes collections
             </a>
             <a
               href="#boutique/hors-collections"
               onClick={(e) => handleGoShop(e, 'hors_collections')}
-              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[12px] font-bold text-[#37433E] transition-colors cursor-pointer"
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Hors collections
             </a>
@@ -306,7 +306,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
-        <nav className="md:hidden bg-[#F3F8F6] border-t border-[#D4E0DC] p-4 space-y-2 animate-fade-in font-menu-jost text-[14px] font-bold text-[#1E3A30]">
+        <nav className="md:hidden bg-[#F3F8F6] border-t border-[#D4E0DC] p-4 space-y-2 animate-fade-in font-menu-jost text-[15px] font-bold text-[#1E3A30]">
           <a
             href={MAIN_HOME_URL}
             onClick={handleGoHome}
@@ -346,28 +346,28 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
                 <a
                   href="#boutique"
                   onClick={(e) => handleGoShop(e, 'all')}
-                  className="block py-1.5 px-2 text-[12px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
+                  className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Tous les produits
                 </a>
                 <a
                   href="#boutique/collections-actuelles"
                   onClick={(e) => handleGoShop(e, 'collections_actuelles')}
-                  className="block py-1.5 px-2 text-[12px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
+                  className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Collections actuelles
                 </a>
                 <a
                   href="#boutique/anciennes-collections"
                   onClick={(e) => handleGoShop(e, 'anciennes_collections')}
-                  className="block py-1.5 px-2 text-[12px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
+                  className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Anciennes collections
                 </a>
                 <a
                   href="#boutique/hors-collections"
                   onClick={(e) => handleGoShop(e, 'hors_collections')}
-                  className="block py-1.5 px-2 text-[12px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
+                  className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Hors collections
                 </a>

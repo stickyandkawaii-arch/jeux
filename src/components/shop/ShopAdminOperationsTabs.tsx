@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Download,
   Eye,
@@ -11,6 +13,7 @@ import {
   Mail,
   MessageSquare,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -20,7 +23,13 @@ import {
   Undo2,
   User,
   Users,
+  Truck,
+  Sparkles,
+  Edit,
+  X,
 } from 'lucide-react';
+import { BrevoStatusSnapshot, NewsletterStudioPanel } from './bv/NewsletterStudioPanel';
+import { addLoyaltyPoints, getOrCreateLoyaltyAccount } from '../../utils/loyaltyService';
 import {
   ReturnCaseStatus,
   ShopCollectionCategory,
@@ -45,6 +54,7 @@ import {
   SUPPORT_TICKET_REASONS,
   TICKET_STATUS_META,
   getMissingLegalFields,
+  renderEmailTemplate,
   renderLegalPlaceholders,
 } from '../../data/defaultLegalContent';
 import { SHOP_CATEGORY_LABELS, formatPriceCents } from '../../data/defaultShopSettings';
@@ -91,6 +101,18 @@ const TEMPLATE_VARIABLES_HINT: Record<ShopEmailTemplateKey, string[]> = {
   cancellation_confirmed: ['{prenom}', '{numero_commande}'],
   refund_confirmed: ['{prenom}', '{numero_commande}', '{montant_rembourse}'],
   support_reply: ['{prenom}', '{reference}', '{message_reponse}'],
+  subscription_confirmed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{prochain_prelevement}', '{adresse}'],
+  subscription_renewed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{prochain_prelevement}', '{adresse}'],
+  subscription_payment_failed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{motif_echec}'],
+  subscription_cancelled: ['{prenom}', '{numero_abonnement}', '{formule}'],
+  subscription_continue_adventure: ['{prenom}', '{numero_abonnement}', '{formule}', '{date_fin}', '{lien_prolongation}'],
+  review_request_7d: ['{prenom}', '{numero_commande}', '{liste_articles}', '{lien_avis}'],
+  wishlist_santa_other: ['{prenom}', '{boutique}', '{total}', '{nb_articles}', '{message_perso}', '{liste_articles}', '{lien_boutique}'],
+  wishlist_santa_self: ['{prenom}', '{boutique}', '{total}', '{nb_articles}', '{message_perso}', '{liste_articles}', '{lien_boutique}'],
+  account_deletion_request_admin: ['{nom}', '{email}', '{date_demande}', '{motif}'],
+  account_deleted_customer: ['{nom}', '{email}', '{date_suppression}', '{boutique}'],
+  gift_card_recipient: ['{prenom_destinataire}', '{email_destinataire}', '{nom_offrant}', '{montant}', '{code_cadeau}', '{date_expiration}', '{message_perso}', '{boutique}', '{lien_boutique}'],
+  mail_club_exclusive_notice: ['{prenom}', '{mois}', '{aperçu_nouveautés}', '{date_fin_visibilite}', '{date_disparition}', '{lien_espace_prive}'],
 };
 
 // ============================================================================
@@ -432,14 +454,53 @@ export const BVCustomersTab: React.FC<{
   newsletterSubscribers: ShopNewsletterSubscriber[];
   settings: ShopStoreSettings;
   onSaveCustomer?: (c: ShopCustomerProfile) => Promise<void> | void;
+  onDeleteCustomerData?: (
+    email: string,
+    profile?: ShopCustomerProfile
+  ) => Promise<{ emailSent: boolean; error?: string }>;
   onOpenOrder: (orderId: string) => void;
   showToast: (msg: string) => void;
-}> = ({ customers, orders, newsletterSubscribers, settings, onSaveCustomer, onOpenOrder, showToast }) => {
+}> = ({
+  customers,
+  orders,
+  newsletterSubscribers,
+  settings,
+  onSaveCustomer,
+  onDeleteCustomerData,
+  onOpenOrder,
+  showToast,
+}) => {
   const [search, setSearch] = useState('');
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
 
-  // Merge explicit customer accounts with guest emails from orders
+  // Customer edit modal state
+  const [editingCustomer, setEditingCustomer] = useState<ShopCustomerProfile | null>(null);
+  const [editFirstName, setEditFirstName] = useState('');
+  const [editLastName, setEditLastName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAddress1, setEditAddress1] = useState('');
+  const [editAddress2, setEditAddress2] = useState('');
+  const [editPostalCode, setEditPostalCode] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editCountryCode, setEditCountryCode] = useState('FR');
+  const [editNewsletter, setEditNewsletter] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Manual loyalty points modal state
+  const [pointsModalData, setPointsModalData] = useState<{ email: string; name: string } | null>(null);
+  const [pointsToAddStr, setPointsToAddStr] = useState('50');
+  const [pointsReason, setPointsReason] = useState('Geste commercial atelier');
+
+  // RGPD customer deletion confirmation modal state
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{
+    email: string;
+    name: string;
+    profile?: ShopCustomerProfile;
+  } | null>(null);
+  const [deletingCustomerBusy, setDeletingCustomerBusy] = useState(false);
+
+  // Merge explicit customer accounts with guest emails from orders and newsletter
   const directory = useMemo(() => {
     const map = new Map<
       string,
@@ -458,11 +519,17 @@ export const BVCustomersTab: React.FC<{
     for (const c of customers) {
       const em = (c.email || '').trim().toLowerCase();
       if (!em) continue;
+      const derivedFullName = (
+        c.fullName ||
+        `${c.firstName || ''} ${c.lastName || ''}`.trim() ||
+        c.shippingAddress?.fullName ||
+        ''
+      ).trim();
       map.set(em, {
         email: em,
         profile: c,
-        fullName: `${c.firstName || ''} ${c.lastName || ''}`.trim() || em,
-        phone: c.phone,
+        fullName: derivedFullName || em,
+        phone: c.phone || c.shippingAddress?.phone,
         orders: [],
         realPaidOrders: [],
         realSpentCents: 0,
@@ -480,6 +547,9 @@ export const BVCustomersTab: React.FC<{
         realPaidOrders: [],
         realSpentCents: 0,
       };
+      if ((!entry.fullName || entry.fullName === em) && o.customer?.fullName) {
+        entry.fullName = o.customer.fullName;
+      }
       entry.orders.push(o);
       if (o.paymentStatus === 'PAID' && !o.isTestOrder) {
         entry.realPaidOrders.push(o);
@@ -493,7 +563,21 @@ export const BVCustomersTab: React.FC<{
       const em = (sub.email || '').trim().toLowerCase();
       if (!em) continue;
       const entry = map.get(em);
-      if (entry) entry.newsletterSub = sub;
+      if (entry) {
+        entry.newsletterSub = sub;
+        if ((!entry.fullName || entry.fullName === em) && sub.firstName) {
+          entry.fullName = sub.firstName;
+        }
+      } else {
+        map.set(em, {
+          email: em,
+          fullName: sub.firstName || em,
+          orders: [],
+          realPaidOrders: [],
+          realSpentCents: 0,
+          newsletterSub: sub,
+        });
+      }
     }
 
     const q = search.trim().toLowerCase();
@@ -502,8 +586,18 @@ export const BVCustomersTab: React.FC<{
         if (!q) return true;
         return `${e.fullName} ${e.email} ${e.phone || ''}`.toLowerCase().includes(q);
       })
-      .sort((a, b) => b.realSpentCents - a.realSpentCents || b.orders.length - a.orders.length);
+      .sort((a, b) => {
+        const aDel = a.profile?.deletionRequested ? 1 : 0;
+        const bDel = b.profile?.deletionRequested ? 1 : 0;
+        if (bDel !== aDel) return bDel - aDel;
+        return b.realSpentCents - a.realSpentCents || b.orders.length - a.orders.length;
+      });
   }, [customers, orders, newsletterSubscribers, search]);
+
+  const pendingDeletionEntries = useMemo(
+    () => directory.filter((d) => Boolean(d.profile?.deletionRequested)),
+    [directory]
+  );
 
   const activeEntry = useMemo(
     () => directory.find((d) => d.email === selectedEmail) || null,
@@ -534,23 +628,203 @@ export const BVCustomersTab: React.FC<{
     showToast('Notes client enregistrées.');
   };
 
+  const handleOpenEditCustomer = () => {
+    if (!activeEntry) return;
+    const p = activeEntry.profile;
+    const rawParts = activeEntry.fullName !== activeEntry.email ? activeEntry.fullName.split(' ') : [];
+    const addr = p?.shippingAddress || p?.savedAddresses?.[0] || activeEntry.orders.find((o) => o.shippingAddress?.addressLine1)?.shippingAddress;
+
+    setEditFirstName(p?.firstName || rawParts[0] || '');
+    setEditLastName(p?.lastName || rawParts.slice(1).join(' ') || '');
+    setEditPhone(p?.phone || addr?.phone || activeEntry.phone || '');
+    setEditAddress1(addr?.addressLine1 || '');
+    setEditAddress2(addr?.addressLine2 || '');
+    setEditPostalCode(addr?.postalCode || '');
+    setEditCity(addr?.city || '');
+    setEditCountryCode(addr?.countryCode || 'FR');
+    setEditNewsletter(Boolean(p?.newsletterSubscribed || p?.newsletterOptIn || activeEntry.newsletterSub?.status === 'subscribed'));
+    setEditingCustomer(
+      p || {
+        id: `cust_${activeEntry.email.replace(/[^a-z0-9]/gi, '_')}`,
+        email: activeEntry.email,
+        firstName: '',
+        lastName: '',
+        newsletterSubscribed: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }
+    );
+  };
+
+  const handleSaveEditCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCustomer || !onSaveCustomer) return;
+    setEditSaving(true);
+    const now = Date.now();
+    const cleanFull = `${editFirstName.trim()} ${editLastName.trim()}`.trim() || editingCustomer.email;
+    const updatedAddr = {
+      fullName: cleanFull,
+      phone: editPhone.trim(),
+      addressLine1: editAddress1.trim(),
+      addressLine2: editAddress2.trim() || undefined,
+      postalCode: editPostalCode.trim(),
+      city: editCity.trim(),
+      countryCode: editCountryCode as any,
+    };
+
+    const updatedProfile: ShopCustomerProfile = {
+      ...editingCustomer,
+      firstName: editFirstName.trim(),
+      lastName: editLastName.trim(),
+      fullName: cleanFull,
+      phone: editPhone.trim(),
+      shippingAddress: updatedAddr.addressLine1 ? updatedAddr : undefined,
+      savedAddresses: updatedAddr.addressLine1
+        ? [
+            {
+              id: editingCustomer.savedAddresses?.[0]?.id || `addr_${now}`,
+              label: 'Adresse principale',
+              ...updatedAddr,
+              isDefault: true,
+            },
+          ]
+        : editingCustomer.savedAddresses || [],
+      newsletterSubscribed: editNewsletter,
+      newsletterOptIn: editNewsletter,
+      ...(editNewsletter
+        ? { newsletterConsentAt: editingCustomer.newsletterConsentAt || now, newsletterSource: 'admin_edit' }
+        : {}),
+      updatedAt: now,
+    };
+
+    await onSaveCustomer(updatedProfile);
+    setEditSaving(false);
+    setEditingCustomer(null);
+    showToast('Fiche client et adresse enregistrées avec succès.');
+  };
+
+  const handleToggleNewsletter = async () => {
+    if (!activeEntry || !onSaveCustomer) return;
+    const currentSub = Boolean(
+      activeEntry.newsletterSub?.status === 'subscribed' ||
+        activeEntry.profile?.newsletterSubscribed ||
+        activeEntry.profile?.newsletterOptIn
+    );
+    const nextSub = !currentSub;
+    const now = Date.now();
+    const p = activeEntry.profile || {
+      id: `cust_${activeEntry.email.replace(/[^a-z0-9]/gi, '_')}`,
+      email: activeEntry.email,
+      firstName: activeEntry.fullName.split(' ')[0] || '',
+      lastName: activeEntry.fullName.split(' ').slice(1).join(' ') || '',
+      fullName: activeEntry.fullName,
+      phone: activeEntry.phone,
+      newsletterSubscribed: nextSub,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await onSaveCustomer({
+      ...p,
+      newsletterSubscribed: nextSub,
+      newsletterOptIn: nextSub,
+      newsletterConsentAt: nextSub ? now : p.newsletterConsentAt,
+      newsletterSource: nextSub ? 'admin_consent' : p.newsletterSource,
+      updatedAt: now,
+    });
+    showToast(nextSub ? 'Client inscrit à la newsletter.' : 'Client désinscrit de la newsletter.');
+  };
+
+  const handleAddPointsSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pointsModalData) return;
+    const val = parseInt(pointsToAddStr, 10);
+    if (isNaN(val) || val === 0) return;
+    addLoyaltyPoints(
+      pointsModalData.email,
+      val,
+      'manual_adjustment',
+      pointsReason.trim() || 'Geste commercial atelier',
+      pointsModalData.name
+    );
+    setPointsModalData(null);
+    showToast(`${val > 0 ? `+${val}` : val} points crédités à ${pointsModalData.name || pointsModalData.email}.`);
+  };
+
   const handleExportCustomers = () => {
-    const header = 'EMAIL;NOM;TELEPHONE;COMMANDES_REELLES;TOTAL_REEL_EUR;NEWSLETTER';
-    const rows = directory.map((d) =>
-      [
+    const header = 'EMAIL;NOM;TELEPHONE;COMMANDES_REELLES;TOTAL_REEL_EUR;NEWSLETTER;ADRESSE_LIVRAISON';
+    const rows = directory.map((d) => {
+      const addr = d.profile?.shippingAddress || d.profile?.savedAddresses?.[0];
+      const addrStr = addr
+        ? `"${addr.addressLine1} ${addr.postalCode} ${addr.city} (${addr.countryCode})"`
+        : '""';
+      return [
         d.email,
         `"${d.fullName.replace(/"/g, '""')}"`,
         d.phone || '',
         d.realPaidOrders.length,
         (d.realSpentCents / 100).toFixed(2).replace('.', ','),
         d.newsletterSub?.status === 'subscribed' || d.profile?.newsletterSubscribed ? 'OUI' : 'NON',
-      ].join(';')
-    );
+        addrStr,
+      ].join(';');
+    });
     downloadCsvFile(`clients-sticky-kawaii-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...rows].join('\n'));
+  };
+
+  const handleConfirmDeleteCustomer = async () => {
+    if (!confirmDeleteTarget || !onDeleteCustomerData) return;
+    setDeletingCustomerBusy(true);
+    try {
+      const res = await onDeleteCustomerData(
+        confirmDeleteTarget.email,
+        confirmDeleteTarget.profile
+      );
+      if (res.error) {
+        showToast(`Erreur : ${res.error}`);
+      } else {
+        showToast(
+          res.emailSent
+            ? `Compte & données de ${confirmDeleteTarget.email} supprimés — e-mail de confirmation envoyé.`
+            : `Compte & données de ${confirmDeleteTarget.email} supprimés.`
+        );
+        if (selectedEmail === confirmDeleteTarget.email) {
+          setSelectedEmail(null);
+        }
+        setConfirmDeleteTarget(null);
+      }
+    } finally {
+      setDeletingCustomerBusy(false);
+    }
   };
 
   return (
     <div className="space-y-4">
+      {/* Pending RGPD Deletion Alert Banner */}
+      {pendingDeletionEntries.length > 0 && (
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-[22px] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+            <div className="text-xs text-rose-950 space-y-0.5">
+              <p className="font-bold">
+                {pendingDeletionEntries.length} demande
+                {pendingDeletionEntries.length > 1 ? 's' : ''} de suppression de compte RGPD en attente
+              </p>
+              <p className="text-rose-900">
+                Clique sur un dossier épinglé en haut de la liste pour supprimer les données et déclencher automatiquement l’e-mail de confirmation client.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSelect(pendingDeletionEntries[0].email)}
+            className="px-4 py-2 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            Ouvrir la 1re demande
+          </button>
+        </div>
+      )}
+
+      {/* Search and export bar */}
       <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -558,7 +832,7 @@ export const BVCustomersTab: React.FC<{
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher un client par nom, e-mail, téléphone..."
+            placeholder="Rechercher par prénom, nom, e-mail, téléphone..."
             className="w-full pl-9 pr-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
           />
         </div>
@@ -574,6 +848,7 @@ export const BVCustomersTab: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Directory left list */}
         <div className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
           {directory.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5C534A]">
@@ -581,144 +856,656 @@ export const BVCustomersTab: React.FC<{
               Aucun client enregistré pour l’instant.
             </div>
           ) : (
-            directory.map((d) => (
-              <button
-                key={d.email}
-                type="button"
-                onClick={() => handleSelect(d.email)}
-                className={`w-full p-4 text-left transition-colors cursor-pointer space-y-1 ${
-                  selectedEmail === d.email ? 'bg-[#FFF7F5]' : 'hover:bg-[#FAF7F2]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm text-[#1E1B18] truncate">{d.fullName}</span>
-                  <span className="font-editorial font-bold text-sm text-[#C83E4D] tabular-nums">
-                    {formatPriceCents(d.realSpentCents)}
-                  </span>
-                </div>
-                <p className="text-xs text-[#5C534A] truncate">{d.email}</p>
-                <p className="text-[11px] text-[#8E8478]">
-                  {d.realPaidOrders.length} commande(s) réelle(s)
-                  {d.newsletterSub?.status === 'subscribed' || d.profile?.newsletterSubscribed
-                    ? ' · Inscrit newsletter'
-                    : ''}
-                </p>
-              </button>
-            ))
+            directory.map((d) => {
+              const isSub = Boolean(
+                d.newsletterSub?.status === 'subscribed' ||
+                  d.profile?.newsletterSubscribed ||
+                  d.profile?.newsletterOptIn
+              );
+              return (
+                <button
+                  key={d.email}
+                  type="button"
+                  onClick={() => handleSelect(d.email)}
+                  className={`w-full p-4 text-left transition-colors cursor-pointer space-y-1 ${
+                    selectedEmail === d.email ? 'bg-[#FFF7F5] border-l-4 border-l-[#C83E4D]' : 'hover:bg-[#FAF7F2]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-sm text-[#1E1B18] truncate">
+                      {d.fullName !== d.email ? d.fullName : d.email.split('@')[0]}
+                    </span>
+                    <span className="font-editorial font-bold text-sm text-[#C83E4D] tabular-nums">
+                      {formatPriceCents(d.realSpentCents)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5C534A] truncate">{d.email}</p>
+                  <div className="flex items-center gap-2 text-[11px] text-[#8E8478] flex-wrap">
+                    <span>{d.realPaidOrders.length} commande(s) réglée(s)</span>
+                    {d.profile?.deletionRequested && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px]">
+                        ⚠️ Suppression demandée
+                      </span>
+                    )}
+                    {isSub && (
+                      <span className="text-emerald-700 font-semibold inline-flex items-center gap-0.5">
+                        · 🟢 Newsletter
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
 
+        {/* Customer detail card on right */}
         <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-[24px] p-6 shadow-2xs">
           {!activeEntry ? (
             <div className="py-12 text-center text-xs text-[#5C534A] space-y-2">
               <User className="w-8 h-8 text-[#8E8478] mx-auto" />
               <p>Sélectionne un client dans la liste pour consulter sa fiche complète.</p>
             </div>
-          ) : (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DDD0] pb-4">
-                <div>
-                  <h3 className="font-editorial text-xl font-bold text-[#1E1B18]">
-                    {activeEntry.fullName}
-                  </h3>
-                  <p className="text-xs text-[#5C534A] select-text">
-                    {activeEntry.email}
-                    {activeEntry.phone ? ` · ${activeEntry.phone}` : ''}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] font-semibold text-[#5C534A]">Total réel encaissé</p>
-                  <p className="font-editorial text-xl font-bold text-[#C83E4D] tabular-nums">
-                    {formatPriceCents(activeEntry.realSpentCents)}
-                  </p>
-                </div>
-              </div>
+          ) : (() => {
+            const profile = activeEntry.profile;
+            const derivedName = (
+              profile?.fullName ||
+              `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() ||
+              (activeEntry.fullName !== activeEntry.email ? activeEntry.fullName : '')
+            ).trim();
+            const displayName = derivedName || activeEntry.email;
+            const isNewsletterSubscribed = Boolean(
+              activeEntry.newsletterSub?.status === 'subscribed' ||
+                profile?.newsletterSubscribed ||
+                profile?.newsletterOptIn
+            );
+            const consentDate = activeEntry.newsletterSub?.consentedAt || profile?.newsletterConsentAt;
+            const consentSource = activeEntry.newsletterSub?.source || profile?.newsletterSource || 'compte client';
+            const resolvedShipping =
+              profile?.shippingAddress ||
+              profile?.savedAddresses?.[0] ||
+              activeEntry.orders.find((o) => o.shippingAddress?.addressLine1)?.shippingAddress ||
+              activeEntry.orders.find((o) => o.customer?.addressLine1)?.customer;
+            const resolvedPhone = activeEntry.phone || resolvedShipping?.phone || profile?.phone;
+            const loyaltyAcc = getOrCreateLoyaltyAccount(activeEntry.email, displayName);
 
-              {/* Personalized promo codes */}
-              {(() => {
-                const assigned = (settings.promoCodes || []).filter(
-                  (p) => p.assignedCustomerEmail?.trim().toLowerCase() === activeEntry.email
-                );
-                if (assigned.length === 0) return null;
-                return (
-                  <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-2xl text-xs space-y-1">
-                    <p className="font-bold text-[#532989]">Codes promo personnels attribués</p>
-                    <div className="flex flex-wrap gap-2">
-                      {assigned.map((p) => (
-                        <span
-                          key={p.id}
-                          className="font-postal-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-purple-200 text-[#1E1B18]"
-                        >
-                          {p.code} ({p.discountType === 'percent' ? `-${p.value}%` : `-${formatPriceCents(p.value)}`})
+            return (
+              <div className="space-y-5">
+                {/* 1. Header with large First & Last Name */}
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DDD0] pb-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E1B18]">
+                        {displayName !== activeEntry.email ? (
+                          displayName
+                        ) : (
+                          <span className="text-[#8E8478] italic">Nom non renseigné ({activeEntry.email})</span>
+                        )}
+                      </h3>
+                      {isNewsletterSubscribed ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Inscrit(e) Newsletter</span>
                         </span>
-                      ))}
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-600 border border-stone-200">
+                          Non inscrit newsletter
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#5C534A] select-text">
+                      <span className="font-semibold text-[#1E1B18]">{activeEntry.email}</span>
+                      {resolvedPhone ? ` · 📞 ${resolvedPhone}` : ''}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleOpenEditCustomer}
+                      className="mt-1 text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      <span>Modifier les coordonnées client</span>
+                    </button>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] font-semibold text-[#5C534A]">Total réel encaissé</p>
+                    <p className="font-editorial text-2xl font-bold text-[#C83E4D] tabular-nums">
+                      {formatPriceCents(activeEntry.realSpentCents)}
+                    </p>
+                    <p className="text-[10px] text-[#8E8478]">{activeEntry.realPaidOrders.length} commande(s) réglée(s)</p>
+                  </div>
+                </div>
+
+                {/* RGPD DELETION REQUEST BANNER IF REQUESTED */}
+                {profile?.deletionRequested && onDeleteCustomerData && (
+                  <div className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+                      <div className="space-y-1 text-xs text-rose-950">
+                        <p className="font-bold text-sm">
+                          Demande RGPD de suppression de compte reçue
+                          {profile.deletionRequestedAt
+                            ? ` le ${formatParisDateTime(profile.deletionRequestedAt)}`
+                            : ''}
+                        </p>
+                        {profile.deletionReason && (
+                          <p className="text-rose-900 italic">
+                            Motif indiqué par le client : « {profile.deletionReason} »
+                          </p>
+                        )}
+                        <p className="text-[11px] text-rose-800 leading-relaxed">
+                          Cliquer ci-dessous supprimera la fiche client, les adresses enregistrées, l’inscription newsletter, le compte fidélité et les paniers abandonnés associés à <strong>{activeEntry.email}</strong>, puis enverra automatiquement l’e-mail paramétrable « RGPD · Confirmation de suppression de compte » au client. Les factures comptables restent légalement archivées.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDeleteTarget({
+                          email: activeEntry.email,
+                          name: displayName,
+                          profile,
+                        })
+                      }
+                      className="px-4 py-2.5 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2 shadow-sm"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Supprimer le compte &amp; envoyer l’e-mail de confirmation</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* 2. Delivery Address Box */}
+                <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-[#C83E4D]" />
+                      <h4 className="text-xs font-bold text-[#1E1B18] uppercase tracking-wider">
+                        Adresse de livraison enregistrée
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenEditCustomer}
+                      className="text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer"
+                    >
+                      {resolvedShipping ? 'Modifier l’adresse' : '+ Renseigner une adresse'}
+                    </button>
+                  </div>
+                  {resolvedShipping ? (
+                    <div className="p-3 bg-white border border-[#E5DDD0] rounded-xl text-xs space-y-1 select-text">
+                      <p className="font-bold text-[#1E1B18]">{resolvedShipping.fullName || displayName}</p>
+                      <p className="text-[#5C534A]">{resolvedShipping.addressLine1}</p>
+                      {resolvedShipping.addressLine2 && <p className="text-[#5C534A]">{resolvedShipping.addressLine2}</p>}
+                      <p className="font-semibold text-[#1E1B18]">
+                        {resolvedShipping.postalCode} {resolvedShipping.city} ({resolvedShipping.countryCode || 'FR'})
+                      </p>
+                      {(resolvedShipping.phone || resolvedPhone) && (
+                        <p className="text-[#8E8478] pt-0.5">
+                          Téléphone transporteur :{' '}
+                          <strong className="text-[#1E1B18]">{resolvedShipping.phone || resolvedPhone}</strong>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-white/70 border border-dashed border-[#D6CEC2] rounded-xl text-xs text-[#8E8478] text-center">
+                      Aucune adresse de livraison renseignée pour ce client.
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Newsletter Status Box */}
+                <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        isNewsletterSubscribed ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'
+                      }`}
+                    >
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#1E1B18]">
+                        Statut Newsletter :{' '}
+                        <span className={isNewsletterSubscribed ? 'text-emerald-700 font-extrabold' : 'text-stone-600'}>
+                          {isNewsletterSubscribed ? 'Inscrit(e) actif' : 'Non inscrit(e)'}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#5C534A]">
+                        {isNewsletterSubscribed
+                          ? `Consentement RGPD validé${
+                              consentDate ? ` le ${new Date(consentDate).toLocaleDateString('fr-FR')}` : ''
+                            } (Source : ${consentSource})`
+                          : 'Ce client ne reçoit pas les courriers promotionnels de la boutique.'}
+                      </p>
                     </div>
                   </div>
-                );
-              })()}
+                  <button
+                    type="button"
+                    onClick={handleToggleNewsletter}
+                    className="px-3.5 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                  >
+                    {isNewsletterSubscribed ? 'Désinscrire' : 'Inscrire (accord client)'}
+                  </button>
+                </div>
 
-              {/* Orders list — detail opens ONLY when clicking the order number */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold text-[#1E1B18]">
-                  Historique des commandes ({activeEntry.orders.length}) — clique sur le numéro pour ouvrir
-                </h4>
-                {activeEntry.orders.length === 0 ? (
-                  <p className="text-xs text-[#5C534A]">Aucune commande associée.</p>
-                ) : (
-                  <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
-                    {activeEntry.orders.map((ord) => (
-                      <div key={ord.id} className="p-3 bg-[#FAF7F2] flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => onOpenOrder(ord.id)}
-                            className="font-postal-mono font-bold text-[#C83E4D] hover:underline cursor-pointer"
+                {/* 4. Programme de fidélité Clients Box */}
+                <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-600" />
+                      <h4 className="text-xs font-bold text-[#1E1B18] uppercase tracking-wider">
+                        Programme de Fidélité
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        Palier {loyaltyAcc.tier || 'Curieux'}
+                      </span>
+                      <span className="font-editorial text-base font-bold text-[#C83E4D]">
+                        {loyaltyAcc.points || 0} pts disponibles
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-3 bg-white border border-[#E5DDD0] rounded-xl flex items-center justify-between text-xs">
+                    <span className="text-[#5C534A]">
+                      Total points gagnés à vie : <strong className="text-[#1E1B18]">{loyaltyAcc.totalPointsEarned || 0} pts</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPointsModalData({ email: activeEntry.email, name: displayName })}
+                      className="text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer"
+                    >
+                      + Créditer des points manuels
+                    </button>
+                  </div>
+                </div>
+
+                {/* 5. Personalized promo codes */}
+                {(() => {
+                  const assigned = (settings.promoCodes || []).filter(
+                    (p) => p.assignedCustomerEmail?.trim().toLowerCase() === activeEntry.email
+                  );
+                  if (assigned.length === 0) return null;
+                  return (
+                    <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-2xl text-xs space-y-1">
+                      <p className="font-bold text-[#532989]">Codes promo personnels attribués</p>
+                      <div className="flex flex-wrap gap-2">
+                        {assigned.map((p) => (
+                          <span
+                            key={p.id}
+                            className="font-postal-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-purple-200 text-[#1E1B18]"
                           >
-                            {ord.orderNumber}
-                          </button>
-                          {ord.isTestOrder && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
-                              TEST
+                            {p.code} ({p.discountType === 'percent' ? `-${p.value}%` : `-${formatPriceCents(p.value)}`})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 6. Orders list */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold text-[#1E1B18]">
+                    Historique des commandes ({activeEntry.orders.length}) — clique sur le numéro pour ouvrir
+                  </h4>
+                  {activeEntry.orders.length === 0 ? (
+                    <p className="text-xs text-[#5C534A]">Aucune commande associée.</p>
+                  ) : (
+                    <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
+                      {activeEntry.orders.map((ord) => (
+                        <div key={ord.id} className="p-3 bg-[#FAF7F2] flex items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => onOpenOrder(ord.id)}
+                              className="font-postal-mono font-bold text-[#C83E4D] hover:underline cursor-pointer"
+                            >
+                              {ord.orderNumber}
+                            </button>
+                            {ord.isTestOrder && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                                TEST
+                              </span>
+                            )}
+                            <span className="text-[#5C534A]">
+                              {new Date(ord.createdAt).toLocaleDateString('fr-FR')}
                             </span>
-                          )}
-                          <span className="text-[#5C534A]">
-                            {new Date(ord.createdAt).toLocaleDateString('fr-FR')}
+                          </div>
+                          <span className="font-bold text-[#1E1B18] tabular-nums">
+                            {formatPriceCents(ord.totalCents, ord.currency)}
                           </span>
                         </div>
-                        <span className="font-bold text-[#1E1B18] tabular-nums">
-                          {formatPriceCents(ord.totalCents, ord.currency)}
-                        </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 7. Admin Notes */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-[#1E1B18]">
+                    Notes privées atelier (jamais visibles par le client)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={notesDraft}
+                    onChange={(e) => setNotesDraft(e.target.value)}
+                    placeholder="Préférences, geste commercial, historique SAV..."
+                    className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveNotes}
+                    className="px-4 py-2 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Enregistrer la note client</span>
+                  </button>
+                </div>
+
+                {/* 8. RGPD Manual Erasure Zone (when not already showing top alert banner) */}
+                {!profile?.deletionRequested && onDeleteCustomerData && (
+                  <div className="pt-4 border-t border-[#E5DDD0] flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-[11px] text-[#5C534A]">
+                      <p className="font-bold text-[#1E1B18]">Droit à l’effacement (RGPD)</p>
+                      <p>Supprimer définitivement ce compte &amp; prévenir le client par e-mail.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDeleteTarget({
+                          email: activeEntry.email,
+                          name: displayName,
+                          profile,
+                        })
+                      }
+                      className="px-3.5 py-2 rounded-full border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Supprimer le compte (RGPD)</span>
+                    </button>
                   </div>
                 )}
               </div>
-
-              {/* Admin Notes */}
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-[#1E1B18]">
-                  Notes privées atelier (jamais visibles par le client)
-                </label>
-                <textarea
-                  rows={3}
-                  value={notesDraft}
-                  onChange={(e) => setNotesDraft(e.target.value)}
-                  placeholder="Préférences, geste commercial, historique SAV..."
-                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveNotes}
-                  className="px-4 py-2 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Enregistrer la note client</span>
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
+
+      {/* MODAL: CONFIRM RGPD CUSTOMER DELETION */}
+      {confirmDeleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-white border-2 border-rose-200 rounded-[28px] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-editorial text-xl font-bold text-[#1E1B18]">
+                  Confirmer la suppression RGPD ?
+                </h3>
+                <p className="text-xs text-[#5C534A] leading-relaxed">
+                  Tu es sur le point de supprimer définitivement les données personnelles de{' '}
+                  <strong className="text-[#1E1B18]">{confirmDeleteTarget.name}</strong> (
+                  <span className="font-mono">{confirmDeleteTarget.email}</span>).
+                </p>
+              </div>
+            </div>
+            <ul className="text-xs text-[#5C534A] bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5 space-y-1 list-disc pl-6">
+              <li>Suppression de la fiche client, des adresses et des préférences</li>
+              <li>Désinscription &amp; effacement de la liste newsletter</li>
+              <li>Effacement du compte fidélité et des paniers abandonnés</li>
+              <li>Envoi automatique de l’e-mail de confirmation au client (modifiable dans BV → E-mails)</li>
+            </ul>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingCustomerBusy}
+                onClick={() => setConfirmDeleteTarget(null)}
+                className="px-4 py-2 rounded-full border border-[#D6CEC2] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={deletingCustomerBusy}
+                onClick={handleConfirmDeleteCustomer}
+                className="px-5 py-2 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deletingCustomerBusy
+                    ? 'Suppression & envoi…'
+                    : 'Oui, supprimer & envoyer l’e-mail'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT CUSTOMER COORDONNÉES & ADRESSE */}
+      {editingCustomer && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEditCustomer}
+            className="w-full max-w-lg bg-white border border-[#E5DDD0] rounded-[28px] p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-3">
+              <h3 className="font-editorial text-xl font-bold text-[#1E1B18]">
+                Modifier la fiche client
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingCustomer(null)}
+                className="p-1 rounded-lg hover:bg-stone-100 text-[#5C534A]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-[#5C534A] font-semibold">Identifiant e-mail : <strong className="text-[#1E1B18]">{editingCustomer.email}</strong></p>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Prénom</span>
+                  <input
+                    type="text"
+                    value={editFirstName}
+                    onChange={(e) => setEditFirstName(e.target.value)}
+                    placeholder="Karine"
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Nom</span>
+                  <input
+                    type="text"
+                    value={editLastName}
+                    onChange={(e) => setEditLastName(e.target.value)}
+                    placeholder="Merlier"
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="font-semibold text-[#1E1B18]">Téléphone portable</span>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="06 01 97 46 88"
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                />
+              </label>
+
+              <div className="pt-2 border-t border-[#E5DDD0] space-y-2">
+                <p className="font-bold text-[#6E3B63] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>Adresse de livraison</span>
+                </p>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Numéro et voie</span>
+                  <input
+                    type="text"
+                    value={editAddress1}
+                    onChange={(e) => setEditAddress1(e.target.value)}
+                    placeholder="91 boulevard de l'égalité"
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Complément d'adresse</span>
+                  <input
+                    type="text"
+                    value={editAddress2}
+                    onChange={(e) => setEditAddress2(e.target.value)}
+                    placeholder="Bâtiment, étage, etc."
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="font-semibold text-[#1E1B18]">Code postal</span>
+                    <input
+                      type="text"
+                      value={editPostalCode}
+                      onChange={(e) => setEditPostalCode(e.target.value)}
+                      placeholder="62100"
+                      className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-semibold text-[#1E1B18]">Ville</span>
+                    <input
+                      type="text"
+                      value={editCity}
+                      onChange={(e) => setEditCity(e.target.value)}
+                      placeholder="CALAIS"
+                      className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Pays</span>
+                  <select
+                    value={editCountryCode}
+                    onChange={(e) => setEditCountryCode(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  >
+                    <option value="FR">France métropolitaine</option>
+                    <option value="BE">Belgique</option>
+                    <option value="CH">Suisse</option>
+                    <option value="LU">Luxembourg</option>
+                    <option value="EU">Autre Union Européenne</option>
+                    <option value="WORLD">International</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="flex items-start gap-2 pt-2 border-t border-[#E5DDD0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editNewsletter}
+                  onChange={(e) => setEditNewsletter(e.target.checked)}
+                  className="mt-0.5 rounded border-[#D6CEC2] text-[#C83E4D]"
+                />
+                <span className="text-[#5C534A]">Abonner ce client à la newsletter (accord exprès du client requis)</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E5DDD0]">
+              <button
+                type="button"
+                onClick={() => setEditingCustomer(null)}
+                className="px-4 py-2 border border-[#D6CEC2] rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="px-5 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                {editSaving ? 'Enregistrement...' : 'Enregistrer la fiche'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: ADD MANUAL LOYALTY POINTS */}
+      {pointsModalData && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddPointsSubmit}
+            className="w-full max-w-sm bg-white border border-[#E5DDD0] rounded-[28px] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-3">
+              <h3 className="font-editorial text-lg font-bold text-[#1E1B18] flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-600" />
+                <span>Créditer des points</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPointsModalData(null)}
+                className="p-1 rounded-lg hover:bg-stone-100 text-[#5C534A]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#5C534A]">
+              Bénéficiaire : <strong className="text-[#1E1B18]">{pointsModalData.name}</strong> ({pointsModalData.email})
+            </p>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">Nombre de points à ajouter</span>
+              <input
+                type="number"
+                required
+                value={pointsToAddStr}
+                onChange={(e) => setPointsToAddStr(e.target.value)}
+                placeholder="50"
+                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-bold tabular-nums"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">Motif / Explication</span>
+              <input
+                type="text"
+                required
+                value={pointsReason}
+                onChange={(e) => setPointsReason(e.target.value)}
+                placeholder="Geste commercial, anniversaire, SAV..."
+                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPointsModalData(null)}
+                className="px-4 py-2 border border-[#D6CEC2] rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Valider les points
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
@@ -1249,15 +2036,70 @@ export const BVReturnsTab: React.FC<{
 // ============================================================================
 export const BVNewsletterTab: React.FC<{
   subscribers: ShopNewsletterSubscriber[];
+  products?: ShopProduct[];
   settings?: ShopStoreSettings;
+  adminEmail?: string;
   onSaveSubscriber?: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
   onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
   showToast: (msg: string) => void;
-}> = ({ subscribers, settings, onSaveSubscriber, onSaveSettings, showToast }) => {
+}> = ({
+  subscribers,
+  products = [],
+  settings,
+  adminEmail = 'stickyandkawaii@gmail.com',
+  onSaveSubscriber,
+  onSaveSettings,
+  showToast,
+}) => {
+  const [subTab, setSubTab] = useState<'studio' | 'subscribers'>('studio');
+  const [isBlockCopyOpen, setIsBlockCopyOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'subscribed' | 'unsubscribed'>('all');
   const [search, setSearch] = useState('');
   const [copyDraft, setCopyDraft] = useState(() => resolveNewsletterBlockCopy(settings));
   const [savingCopy, setSavingCopy] = useState(false);
+
+  const [brevoStatus, setBrevoStatus] = useState<BrevoStatusSnapshot>({
+    loading: true,
+    configured: false,
+    connected: false,
+  });
+  const [syncingAllBrevo, setSyncingAllBrevo] = useState(false);
+
+  const fetchBrevoStatus = async () => {
+    setBrevoStatus((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch('/api/shop/brevo-status');
+      const data = await res.json().catch(() => ({}));
+      setBrevoStatus({
+        loading: false,
+        configured: Boolean(data?.configured),
+        connected: Boolean(data?.connected),
+        accountEmail: data?.accountEmail,
+        companyName: data?.companyName,
+        activeListId: data?.activeListId,
+        lists: Array.isArray(data?.lists) ? data.lists : [],
+        senders: Array.isArray(data?.senders) ? data.senders : [],
+        defaultSenderEmail: data?.defaultSenderEmail,
+        defaultSenderName: data?.defaultSenderName,
+        message: data?.message,
+      });
+    } catch (err: any) {
+      setBrevoStatus({
+        loading: false,
+        configured: false,
+        connected: false,
+        message: err?.message || 'Impossible de vérifier le statut Brevo.',
+      });
+    }
+  };
+
+  useEffect(() => {
+    void fetchBrevoStatus();
+  }, []);
+
+  useEffect(() => {
+    setCopyDraft(resolveNewsletterBlockCopy(settings));
+  }, [settings]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1282,18 +2124,75 @@ export const BVNewsletterTab: React.FC<{
         buttonLabel: copyDraft.buttonLabel.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.buttonLabel,
         consentLabel: copyDraft.consentLabel.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.consentLabel,
       };
-      const { newsletterBlock: _ignoredTopLevel, ...restSettings } = settings;
+      try {
+        localStorage.setItem('sk_newsletter_block_copy_v1', JSON.stringify(nextBlock));
+        window.dispatchEvent(new CustomEvent('sk-newsletter-copy-updated', { detail: nextBlock }));
+      } catch {
+        // ignore
+      }
       await onSaveSettings({
-        ...restSettings,
+        ...settings,
+        newsletterBlock: nextBlock,
         companySettings: {
           ...(settings.companySettings || ({} as any)),
           newsletterBlock: nextBlock,
         } as any,
         updatedAt: Date.now(),
       });
-      showToast('Texte du bloc newsletter enregistré.');
+      showToast('Texte du bloc newsletter enregistré sur tout le site.');
     } finally {
       setSavingCopy(false);
+    }
+  };
+
+  const handleSyncAllToBrevo = async () => {
+    const activeSubs = subscribers.filter((s) => s.status === 'subscribed');
+    if (activeSubs.length === 0) {
+      showToast('Aucun abonné actif à synchroniser vers Brevo.');
+      return;
+    }
+    setSyncingAllBrevo(true);
+    let syncedCount = 0;
+    let failedCount = 0;
+    let lastWarn = '';
+    try {
+      for (const s of activeSubs) {
+        const res = await fetch('/api/shop/newsletter-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: s.email,
+            firstName: s.firstName || '',
+            unsubscribed: false,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.synced) {
+          syncedCount++;
+          if (onSaveSubscriber) {
+            await onSaveSubscriber({
+              ...s,
+              brevoSyncedAt: Date.now(),
+              updatedAt: Date.now(),
+            });
+          }
+        } else {
+          failedCount++;
+          lastWarn = data?.warning || 'Clé BREVO_API_KEY absente ou invalide';
+        }
+      }
+      await fetchBrevoStatus();
+      if (syncedCount > 0) {
+        showToast(
+          `${syncedCount} contact(s) transmis directement à Brevo${
+            failedCount > 0 ? ` (${failedCount} échec : ${lastWarn})` : ' avec succès !'
+          }`
+        );
+      } else {
+        showToast(`Synchronisation Brevo non effectuée : ${lastWarn}`);
+      }
+    } finally {
+      setSyncingAllBrevo(false);
     }
   };
 
@@ -1305,7 +2204,7 @@ export const BVNewsletterTab: React.FC<{
         `"${(s.firstName || '').replace(/"/g, '""')}"`,
         s.status,
         s.source,
-        new Date(s.consentedAt).toISOString(),
+        new Date(s.consentedAt || Date.now()).toISOString(),
         `"${(s.consentText || '').replace(/"/g, '""')}"`,
       ].join(';')
     );
@@ -1316,196 +2215,370 @@ export const BVNewsletterTab: React.FC<{
     showToast('Export CSV Brevo téléchargé.');
   };
 
+  const activeSubCount = useMemo(
+    () => subscribers.filter((s) => s.status === 'subscribed').length,
+    [subscribers]
+  );
+
   return (
     <div className="space-y-6">
-      {settings && onSaveSettings && (
-        <form
-          onSubmit={handleSaveNewsletterCopy}
-          className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-editorial text-xl font-bold text-[#21463A]">
-                Texte du bloc Newsletter (boutique &amp; fiches produits)
-              </h2>
-              <p className="text-xs text-[#5C534A]">
-                Modifie librement le texte affiché dans l’encart d’inscription en bas de toutes les pages boutique et produits.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCopyDraft({ ...DEFAULT_NEWSLETTER_BLOCK_COPY })}
-              className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Réinitialiser</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">Sur-titre</span>
-              <input
-                type="text"
-                value={copyDraft.eyebrow}
-                onChange={(e) => setCopyDraft((p) => ({ ...p, eyebrow: e.target.value }))}
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">Texte du bouton</span>
-              <input
-                type="text"
-                value={copyDraft.buttonLabel}
-                onChange={(e) => setCopyDraft((p) => ({ ...p, buttonLabel: e.target.value }))}
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
-              />
-            </label>
-            <label className="block space-y-1 md:col-span-2">
-              <span className="text-xs font-bold text-[#1E1B18]">Titre principal</span>
-              <input
-                type="text"
-                value={copyDraft.title}
-                onChange={(e) => setCopyDraft((p) => ({ ...p, title: e.target.value }))}
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold select-text"
-              />
-            </label>
-            <label className="block space-y-1 md:col-span-2">
-              <span className="text-xs font-bold text-[#1E1B18]">Description</span>
-              <textarea
-                rows={2}
-                value={copyDraft.description}
-                onChange={(e) => setCopyDraft((p) => ({ ...p, description: e.target.value }))}
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
-              />
-            </label>
-            <label className="block space-y-1 md:col-span-2">
-              <span className="text-xs font-bold text-[#1E1B18]">Texte de la case de consentement RGPD</span>
-              <input
-                type="text"
-                value={copyDraft.consentLabel}
-                onChange={(e) => setCopyDraft((p) => ({ ...p, consentLabel: e.target.value }))}
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-              />
-            </label>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={savingCopy}
-              className="px-5 py-2.5 bg-[#21463A] hover:bg-[#18352C] disabled:opacity-60 text-white rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{savingCopy ? 'Enregistrement…' : 'Enregistrer le texte du bloc'}</span>
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-editorial text-xl font-bold text-[#21463A]">
-              Abonnés Newsletter &amp; Export Brevo
-            </h2>
-            <p className="text-xs text-[#5C534A]">
-              {subscribers.filter((s) => s.status === 'subscribed').length} inscrit(s) actif(s) ·{' '}
-              {subscribers.filter((s) => s.status === 'unsubscribed').length} désinscrit(s). Les désinscriptions ne sont jamais réinscrites automatiquement.
-            </p>
-          </div>
-        <button
-          type="button"
-          onClick={handleExportBrevoCsv}
-          disabled={filtered.length === 0}
-          className="px-4 py-2 bg-[#1E1B18] hover:bg-[#3A342E] disabled:opacity-50 text-white rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Exporter CSV Brevo ({filtered.length})</span>
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filtrer par e-mail ou prénom..."
-          className="flex-1 min-w-[200px] max-w-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
-        />
-        {(['all', 'subscribed', 'unsubscribed'] as const).map((st) => (
+      {/* SUB-TABS NAVIGATION BAR */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E5DDD0] rounded-2xl p-2 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            key={st}
             type="button"
-            onClick={() => setFilter(st)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-              filter === st ? 'bg-[#1E1B18] text-white' : 'bg-[#FAF7F2] text-[#5C534A]'
+            onClick={() => setSubTab('studio')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'studio'
+                ? 'bg-[#21463A] text-white shadow-xs'
+                : 'text-[#5C534A] hover:bg-[#FAF7F2] hover:text-[#1E1B18]'
             }`}
           >
-            {st === 'all' ? 'Tous' : st === 'subscribed' ? 'Inscrits' : 'Désinscrits'}
+            <Mail className="w-3.5 h-3.5" />
+            <span>Préparer &amp; Envoyer (Studio Brevo)</span>
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setSubTab('subscribers')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'subscribers'
+                ? 'bg-[#21463A] text-white shadow-xs'
+                : 'text-[#5C534A] hover:bg-[#FAF7F2] hover:text-[#1E1B18]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span className="tabular-nums">Abonnés &amp; Synchro Brevo ({activeSubCount})</span>
+          </button>
+        </div>
+
+        <span className="text-xs px-2.5 text-[#5C534A] font-medium">
+          {brevoStatus.loading
+            ? 'Vérification Brevo…'
+            : brevoStatus.connected
+            ? `Brevo connecté · ${brevoStatus.accountEmail || 'Compte actif'}`
+            : 'Brevo : clé BREVO_API_KEY requise côté serveur'}
+        </span>
       </div>
 
-      {filtered.length === 0 ? (
-        <p className="text-xs text-[#5C534A] py-8 text-center">Aucun contact newsletter.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#E5DDD0] text-[#5C534A]">
-                <th className="py-2 pr-3 font-semibold">E-mail</th>
-                <th className="py-2 px-3 font-semibold">Prénom</th>
-                <th className="py-2 px-3 font-semibold">Statut</th>
-                <th className="py-2 px-3 font-semibold">Source &amp; Consentement</th>
-                <th className="py-2 pl-3 font-semibold text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5DDD0]">
-              {filtered.map((s) => (
-                <tr key={s.id}>
-                  <td className="py-3 pr-3 font-semibold text-[#1E1B18] select-text">{s.email}</td>
-                  <td className="py-3 px-3 text-[#5C534A]">{s.firstName || '—'}</td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
-                        s.status === 'subscribed'
-                          ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
-                          : 'bg-stone-100 text-stone-600 border-stone-200'
-                      }`}
-                    >
-                      {s.status === 'subscribed' ? 'Inscrit' : 'Désinscrit'}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-[11px] text-[#5C534A]">
-                    {s.source} · {new Date(s.consentedAt).toLocaleString('fr-FR')}
-                  </td>
-                  <td className="py-3 pl-3 text-right">
-                    {s.status === 'subscribed' && onSaveSubscriber && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await onSaveSubscriber({
-                            ...s,
-                            status: 'unsubscribed',
-                            unsubscribedAt: Date.now(),
-                            updatedAt: Date.now(),
-                          });
-                          showToast(`${s.email} désinscrit de la newsletter.`);
-                        }}
-                        className="text-xs font-semibold text-[#C83E4D] hover:underline cursor-pointer"
-                      >
-                        Désinscrire
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {subTab === 'studio' && (
+        <NewsletterStudioPanel
+          products={products}
+          subscribers={subscribers}
+          settings={settings}
+          adminEmail={adminEmail}
+          brevoStatus={brevoStatus}
+          onRefreshBrevoStatus={fetchBrevoStatus}
+          showToast={showToast}
+        />
       )}
-      </div>
+
+      {subTab === 'subscribers' && (
+        <>
+          {/* BREVO DIRECT CONNECTION DIAGNOSTIC & SYNC PANEL */}
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-[#5C534A] flex flex-wrap items-center gap-2">
+                  <span className={brevoStatus.connected ? 'text-[#21463A] font-bold' : 'text-amber-800 font-bold'}>
+                    {brevoStatus.loading
+                      ? 'Vérification Brevo…'
+                      : brevoStatus.connected
+                      ? 'Compte Brevo connecté en direct'
+                      : 'Brevo en attente de clé API'}
+                  </span>
+                  {brevoStatus.connected && brevoStatus.accountEmail && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#1E1B18]">{brevoStatus.accountEmail}</span>
+                    </>
+                  )}
+                </div>
+                <h2 className="font-editorial text-xl font-bold text-[#21463A]">
+                  Transmission automatique des inscrits vers Brevo
+                </h2>
+                <p className="text-xs text-[#5C534A]">
+                  Chaque inscription sur la boutique, le blog ou la page newsletter est transmise automatiquement à l’API Brevo (`/v3/contacts`).
+                  {brevoStatus.activeListId
+                    ? ` Liste Brevo cible active : #${brevoStatus.activeListId}.`
+                    : ''}
+                  {!brevoStatus.connected && brevoStatus.message ? ` (${brevoStatus.message})` : ''}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncingAllBrevo}
+                  onClick={handleSyncAllToBrevo}
+                  className="px-4 py-2 bg-[#21463A] hover:bg-[#18352C] disabled:opacity-60 text-white rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAllBrevo ? 'animate-spin' : ''}`} />
+                  <span className="tabular-nums">
+                    {syncingAllBrevo
+                      ? 'Synchronisation Brevo…'
+                      : `Synchroniser tous les inscrits vers Brevo (${activeSubCount})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchBrevoStatus}
+                  className="px-3 py-2 rounded-full border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                >
+                  Actualiser statut Brevo
+                </button>
+              </div>
+            </div>
+
+            {brevoStatus.connected && brevoStatus.lists && brevoStatus.lists.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5DDD0] text-xs">
+                <span className="font-bold text-[#5C534A]">Listes Brevo détectées :</span>
+                {brevoStatus.lists.slice(0, 6).map((lst) => (
+                  <span
+                    key={lst.id}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold tabular-nums ${
+                      brevoStatus.activeListId === lst.id
+                        ? 'bg-[#EEF6F3] text-[#21463A] border-[#21463A]/40 font-bold'
+                        : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
+                    }`}
+                  >
+                    #{lst.id} · {lst.name} ({lst.totalSubscribers} contacts)
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 1 (FIRST): ABONNÉS NEWSLETTER & EXPORT BREVO */}
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-xl font-bold text-[#21463A]">
+                  Abonnés Newsletter &amp; Export Brevo
+                </h2>
+                <p className="text-xs text-[#5C534A] tabular-nums">
+                  {activeSubCount} inscrit(s) actif(s) ·{' '}
+                  {subscribers.filter((s) => s.status === 'unsubscribed').length} désinscrit(s). Les désinscriptions ne sont jamais réinscrites automatiquement.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportBrevoCsv}
+                disabled={filtered.length === 0}
+                className="px-4 py-2 bg-[#1E1B18] hover:bg-[#3A342E] disabled:opacity-50 text-white rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Exporter CSV Brevo ({filtered.length})</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filtrer par e-mail ou prénom..."
+                className="flex-1 min-w-[200px] max-w-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
+              />
+              {(['all', 'subscribed', 'unsubscribed'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setFilter(st)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                    filter === st ? 'bg-[#1E1B18] text-white' : 'bg-[#FAF7F2] text-[#5C534A]'
+                  }`}
+                >
+                  {st === 'all' ? 'Tous' : st === 'subscribed' ? 'Inscrits' : 'Désinscrits'}
+                </button>
+              ))}
+            </div>
+
+            {filtered.length === 0 ? (
+              <p className="text-xs text-[#5C534A] py-8 text-center">Aucun contact newsletter.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5DDD0] text-[#5C534A]">
+                      <th className="py-2 pr-3 font-semibold">E-mail</th>
+                      <th className="py-2 px-3 font-semibold">Prénom</th>
+                      <th className="py-2 px-3 font-semibold">Statut</th>
+                      <th className="py-2 px-3 font-semibold">Synchro Brevo</th>
+                      <th className="py-2 px-3 font-semibold">Source &amp; Consentement</th>
+                      <th className="py-2 pl-3 font-semibold text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5DDD0]">
+                    {filtered.map((s) => (
+                      <tr key={s.id}>
+                        <td className="py-3 pr-3 font-semibold text-[#1E1B18] select-text">{s.email}</td>
+                        <td className="py-3 px-3 text-[#5C534A]">{s.firstName || '—'}</td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
+                              s.status === 'subscribed'
+                                ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
+                                : 'bg-stone-100 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {s.status === 'subscribed' ? 'Inscrit' : 'Désinscrit'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          {s.brevoSyncedAt ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#21463A] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Transmis à Brevo</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (onSaveSubscriber) {
+                                  await onSaveSubscriber(s);
+                                  showToast(`Synchronisation Brevo lancée pour ${s.email}.`);
+                                }
+                              }}
+                              className="text-[11px] font-bold text-[#B82E3D] hover:underline cursor-pointer"
+                            >
+                              Envoyer vers Brevo →
+                            </button>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-[11px] text-[#5C534A]">
+                          {s.source} · {new Date(s.consentedAt || Date.now()).toLocaleString('fr-FR')}
+                        </td>
+                        <td className="py-3 pl-3 text-right">
+                          {s.status === 'subscribed' && onSaveSubscriber && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onSaveSubscriber({
+                                  ...s,
+                                  status: 'unsubscribed',
+                                  unsubscribedAt: Date.now(),
+                                  updatedAt: Date.now(),
+                                });
+                                showToast(`${s.email} désinscrit de la newsletter.`);
+                              }}
+                              className="text-xs font-semibold text-[#C83E4D] hover:underline cursor-pointer"
+                            >
+                              Désinscrire
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* 2 (SECOND & COLLAPSED BY DEFAULT): TEXTE DU BLOC NEWSLETTER */}
+          {settings && onSaveSettings && (
+            <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-4">
+              <button
+                type="button"
+                onClick={() => setIsBlockCopyOpen((v) => !v)}
+                aria-expanded={isBlockCopyOpen}
+                className="w-full flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div>
+                  <h2 className="font-editorial text-xl font-bold text-[#21463A]">
+                    Texte du bloc Newsletter (boutique, fiches produits &amp; blog)
+                  </h2>
+                  <p className="text-xs text-[#5C534A]">
+                    Modifie librement le texte affiché dans l’encart d’inscription à la newsletter sur tout le site.
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-semibold text-[#1E1B18] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                  <span>{isBlockCopyOpen ? 'Replier' : 'Modifier les textes'}</span>
+                  {isBlockCopyOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </button>
+
+              {isBlockCopyOpen && (
+                <form onSubmit={handleSaveNewsletterCopy} className="space-y-4 pt-3 border-t border-[#E5DDD0]">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setCopyDraft({ ...DEFAULT_NEWSLETTER_BLOCK_COPY })}
+                      className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Réinitialiser</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-bold text-[#1E1B18]">Sur-titre</span>
+                      <input
+                        type="text"
+                        value={copyDraft.eyebrow}
+                        onChange={(e) => setCopyDraft((p) => ({ ...p, eyebrow: e.target.value }))}
+                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-bold text-[#1E1B18]">Texte du bouton</span>
+                      <input
+                        type="text"
+                        value={copyDraft.buttonLabel}
+                        onChange={(e) => setCopyDraft((p) => ({ ...p, buttonLabel: e.target.value }))}
+                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
+                      />
+                    </label>
+                    <label className="block space-y-1 md:col-span-2">
+                      <span className="text-xs font-bold text-[#1E1B18]">Titre principal</span>
+                      <input
+                        type="text"
+                        value={copyDraft.title}
+                        onChange={(e) => setCopyDraft((p) => ({ ...p, title: e.target.value }))}
+                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold select-text"
+                      />
+                    </label>
+                    <label className="block space-y-1 md:col-span-2">
+                      <span className="text-xs font-bold text-[#1E1B18]">Description</span>
+                      <textarea
+                        rows={2}
+                        value={copyDraft.description}
+                        onChange={(e) => setCopyDraft((p) => ({ ...p, description: e.target.value }))}
+                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs sm:text-sm select-text"
+                      />
+                    </label>
+                    <label className="block space-y-1 md:col-span-2">
+                      <span className="text-xs font-bold text-[#1E1B18]">Texte de la case de consentement RGPD</span>
+                      <input
+                        type="text"
+                        value={copyDraft.consentLabel}
+                        onChange={(e) => setCopyDraft((p) => ({ ...p, consentLabel: e.target.value }))}
+                        className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingCopy}
+                      className="px-5 py-2.5 bg-[#21463A] hover:bg-[#18352C] disabled:opacity-60 text-white rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingCopy ? 'Enregistrement…' : 'Enregistrer le texte du bloc'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };
@@ -1634,6 +2707,27 @@ export const BVLegalAndEmailsTab: React.FC<{
           adresse_retour: companyDraft.returnAddress || '[Adresse de retour à compléter]',
           montant_rembourse: '18,90 €',
           message_reponse: 'Coucou ! Ton colis est bien pris en charge et arrive très vite.',
+          boutique: settings.storeName || 'Sticky & Kawaii',
+          nb_articles: '2 articles',
+          message_perso: '« Coucou ! Voici les petites créations qui me feraient trop plaisir sous le sapin… »',
+          lien_boutique: 'https://stickyandkawaii.eu/#boutique',
+          nom: 'Camille Exemple',
+          email: testEmailTo.trim() || 'client@exemple.fr',
+          date_demande: formatParisDateTime(Date.now()),
+          date_suppression: formatParisDateTime(Date.now()),
+          prenom_destinataire: 'Léa',
+          email_destinataire: testEmailTo.trim() || 'lea@exemple.fr',
+          nom_offrant: 'Camille',
+          montant: '30,00 €',
+          code_cadeau: 'KDO-NOEL-2026',
+          date_expiration: new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(
+            new Date(Date.now() + 365 * 24 * 3600 * 1000)
+          ),
+          mois: 'Janvier 2027',
+          aperçu_nouveautés: '• Coulisses de la papeterie (Info & coulisses)\n• Aperçu illustration secrète (Visuel exclusif)',
+          date_fin_visibilite: '31 décembre 2026',
+          date_disparition: '1er janvier 2027',
+          lien_espace_prive: 'https://stickyandkawaii.eu/#mon-compte',
         },
         isTest: true,
       });
@@ -1660,7 +2754,7 @@ export const BVLegalAndEmailsTab: React.FC<{
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
-            <span>E-mails automatiques (11 modèles)</span>
+            <span>E-mails automatiques ({Object.keys(DEFAULT_EMAIL_TEMPLATES).length} modèles)</span>
           </button>
           <button
             type="button"
@@ -1899,6 +2993,122 @@ export const BVLegalAndEmailsTab: React.FC<{
                     <span>Enregistrer</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Live Branded HTML Email Preview */}
+              <div className="pt-4 border-t border-[#E5DDD0] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#1D3B31] inline-flex items-center gap-1.5">
+                    <Eye className="w-4 h-4 text-[#B82E3D]" />
+                    <span>Aperçu visuel de l’e-mail envoyé (avec ton logo &amp; le thème Sticky &amp; Kawaii)</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#5C534A]">
+                    Objet :{' '}
+                    <strong className="text-[#1E1B18]">
+                      {
+                        renderEmailTemplate(
+                          currentTemplate,
+                          {
+                            prenom: 'Camille',
+                            nom_client: 'Camille Exemple',
+                            email_client: testEmailTo.trim() || 'client@exemple.fr',
+                            numero_commande: 'SK-2026-042',
+                            total: '18,90 €',
+                            montant_total: '18,90 €',
+                            articles: '- Planche de stickers Jardin d’Hiver × 2 — 15,00 €\n- Porte-clé Lylia la vampire × 1 — 3,90 €',
+                            liste_articles: '- Planche de stickers Jardin d’Hiver × 2 — 15,00 €\n- Porte-clé Lylia la vampire × 1 — 3,90 €',
+                            mode_livraison: 'Lettre suivie France',
+                            adresse: '12 rue des Créations, 62000 Arras (FR)',
+                            adresse_livraison: '12 rue des Créations, 62000 Arras (FR)',
+                            transporteur: 'La Poste · Lettre suivie',
+                            numero_suivi: '1L00493829103',
+                            lien_suivi: 'https://www.laposte.fr/outils/suivre-vos-envois?code=1L00493829103',
+                            reference: 'SAV-2026-001',
+                            motif: 'Question concernant un produit',
+                            date_heure: formatParisDateTime(Date.now()),
+                            adresse_retour: companyDraft.returnAddress || 'Atelier Sticky & Kawaii, 62000 Arras',
+                            montant_rembourse: '18,90 €',
+                            message_reponse: 'Coucou ! Ton colis est bien pris en charge et arrive très vite.',
+                            numero_abonnement: 'ABO-2026-001',
+                            formule: 'Enveloppe Standard (9 € / mois)',
+                            montant_mensuel: '9,00 €',
+                            prochain_prelevement: '10 janvier 2027',
+                            motif_echec: 'Plafond bancaire atteint ou carte expirée',
+                            boutique: settings.storeName || 'Sticky & Kawaii',
+                            nb_articles: '2 articles',
+                            message_perso: '« Coucou ! Voici un petit cadeau rien que pour toi ✨ »',
+                            lien_boutique: 'https://stickyandkawaii.eu/#boutique',
+                            nom: 'Camille Exemple',
+                            email: testEmailTo.trim() || 'client@exemple.fr',
+                            date_demande: formatParisDateTime(Date.now()),
+                            date_suppression: formatParisDateTime(Date.now()),
+                            prenom_destinataire: 'Léa',
+                            email_destinataire: testEmailTo.trim() || 'lea@exemple.fr',
+                            nom_offrant: 'Camille',
+                            montant: '30,00 €',
+                            code_cadeau: 'KDO-NOEL-2026',
+                            date_expiration: new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(
+                              new Date(Date.now() + 365 * 24 * 3600 * 1000)
+                            ),
+                          },
+                          false
+                        ).subject
+                      }
+                    </strong>
+                  </span>
+                </div>
+                <div
+                  className="rounded-2xl border border-[#D6CEC2] overflow-hidden shadow-inner bg-[#FAF4EC]"
+                  dangerouslySetInnerHTML={{
+                    __html: renderEmailTemplate(
+                      currentTemplate,
+                      {
+                        prenom: 'Camille',
+                        nom_client: 'Camille Exemple',
+                        email_client: testEmailTo.trim() || 'client@exemple.fr',
+                        numero_commande: 'SK-2026-042',
+                        total: '18,90 €',
+                        montant_total: '18,90 €',
+                        articles: '- Planche de stickers Jardin d’Hiver × 2 — 15,00 €\n- Porte-clé Lylia la vampire × 1 — 3,90 €',
+                        liste_articles: '- Planche de stickers Jardin d’Hiver × 2 — 15,00 €\n- Porte-clé Lylia la vampire × 1 — 3,90 €',
+                        mode_livraison: 'Lettre suivie France',
+                        adresse: '12 rue des Créations, 62000 Arras (FR)',
+                        adresse_livraison: '12 rue des Créations, 62000 Arras (FR)',
+                        transporteur: 'La Poste · Lettre suivie',
+                        numero_suivi: '1L00493829103',
+                        lien_suivi: 'https://www.laposte.fr/outils/suivre-vos-envois?code=1L00493829103',
+                        reference: 'SAV-2026-001',
+                        motif: 'Question concernant un produit',
+                        date_heure: formatParisDateTime(Date.now()),
+                        adresse_retour: companyDraft.returnAddress || 'Atelier Sticky & Kawaii, 62000 Arras',
+                        montant_rembourse: '18,90 €',
+                        message_reponse: 'Coucou ! Ton colis est bien pris en charge et arrive très vite.',
+                        numero_abonnement: 'ABO-2026-001',
+                        formule: 'Enveloppe Standard (9 € / mois)',
+                        montant_mensuel: '9,00 €',
+                        prochain_prelevement: '10 janvier 2027',
+                        motif_echec: 'Plafond bancaire atteint ou carte expirée',
+                        boutique: settings.storeName || 'Sticky & Kawaii',
+                        nb_articles: '2 articles',
+                        message_perso: '« Coucou ! Voici un petit cadeau rien que pour toi ✨ »',
+                        lien_boutique: 'https://stickyandkawaii.eu/#boutique',
+                        nom: 'Camille Exemple',
+                        email: testEmailTo.trim() || 'client@exemple.fr',
+                        date_demande: formatParisDateTime(Date.now()),
+                        date_suppression: formatParisDateTime(Date.now()),
+                        prenom_destinataire: 'Léa',
+                        email_destinataire: testEmailTo.trim() || 'lea@exemple.fr',
+                        nom_offrant: 'Camille',
+                        montant: '30,00 €',
+                        code_cadeau: 'KDO-NOEL-2026',
+                        date_expiration: new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(
+                          new Date(Date.now() + 365 * 24 * 3600 * 1000)
+                        ),
+                      },
+                      false
+                    ).html,
+                  }}
+                />
               </div>
             </div>
           </div>

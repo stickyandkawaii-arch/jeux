@@ -32,7 +32,7 @@ export const MAIN_HOME_HOSTS = new Set(['stickyandkawaii.eu', 'www.stickyandkawa
 export const GAMES_SUBDOMAIN_HOSTS = new Set(['jeux.stickyandkawaii.eu', 'www.jeux.stickyandkawaii.eu']);
 
 export const MAIN_HOME_URL = 'https://stickyandkawaii.eu/';
-export const GAMES_HUB_URL = 'https://jeux.stickyandkawaii.eu/';
+export const GAMES_HUB_URL = 'https://stickyandkawaii.eu/#jeux';
 
 export interface LocationInput {
   hostname?: string;
@@ -100,6 +100,7 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'politique-confidentialite',
   'politique-cookies',
   'livraison-retours',
+  'paiement-securite',
   'retractation',
   'droit-de-retractation',
   'suivi-commande',
@@ -426,6 +427,7 @@ export function parseLegalOrServiceRoute(loc?: LocationInput): {
     if (seg === 'politique-confidentialite') return { subApp: 'legal', legalSlug: 'politique-confidentialite' };
     if (seg === 'politique-cookies') return { subApp: 'legal', legalSlug: 'politique-cookies' };
     if (seg === 'livraison-retours') return { subApp: 'legal', legalSlug: 'livraison-retours' };
+    if (seg === 'paiement-securite' || seg === 'paiement-et-securite') return { subApp: 'legal', legalSlug: 'paiement-securite' };
     if (seg === 'retractation' || seg === 'droit-de-retractation') return { subApp: 'retraction' };
     if (seg === 'suivi-commande') return { subApp: 'tracking' };
     if (seg === 'newsletter') return { subApp: 'newsletter' };
@@ -476,6 +478,13 @@ export function parseShopRoute(loc?: LocationInput): {
         isShop: true,
         shopTab: 'product',
         productSlug: decodeURIComponent(raw.slice(8)).trim(),
+      };
+    }
+    if (low.startsWith('boutique/produit/') && raw.length > 17) {
+      return {
+        isShop: true,
+        shopTab: 'product',
+        productSlug: decodeURIComponent(raw.slice(17)).trim(),
       };
     }
     const decodedLow = (() => {
@@ -728,6 +737,11 @@ export function navigateToMainHome(onSpaOpen?: () => void): void {
   onSpaOpen?.();
 }
 
+export function getGamesSalonHash(): string {
+  if (typeof window === 'undefined') return '#jeux';
+  return isGamesSubdomainHost(window.location.hostname) ? '' : '#jeux';
+}
+
 export function navigateToGamesSalon(onSpaOpen?: () => void): void {
   if (typeof window === 'undefined') {
     onSpaOpen?.();
@@ -736,13 +750,13 @@ export function navigateToGamesSalon(onSpaOpen?: () => void): void {
 
   const host = (window.location.hostname || '').toLowerCase().trim();
 
-  if (isMainHomeHost(host)) {
+  if (isGamesSubdomainHost(host) || host === 'www.stickyandkawaii.eu') {
     window.location.assign(GAMES_HUB_URL);
     return;
   }
 
-  if (window.location.pathname !== '/' || window.location.hash || window.location.search) {
-    window.history.pushState(null, '', '/');
+  if (window.location.hash !== '#jeux') {
+    window.location.hash = '#jeux';
   }
   onSpaOpen?.();
 }

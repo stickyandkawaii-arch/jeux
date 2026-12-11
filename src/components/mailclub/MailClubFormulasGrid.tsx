@@ -1,0 +1,680 @@
+import React, { useState } from 'react';
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Crop,
+  ExternalLink,
+  ImagePlus,
+  Loader2,
+  Sparkles,
+  Trash2,
+  X,
+  ZoomIn,
+} from 'lucide-react';
+import {
+  MailClubFormula,
+  MailClubPageSettings,
+  ShopStoreSettings,
+  ShopSubscriptionPlanType,
+  ThumbnailCropSettings,
+} from '../../types';
+import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
+import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
+import { formatPriceCents } from '../../data/defaultShopSettings';
+import {
+  buildFormulaPriceDifferenceText,
+  computeMailClubDeliverySchedule,
+  getDefaultFranceShippingCents,
+  getEnabledMailClubPlans,
+  getMailClubPlanAmountCents,
+  normalizeFormulaVoyageurWording,
+  resolveMailClubShipmentWeightGrams,
+} from '../../utils/mailClubEdition';
+
+export function resolveFormulaPopupImageUrl(
+  formula: MailClubFormula,
+  _idx?: number
+): string {
+  if (formula.noPopupImage || formula.hideImage) return '';
+  const raw = (formula.imageUrl || '').trim();
+  if (!raw) return '';
+  // Ignore old generic mascot placeholder paths so only real uploaded/linked visuals activate the button
+  if (
+    raw.includes('musketeer_snail') ||
+    raw.includes('gazette_three_musketeers_badge')
+  ) {
+    return '';
+  }
+  return raw;
+}
+
+interface MailClubFormulasGridProps {
+  mailClubSettings: MailClubPageSettings;
+  storeSettings?: ShopStoreSettings;
+  isAdmin?: boolean;
+  onUpdateFormulaImage?: (
+    formulaId: string,
+    formulaIndex: number,
+    nextImageUrl: string
+  ) => Promise<void> | void;
+  onUpdateFormulaCrop?: (
+    formulaId: string,
+    formulaIndex: number,
+    nextCrop: ThumbnailCropSettings
+  ) => Promise<void> | void;
+  onSubscribeFormula?: (
+    formula: MailClubFormula,
+    initialPlan?: ShopSubscriptionPlanType
+  ) => void;
+}
+
+export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
+  mailClubSettings,
+  storeSettings,
+  isAdmin = false,
+  onUpdateFormulaImage,
+  onUpdateFormulaCrop,
+  onSubscribeFormula,
+}) => {
+  const [selectedPlans, setSelectedPlans] = useState<
+    Record<string, ShopSubscriptionPlanType>
+  >({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [expandedContents, setExpandedContents] = useState<Record<string, boolean>>({});
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [popupFormulaImage, setPopupFormulaImage] = useState<{
+    name: string;
+    badge?: string;
+    imageUrl: string;
+  } | null>(null);
+  const [cropTarget, setCropTarget] = useState<{
+    formulaId: string;
+    formulaIndex: number;
+    name: string;
+    imageUrl: string;
+    initialCrop?: ThumbnailCropSettings;
+  } | null>(null);
+
+  const handleQuickImageUpload = async (
+    fKey: string,
+    formulaId: string,
+    formulaIndex: number,
+    imgKey: string,
+    file?: File | null
+  ) => {
+    if (!file || !onUpdateFormulaImage) return;
+    setUploadError(null);
+    setUploadingKey(fKey);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 1200, 0.86);
+      setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+      await onUpdateFormulaImage(formulaId, formulaIndex, dataUrl);
+    } catch (err: any) {
+      setUploadError(err?.message || 'Impossible de charger ce visuel.');
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const visibleFormulas = (mailClubSettings.formulas || []).filter((f) => !f.hidden);
+
+  if (visibleFormulas.length === 0) {
+    return (
+      <div className="bg-white border border-amber-200 rounded-2xl p-6 text-center text-xs text-[#5C534A]">
+        Toutes les formules sont actuellement masquées.
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div
+        className={`grid grid-cols-1 ${
+          visibleFormulas.length >= 2 ? 'md:grid-cols-2' : 'max-w-xl mx-auto'
+        } gap-5 md:gap-6 pt-1 items-stretch`}
+      >
+        {(mailClubSettings.formulas || []).map((rawFormula, idx) => {
+          if (rawFormula.hidden) return null;
+          const formula = normalizeFormulaVoyageurWording(rawFormula);
+          const fKey = formula.id || `formula-${idx}`;
+          const imgKey = `formula-${idx}`;
+          const trimmedUrl = resolveFormulaPopupImageUrl(formula, idx);
+          const hasValidImage = Boolean(trimmedUrl) && !brokenImages[imgKey];
+
+          const cardTheme: 'crimson' | 'pine' =
+            formula.highlighted || idx % 2 === 1 ? 'crimson' : 'pine';
+          const isCrimsonCard = cardTheme === 'crimson';
+
+          const enabledPlans = getEnabledMailClubPlans(formula);
+          const rawChosen = selectedPlans[fKey] || 'recurring_monthly';
+          const chosenPlan: ShopSubscriptionPlanType = enabledPlans.includes(rawChosen)
+            ? rawChosen
+            : enabledPlans[0] || 'recurring_monthly';
+
+          const planAmountCents = getMailClubPlanAmountCents(formula, chosenPlan);
+          const planSchedule = computeMailClubDeliverySchedule(
+            Date.now(),
+            chosenPlan === 'fixed_3_months' ? 3 : 1,
+            mailClubSettings
+          );
+          const price1mCents = getMailClubPlanAmountCents(formula, 'fixed_1_month');
+          const price3mCents = getMailClubPlanAmountCents(formula, 'fixed_3_months');
+          const baseMonthlyCents = getMailClubPlanAmountCents(
+            formula,
+            'recurring_monthly'
+          );
+          const formulaWeightGrams = resolveMailClubShipmentWeightGrams({
+            formula,
+            formulaIndex: idx,
+            startMonthYearKey: planSchedule.startMonthYearKey,
+            storeSettings,
+          });
+          const unitFrShippingCents = getDefaultFranceShippingCents(
+            storeSettings?.shippingRules,
+            formulaWeightGrams
+          );
+          const effectiveShippingCents =
+            chosenPlan === 'fixed_3_months' &&
+            storeSettings?.mailClubThreeMonthsShippingMultiplier === 3
+              ? unitFrShippingCents * 3
+              : unitFrShippingCents;
+          const diffInfo = buildFormulaPriceDifferenceText({
+            formula,
+            planType: chosenPlan,
+            shippingCents: effectiveShippingCents,
+          });
+
+          return (
+            <article
+              key={fKey}
+              className={`relative bg-[#FFFDF9] rounded-2xl overflow-hidden flex flex-col justify-between transition-colors shadow-[0_8px_24px_rgba(30,27,24,0.06)] ${
+                formula.highlighted
+                  ? 'border-2 border-[#B82E3D]'
+                  : 'border border-[#D8CFC0]'
+              }`}
+            >
+              <div
+                className={`h-1 w-full ${
+                  isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
+                }`}
+                aria-hidden="true"
+              />
+
+              <div className="p-4 sm:p-5 lg:p-6 flex-1 flex flex-col relative z-10">
+                {(() => {
+                  const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
+                  return (
+                    <div className="pb-2.5 sm:pb-3 border-b border-[#EFEAE1] space-y-1.5 flex flex-col">
+                      {cleanedBadge && (
+                        <p
+                          className={`text-xs font-bold leading-snug tracking-wide ${
+                            isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                          }`}
+                        >
+                          {cleanedBadge}
+                        </p>
+                      )}
+                      <div className="flex items-start justify-between gap-2.5">
+                        <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-tight min-w-0">
+                          {formula.name}
+                        </h3>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`font-postal-mono text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums leading-tight ${
+                              isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                            }`}
+                          >
+                            {chosenPlan === 'recurring_monthly'
+                              ? formula.priceLabel ||
+                                `${formatPriceCents(planAmountCents, 'EUR')} / mois`
+                              : formatPriceCents(planAmountCents, 'EUR')}
+                          </div>
+                          <p
+                            className={`text-[10.5px] sm:text-[11px] font-bold leading-snug mt-0.5 ${
+                              chosenPlan === 'recurring_monthly'
+                                ? 'text-[#21463A]'
+                                : 'text-[#9A5B13]'
+                            }`}
+                          >
+                            {chosenPlan === 'recurring_monthly'
+                              ? formula.billingNote || 'Frais d’envoi inclus ✓'
+                              : `Hors frais d’envoi (+ dès ${formatPriceCents(
+                                  effectiveShippingCents,
+                                  'EUR'
+                                )})`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed">
+                        {formula.description}
+                      </p>
+                    </div>
+                  );
+                })()}
+
+                {/* ADAPTED FRAMED MONTHLY VISUAL PREVIEW (CLICK IMAGE FOR FULL POPUP + ADMIN CROP/UPLOAD) */}
+                <div className="pt-2.5 sm:pt-3 space-y-1.5">
+                  {hasValidImage ? (
+                    <div
+                      className={`rounded-xl border overflow-hidden transition-colors ${
+                        isCrimsonCard
+                          ? 'bg-[#FDF7F7] border-[#EED2D7]'
+                          : 'bg-[#F5F9F7] border-[#D3E2DC]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPopupFormulaImage({
+                            name: formula.name,
+                            badge: (formula.badge || '').replace(/^\s*formule\s+/i, '').trim(),
+                            imageUrl: trimmedUrl,
+                          })
+                        }
+                        className="group relative block w-full aspect-[4/3] overflow-hidden bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B82E3D]"
+                        title="Cliquer pour agrandir le visuel du mois"
+                      >
+                        <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]">
+                          <img
+                            src={trimmedUrl}
+                            alt={`Aperçu du contenu du mois · ${formula.name}`}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                            }
+                            style={getThumbnailCropStyle(formula.thumbnailCrop, {
+                              x: 50,
+                              y: 22,
+                            })}
+                            className="w-full h-full object-cover block"
+                          />
+                        </div>
+                      </button>
+
+                      <div className="px-3 py-2 bg-white border-t border-[#EFEAE1] flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPopupFormulaImage({
+                              name: formula.name,
+                              badge: (formula.badge || '').replace(/^\s*formule\s+/i, '').trim(),
+                              imageUrl: trimmedUrl,
+                            })
+                          }
+                          className={`text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            isCrimsonCard
+                              ? 'text-[#B82E3D] hover:text-[#96222F]'
+                              : 'text-[#21463A] hover:text-[#163128]'
+                          }`}
+                        >
+                          <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                          <span>Contenu du mois · Agrandir</span>
+                        </button>
+
+                        {isAdmin && onUpdateFormulaImage && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {onUpdateFormulaCrop && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCropTarget({
+                                    formulaId: formula.id,
+                                    formulaIndex: idx,
+                                    name: formula.name,
+                                    imageUrl: trimmedUrl,
+                                    initialCrop: formula.thumbnailCrop,
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                title="Recadrer l’aperçu de la carte"
+                              >
+                                <Crop className="w-3 h-3 text-[#21463A]" />
+                                <span>Recadrer</span>
+                              </button>
+                            )}
+                            <label className="px-2 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer">
+                              {uploadingKey === fKey ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <ImagePlus className="w-3 h-3 text-[#21463A]" />
+                              )}
+                              <span>Changer</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  void handleQuickImageUpload(fKey, formula.id, idx, imgKey, file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => void onUpdateFormulaImage(formula.id, idx, '')}
+                              className="w-7 h-7 rounded-lg bg-[#FAF7F2] hover:bg-rose-50 border border-[#D6CEC2] text-[#B82E3D] flex items-center justify-center cursor-pointer"
+                              title="Retirer le visuel du mois"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : isAdmin && onUpdateFormulaImage ? (
+                    <label className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#B82E3D]/55 bg-[#FFFDF9] hover:bg-[#FDF2F4]/60 text-[#37322D] text-[11.5px] sm:text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                      {uploadingKey === fKey ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#B82E3D] shrink-0" />
+                      ) : (
+                        <ImagePlus className="w-4 h-4 text-[#B82E3D] shrink-0" />
+                      )}
+                      <span>
+                        {uploadingKey === fKey
+                          ? 'Enregistrement du visuel…'
+                          : 'Cliquer pour ajouter le visuel du mois'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          void handleQuickImageUpload(fKey, formula.id, idx, imgKey, file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <div
+                      aria-disabled="true"
+                      className="w-full py-2 px-3 rounded-xl border border-dashed border-[#D6CEC2] bg-[#FAF6EE]/80 text-[#7D746A] text-[11.5px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 select-none cursor-not-allowed text-center"
+                    >
+                      <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#9A8F82]" />
+                      <span>Visuel du contenu du mois en attente</span>
+                    </div>
+                  )}
+
+                  {uploadError && uploadingKey === null && (
+                    <p className="text-[11px] text-[#B82E3D] text-center">{uploadError}</p>
+                  )}
+                </div>
+
+                {/* 3-CHOICE PLAN SELECTOR + M+1 + SHIPPING DIFF PREVIEW */}
+                {formula.billingMode !== 'external' &&
+                  onSubscribeFormula &&
+                  enabledPlans.length > 0 && (
+                    <div className="pt-2.5 sm:pt-3 space-y-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#5C534A]">
+                        Choisis ton format :
+                      </p>
+                      <div
+                        className={`grid ${
+                          enabledPlans.length === 1
+                            ? 'grid-cols-1'
+                            : enabledPlans.length === 2
+                            ? 'grid-cols-2'
+                            : enabledPlans.includes('recurring_monthly')
+                            ? 'grid-cols-[minmax(0,1.26fr)_minmax(0,0.87fr)_minmax(0,0.87fr)] sm:grid-cols-3'
+                            : 'grid-cols-3'
+                        } gap-1.5`}
+                      >
+                        {(
+                          [
+                            {
+                              id: 'recurring_monthly' as ShopSubscriptionPlanType,
+                              label: 'Abonnement',
+                              sub: `${formatPriceCents(baseMonthlyCents, 'EUR')}/mois`,
+                            },
+                            {
+                              id: 'fixed_1_month' as ShopSubscriptionPlanType,
+                              label: '1 mois',
+                              sub: formatPriceCents(price1mCents, 'EUR'),
+                            },
+                            {
+                              id: 'fixed_3_months' as ShopSubscriptionPlanType,
+                              label: '3 mois',
+                              sub: formatPriceCents(price3mCents, 'EUR'),
+                            },
+                          ]
+                        )
+                          .filter((opt) => enabledPlans.includes(opt.id))
+                          .map((opt) => {
+                            const active = chosenPlan === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedPlans((prev) => ({
+                                    ...prev,
+                                    [fKey]: opt.id,
+                                  }))
+                                }
+                                className={`min-w-0 overflow-hidden px-1.5 sm:px-2 py-1.5 sm:py-2 rounded-xl border text-center transition-all cursor-pointer ${
+                                  active
+                                    ? isCrimsonCard
+                                      ? 'bg-[#B82E3D] border-[#B82E3D] text-white shadow-2xs'
+                                      : 'bg-[#21463A] border-[#21463A] text-white shadow-2xs'
+                                    : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#D6CEC2] text-[#1E1B18]'
+                                }`}
+                              >
+                                <span className="block text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap truncate">
+                                  {opt.label}
+                                </span>
+                                <span
+                                  className={`block text-[10px] tabular-nums mt-0.5 leading-tight whitespace-nowrap ${
+                                    active ? 'text-white/90' : 'text-[#5C534A]'
+                                  }`}
+                                >
+                                  {opt.sub}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+
+                      <div className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[11px] text-[#37322D] flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                          <span>
+                            {chosenPlan === 'fixed_3_months'
+                              ? 'Plis reçus :'
+                              : chosenPlan === 'fixed_1_month'
+                              ? 'Pli reçu :'
+                              : '1er envoi (M+1) :'}
+                          </span>
+                        </span>
+                        <strong className="text-[#21463A] text-right">
+                          {planSchedule.summaryText}
+                        </strong>
+                      </div>
+
+                      {!mailClubSettings.hideShippingComparison &&
+                        enabledPlans.length > 1 && (
+                          <p className="text-[11px] text-[#5C534A] bg-amber-50/70 border border-amber-200/80 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 leading-snug">
+                            <strong className="text-[#8A4F09]">
+                              {chosenPlan === 'recurring_monthly'
+                                ? '✓ Port inclus : '
+                                : '+ Frais d’envoi : '}
+                            </strong>
+                            {diffInfo.detail}
+                          </p>
+                        )}
+                    </div>
+                  )}
+
+                {(formula.contents || []).length > 0 && (() => {
+                  const isContentOpen = Boolean(expandedContents[fKey]);
+                  return (
+                    <div className="pt-2.5 sm:pt-3">
+                      <button
+                        type="button"
+                        aria-expanded={isContentOpen}
+                        onClick={() =>
+                          setExpandedContents((prev) => ({
+                            ...prev,
+                            [fKey]: !prev[fKey],
+                          }))
+                        }
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          isContentOpen
+                            ? isCrimsonCard
+                              ? 'bg-[#FDF2F4] border-[#F3C6CE] text-[#B82E3D]'
+                              : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
+                            : 'bg-[#FAF7F2] hover:bg-[#F3ECE2] border-[#E5DDD0] text-[#37322D]'
+                        }`}
+                      >
+                        <span className="text-xs font-bold leading-snug">
+                          Contenu du courrier chaque mois ({formula.contents.length})
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                            isContentOpen ? 'rotate-180' : ''
+                          } ${isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'}`}
+                        />
+                      </button>
+
+                      {isContentOpen && (
+                        <ul className="space-y-1.5 pt-2.5 px-1">
+                          {(formula.contents || []).map((item, cIdx) => (
+                            <li
+                              key={cIdx}
+                              className="flex items-start gap-2 text-xs sm:text-sm text-[#37322D]"
+                            >
+                              <Check
+                                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                  isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                                }`}
+                              />
+                              <span className="leading-snug">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="px-3.5 sm:px-5 lg:px-6 pb-4 sm:pb-6 pt-1 sm:pt-2 relative z-10">
+                {(() => {
+                  const baseCtaLabel = formula.ctaLabel || '';
+                  const displayCtaLabel =
+                    chosenPlan === 'fixed_1_month'
+                      ? `Commander 1 mois · ${formatPriceCents(planAmountCents, 'EUR')}`
+                      : chosenPlan === 'fixed_3_months'
+                      ? `Commander le pack 3 mois · ${formatPriceCents(
+                          planAmountCents,
+                          'EUR'
+                        )}`
+                      : baseCtaLabel;
+                  return formula.billingMode === 'external' || !onSubscribeFormula ? (
+                    <a
+                      href={formula.ctaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
+                        isCrimsonCard
+                          ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white shadow-2xs'
+                          : 'bg-[#21463A] hover:bg-[#19362C] text-white shadow-2xs'
+                      }`}
+                    >
+                      <span>{baseCtaLabel}</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSubscribeFormula(formula, chosenPlan)}
+                      className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
+                        isCrimsonCard
+                          ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white shadow-2xs'
+                          : 'bg-[#21463A] hover:bg-[#19362C] text-white shadow-2xs'
+                      }`}
+                    >
+                      <span>{displayCtaLabel}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  );
+                })()}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* POPUP MODAL FOR MONTHLY CONTENT IMAGE */}
+      {popupFormulaImage && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1B18]/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in cursor-pointer"
+          onClick={() => setPopupFormulaImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative w-full max-w-2xl bg-[#FFFDF9] border-2 border-[#DFB34C] rounded-3xl shadow-2xl overflow-hidden cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#FAF4EC] border-b border-[#E5DDD0] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                {popupFormulaImage.badge && (
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#B82E3D]">
+                    {popupFormulaImage.badge}
+                  </p>
+                )}
+                <h3 className="font-editorial text-base sm:text-lg md:text-xl font-bold text-[#21463A] leading-snug flex items-center gap-2 mt-0.5">
+                  <Sparkles className="w-4 h-4 text-[#B82E3D] shrink-0" />
+                  <span className="break-words">Contenu du mois · {popupFormulaImage.name}</span>
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPopupFormulaImage(null)}
+                className="w-9 h-9 rounded-full bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                aria-label="Fermer l'aperçu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 bg-white flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img
+                src={popupFormulaImage.imageUrl}
+                alt={`Contenu du mois - ${popupFormulaImage.name}`}
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-[68vh] w-auto h-auto object-contain rounded-2xl shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ThumbnailCropModal
+        isOpen={Boolean(cropTarget)}
+        imageUrl={cropTarget?.imageUrl || ''}
+        title={cropTarget ? `Formule · ${cropTarget.name}` : 'Recadrer'}
+        aspectClassName="aspect-[4/3]"
+        aspectLabel="Cadre 4:3 de la formule Mail Club"
+        initialCrop={cropTarget?.initialCrop}
+        defaultFallbackPosition={{ x: 50, y: 22 }}
+        onClose={() => setCropTarget(null)}
+        onSave={async (nextCrop) => {
+          if (!cropTarget || !onUpdateFormulaCrop) return;
+          await onUpdateFormulaCrop(
+            cropTarget.formulaId,
+            cropTarget.formulaIndex,
+            nextCrop
+          );
+        }}
+      />
+    </>
+  );
+};

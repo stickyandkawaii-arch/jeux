@@ -17,11 +17,22 @@ import {
   X,
   Clock,
   ShieldAlert,
+  Star,
+  MessageSquare,
+  CheckCircle2,
+  Send,
+  Heart,
+  Gift,
+  Crop,
+  EyeOff,
 } from 'lucide-react';
 import {
   ShopCollectionCategory,
   ShopFlashSale,
+  ShopOrder,
   ShopProduct,
+  ShopProductReview,
+  ShopWishlistItem,
 } from '../../types';
 import {
   SHOP_CATEGORY_LABELS,
@@ -31,16 +42,37 @@ import {
 import {
   getEffectiveProductWeightGrams,
   isProductNewActive,
+  resolveProductCardPricing,
   resolveProductPricing,
 } from '../../utils/shopPricingEngine';
 import { sanitizeRichHtml, stripHtmlToPlainText } from '../../utils/htmlSanitizer';
 import { applyProductSeoMetadata } from '../../utils/shopSeoEngine';
+import { loadShopReviews, saveShopReview } from '../../utils/shopDataService';
+import { useSiteTheme } from '../../utils/siteTheme';
+import {
+  getShopProductThumbnailCrop,
+  getThumbnailCropStyle,
+  withShopProductThumbnailCrop,
+} from '../../utils/thumbnailCrop';
+import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
+import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
+import { ProductQuickEditModal } from './ProductQuickEditModal';
+import {
+  CandyCaneRibbonTrim,
+  ChaletAwningStrip,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
 
-export type ShopCatalogFilter = 'all' | ShopCollectionCategory;
+export type ShopCatalogFilter = 'all' | ShopCollectionCategory | string;
 
 interface ShopCatalogViewProps {
   products: ShopProduct[];
   flashSales?: ShopFlashSale[];
+  orders?: ShopOrder[];
+  wishlist?: ShopWishlistItem[];
+  currentUserEmail?: string;
+  currentUserName?: string;
   activeFilter: ShopCatalogFilter;
   selectedProduct: ShopProduct | null;
   currency: string;
@@ -49,8 +81,11 @@ interface ShopCatalogViewProps {
   onChangeFilter: (filter: ShopCatalogFilter) => void;
   onSelectProduct: (product: ShopProduct | null) => void;
   onAddToCart: (productId: string, variantId?: string, quantity?: number) => void;
-  onOpenBV?: (tab?: 'products' | 'import') => void;
+  onToggleWishlist?: (productId: string, variantId?: string) => void;
+  onOpenGiftCard?: () => void;
+  onOpenBV?: (tab?: 'products' | 'import', productId?: string) => void;
   onOpenCart: () => void;
+  onSaveProduct?: (product: ShopProduct) => Promise<void> | void;
 }
 
 function formatCountdown(endMs: number, nowMs: number): string | null {
@@ -65,9 +100,38 @@ function formatCountdown(endMs: number, nowMs: number): string | null {
   return `${String(hours).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 }
 
+function getChristmasDeliveryNotice(nowMs: number): { isAfterDeadline: boolean; text: string } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Paris',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(nowMs));
+    const month = Number(parts.find((p) => p.type === 'month')?.value || 0);
+    const day = Number(parts.find((p) => p.type === 'day')?.value || 0);
+    if ((month === 12 && day >= 16) || month === 1) {
+      return {
+        isAfterDeadline: true,
+        text: 'Arrivera après Noël · Expédition sous 2 à 4 jours ouvrés',
+      };
+    }
+  } catch {
+    // Fallback below if Intl fails
+  }
+  return {
+    isAfterDeadline: false,
+    text: "Pour Noël, commandez jusqu'au 15 décembre · Expédition sous 2 à 4 jours ouvrés",
+  };
+}
+
 export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   products,
   flashSales = [],
+  orders = [],
+  wishlist = [],
+  currentUserEmail = '',
+  currentUserName = '',
   activeFilter,
   selectedProduct,
   currency,
@@ -76,17 +140,67 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   onChangeFilter,
   onSelectProduct,
   onAddToCart,
+  onToggleWishlist,
+  onOpenGiftCard,
   onOpenBV,
   onOpenCart,
+  onSaveProduct,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoelTheme = siteTheme === 'noel';
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'featured' | 'newest' | 'price_asc' | 'price_desc' | 'name'>('featured');
+  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'name'>('newest');
   const [onlyInStock, setOnlyInStock] = useState(false);
-  const [onlyFeatured, setOnlyFeatured] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const PRODUCTS_PER_PAGE = 16;
   const [addedFlashId, setAddedFlashId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [catDropdownOpen, setCatDropdownOpen] = useState(false);
   const catDropdownRef = useRef<HTMLDivElement | null>(null);
+  const reviewsSectionRef = useRef<HTMLElement | null>(null);
+  const [cropProductTarget, setCropProductTarget] = useState<ShopProduct | null>(null);
+  const [draftConfirmProduct, setDraftConfirmProduct] = useState<ShopProduct | null>(null);
+  const [quickEditProduct, setQuickEditProduct] = useState<ShopProduct | null>(null);
+
+  // Product reviews state
+  const [allReviews, setAllReviews] = useState<ShopProductReview[]>([]);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [hoverRating, setHoverRating] = useState<number>(0);
+  const [reviewName, setReviewName] = useState<string>(currentUserName || '');
+  const [reviewEmail, setReviewEmail] = useState<string>(currentUserEmail || '');
+  const [reviewTitle, setReviewTitle] = useState<string>('');
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
+  const [reviewSubmittedMsg, setReviewSubmittedMsg] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [showReviewForm, setShowReviewForm] = useState<boolean>(false);
+
+  useEffect(() => {
+    loadShopReviews()
+      .then((list) => {
+        if (Array.isArray(list)) setAllReviews(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (currentUserEmail && !reviewEmail) setReviewEmail(currentUserEmail);
+    if (currentUserName && !reviewName) setReviewName(currentUserName);
+  }, [currentUserEmail, currentUserName]);
+
+  const publishedReviewsByProduct = useMemo(() => {
+    const map = new Map<string, ShopProductReview[]>();
+    const now = Date.now();
+    for (const r of allReviews) {
+      if (r.status !== 'published') continue;
+      if (r.scheduledFor && r.scheduledFor > now) continue;
+      const list = map.get(r.productId) || [];
+      list.push(r);
+      map.set(r.productId, list);
+    }
+    map.forEach((list) => list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    return map;
+  }, [allReviews]);
 
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
@@ -104,13 +218,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const [detailGalleryIndex, setDetailGalleryIndex] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
 
-  // Live tick for flash sale countdowns
+  // Live tick for flash sale countdowns & Christmas cutoff transition at 00:00 Paris time
   useEffect(() => {
     const hasActiveFlash = flashSales.some((fs) => fs.status !== 'cancelled' && fs.endAt > Date.now());
-    if (!hasActiveFlash) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    if (!hasActiveFlash && !isNoelTheme) return;
+    const intervalMs = hasActiveFlash ? 1000 : 60_000;
+    const timer = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(timer);
-  }, [flashSales]);
+  }, [flashSales, isNoelTheme]);
 
   // Reset detail selection when product changes
   useEffect(() => {
@@ -124,6 +239,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     setDetailQty(1);
     setDetailGalleryIndex(0);
     setLightboxOpen(false);
+    setReviewSubmittedMsg(null);
+    setReviewError(null);
+    setShowReviewForm(false);
+    setReviewRating(5);
+    setHoverRating(0);
+    setReviewTitle('');
+    setReviewComment('');
   }, [selectedProduct?.id]);
 
   // Apply real <head> SEO tags + Schema.org Product JSON-LD on product detail page
@@ -146,9 +268,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = visibleCatalogProducts.filter((p) => {
-      if (activeFilter !== 'all' && p.category !== activeFilter) return false;
+      if (activeFilter !== 'all') {
+        const matchesBaseCat = p.category === activeFilter;
+        const matchesCustomCat =
+          Boolean(p.collectionName) &&
+          p.collectionName!.trim().toLowerCase() === String(activeFilter).trim().toLowerCase();
+        if (!matchesBaseCat && !matchesCustomCat) return false;
+      }
       if (onlyInStock && getEffectiveProductStock(p) <= 0) return false;
-      if (onlyFeatured && !p.featured) return false;
       if (q) {
         const hay = `${p.name} ${p.shortDescription || ''} ${stripHtmlToPlainText(p.description)} ${p.sku || ''} ${p.collectionName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -158,19 +285,63 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
 
     const sorted = [...list];
     sorted.sort((a, b) => {
-      const pa = resolveProductPricing(a, { flashSales, nowMs }).finalPriceCents;
-      const pb = resolveProductPricing(b, { flashSales, nowMs }).finalPriceCents;
+      const pa = resolveProductCardPricing(a, { flashSales, nowMs }).pricing.finalPriceCents;
+      const pb = resolveProductCardPricing(b, { flashSales, nowMs }).pricing.finalPriceCents;
       if (sortBy === 'price_asc') return pa - pb;
       if (sortBy === 'price_desc') return pb - pa;
       if (sortBy === 'name') return a.name.localeCompare(b.name, 'fr');
-      if (sortBy === 'newest') return (b.createdAt || 0) - (a.createdAt || 0);
-      const fa = (a.featured ? 2 : 0) + (isProductNewActive(a, nowMs) ? 1 : 0);
-      const fb = (b.featured ? 2 : 0) + (isProductNewActive(b, nowMs) ? 1 : 0);
-      if (fb !== fa) return fb - fa;
-      return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      // Default: chronological order (newest first)
+      return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
     });
     return sorted;
-  }, [visibleCatalogProducts, activeFilter, onlyInStock, onlyFeatured, searchQuery, sortBy, flashSales, nowMs]);
+  }, [visibleCatalogProducts, activeFilter, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
+
+  // Reset pagination to page 1 whenever category filter, search, or sort changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeFilter, onlyInStock, searchQuery, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const paginatedProducts = useMemo(() => {
+    const startIdx = (safeCurrentPage - 1) * PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(startIdx, startIdx + PRODUCTS_PER_PAGE);
+  }, [filteredProducts, safeCurrentPage]);
+
+  const handleGoToPage = (targetPage: number) => {
+    const clamped = Math.min(Math.max(1, targetPage), totalPages);
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const buildPaginationItems = (compact: boolean): Array<number | 'ellipsis-left' | 'ellipsis-right'> => {
+    if (compact) {
+      if (totalPages <= 5) {
+        return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+      }
+      if (safeCurrentPage <= 3) {
+        return [1, 2, 3, 'ellipsis-right', totalPages];
+      }
+      if (safeCurrentPage >= totalPages - 2) {
+        return [1, 'ellipsis-left', totalPages - 2, totalPages - 1, totalPages];
+      }
+      return [1, 'ellipsis-left', safeCurrentPage, 'ellipsis-right', totalPages];
+    }
+
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+    }
+    if (safeCurrentPage <= 4) {
+      return [1, 2, 3, 4, 5, 'ellipsis-right', totalPages];
+    }
+    if (safeCurrentPage >= totalPages - 3) {
+      return [1, 'ellipsis-left', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+    }
+    return [1, 'ellipsis-left', safeCurrentPage - 1, safeCurrentPage, safeCurrentPage + 1, 'ellipsis-right', totalPages];
+  };
+
+  const mobilePaginationItems = buildPaginationItems(true);
+  const desktopPaginationItems = buildPaginationItems(false);
 
   const handleQuickAdd = (e: React.MouseEvent, product: ShopProduct) => {
     e.stopPropagation();
@@ -233,9 +404,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     const categoryMeta = SHOP_CATEGORY_LABELS[selectedProduct.category];
     const flashCountdown = pricing.flashSaleEndAt ? formatCountdown(pricing.flashSaleEndAt, nowMs) : null;
 
-    const relatedProducts = visibleCatalogProducts
-      .filter((p) => p.id !== selectedProduct.id && p.category === selectedProduct.category)
-      .slice(0, 4);
+    const sameCategoryRelated = visibleCatalogProducts.filter(
+      (p) => p.id !== selectedProduct.id && p.category === selectedProduct.category
+    );
+    const otherCategoryRelated = visibleCatalogProducts.filter(
+      (p) => p.id !== selectedProduct.id && p.category !== selectedProduct.category
+    );
+    const relatedProducts = [...sameCategoryRelated, ...otherCategoryRelated].slice(0, 5);
 
     const sanitizedDescription = sanitizeRichHtml(
       selectedProduct.description && /<[a-z][\s\S]*>/i.test(selectedProduct.description)
@@ -286,7 +461,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         </div>
 
         {/* Side-by-side Main Card on Tablet & Desktop with Compact Main Image */}
-        <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-4 sm:p-6 lg:p-7 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-7 items-start">
+        <div className="relative overflow-hidden bg-white border-2 border-[#E6C5C8] rounded-[24px] shadow-md">
+          {isNoelTheme && (
+            <>
+              <CandyCaneRibbonTrim />
+              <HollySprigCorner className="top-2.5 right-2.5 z-10" />
+            </>
+          )}
+          <div className="p-4 sm:p-6 lg:p-7 grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-7 items-start">
           {/* Left: Compact Gallery with Click-to-Zoom */}
           <div className="md:col-span-5 lg:col-span-4 space-y-2.5 max-w-[300px] md:max-w-[320px] lg:max-w-[360px] mx-auto md:mx-0 w-full">
             <div
@@ -373,13 +555,22 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
 
           {/* Right: Purchase & Rich Details */}
           <div className="md:col-span-7 lg:col-span-8 space-y-4">
-            <div className="space-y-1.5">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C534A] font-semibold">
                 <span className="text-[#C83E4D]">{categoryMeta.label}</span>
                 {selectedProduct.collectionName && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>{selectedProduct.collectionName}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeFilter(selectedProduct.collectionName!);
+                        onSelectProduct(null);
+                      }}
+                      className="hover:text-[#1E1B18] underline decoration-[#C99A3B]/60 cursor-pointer"
+                    >
+                      {selectedProduct.collectionName}
+                    </button>
                   </>
                 )}
                 {activeSku && (
@@ -394,8 +585,97 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 {selectedProduct.name}
               </h1>
 
+              {/* Interactive Star Rating Summary right under title */}
+              {(() => {
+                const prodReviews = publishedReviewsByProduct.get(selectedProduct.id) || [];
+                const count = prodReviews.length;
+                const avg =
+                  count > 0
+                    ? Math.round((prodReviews.reduce((s, r) => s + (r.rating || 5), 0) / count) * 10) / 10
+                    : 0;
+                return (
+                  <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowReviewForm(true);
+                        reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 group cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-4 h-4 transition-transform group-hover:scale-110 ${
+                              count > 0 && star <= Math.round(avg)
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-amber-400/70'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                      {count > 0 ? (
+                        <span className="text-xs font-bold text-[#1E1B18]">
+                          {avg.toFixed(1).replace('.', ',')} / 5{' '}
+                          <span className="font-normal text-[#5C534A]">
+                            ({count} avis)
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-[#5C534A] group-hover:text-[#C83E4D] underline underline-offset-2">
+                          Noter ce produit (0 avis)
+                        </span>
+                      )}
+                    </button>
+                    {count > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowReviewForm(true);
+                          reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer"
+                      >
+                        · Donner mon avis
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Delivery delays & Atelier commitments directly under product name (inspired by reference screenshot) */}
+              <div className="pt-1 space-y-2">
+                {(() => {
+                  const xmasNotice = isNoelTheme ? getChristmasDeliveryNotice(nowMs) : null;
+                  return (
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-bold shadow-2xs ${
+                          xmasNotice?.isAfterDeadline
+                            ? 'bg-[#FFF3E0] text-[#8A4F09] border border-[#E5C98B]'
+                            : 'bg-[#E1F3EB] text-[#1E5643]'
+                        }`}
+                      >
+                        {xmasNotice
+                          ? xmasNotice.text
+                          : 'Délai de livraison : expédition sous 2 à 4 jours ouvrés'}
+                      </span>
+                    </div>
+                  );
+                })()}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDF8EE] border border-[#E7C675] text-[#6B3A4B] text-xs font-bold">
+                    Imaginé, illustré et préparé à la main
+                  </span>
+                  <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDF8EE] border border-[#E7C675] text-[#6B3A4B] text-xs font-bold">
+                    Livraison offerte dès 45 € en France (suivie France &amp; UE)
+                  </span>
+                </div>
+              </div>
+
               {selectedProduct.shortDescription && (
-                <p className="text-sm text-[#5C534A] leading-relaxed">
+                <p className="text-sm text-[#5C534A] leading-relaxed pt-0.5">
                   {selectedProduct.shortDescription}
                 </p>
               )}
@@ -453,13 +733,48 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               </div>
             </div>
 
-            {/* Variants Selector */}
+            {/* Variants Selector — Sleek Dropdown on Mobile, Pills on Desktop */}
             {variants.length > 0 && (
               <div className="space-y-2">
-                <span className="block text-xs font-bold text-[#1E1B18]">
-                  Choisis ta déclinaison :
-                </span>
-                <div className="flex flex-wrap gap-2">
+                <label
+                  htmlFor="product-variant-mobile-select"
+                  className="block text-xs font-bold text-[#1E1B18]"
+                >
+                  Choisis ton format / ta déclinaison :
+                </label>
+
+                {/* Mobile Smartphone Dropdown (< md) */}
+                <div className="relative md:hidden">
+                  <select
+                    id="product-variant-mobile-select"
+                    value={activeVariant?.id || ''}
+                    onChange={(e) => {
+                      setDetailVariantId(e.target.value);
+                      setDetailQty(1);
+                      setDetailGalleryIndex(0);
+                    }}
+                    className="w-full appearance-none pl-4 pr-10 py-3.5 rounded-2xl border-2 border-[#21463A]/30 focus:border-[#C83E4D] bg-[#FAF7F2] text-sm font-bold text-[#1E1B18] shadow-2xs focus:outline-none cursor-pointer"
+                  >
+                    {variants.map((v) => {
+                      const vOut = v.stock <= 0;
+                      const vPricing = resolveProductPricing(selectedProduct, {
+                        variantId: v.id,
+                        flashSales,
+                        nowMs,
+                      });
+                      return (
+                        <option key={v.id} value={v.id}>
+                          {v.label} — {formatPriceCents(vPricing.finalPriceCents, currency)}
+                          {vOut ? ' (Épuisé)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <ChevronDown className="w-5 h-5 text-[#21463A] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                </div>
+
+                {/* Tablet & Desktop Pills (md+) */}
+                <div className="hidden md:flex flex-wrap gap-2">
                   {variants.map((v) => {
                     const isSelected = activeVariant?.id === v.id;
                     const vOut = v.stock <= 0;
@@ -496,7 +811,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               </div>
             )}
 
-            {/* Quantity + Add to Cart */}
+            {/* Quantity + Add to Cart / Hotte */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="inline-flex items-center justify-between border border-[#D6CEC2] bg-[#FAF7F2] rounded-xl px-1.5 min-h-[46px]">
                 <button
@@ -537,7 +852,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 {addedFlashId === selectedProduct.id ? (
                   <>
                     <Check className="w-4 h-4" />
-                    <span>Ajouté au panier !</span>
+                    <span>{isNoelTheme ? 'Ajouté dans la hotte !' : 'Ajouté au panier !'}</span>
                   </>
                 ) : isOutOfStock ? (
                   <span>Rupture de stock</span>
@@ -545,11 +860,36 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   <>
                     <ShoppingBag className="w-4 h-4" />
                     <span>
-                      Ajouter au panier · {formatPriceCents(pricing.finalPriceCents * detailQty, currency)}
+                      {isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'} ·{' '}
+                      {formatPriceCents(pricing.finalPriceCents * detailQty, currency)}
                     </span>
                   </>
                 )}
               </button>
+
+              {onToggleWishlist && (() => {
+                const wished = wishlist.some(
+                  (w) =>
+                    w.productId === selectedProduct.id &&
+                    (w.variantId || '') === (effectiveVariantId || '')
+                );
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onToggleWishlist(selectedProduct.id, effectiveVariantId)}
+                    title={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
+                    aria-label={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
+                    className={`px-4 py-3 rounded-full border text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[46px] shrink-0 ${
+                      wished
+                        ? 'bg-[#FFF0F2] border-[#C83E4D] text-[#C83E4D]'
+                        : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#C83E4D] hover:text-[#C83E4D]'
+                    }`}
+                  >
+                    <Heart className={`w-4 h-4 ${wished ? 'fill-[#C83E4D]' : ''}`} />
+                    <span className="sm:hidden">{wished ? 'Dans mes souhaits' : 'Liste de souhaits'}</span>
+                  </button>
+                );
+              })()}
 
               {addedFlashId === selectedProduct.id && (
                 <button
@@ -557,51 +897,377 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   onClick={onOpenCart}
                   className="px-4 py-3 bg-[#21463A] hover:bg-[#19372D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer whitespace-nowrap min-h-[46px]"
                 >
-                  Voir mon panier
+                  {isNoelTheme ? 'Voir ma hotte' : 'Voir mon panier'}
                 </button>
               )}
             </div>
 
             {/* Legal Retraction Exception Notice (Art. L221-28) */}
-            {selectedProduct.retractionException && (
+            {(typeof selectedProduct.retractionException === 'object'
+              ? Boolean(selectedProduct.retractionException?.isExcluded)
+              : Boolean(selectedProduct.retractionException)) && (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
                 <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold">Exception légale au droit de rétractation</p>
                   <p className="text-[11px] leading-relaxed mt-0.5">
-                    {selectedProduct.retractionExceptionReason ||
+                    {(typeof selectedProduct.retractionException === 'object'
+                      ? selectedProduct.retractionException?.customNotice
+                      : (selectedProduct as any).retractionExceptionReason) ||
                       'Conformément à l’article L221-28 du Code de la consommation, cet article personnalisé ou numérique ne bénéficie pas du droit de rétractation une fois fabriqué ou livré.'}
                   </p>
                 </div>
               </div>
             )}
 
-            {/* Sanitized Rich Description */}
-            <div className="pt-4 border-t border-[#E5DDD0] space-y-2">
-              <h2 className="font-editorial text-base font-bold text-[#1E1B18]">
-                Description détaillée
-              </h2>
-              <div
-                className="text-sm text-[#5C534A] leading-relaxed prose prose-sm max-w-none [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-[#1E1B18] [&_h2]:mt-3 [&_h3]:text-sm [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-[#C83E4D] [&_a]:underline"
-                dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
-              />
-              <div className="pt-2 flex flex-wrap items-center gap-3 text-[11px] text-[#7D746A]">
+            {/* Editorial Description with Drop Cap (Lettrine) inspired by screenshot */}
+            <div className="pt-2 space-y-2.5">
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#FBF6F1] border border-[#EDE2D8]">
+                <div
+                  className="font-editorial text-base sm:text-[17px] text-[#5A524C] leading-[1.78] first-letter:float-left first-letter:font-editorial first-letter:text-5xl first-letter:font-bold first-letter:text-[#C48B83] first-letter:mr-3 first-letter:leading-[0.85] [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-[#1E1B18] [&_h2]:mt-3 [&_h3]:text-base [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-[#C83E4D] [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#7D746A] px-1">
                 {weightGrams > 0 && <span>Poids indicatif : {weightGrams} g</span>}
-                <span>· Préparé à la main par mes soins · Paiement sécurisé SumUp</span>
+                <span>· Préparé à la main par mes soins · Paiement sécurisé SumUp, PayPal, Google Pay &amp; Apple Pay</span>
               </div>
             </div>
           </div>
+          </div>
         </div>
 
-        {/* Related Products (4 compact columns) */}
+        {/* CUSTOMER REVIEWS & INTERACTIVE STAR RATING SECTION */}
+        {(() => {
+          const prodReviews = publishedReviewsByProduct.get(selectedProduct.id) || [];
+          const count = prodReviews.length;
+          const avg =
+            count > 0
+              ? Math.round((prodReviews.reduce((s, r) => s + (r.rating || 5), 0) / count) * 10) / 10
+              : 0;
+
+          const handleSubmitReview = async (e: React.FormEvent) => {
+            e.preventDefault();
+            setReviewError(null);
+            if (!reviewName.trim() || !reviewComment.trim()) {
+              setReviewError('Merci d’indiquer ton prénom (ou pseudo) ainsi que ton avis.');
+              return;
+            }
+            setReviewSubmitting(true);
+            try {
+              const cleanEmail = reviewEmail.trim().toLowerCase();
+              const hasOrderedProduct = Boolean(
+                cleanEmail &&
+                  orders.some(
+                    (o) =>
+                      o.customer?.email?.trim().toLowerCase() === cleanEmail &&
+                      (o.items || []).some((it) => it.productId === selectedProduct.id)
+                  )
+              );
+              const now = Date.now();
+              const newRev: ShopProductReview = {
+                id: `rev_${now}_${Math.random().toString(36).slice(2, 7)}`,
+                productId: selectedProduct.id,
+                productName: selectedProduct.name,
+                customerName: reviewName.trim(),
+                customerEmail: cleanEmail || 'visiteur@stickyandkawaii.eu',
+                rating: Math.max(1, Math.min(5, reviewRating)),
+                title: reviewTitle.trim() || undefined,
+                comment: reviewComment.trim(),
+                status: 'published',
+                isVerifiedBuyer: hasOrderedProduct,
+                createdAt: now,
+                updatedAt: now,
+              };
+              await saveShopReview(newRev);
+              setAllReviews((prev) => [newRev, ...prev]);
+              setReviewSubmittedMsg('Merci infiniment ! Ta note et ton avis ont bien été publiés.');
+              setReviewTitle('');
+              setReviewComment('');
+              setShowReviewForm(false);
+            } catch (err: any) {
+              setReviewError(err?.message || 'Impossible d’enregistrer ton avis pour le moment.');
+            } finally {
+              setReviewSubmitting(false);
+            }
+          };
+
+          return (
+            <section
+              id="product-reviews-section"
+              ref={reviewsSectionRef}
+              className="bg-white border border-[#E5DDD0] rounded-[28px] p-5 sm:p-7 shadow-2xs space-y-6"
+            >
+              {/* Header + Interactive Star Trigger */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E5DDD0] pb-5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
+                    <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E1B18]">
+                      Notes &amp; Avis clients
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <Star
+                          key={s}
+                          className={`w-4 h-4 ${
+                            count > 0 && s <= Math.round(avg)
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-stone-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-xs sm:text-sm font-bold text-[#1E1B18]">
+                      {count > 0
+                        ? `${avg.toFixed(1).replace('.', ',')} / 5 sur ${count} avis`
+                        : 'Aucun avis publié pour l’instant'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quick interactive star bar right in the header */}
+                <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <span className="text-xs font-bold text-[#21463A]">Noter ce produit :</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const active = star <= (hoverRating || (showReviewForm ? reviewRating : 0));
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          onMouseEnter={() => setHoverRating(star)}
+                          onMouseLeave={() => setHoverRating(0)}
+                          onClick={() => {
+                            setReviewRating(star);
+                            setShowReviewForm(true);
+                            setReviewSubmittedMsg(null);
+                          }}
+                          aria-label={`Noter ${star} étoile${star > 1 ? 's' : ''} sur 5`}
+                          className="p-0.5 cursor-pointer transition-transform hover:scale-125"
+                        >
+                          <Star
+                            className={`w-6 h-6 transition-colors ${
+                              active
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-amber-400/50 hover:text-amber-400'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowReviewForm((prev) => !prev);
+                      setReviewSubmittedMsg(null);
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    {showReviewForm ? 'Masquer le formulaire' : 'Écrire un avis'}
+                  </button>
+                </div>
+              </div>
+
+              {reviewSubmittedMsg && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>{reviewSubmittedMsg}</span>
+                </div>
+              )}
+
+              {/* Interactive Review Submission Form */}
+              {showReviewForm && (
+                <form
+                  onSubmit={handleSubmitReview}
+                  className="p-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18]">
+                      Partage ton avis sur « {selectedProduct.name} »
+                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-[#5C534A]">Ta note :</span>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onMouseEnter={() => setHoverRating(star)}
+                          onMouseLeave={() => setHoverRating(0)}
+                          onClick={() => setReviewRating(star)}
+                          className="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                          aria-label={`${star} étoiles`}
+                        >
+                          <Star
+                            className={`w-6 h-6 ${
+                              star <= (hoverRating || reviewRating)
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-stone-300'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                      <span className="text-xs font-bold text-[#21463A] ml-1 tabular-nums">
+                        {hoverRating || reviewRating} / 5
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-[#1E1B18]">Ton prénom ou pseudo *</span>
+                      <input
+                        type="text"
+                        required
+                        value={reviewName}
+                        onChange={(e) => setReviewName(e.target.value)}
+                        placeholder="Ex : Camille D."
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-[#1E1B18]">
+                        Ton e-mail <span className="text-[#8E8478] font-normal">(jamais affiché publiquement)</span>
+                      </span>
+                      <input
+                        type="email"
+                        value={reviewEmail}
+                        onChange={(e) => setReviewEmail(e.target.value)}
+                        placeholder="Ex : camille@exemple.fr"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block space-y-1 text-xs">
+                    <span className="font-semibold text-[#1E1B18]">Titre de ton avis (optionnel)</span>
+                    <input
+                      type="text"
+                      value={reviewTitle}
+                      onChange={(e) => setReviewTitle(e.target.value)}
+                      placeholder="Ex : Super qualité et envoi tellement soigné !"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                    />
+                  </label>
+
+                  <label className="block space-y-1 text-xs">
+                    <span className="font-semibold text-[#1E1B18]">Ton commentaire *</span>
+                    <textarea
+                      rows={3}
+                      required
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="Dis-nous ce qui t’a plu (qualité d’impression, découpe, rendu, emballage...)"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                    />
+                  </label>
+
+                  {reviewError && (
+                    <p className="text-xs font-bold text-[#C83E4D]">{reviewError}</p>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowReviewForm(false)}
+                      className="px-4 py-2 rounded-full border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={reviewSubmitting}
+                      className="px-5 py-2 rounded-full bg-[#21463A] hover:bg-[#C83E4D] text-white text-xs sm:text-sm font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{reviewSubmitting ? 'Publication…' : 'Publier ma note & mon avis'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Published Reviews List */}
+              {prodReviews.length === 0 ? (
+                <div className="py-6 text-center space-y-2">
+                  <MessageSquare className="w-7 h-7 text-[#C48B83]/70 mx-auto" />
+                  <p className="text-xs sm:text-sm text-[#5C534A]">
+                    Sois la première personne à noter « {selectedProduct.name} » en cliquant sur les étoiles ci-dessus !
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {prodReviews.map((rev) => (
+                    <article
+                      key={rev.id}
+                      className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <Star
+                                key={s}
+                                className={`w-3.5 h-3.5 ${
+                                  s <= rev.rating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-stone-300'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          {rev.title && (
+                            <p className="font-bold text-sm text-[#1E1B18]">{rev.title}</p>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#8E8478] shrink-0">
+                          {new Date(rev.createdAt).toLocaleDateString('fr-FR')}
+                        </span>
+                      </div>
+
+                      <p className="text-xs sm:text-[13px] text-[#463F39] leading-relaxed">
+                        « {rev.comment} »
+                      </p>
+
+                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-[#7D746A]">
+                        <span className="font-bold text-[#1E1B18]">{rev.customerName}</span>
+                        {rev.isVerifiedBuyer && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Acheteur vérifié</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {rev.replyFromAdmin && (
+                        <div className="mt-2 p-3 rounded-xl bg-white border border-[#E5DDD0] text-xs space-y-1">
+                          <p className="font-bold text-[#21463A] flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-[#C83E4D]" />
+                            <span>Réponse de l’atelier Sticky &amp; Kawaii :</span>
+                          </p>
+                          <p className="text-[#5C534A] leading-relaxed">{rev.replyFromAdmin}</p>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
+        {/* Related Products (5 compact smaller cards on a single row on desktop) */}
         {relatedProducts.length > 0 && (
           <section className="space-y-3">
             <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
-              Tu aimeras aussi
+              Tu aimerais peut-être aussi
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3">
               {relatedProducts.map((rel) => {
-                const relPrice = resolveProductPricing(rel, { flashSales, nowMs });
+                const { pricing: relPrice, hasVariablePrices: relVariable } =
+                  resolveProductCardPricing(rel, { flashSales, nowMs });
                 return (
                   <button
                     key={rel.id}
@@ -610,9 +1276,9 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                       onSelectProduct(rel);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="group bg-white border border-[#E5DDD0] rounded-2xl p-2.5 text-left hover:-translate-y-0.5 transition-transform cursor-pointer flex flex-col"
+                    className="group bg-white border border-[#E5DDD0] hover:border-[#B82E3D]/55 rounded-xl p-2 text-left hover:-translate-y-0.5 hover:shadow-sm transition-all cursor-pointer flex flex-col"
                   >
-                    <div className="aspect-square rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] mb-2">
+                    <div className="aspect-square w-full max-w-[155px] mx-auto rounded-lg overflow-hidden bg-[#F7F3EE] border border-[#EFE7DC] mb-2">
                       {rel.imageUrl ? (
                         <img
                           src={rel.imageUrl}
@@ -622,14 +1288,15 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
-                          <Package className="w-7 h-7" />
+                          <Package className="w-6 h-6" />
                         </div>
                       )}
                     </div>
-                    <p className="font-editorial text-xs sm:text-sm font-bold text-[#21463A] group-hover:text-[#C83E4D] line-clamp-1">
+                    <p className="font-editorial text-xs font-bold text-[#21463A] group-hover:text-[#B82E3D] line-clamp-1">
                       {rel.name}
                     </p>
                     <p className="text-xs font-bold text-[#1E1B18] tabular-nums mt-0.5">
+                      {relVariable ? 'dès ' : ''}
                       {formatPriceCents(relPrice.finalPriceCents, currency)}
                     </p>
                   </button>
@@ -707,19 +1374,35 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   // =========================================================================
   // COMPACT 4-COLUMN CATALOG GRID VIEW
   // =========================================================================
+  const knownBaseCategory =
+    activeFilter !== 'all' && activeFilter in SHOP_CATEGORY_LABELS
+      ? SHOP_CATEGORY_LABELS[activeFilter as ShopCollectionCategory]
+      : null;
+
   const heroTitle =
     activeFilter === 'all'
-      ? 'Tous les produits de l’atelier'
-      : SHOP_CATEGORY_LABELS[activeFilter].label;
+      ? 'Tous les produits'
+      : knownBaseCategory
+      ? knownBaseCategory.label
+      : String(activeFilter);
   const heroDescription =
     activeFilter === 'all'
       ? 'Papeterie illustrée, stickers originaux, cartes postales et créations fabriquées avec soin.'
-      : SHOP_CATEGORY_LABELS[activeFilter].description;
+      : knownBaseCategory
+      ? knownBaseCategory.description
+      : `Découvre toutes les créations de la catégorie « ${activeFilter} ».`;
 
   const activeFlashBanner = flashSales.find(
     (fs) => fs.status !== 'cancelled' && nowMs >= fs.startAt && nowMs <= fs.endAt
   );
   const bannerCountdown = activeFlashBanner ? formatCountdown(activeFlashBanner.endAt, nowMs) : null;
+
+  const customCategoryCounts = new Map<string, number>();
+  visibleCatalogProducts.forEach((p) => {
+    const customName = (p.collectionName || '').trim();
+    if (!customName) return;
+    customCategoryCounts.set(customName, (customCategoryCounts.get(customName) || 0) + 1);
+  });
 
   const collectionOptions: { id: ShopCatalogFilter; label: string; description: string; count: number }[] = [
     {
@@ -746,75 +1429,95 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       description: 'Créations indépendantes et coups de cœur',
       count: visibleCatalogProducts.filter((p) => p.category === 'hors_collections').length,
     },
+    ...Array.from(customCategoryCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'fr'))
+      .map(([catName, count]) => ({
+        id: catName,
+        label: catName,
+        description: 'Catégorie de la boutique',
+        count,
+      })),
   ];
   const currentCatOption =
-    collectionOptions.find((opt) => opt.id === activeFilter) || collectionOptions[0];
+    collectionOptions.find(
+      (opt) => String(opt.id).toLowerCase() === String(activeFilter).toLowerCase()
+    ) || collectionOptions[0];
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
-      {/* Storefront Header Card */}
-      <section className="rounded-[24px] shadow-sm border border-[#EBDAD3] bg-gradient-to-b from-[#FFFDF9] via-[#FFF9F4] to-[#FDF2EE]">
-        <div className="relative w-full select-none rounded-t-[23px] overflow-hidden" aria-hidden="true">
-          <div
-            className="h-5 sm:h-6 w-full"
-            style={{
-              background: isWinterTheme
-                ? 'repeating-linear-gradient(90deg, #B82E3D 0px, #B82E3D 34px, #FBF4E4 34px, #FBF4E4 68px)'
-                : 'repeating-linear-gradient(90deg, #C83E4D 0px, #C83E4D 34px, #FBF2DE 34px, #FBF2DE 68px)',
-            }}
-          />
-          <div className="h-3 w-full overflow-hidden flex" style={{ marginTop: '-1px' }}>
-            <div
-              className="w-full h-full"
-              style={{
-                backgroundImage: isWinterTheme
-                  ? 'radial-gradient(circle at 17px 0, #B82E3D 17px, transparent 17.5px), radial-gradient(circle at 51px 0, #FBF4E4 17px, transparent 17.5px)'
-                  : 'radial-gradient(circle at 17px 0, #C83E4D 17px, transparent 17.5px), radial-gradient(circle at 51px 0, #FBF2DE 17px, transparent 17.5px)',
-                backgroundSize: '68px 14px',
-                backgroundRepeat: 'repeat-x',
-              }}
-            />
-          </div>
+    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-3 sm:py-6 space-y-4 sm:space-y-6">
+      {/* Storefront Header Card — Chalet de Noël Sticky & Kawaii */}
+      <section className="relative rounded-2xl sm:rounded-[26px] shadow-md border-2 border-[#C99A3B]/55 bg-gradient-to-b from-[#FFFDF9] via-[#FDF8EE] to-[#F7EFE0] overflow-visible">
+        {/* Festive Chalet Roof Awning + Twinkling Pine Garland */}
+        <div className="relative w-full select-none rounded-t-[14px] sm:rounded-t-[24px] overflow-hidden" aria-hidden="true">
+          <ChaletAwningStrip />
+          {isWinterTheme && (
+            <div className="-mt-1.5">
+              <FestivePineGarland className="h-7 sm:h-9" />
+            </div>
+          )}
         </div>
 
-        <div className="px-5 sm:px-7 pt-4 pb-5 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+        {/* Holly sprigs tucked cleanly in top corners without overlapping text */}
+        {isWinterTheme && (
+          <>
+            <HollySprigCorner className="hidden sm:block top-14 left-3 opacity-90 -scale-x-100" />
+            <HollySprigCorner className="top-12 sm:top-14 right-2.5 sm:right-3 opacity-90" />
+          </>
+        )}
+
+        <div className="relative px-4 sm:px-10 pt-2 sm:pt-3 pb-4 sm:pb-5 space-y-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 pr-8 sm:pr-10 lg:pr-12">
             <div className="space-y-1 flex-1 min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-[#C83E4D]">
-                Boutique Officielle · Sticky &amp; Kawaii
+              <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
+                {isNoelTheme ? (
+                  <>
+                    <span>Chalet de Noël</span>
+                    <span className="mx-1.5 text-[#C99A3B]" aria-hidden="true">·</span>
+                    <span className="text-[#21463A]">Sticky &amp; Kawaii</span>
+                    <span className="hidden sm:inline text-[#6E655C] font-normal">
+                      {' '}· Idées cadeaux &amp; créations féeriques
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>Sticky &amp; Kawaii</span>
+                    <span className="mx-1.5 text-[#C99A3B]" aria-hidden="true">·</span>
+                    <span className="text-[#21463A]">Boutique officielle</span>
+                  </>
+                )}
               </p>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A] leading-tight">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight [text-wrap:balance]">
                 {heroTitle}
               </h1>
               <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">{heroDescription}</p>
             </div>
 
             {isAdmin && onOpenBV && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="hidden sm:flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onOpenBV('import')}
-                  className="px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-3.5 py-2 bg-white hover:bg-[#EEF6F3] border border-[#C99A3B]/50 text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#532989]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
                   <span>Importer SumUp</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenBV('products')}
-                  className="px-3.5 py-2 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/45 text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Gérer les produits (BV)</span>
+                  <Plus className="w-3.5 h-3.5 text-[#F3D27A]" />
+                  <span>Gérer les produits</span>
                 </button>
               </div>
             )}
           </div>
 
           {activeFlashBanner && bannerCountdown && (
-            <div className="p-3 rounded-xl bg-[#C83E4D] text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="p-3 rounded-xl bg-gradient-to-r from-[#B82E3D] via-[#A32433] to-[#871B28] text-white border border-[#C99A3B]/50 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
               <span className="font-bold inline-flex items-center gap-2">
-                <Flame className="w-4 h-4 shrink-0" />
+                <Flame className="w-4 h-4 shrink-0 text-[#F3D27A]" />
                 <span>
                   Vente Flash : {activeFlashBanner.name} (−
                   {activeFlashBanner.discountType === 'percent'
@@ -829,22 +1532,32 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             </div>
           )}
 
-          {/* Filters Row: Category Dropdown (left of search), Search, Stock, Featured, Sort */}
-          <div className="pt-3 border-t border-[#E5DDD0] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-              {/* Collections Dropdown right to the left of search */}
-              <div className="relative shrink-0" ref={catDropdownRef}>
+          {/* Clean Aligned Filters Bar */}
+          <div className="pt-3 border-t border-[#E5D8C3] flex flex-col md:flex-row md:items-center gap-2">
+            {/* Search input: Row 1 full width on mobile, center flex-1 on desktop */}
+            <div className="relative w-full md:order-2 md:flex-1 md:max-w-sm">
+              <Search className="w-4 h-4 text-[#7D746A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un sticker, carnet, collection..."
+                className="w-full h-10 pl-9 pr-3 bg-white border border-[#DFD5C5] focus:border-[#21463A] rounded-xl text-xs sm:text-sm text-[#1E1B18] placeholder:text-[#8E8478] focus:outline-none select-text"
+              />
+            </div>
+
+            {/* Mobile 2-column balanced pair (Category + Sort); unwraps on desktop via md:contents */}
+            <div className="grid grid-cols-2 gap-2 md:contents">
+              {/* Category Dropdown */}
+              <div className="relative md:order-1 md:w-52 shrink-0" ref={catDropdownRef}>
                 <button
                   type="button"
                   onClick={() => setCatDropdownOpen((o) => !o)}
                   aria-expanded={catDropdownOpen}
                   aria-haspopup="listbox"
-                  className="inline-flex items-center justify-between gap-3 min-w-[205px] px-3.5 py-2 rounded-xl bg-white border border-[#D6CEC2] hover:border-[#C83E4D] text-xs sm:text-sm font-bold text-[#1E1B18] transition-colors cursor-pointer"
+                  className="w-full h-10 inline-flex items-center justify-between gap-2 px-3 rounded-xl bg-white border border-[#DFD5C5] hover:border-[#21463A] text-xs sm:text-[13px] font-semibold text-[#1D3B31] transition-colors cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <span className="w-2 h-2 rounded-full bg-[#C83E4D] shrink-0" />
-                    <span className="truncate">{currentCatOption.label}</span>
-                  </span>
+                  <span className="truncate">{currentCatOption.label}</span>
                   <ChevronDown
                     className={`w-4 h-4 text-[#5C534A] transition-transform shrink-0 ${
                       catDropdownOpen ? 'rotate-180' : ''
@@ -855,10 +1568,10 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 {catDropdownOpen && (
                   <div
                     role="listbox"
-                    className="absolute left-0 mt-2 w-72 rounded-2xl bg-white border border-[#E5DDD0] shadow-xl py-1.5 z-50"
+                    className="absolute left-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] max-h-80 overflow-y-auto rounded-2xl bg-white border border-[#DFD5C5] shadow-xl py-1.5 z-50"
                   >
                     {collectionOptions.map((opt) => {
-                      const isSelected = opt.id === activeFilter;
+                      const isSelected = String(opt.id).toLowerCase() === String(activeFilter).toLowerCase();
                       return (
                         <button
                           key={opt.id}
@@ -869,17 +1582,23 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                             onChangeFilter(opt.id);
                             setCatDropdownOpen(false);
                           }}
-                          className={`w-full text-left px-4 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-[#FFF5F6] text-[#C83E4D]'
-                              : 'text-[#1E1B18] hover:bg-[#FAF7F2]'
+                              ? 'bg-[#EEF6F3] text-[#21463A]'
+                              : 'text-[#1E1B18] hover:bg-[#FAF6EE]'
                           }`}
                         >
                           <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-bold truncate">{opt.label}</p>
                             <p className="text-[11px] text-[#7D746A] truncate">{opt.description}</p>
                           </div>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] text-[#5C534A] tabular-nums shrink-0">
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border tabular-nums shrink-0 ${
+                              isSelected
+                                ? 'bg-[#21463A] text-[#FBE192] border-[#21463A]'
+                                : 'bg-[#FAF7F2] border-[#E5DDD0] text-[#5C534A]'
+                            }`}
+                          >
                             {opt.count}
                           </span>
                         </button>
@@ -889,54 +1608,38 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 )}
               </div>
 
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
-                <Search className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Rechercher un sticker, carnet, collection..."
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-xs sm:text-sm text-[#1E1B18] focus:outline-none select-text"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#5C534A] cursor-pointer whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={onlyInStock}
-                  onChange={(e) => setOnlyInStock(e.target.checked)}
-                  className="accent-[#C83E4D]"
-                />
-                <span>En stock</span>
-              </label>
-
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#5C534A] cursor-pointer whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={onlyFeatured}
-                  onChange={(e) => setOnlyFeatured(e.target.checked)}
-                  className="accent-[#C83E4D]"
-                />
-                <span>Mis en avant</span>
-              </label>
-
-              <div className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#8E8478] shrink-0" />
+              {/* Sort Dropdown */}
+              <div className="relative md:order-4 md:w-44 shrink-0 h-10 inline-flex items-center gap-1.5 px-3 bg-white border border-[#DFD5C5] hover:border-[#21463A] rounded-xl transition-colors">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#5C534A] shrink-0" />
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
                   aria-label="Trier les produits"
-                  className="bg-transparent text-xs font-semibold text-[#1E1B18] focus:outline-none cursor-pointer"
+                  className="w-full bg-transparent text-xs sm:text-[13px] font-semibold text-[#1D3B31] focus:outline-none cursor-pointer truncate"
                 >
-                  <option value="featured">Mise en avant</option>
-                  <option value="newest">Nouveautés</option>
+                  <option value="newest">Plus récents</option>
                   <option value="price_asc">Prix croissant</option>
                   <option value="price_desc">Prix décroissant</option>
-                  <option value="name">Ordre alphabétique</option>
+                  <option value="name">Ordre A → Z</option>
                 </select>
               </div>
+            </div>
+
+            {/* Clean Stock Filter (inline quiet bar on mobile with item count, aligned control on desktop) */}
+            <div className="md:order-3 flex items-center justify-between md:justify-start pt-0.5 md:pt-0 md:ml-auto shrink-0">
+              <label className="inline-flex items-center gap-2 md:h-10 md:px-3 md:bg-white md:border md:border-[#DFD5C5] md:hover:border-[#21463A] md:rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer whitespace-nowrap transition-colors select-none">
+                <input
+                  type="checkbox"
+                  checked={onlyInStock}
+                  onChange={(e) => setOnlyInStock(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-[#21463A]"
+                />
+                <span>En stock uniquement</span>
+              </label>
+
+              <span className="md:hidden text-[11px] font-medium text-[#7D746A] tabular-nums">
+                {filteredProducts.length} article{filteredProducts.length > 1 ? 's' : ''}
+              </span>
             </div>
           </div>
         </div>
@@ -954,7 +1657,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           <p className="text-sm text-[#5C534A] max-w-xl mx-auto">
             {isAdmin
               ? 'Ouvre le Bureau de Vente (BV) pour importer tes produits SumUp ou créer ton premier article.'
-              : 'La boutique est en cours de préparation avec nos créations de papeterie illustrée.'}
+              : 'La boutique est en cours de préparation avec mes créations de papeterie illustrée.'}
           </p>
         </section>
       ) : filteredProducts.length === 0 ? (
@@ -967,7 +1670,6 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             onClick={() => {
               setSearchQuery('');
               setOnlyInStock(false);
-              setOnlyFeatured(false);
               onChangeFilter('all');
             }}
             className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
@@ -976,17 +1678,21 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           </button>
         </section>
       ) : (
-        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4 lg:gap-5">
-          {filteredProducts.map((product) => {
-            const totalStock = getEffectiveProductStock(product);
+        <div className="space-y-6">
+          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4 lg:gap-5">
+            {paginatedProducts.map((product) => {
+              const totalStock = getEffectiveProductStock(product);
             const isOut = totalStock <= 0;
-            const pricing = resolveProductPricing(product, { flashSales, nowMs });
-            const cardSummary =
-              product.shortDescription?.trim() ||
-              stripHtmlToPlainText(product.description || '').slice(0, 95);
+            const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
+              flashSales,
+              nowMs,
+            });
             const cardCountdown = pricing.flashSaleEndAt
               ? formatCountdown(pricing.flashSaleEndAt, nowMs)
               : null;
+
+            const hasDenominations =
+              Array.isArray(product.variants) && product.variants.length > 0;
 
             return (
               <article
@@ -995,36 +1701,51 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   onSelectProduct(product);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="group bg-white border border-[#E5DDD0] rounded-[20px] p-3 flex flex-col h-full shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer"
+                className={`group relative overflow-hidden bg-white rounded-[22px] flex flex-col h-full shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer ${
+                  isNoelTheme
+                    ? 'border-2 border-[#EAC8CB] hover:border-[#C62839]'
+                    : 'border border-[#E5DDD0] hover:border-[#21463A]/60'
+                }`}
               >
+                {/* Crisp Candy-Cane Sucre d'Orge Christmas Ribbon Trim */}
+                <CandyCaneRibbonTrim className="shrink-0" />
+
+                {isNoelTheme && (
+                  <HollySprigCorner className="top-1 right-1 !w-9 !h-9 z-10" />
+                )}
+
+                <div className="p-3 sm:p-3.5 flex flex-col flex-1">
                 {/* Compact Square Thumbnail + Graphic Overlay Banners */}
-                <div className="relative mb-2.5 aspect-square w-full rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5]">
+                <div className="group/img relative mb-3 aspect-square w-full rounded-xl overflow-hidden bg-[#FAF6F4] border border-[#F0E5E2]">
                   {product.imageUrl ? (
-                    <img
-                      src={product.imageUrl}
-                      alt={product.imageAlt || product.name}
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
-                        isOut ? 'opacity-60 grayscale-[35%]' : ''
-                      }`}
-                    />
+                    <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
+                      <img
+                        src={product.imageUrl}
+                        alt={product.imageAlt || product.name}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        style={getThumbnailCropStyle(getShopProductThumbnailCrop(product))}
+                        className={`w-full h-full object-cover ${
+                          isOut ? 'opacity-60 grayscale-[35%]' : ''
+                        }`}
+                      />
+                    </div>
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-[#8E8478] p-3">
                       <Package className="w-8 h-8 mb-1 text-[#C83E4D]/50" />
-                      <span className="text-[11px] font-medium text-center line-clamp-2">{product.name}</span>
+                      <span className="text-xs font-medium text-center line-clamp-2">{product.name}</span>
                     </div>
                   )}
 
                   {pricing.isNewActive && (
-                    <div className="absolute top-2 left-2 bg-[#21463A] text-white px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider uppercase shadow-sm">
-                      NOUVEAUTÉ
+                    <div className="absolute top-2 left-2 bg-[#21463A] text-[#FBE192] border border-[#C99A3B]/50 px-2.5 py-0.5 rounded-md text-[11px] font-black tracking-wider uppercase shadow-sm">
+                      ✨ NOUVEAUTÉ
                     </div>
                   )}
 
                   {!pricing.isNewActive && pricing.hasPromo && (
-                    <div className="absolute top-2 left-2 bg-[#C83E4D] text-white px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider uppercase shadow-sm inline-flex items-center gap-1">
-                      {pricing.promoSource === 'flash_sale' && <Flame className="w-3 h-3" />}
+                    <div className="absolute top-2 left-2 bg-[#B82E3D] text-white px-2.5 py-0.5 rounded-md text-[11px] font-black tracking-wider uppercase shadow-sm inline-flex items-center gap-1">
+                      {pricing.promoSource === 'flash_sale' && <Flame className="w-3 h-3 text-[#F3D27A]" />}
                       <span>
                         {pricing.promoSource === 'flash_sale' ? 'FLASH' : 'PROMO'}
                         {pricing.discountPercent ? ` −${pricing.discountPercent}%` : ''}
@@ -1033,39 +1754,100 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   )}
 
                   {isOut && (
-                    <div className="absolute top-2 right-2 bg-[#1E1B18]/85 text-white px-2 py-0.5 rounded-md text-[10px] font-bold">
+                    <div className="absolute top-2 right-2 bg-[#1E1B18]/85 text-white px-2.5 py-0.5 rounded-md text-[11px] font-bold">
                       Épuisé
                     </div>
                   )}
 
+                  {isAdmin && onSaveProduct && (product.imageUrl || !product.isGiftCard) && (
+                    <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                      {!product.isGiftCard && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setQuickEditProduct(product);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                          title="Modifier ce produit"
+                          aria-label="Modifier ce produit"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {!product.isGiftCard && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDraftConfirmProduct(product);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-white/95 hover:bg-amber-50 border border-[#D6CEC2] hover:border-amber-300 text-[#5C534A] hover:text-[#9A5B13] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                          title="Passer ce produit en brouillon"
+                          aria-label="Passer ce produit en brouillon"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {product.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setCropProductTarget(product);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                          title="Recadrer la miniature"
+                          aria-label="Recadrer la miniature"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {cardCountdown && !pricing.isNewActive && (
-                    <div className="absolute inset-x-0 bottom-0 bg-[#1E1B18]/80 text-white text-[10px] font-postal-mono font-bold px-2 py-1 text-center tabular-nums">
+                    <div className="absolute inset-x-0 bottom-0 bg-[#1E1B18]/80 text-white text-[11px] font-postal-mono font-bold px-2 py-1 text-center tabular-nums">
                       Fin : {cardCountdown}
                     </div>
                   )}
                 </div>
 
-                {/* Card Body (Uniform Flex Grow) */}
+                {/* Card Body (Uniform Flex Grow — +1 to 2px larger typography) */}
                 <div className="flex-1 flex flex-col">
-                  <p className="text-[10px] font-semibold text-[#7D746A] truncate mb-0.5">
-                    {SHOP_CATEGORY_LABELS[product.category].shortLabel}
+                  <p className="text-xs font-semibold text-[#7D746A] truncate mb-1">
+                    {SHOP_CATEGORY_LABELS[product.category]?.shortLabel || product.category}
                     {product.collectionName ? ` · ${product.collectionName}` : ''}
                   </p>
 
-                  <h2 className="font-editorial text-sm sm:text-[15px] font-bold text-[#21463A] group-hover:text-[#C83E4D] transition-colors leading-snug line-clamp-2 min-h-[2.4rem]">
+                  <h2 className="font-editorial text-base sm:text-[17px] font-bold text-[#21463A] group-hover:text-[#B82E3D] transition-colors leading-snug line-clamp-2 min-h-[2.6rem]">
                     {product.name}
                   </h2>
 
-                  <p className="mt-1 text-[11px] sm:text-xs text-[#5C534A] line-clamp-2 leading-relaxed min-h-[2rem]">
-                    {cardSummary || 'Création illustrée préparée à la main.'}
-                  </p>
+                  {(() => {
+                    const cardRevs = publishedReviewsByProduct.get(product.id) || [];
+                    if (cardRevs.length === 0) return null;
+                    const cardAvg =
+                      Math.round((cardRevs.reduce((s, r) => s + (r.rating || 5), 0) / cardRevs.length) * 10) / 10;
+                    return (
+                      <div className="mt-1 flex items-center gap-1 text-[11px] font-bold text-[#1E1B18]">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        <span>{cardAvg.toFixed(1).replace('.', ',')}</span>
+                        <span className="font-normal text-[#7D746A]">({cardRevs.length})</span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                {/* Card Footer (Aligned at bottom across all cards) */}
-                <div className="pt-2.5 mt-2.5 border-t border-[#E5DDD0]/70 space-y-2">
-                  <div className="flex items-baseline justify-between gap-1.5">
+                {/* Card Footer (Aligned at bottom across all cards — price size preserved as-is) */}
+                <div className="pt-2.5 mt-2.5 border-t border-[#E5DDD0]/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
-                      <span className="font-editorial text-sm sm:text-base font-bold text-[#1E1B18]">
+                      <span className="font-editorial text-sm sm:text-base font-bold text-[#1D3B31]">
+                        {hasVariablePrices ? 'dès ' : ''}
                         {formatPriceCents(pricing.finalPriceCents, currency)}
                       </span>
                       {pricing.hasPromo && pricing.referencePriceCents && pricing.referencePriceCents > pricing.finalPriceCents && (
@@ -1074,37 +1856,220 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] font-semibold text-[#7D746A] group-hover:text-[#C83E4D] inline-flex items-center shrink-0">
-                      Voir <ChevronRight className="w-3 h-3" />
-                    </span>
+                    {!hasDenominations && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDF2F3] group-hover:bg-[#B82E3D] text-[#B82E3D] group-hover:text-white border border-[#B82E3D]/35 text-xs sm:text-[13px] font-bold shrink-0 transition-all shadow-2xs">
+                        <span>Voir</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isOut}
-                    onClick={(e) => handleQuickAdd(e, product)}
-                    className="w-full py-2 px-3 bg-[#C83E4D] hover:bg-[#A9313F] disabled:bg-stone-200 disabled:text-stone-500 text-white text-xs font-bold rounded-full transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
-                  >
-                    {addedFlashId === product.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Ajouté !</span>
-                      </>
-                    ) : isOut ? (
-                      <span>Rupture</span>
-                    ) : (
-                      <>
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        <span>Ajouter</span>
-                      </>
-                    )}
-                  </button>
+                  {hasDenominations ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectProduct(product);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className={`w-full py-2.5 px-3 text-white text-[13px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shadow-2xs ${
+                        isNoelTheme
+                          ? 'bg-[#C62839] hover:bg-[#9E1E2C]'
+                          : 'bg-[#21463A] hover:bg-[#B82E3D]'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 text-[#FBE4A4] shrink-0" />
+                      <span>Découvrir le produit</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isOut}
+                      onClick={(e) => handleQuickAdd(e, product)}
+                      className={`w-full py-2.5 px-3 disabled:bg-stone-200 disabled:text-stone-500 text-white text-[13px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shadow-2xs ${
+                        isNoelTheme
+                          ? 'bg-[#C62839] hover:bg-[#9E1E2C]'
+                          : 'bg-[#21463A] hover:bg-[#B82E3D]'
+                      }`}
+                    >
+                      {addedFlashId === product.id ? (
+                        <>
+                          <Check className="w-4 h-4 text-[#FBE4A4]" />
+                          <span>{isNoelTheme ? 'Dans la hotte !' : 'Ajouté !'}</span>
+                        </>
+                      ) : isOut ? (
+                        <span>Rupture</span>
+                      ) : (
+                        <>
+                          <ShoppingBag className="w-4 h-4 text-[#FBE4A4]" />
+                          <span>{isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
                 </div>
               </article>
             );
           })}
-        </section>
+          </section>
+
+          {/* PAGINATION BAR */}
+          <nav
+            aria-label="Pagination du catalogue"
+            className="bg-white border border-[#E7DEC8] rounded-2xl px-3.5 sm:px-5 py-3 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4"
+          >
+            <p className="text-xs sm:text-[13px] font-semibold text-[#5C534A] tabular-nums">
+              Affichage de{' '}
+              <strong className="text-[#1D3B31]">
+                {(safeCurrentPage - 1) * PRODUCTS_PER_PAGE + 1}–
+                {Math.min(safeCurrentPage * PRODUCTS_PER_PAGE, filteredProducts.length)}
+              </strong>{' '}
+              sur <strong className="text-[#1D3B31]">{filteredProducts.length}</strong>{' '}
+              produit{filteredProducts.length > 1 ? 's' : ''}
+            </p>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-1 sm:gap-1.5 flex-nowrap">
+                <button
+                  type="button"
+                  disabled={safeCurrentPage <= 1}
+                  onClick={() => handleGoToPage(safeCurrentPage - 1)}
+                  aria-label="Page précédente"
+                  className="h-9 w-9 sm:w-auto sm:px-3 rounded-xl border border-[#E7DEC8] bg-white hover:bg-[#FAF6EE] disabled:opacity-40 disabled:pointer-events-none text-xs sm:text-[13px] font-bold text-[#1D3B31] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span className="hidden sm:inline">Précédent</span>
+                </button>
+
+                {/* Mobile compact pagination (max 5 items, always 1 row) */}
+                <div className="flex sm:hidden items-center gap-1">
+                  {mobilePaginationItems.map((item) => {
+                    if (typeof item !== 'number') {
+                      return (
+                        <span
+                          key={item}
+                          aria-hidden="true"
+                          className="w-5 text-center text-xs font-bold text-[#8A7D6D] select-none"
+                        >
+                          …
+                        </span>
+                      );
+                    }
+                    const isActive = item === safeCurrentPage;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handleGoToPage(item)}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`min-w-[34px] h-9 px-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tabular-nums border ${
+                          isActive
+                            ? isNoelTheme
+                              ? 'bg-[#C62839] text-white border-[#C62839] shadow-2xs'
+                              : 'bg-[#21463A] text-white border-[#21463A] shadow-2xs'
+                            : 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border-[#E7DEC8]'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tablet & desktop pagination (max 7 items, always 1 row) */}
+                <div className="hidden sm:flex items-center gap-1.5">
+                  {desktopPaginationItems.map((item) => {
+                    if (typeof item !== 'number') {
+                      return (
+                        <span
+                          key={item}
+                          aria-hidden="true"
+                          className="w-6 text-center text-xs font-bold text-[#8A7D6D] select-none"
+                        >
+                          …
+                        </span>
+                      );
+                    }
+                    const isActive = item === safeCurrentPage;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handleGoToPage(item)}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`min-w-[36px] h-9 px-2.5 rounded-xl text-[13px] font-extrabold transition-colors cursor-pointer tabular-nums border ${
+                          isActive
+                            ? isNoelTheme
+                              ? 'bg-[#C62839] text-white border-[#C62839] shadow-2xs'
+                              : 'bg-[#21463A] text-white border-[#21463A] shadow-2xs'
+                            : 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border-[#E7DEC8]'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={safeCurrentPage >= totalPages}
+                  onClick={() => handleGoToPage(safeCurrentPage + 1)}
+                  aria-label="Page suivante"
+                  className="h-9 w-9 sm:w-auto sm:px-3 rounded-xl border border-[#E7DEC8] bg-white hover:bg-[#FAF6EE] disabled:opacity-40 disabled:pointer-events-none text-xs sm:text-[13px] font-bold text-[#1D3B31] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+                >
+                  <span className="hidden sm:inline">Suivant</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </nav>
+        </div>
       )}
+
+      <ThumbnailCropModal
+        isOpen={Boolean(cropProductTarget)}
+        imageUrl={cropProductTarget?.imageUrl || ''}
+        title={cropProductTarget?.name || 'Recadrer la miniature'}
+        aspectClassName="aspect-square"
+        aspectLabel="Miniature carrée 1:1 (Boutique & Nouveautés)"
+        initialCrop={getShopProductThumbnailCrop(cropProductTarget)}
+        onClose={() => setCropProductTarget(null)}
+        onSave={async (nextCrop) => {
+          if (!cropProductTarget || !onSaveProduct) return;
+          await onSaveProduct(withShopProductThumbnailCrop(cropProductTarget, nextCrop));
+        }}
+      />
+
+      <ProductDraftConfirmModal
+        product={draftConfirmProduct}
+        onClose={() => setDraftConfirmProduct(null)}
+        onConfirm={async (prod) => {
+          if (!onSaveProduct) return;
+          await onSaveProduct({
+            ...prod,
+            status: 'draft',
+            updatedAt: Date.now(),
+          });
+        }}
+      />
+
+      <ProductQuickEditModal
+        product={quickEditProduct}
+        allProducts={products}
+        currency={currency}
+        onClose={() => setQuickEditProduct(null)}
+        onOpenInBV={
+          isAdmin && onOpenBV
+            ? (prod) => onOpenBV('products', prod.id)
+            : undefined
+        }
+        onSave={async (updated) => {
+          if (!onSaveProduct) return;
+          await onSaveProduct(updated);
+        }}
+      />
     </div>
   );
 };

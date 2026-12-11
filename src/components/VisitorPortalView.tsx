@@ -21,6 +21,7 @@ import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
+  ChaletAwningStrip,
   FestivePineGarland,
   HollySprigCorner,
 } from './common/ChristmasThemeDecor';
@@ -224,15 +225,23 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
-        {/* HERO ÉDITORIAL & JEU À LA UNE */}
-        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs">
-          <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
-          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between gap-8">
+        {/* HERO ÉDITORIAL & JEU À LA UNE — CHALET DE NOËL */}
+        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border-2 border-[#C99A3B]/50 rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)]">
+          {/* Christmas Chalet Striped Awning (seamless scalloped tips) */}
+          <div className="lg:col-span-12">
+            <ChaletAwningStrip />
+            <div className="-mt-1">
+              <FestivePineGarland />
+            </div>
+          </div>
+          <HollySprigCorner className="top-24 right-4 opacity-85 z-10" />
+          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between gap-8 bg-gradient-to-b from-[#FAF6EE]/80 to-white">
             <div className="space-y-4">
-              <p className="text-xs font-semibold text-[#B82E3D]">
-                Salon des Jeux · Sticky &amp; Kawaii
-              </p>
-              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#21463A] leading-tight text-balance">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
+                <span>🎄</span>
+                <span>Salon des Jeux de Noël · Sticky &amp; Kawaii</span>
+              </span>
+              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#1D3B31] leading-tight text-balance">
                 Des jeux illustrés &amp; casse-têtes à découvrir en ligne.
               </h1>
               <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">

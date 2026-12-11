@@ -47,11 +47,11 @@ export const ORDER_STATUS_META: Record<
     colorClass: 'text-amber-800 bg-amber-50 border-amber-200',
   },
   paid_to_prepare: {
-    label: 'Payée · À préparer',
+    label: 'Validée',
     colorClass: 'text-[#B82E3D] bg-rose-50 border-rose-200',
   },
   preparing: {
-    label: 'En préparation',
+    label: 'En cours de préparation',
     colorClass: 'text-[#21463A] bg-[#EEF6F3] border-[#CBE0D9]',
   },
   shipped: {
@@ -59,7 +59,7 @@ export const ORDER_STATUS_META: Record<
     colorClass: 'text-emerald-800 bg-emerald-50 border-emerald-200',
   },
   delivered: {
-    label: 'Livrée',
+    label: 'Terminée',
     colorClass: 'text-teal-800 bg-teal-50 border-teal-200',
   },
   cancellation_requested: {
@@ -92,23 +92,106 @@ export const ORDER_STATUS_META: Record<
   },
 };
 
-export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
+export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
-    id: 'ship-fr-lettre',
-    name: 'Lettre suivie · France',
-    description: 'Enveloppe cartonnée protectrice avec numéro de suivi La Poste (stickers & cartes jusqu’à 250g).',
+    id: 'ship-fr-lvs-20g',
+    name: 'Lettre Verte Suivie · jusqu’à 20 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
     zone: 'FR',
-    carrier: 'La Poste',
-    priceCents: 350,
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 180,
     freeThresholdCents: 4500,
-    maxWeightGrams: 250,
-    estimatedDays: '2 à 4 jours ouvrés',
+    maxWeightGrams: 20,
+    estimatedDays: 'J+3 indicatif',
     active: true,
   },
   {
+    id: 'ship-fr-lvs-50g',
+    name: 'Lettre Verte Suivie · jusqu’à 50 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 266,
+    freeThresholdCents: 4500,
+    maxWeightGrams: 50,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+  {
+    id: 'ship-fr-lvs-100g',
+    name: 'Lettre Verte Suivie · jusqu’à 100 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 364,
+    freeThresholdCents: 4500,
+    maxWeightGrams: 100,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+  {
+    id: 'ship-fr-lvs-250g',
+    name: 'Lettre Verte Suivie · jusqu’à 250 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 565,
+    freeThresholdCents: 4500,
+    maxWeightGrams: 250,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+  {
+    id: 'ship-fr-lvs-500g',
+    name: 'Lettre Verte Suivie · jusqu’à 500 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 765,
+    freeThresholdCents: 6500,
+    maxWeightGrams: 500,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+  {
+    id: 'ship-fr-lvs-1000g',
+    name: 'Lettre Verte Suivie · jusqu’à 1 000 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 959,
+    freeThresholdCents: 6500,
+    maxWeightGrams: 1000,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+  {
+    id: 'ship-fr-lvs-2000g',
+    name: 'Lettre Verte Suivie · jusqu’à 2 000 g',
+    description:
+      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    zone: 'FR',
+    carrier: 'La Poste · Lettre Verte Suivie',
+    priceCents: 1151,
+    freeThresholdCents: 7500,
+    maxWeightGrams: 2000,
+    estimatedDays: 'J+3 indicatif',
+    active: true,
+  },
+];
+
+export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
+  ...LA_POSTE_PRO_FR_RULES,
+  {
     id: 'ship-fr-colissimo',
     name: 'Colissimo Suivi · France',
-    description: 'Colis suivi remis sans signature à domicile pour les commandes volumineuses ou fragiles.',
+    description: 'Colis suivi remis sans signature à domicile pour les commandes volumineuses ou > 3 cm d’épaisseur.',
     zone: 'FR',
     carrier: 'Colissimo',
     priceCents: 690,
@@ -140,17 +223,74 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
 ];
 
 export const DEFAULT_SHOP_SETTINGS: ShopStoreSettings = {
-  storeName: 'Boutique Sticky & Kawaii',
+  storeName: 'Sticky and Kawaii',
   currency: 'EUR',
+  siteTheme: 'noel',
   lowStockDefaultThreshold: 3,
   freeShippingGlobalThresholdCents: 4500,
   orderConfirmationNote:
     'Merci pour ta commande ! Chaque pli est préparé à la main par mes soins.',
   sumupStatementDescriptor: 'STICKY AND KAWAII',
-  sumupTestMode: true,
+  sumupTestMode: false,
   shippingRules: DEFAULT_SHIPPING_RULES,
+  packagingWeightGrams: 11,
+  mailClubFormula1WeightGrams: 35,
+  mailClubFormula2WeightGrams: 45,
+  mailClubMonthlyWeights: {},
+  mailClubThreeMonthsShippingMultiplier: 1,
   promoCodes: [],
   flashSales: [],
+  loyaltySettings: {
+    enabled: true,
+    pointsPerEur: 10,
+    welcomeBonusPoints: 50,
+    mailClubBonusPoints: 100,
+    tierExplorateurPoints: 250,
+    tierEmeritePoints: 750,
+    rewardsCatalog: [
+      {
+        id: 'rew_disc_5',
+        title: 'Bon d’achat de 5 €',
+        pointsCost: 200,
+        rewardType: 'discount_5',
+        discountCents: 500,
+        description: '5 € de réduction immédiate dès 20 € d’achats',
+        active: true,
+      },
+      {
+        id: 'rew_disc_10',
+        title: 'Bon d’achat de 10 €',
+        pointsCost: 400,
+        rewardType: 'discount_10',
+        discountCents: 1000,
+        description: '10 € de réduction immédiate dès 35 € d’achats',
+        active: true,
+      },
+      {
+        id: 'rew_stickers',
+        title: 'Planche de stickers surprise offerte',
+        pointsCost: 150,
+        rewardType: 'free_stickers',
+        description: 'Une planche exclusive ajoutée avec amour dans ton prochain colis',
+        active: true,
+      },
+      {
+        id: 'rew_mailclub',
+        title: '1 mois de Mail Club offert',
+        pointsCost: 600,
+        rewardType: 'free_mailclub_month',
+        description: 'Reçois l’enveloppe illustrée du Mail Club du mois prochain gratuitement',
+        active: true,
+      },
+    ],
+  },
+  reviewSettings: {
+    enabled: true,
+    delayDays: 7,
+    templateKey: 'review_request_7d',
+    autoPublishVerified: true,
+    allowPublicReviews: true,
+  },
 };
 
 export function formatPriceCents(cents: number, currency: string = 'EUR'): string {
@@ -211,6 +351,40 @@ export function getEffectiveProductStock(
   return Math.max(0, Math.round(product.stock || 0));
 }
 
+export function selectOptimalShippingBrackets(
+  candidates: ShopShippingRule[]
+): ShopShippingRule[] {
+  const bracketGroups = new Map<string, ShopShippingRule[]>();
+  const standalone: ShopShippingRule[] = [];
+
+  for (const rule of candidates) {
+    const carrierKey = (rule.carrier || '').trim().toLowerCase();
+    if (carrierKey && typeof rule.maxWeightGrams === 'number' && rule.maxWeightGrams > 0) {
+      const groupKey = `${rule.zone}::${carrierKey}`;
+      const list = bracketGroups.get(groupKey) || [];
+      list.push(rule);
+      bracketGroups.set(groupKey, list);
+    } else {
+      standalone.push(rule);
+    }
+  }
+
+  const pickedFromGroups: ShopShippingRule[] = [];
+  for (const groupRules of bracketGroups.values()) {
+    const sorted = [...groupRules].sort(
+      (a, b) =>
+        (a.maxWeightGrams || 0) - (b.maxWeightGrams || 0) ||
+        (a.priceCents || 0) - (b.priceCents || 0)
+    );
+    // Keep only the tightest matching bracket for a weight-tiered carrier service
+    pickedFromGroups.push(sorted[0]);
+  }
+
+  return [...pickedFromGroups, ...standalone].sort(
+    (a, b) => (a.priceCents || 0) - (b.priceCents || 0)
+  );
+}
+
 export function getEligibleShippingRules(
   rules: ShopShippingRule[],
   countryCode: string,
@@ -218,7 +392,7 @@ export function getEligibleShippingRules(
   totalWeightGrams: number
 ): ShopShippingRule[] {
   const zone = getZoneFromCountryCode(countryCode);
-  return (rules || []).filter((rule) => {
+  const matching = (rules || []).filter((rule) => {
     if (!rule.active) return false;
     if (rule.zone !== zone) return false;
     if (
@@ -237,6 +411,72 @@ export function getEligibleShippingRules(
     }
     return true;
   });
+  return selectOptimalShippingBrackets(matching);
+}
+
+export function mergeWithLaPosteProShippingRules(
+  existingRules?: ShopShippingRule[]
+): ShopShippingRule[] {
+  const nonLvsRules = (existingRules || []).filter(
+    (r) =>
+      r &&
+      r.id !== 'ship-fr-lettre' &&
+      !r.id.startsWith('ship-fr-lvs-') &&
+      !(
+        r.zone === 'FR' &&
+        /lettre\s*(verte\s*)?suivie/i.test(r.name || '')
+      )
+  );
+  return [...LA_POSTE_PRO_FR_RULES, ...nonLvsRules];
+}
+
+export function upgradeLegacyDefaultShippingIfNeeded(
+  settings: ShopStoreSettings
+): ShopStoreSettings {
+  const currentRules = Array.isArray(settings.shippingRules) ? settings.shippingRules : [];
+  const hasProLvs = currentRules.some((r) => r.id.startsWith('ship-fr-lvs-'));
+  const hasUntouchedLegacyLettre =
+    currentRules.length === 0 ||
+    currentRules.some((r) => r.id === 'ship-fr-lettre' && r.priceCents === 350);
+
+  let nextRules = currentRules;
+  if (!hasProLvs && hasUntouchedLegacyLettre) {
+    nextRules =
+      currentRules.length === 0
+        ? DEFAULT_SHIPPING_RULES
+        : mergeWithLaPosteProShippingRules(currentRules);
+  }
+
+  const nextF1 =
+    settings.mailClubFormula1WeightGrams === 80 || !settings.mailClubFormula1WeightGrams
+      ? 35
+      : settings.mailClubFormula1WeightGrams;
+  const nextF2 =
+    settings.mailClubFormula2WeightGrams === 150 || !settings.mailClubFormula2WeightGrams
+      ? 45
+      : settings.mailClubFormula2WeightGrams;
+
+  const nextPackagingWeight =
+    typeof settings.packagingWeightGrams === 'number' && settings.packagingWeightGrams >= 0
+      ? settings.packagingWeightGrams
+      : 11;
+
+  if (
+    nextRules === currentRules &&
+    nextF1 === settings.mailClubFormula1WeightGrams &&
+    nextF2 === settings.mailClubFormula2WeightGrams &&
+    nextPackagingWeight === settings.packagingWeightGrams
+  ) {
+    return settings;
+  }
+
+  return {
+    ...settings,
+    shippingRules: nextRules,
+    packagingWeightGrams: nextPackagingWeight,
+    mailClubFormula1WeightGrams: nextF1,
+    mailClubFormula2WeightGrams: nextF2,
+  };
 }
 
 export function computeRuleShippingCents(
@@ -307,3 +547,18 @@ export function evaluatePromoCode(
   const discountCents = Math.min(subtotalCents, rawDiscount);
   return { valid: true, promo: found, discountCents };
 }
+
+export const DEFAULT_AUTO_REMINDER_RULES = [
+  { id: 'rule_1', enabled: true, delayHours: 24, templateKey: 'cart_abandoned_1' },
+];
+
+export const DEFAULT_SHOP_EMAIL_TEMPLATES = {
+  cart_abandoned_1: {
+    key: 'cart_abandoned_1',
+    label: 'Relance panier abandonné',
+    subject: 'Ton panier t’attend sagement à l’atelier ! 💌',
+    body: 'Coucou !\n\nTu as laissé de jolies choses dans ton panier sur Sticky and Kawaii...',
+    enabled: true,
+  },
+};
+

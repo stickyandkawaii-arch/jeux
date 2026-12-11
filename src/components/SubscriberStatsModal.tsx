@@ -39,7 +39,7 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
     if (s.isGuest === true) return false;
     if (!s.playerName) return false;
     const name = s.playerName.trim().toLowerCase();
-    if (name.startsWith('invité') || name.startsWith('invite') || name === 'guest' || name === 'anonyme' || name === 'visiteur') {
+    if (name.startsWith('invité') || name.startsWith('invite') || name === 'guest' || name === 'anonyme' || name === 'visiteur' || name === 'voyageur') {
       return false;
     }
     if (name.includes('@')) return true;
@@ -454,13 +454,13 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                   </div>
                   <div>
                     <h4 className="font-extrabold text-slate-800 text-sm sm:text-base flex items-center gap-2">
-                      <span>Parties des Invités & Visiteurs</span>
+                      <span>Parties des Invités & Voyageurs</span>
                       <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                         {sortedGuestScores.length} partie{sortedGuestScores.length > 1 ? 's' : ''}
                       </span>
                     </h4>
                     <p className="text-[11px] text-slate-500 font-medium">
-                      Historique complet des parties jouées librement par les visiteurs sans compte abonné.
+                      Historique complet des parties jouées librement par les voyageurs sans compte abonné.
                     </p>
                   </div>
                 </div>
@@ -478,7 +478,7 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                   <User className="w-8 h-8 text-emerald-400 mx-auto mb-2 opacity-80" />
                   <p className="font-bold text-slate-700">Aucune partie d'invité enregistrée pour ce jeu.</p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Les parties jouées en accès libre ou visiteur apparaîtront automatiquement ici.
+                    Les parties jouées en accès libre ou voyageur apparaîtront automatiquement ici.
                   </p>
                 </div>
               ) : (
@@ -498,7 +498,7 @@ export const SubscriberStatsModal: React.FC<SubscriberStatsModalProps> = ({
                               {scoreItem.playerName || 'Invité'}
                             </span>
                             <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.2 rounded-md">
-                              Visiteur
+                              Voyageur
                             </span>
                           </div>
                           <span className="text-[10px] text-slate-400 font-medium block">

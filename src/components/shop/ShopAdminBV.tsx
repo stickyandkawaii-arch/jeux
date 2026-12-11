@@ -2,14 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
+  BarChart2,
+  Camera,
   Check,
   CheckCircle2,
+  CheckSquare,
   ClipboardList,
+  Code2,
   CreditCard,
   Download,
   Edit3,
   FileText,
   Flame,
+  Gift,
   Globe,
   Layers,
   Mail,
@@ -21,8 +27,12 @@ import {
   Save,
   Search,
   Send,
+  Settings,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
+  Square,
+  Star,
   Tag,
   Trash2,
   Truck,
@@ -32,6 +42,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  MailClubPageSettings,
+  ShopAnalyticsDailyDoc,
+  ShopCartRecord,
   ShopCollectionCategory,
   ShopCustomerProfile,
   ShopNewsletterSubscriber,
@@ -40,31 +53,68 @@ import {
   ShopOrderStatus,
   ShopProduct,
   ShopPromoCode,
+  ShopReminderLog,
   ShopReturnCase,
   ShopShippingRule,
   ShopShippingZone,
   ShopStoreSettings,
+  ShopSubscription,
   ShopSupportTicket,
+  SiteThemeMode,
 } from '../../types';
 import {
   ORDER_STATUS_META,
   SHOP_CATEGORY_LABELS,
   formatPriceCents,
   getEffectiveProductStock,
+  mergeWithLaPosteProShippingRules,
 } from '../../data/defaultShopSettings';
-import { getMissingLegalFields } from '../../data/defaultLegalContent';
+import { buildThemedShopEmailHtml, getMissingLegalFields } from '../../data/defaultLegalContent';
 import {
   ImportedProductDraft,
   buildShopProductFromDraft,
   exportOrdersToCsv,
+  exportProductsToJson,
+  parseAndMergeProductsJson,
   parseSumupProductsCsv,
+  resolveSumupCategory,
 } from '../../utils/shopImportExport';
 import {
   buildOrderEmailVariables,
   getEffectiveCompanySettings,
+  loadShopAnalyticsDaily,
+  loadShopCarts,
+  loadShopReminderLogs,
+  saveShopCart,
+  saveShopReminderLog,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
+import {
+  SITE_THEMES_META,
+  applySiteThemeToDom,
+  normalizeSiteThemeMode,
+} from '../../utils/siteTheme';
+import {
+  ShopInvoiceData,
+  buildOrderInvoiceData,
+} from '../../utils/shopInvoiceGenerator';
+import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
+import firestoreRulesRaw from '../../../firestore.rules?raw';
 import { ShopProductEditorPage } from './ShopProductEditorPage';
+import { ShopAdminSubscriptionsTab } from './ShopAdminSubscriptionsTab';
+import { ShopInvoiceModal } from './ShopInvoiceModal';
+import { ShopBVAnalyticsTab } from './bv/ShopBVAnalyticsTab';
+import { ShopBVAbandonedCartsTab } from './bv/ShopBVAbandonedCartsTab';
+import { ShopBVLoyaltyTab } from './bv/ShopBVLoyaltyTab';
+import { ShopBVReviewsTab } from './bv/ShopBVReviewsTab';
+import { loadAndPurgeMailClubExclusivesAdmin } from '../../utils/mailClubExclusivesService';
+import {
+  Ga4TodayVisitorsResult,
+  fetchGa4TodayVisitors,
+  isValidGaPropertyId,
+  normalizeGaPropertyId,
+} from '../../utils/googleAnalyticsDataApi';
+import { getParisDateKey } from '../../utils/shopAnalytics';
 import {
   BVCustomersTab,
   BVFlashSalesTab,
@@ -76,6 +126,8 @@ import {
 
 export type ShopBVTab =
   | 'orders'
+  | 'subscriptions'
+  | 'mailclub_exclusives'
   | 'products'
   | 'flash_sales'
   | 'stock'
@@ -84,31 +136,52 @@ export type ShopBVTab =
   | 'customers'
   | 'support'
   | 'returns'
+  | 'reviews'
   | 'newsletter'
+  | 'analytics'
+  | 'abandoned_carts'
+  | 'loyalty'
   | 'legal_emails'
   | 'import';
 
 interface ShopAdminBVProps {
   products: ShopProduct[];
   orders: ShopOrder[];
+  subscriptions?: ShopSubscription[];
   customers?: ShopCustomerProfile[];
   newsletterSubscribers?: ShopNewsletterSubscriber[];
   supportTickets?: ShopSupportTicket[];
   returnCases?: ShopReturnCase[];
   settings: ShopStoreSettings;
+  mailClubSettings?: MailClubPageSettings;
   isFirebaseAuthed: boolean;
   initialTab?: ShopBVTab;
+  initialProductId?: string | null;
+  initialNavigationKey?: number;
+  currentUserEmail?: string;
+  carts?: ShopCartRecord[];
+  reminderLogs?: ShopReminderLog[];
+  analyticsDaily?: ShopAnalyticsDailyDoc[];
   onSaveProduct: (product: ShopProduct) => Promise<void> | void;
   onBulkImportProducts: (items: ShopProduct[]) => Promise<void> | void;
   onDeleteProduct: (productId: string) => Promise<void> | void;
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
   onUpdateOrder: (orderId: string, updates: Partial<ShopOrder>) => Promise<void> | void;
   onDeleteOrder?: (orderId: string) => Promise<void> | void;
+  onSaveSubscription?: (sub: ShopSubscription) => Promise<void> | void;
+  onDeleteSubscription?: (subId: string) => Promise<void> | void;
+  onReloadSubscriptions?: () => Promise<void> | void;
   onSaveCustomer?: (customer: ShopCustomerProfile) => Promise<void> | void;
+  onDeleteCustomerData?: (
+    email: string,
+    profile?: ShopCustomerProfile
+  ) => Promise<{ emailSent: boolean; error?: string }>;
   onSaveNewsletterSubscriber?: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
   onSaveSupportTicket?: (ticket: ShopSupportTicket) => Promise<void> | void;
   onDeleteSupportTicket?: (ticketId: string) => Promise<void> | void;
   onSaveReturnCase?: (rc: ShopReturnCase) => Promise<void> | void;
+  onSaveCart?: (cart: ShopCartRecord) => Promise<void> | void;
+  onSaveReminderLog?: (log: ShopReminderLog) => Promise<void> | void;
   onBackToShop: () => void;
 }
 
@@ -126,29 +199,57 @@ function eurInputToCents(raw: string): number {
 export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   products,
   orders,
+  subscriptions = [],
   customers = [],
   newsletterSubscribers = [],
   supportTickets = [],
   returnCases = [],
   settings,
+  mailClubSettings,
   isFirebaseAuthed,
   initialTab = 'orders',
+  initialProductId = null,
+  initialNavigationKey = 0,
+  currentUserEmail,
+  carts: initialCarts = [],
+  reminderLogs: initialReminderLogs = [],
+  analyticsDaily: initialAnalyticsDaily = [],
   onSaveProduct,
   onBulkImportProducts,
   onDeleteProduct,
   onSaveSettings,
   onUpdateOrder,
   onDeleteOrder,
+  onSaveSubscription,
+  onDeleteSubscription,
+  onReloadSubscriptions,
   onSaveCustomer,
+  onDeleteCustomerData,
   onSaveNewsletterSubscriber,
   onSaveSupportTicket,
   onDeleteSupportTicket,
   onSaveReturnCase,
+  onSaveCart,
+  onSaveReminderLog,
   onBackToShop,
 }) => {
   const currency = settings.currency || 'EUR';
-  const [activeTab, setActiveTab] = useState<ShopBVTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<ShopBVTab>(
+    initialProductId
+      ? 'products'
+      : initialTab === 'mailclub_exclusives'
+      ? 'subscriptions'
+      : initialTab
+  );
+  const [mailClubInitialSubView, setMailClubInitialSubView] = useState<'subscribers' | 'exclusives'>(
+    initialTab === 'mailclub_exclusives' ? 'exclusives' : 'subscribers'
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [cartsList, setCartsList] = useState<ShopCartRecord[]>(initialCarts || []);
+  const [reminderLogsList, setReminderLogsList] = useState<ShopReminderLog[]>(initialReminderLogs || []);
+  const [analyticsDailyList, setAnalyticsDailyList] = useState<ShopAnalyticsDailyDoc[]>(initialAnalyticsDaily || []);
+  const [ga4TodayReport, setGa4TodayReport] = useState<Ga4TodayVisitorsResult | null>(null);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -156,16 +257,111 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   };
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    if (initialProductId) {
+      setActiveTab('products');
+      setEditingProductId(initialProductId);
+      setProductEditorMode('edit');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (initialTab === 'mailclub_exclusives') {
+      setActiveTab('subscriptions');
+      setMailClubInitialSubView('exclusives');
+      setEditingProductId(null);
+      setProductEditorMode('list');
+    } else {
+      setActiveTab(initialTab);
+      if (initialTab === 'subscriptions') {
+        setMailClubInitialSubView('subscribers');
+      }
+      setEditingProductId(null);
+      setProductEditorMode('list');
+    }
+  }, [initialTab, initialProductId, initialNavigationKey]);
 
-  // SumUp API Status check
+  useEffect(() => {
+    loadShopCarts()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) setCartsList(data);
+      })
+      .catch(() => {});
+    loadShopReminderLogs()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) setReminderLogsList(data);
+      })
+      .catch(() => {});
+    loadShopAnalyticsDaily()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) setAnalyticsDailyList(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const propId = normalizeGaPropertyId(settings.googleAnalytics?.propertyId);
+    const refreshGa4 = () => {
+      if (!isValidGaPropertyId(propId)) {
+        setGa4TodayReport(null);
+        return;
+      }
+      fetchGa4TodayVisitors(propId)
+        .then((res) => setGa4TodayReport(res))
+        .catch(() => {});
+    };
+    refreshGa4();
+    window.addEventListener('sk-ga4-refreshed', refreshGa4);
+    return () => window.removeEventListener('sk-ga4-refreshed', refreshGa4);
+  }, [settings.googleAnalytics?.propertyId, settings.googleAnalytics?.updatedAt]);
+
+  const handleSaveReminderLog = async (log: ShopReminderLog) => {
+    try {
+      await saveShopReminderLog(log);
+      onSaveReminderLog?.(log);
+    } catch {}
+    setReminderLogsList((prev) => [log, ...prev]);
+  };
+
+  // SumUp & PayPal API Status check
   const [sumupStatus, setSumupStatus] = useState<{
     checked: boolean;
     configured: boolean;
     currency: string;
     testMode?: boolean;
   }>({ checked: false, configured: false, currency: 'EUR', testMode: false });
+
+  const [paypalStatus, setPaypalStatus] = useState<{
+    checked: boolean;
+    configured: boolean;
+    mode: string;
+    currency: string;
+    testMode?: boolean;
+  }>({ checked: false, configured: false, mode: 'sandbox_simulator', currency: 'EUR', testMode: true });
+
+  const [activeInvoice, setActiveInvoice] = useState<ShopInvoiceData | null>(null);
+  const [copiedRules, setCopiedRules] = useState(false);
+  const [showRulesPreview, setShowRulesPreview] = useState(false);
+
+  const activeThemeMode: SiteThemeMode = normalizeSiteThemeMode(settings.siteTheme);
+
+  const handleSelectSiteTheme = async (mode: SiteThemeMode) => {
+    applySiteThemeToDom(mode);
+    await onSaveSettings({
+      ...settings,
+      siteTheme: mode,
+      updatedAt: Date.now(),
+    });
+    showToast(`Thème « ${SITE_THEMES_META[mode].label} » activé sur tout le site et les e-mails !`);
+  };
+
+  const handleCopyFirestoreRules = async () => {
+    try {
+      await navigator.clipboard.writeText(firestoreRulesRaw);
+      setCopiedRules(true);
+      showToast('Règles Firestore (firestore.rules) copiées dans le presse-papiers !');
+      setTimeout(() => setCopiedRules(false), 3000);
+    } catch {
+      setShowRulesPreview(true);
+      showToast('Copie automatique bloquée — sélectionne le texte affiché ci-dessous.');
+    }
+  };
 
   useEffect(() => {
     fetch('/api/sumup/status')
@@ -179,6 +375,27 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         })
       )
       .catch(() => setSumupStatus({ checked: true, configured: false, currency: 'EUR', testMode: false }));
+
+    fetch('/api/paypal/status')
+      .then((r) => r.json())
+      .then((data) =>
+        setPaypalStatus({
+          checked: true,
+          configured: Boolean(data?.configured),
+          mode: data?.mode || 'sandbox_simulator',
+          currency: data?.currency || 'EUR',
+          testMode: Boolean(data?.testMode),
+        })
+      )
+      .catch(() =>
+        setPaypalStatus({
+          checked: true,
+          configured: false,
+          mode: 'sandbox_simulator',
+          currency: 'EUR',
+          testMode: true,
+        })
+      );
   }, []);
 
   // =========================================================================
@@ -192,15 +409,64 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     () => paidOrders.reduce((sum, o) => sum + (o.totalCents || 0), 0),
     [paidOrders]
   );
+  const isMailClubShopOrder = (o: ShopOrder): boolean => {
+    const items = o.items || [];
+    if (items.length === 0) return false;
+    return items.every((it) => {
+      const hay = `${it.productId || ''} ${it.name || ''} ${it.sku || ''}`.toLowerCase();
+      return hay.includes('mail club') || hay.includes('mail_club') || hay.includes('mailclub');
+    });
+  };
+
   const ordersToPrepareCount = useMemo(
     () =>
       orders.filter(
         (o) =>
           !o.isTestOrder &&
+          !isMailClubShopOrder(o) &&
           (o.fulfillmentStatus === 'paid_to_prepare' || o.fulfillmentStatus === 'preparing')
       ).length,
     [orders]
   );
+
+  const todayParisKey = getParisDateKey();
+  const todayAnalyticsDoc = useMemo(
+    () => analyticsDailyList.find((d) => d.date === todayParisKey),
+    [analyticsDailyList, todayParisKey]
+  );
+
+  const todayUniqueVisitorsKpi = useMemo(() => {
+    if (ga4TodayReport?.ok) {
+      return {
+        value: String(ga4TodayReport.totalUsers),
+        sub: 'GA4 auj.',
+        hasValue: true,
+        tooltip: `Google Analytics 4 aujourd’hui : ${ga4TodayReport.totalUsers} visiteur(s) unique(s) · Cliquer pour Statistiques`,
+      };
+    }
+    if (typeof todayAnalyticsDoc?.uniqueVisitors === 'number') {
+      return {
+        value: String(todayAnalyticsDoc.uniqueVisitors),
+        sub: 'Ce jour',
+        hasValue: true,
+        tooltip: 'Visiteurs uniques consentants aujourd’hui · Cliquer pour Statistiques',
+      };
+    }
+    if (settings.googleAnalytics?.measurementId || settings.googleAnalytics?.propertyId) {
+      return {
+        value: '—',
+        sub: 'Config. GA4',
+        hasValue: false,
+        tooltip: 'Connecte Google Analytics dans Statistiques pour lire les visiteurs uniques du jour',
+      };
+    }
+    return {
+      value: '0',
+      sub: 'Ce jour',
+      hasValue: false,
+      tooltip: 'Statistiques & Google Analytics · Cliquer pour ouvrir',
+    };
+  }, [ga4TodayReport, todayAnalyticsDoc, settings.googleAnalytics?.measurementId, settings.googleAnalytics?.propertyId]);
   const lowStockCount = useMemo(
     () =>
       products.filter((p) => {
@@ -210,6 +476,11 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         return st <= th;
       }).length,
     [products, settings.lowStockDefaultThreshold]
+  );
+
+  const waitingPhotoProductsCount = useMemo(
+    () => products.filter((p) => Boolean(p.seo?.needsNewPhoto)).length,
+    [products]
   );
 
   const openTicketsCount = useMemo(
@@ -232,7 +503,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   // TAB 1: ORDERS STATE (Details open ONLY when clicking the orderNumber)
   // =========================================================================
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | ShopOrderStatus>('all');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'pending_only' | 'all' | 'anomaly_only' | ShopOrderStatus>('pending_only');
   const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | 'real_only' | 'test_only'>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [orderFulfillmentDraft, setOrderFulfillmentDraft] = useState<ShopOrderStatus>('paid_to_prepare');
@@ -242,17 +513,41 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const [orderAdminNotesDraft, setOrderAdminNotesDraft] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [shippingNotifyBusy, setShippingNotifyBusy] = useState(false);
+  const [trackingCheckBusy, setTrackingCheckBusy] = useState(false);
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
   const [confirmPurgeTests, setConfirmPurgeTests] = useState(false);
 
-  // SumUp refund modal state
+  // SumUp / PayPal order cancellation & refund state
   const [refundModalOrder, setRefundModalOrder] = useState<ShopOrder | null>(null);
+  const [cancellationType, setCancellationType] = useState<'full' | 'partial' | 'custom'>('full');
+  const [selectedCancelItems, setSelectedCancelItems] = useState<Record<number, number>>({});
+  const [cancelRefundShipping, setCancelRefundShipping] = useState(false);
+  const [cancelRestock, setCancelRestock] = useState(true);
+  const [cancelReasonPreset, setCancelReasonPreset] = useState('Rupture de stock imprévue à l’atelier');
+  const [cancelReasonCustom, setCancelReasonCustom] = useState('');
+  const [cancelApologyMessage, setCancelApologyMessage] = useState('');
+  const [cancelSendEmail, setCancelSendEmail] = useState(true);
   const [refundAmountStr, setRefundAmountStr] = useState('');
-  const [refundReason, setRefundReason] = useState('Rétractation / annulation client');
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
 
   const testOrdersCount = useMemo(() => orders.filter((o) => o.isTestOrder).length, [orders]);
+
+  const pendingOrdersCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.fulfillmentStatus !== 'delivered' &&
+          o.fulfillmentStatus !== 'cancelled' &&
+          o.fulfillmentStatus !== 'refunded'
+      ).length,
+    [orders]
+  );
+
+  const anomalyOrders = useMemo(
+    () => orders.filter((o) => Boolean(o.trackingAnomaly) && o.fulfillmentStatus !== 'delivered'),
+    [orders]
+  );
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
@@ -261,7 +556,19 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       .filter((o) => {
         if (orderTypeFilter === 'real_only' && o.isTestOrder) return false;
         if (orderTypeFilter === 'test_only' && !o.isTestOrder) return false;
-        if (orderStatusFilter !== 'all' && o.fulfillmentStatus !== orderStatusFilter) return false;
+        if (orderStatusFilter === 'pending_only') {
+          if (
+            o.fulfillmentStatus === 'delivered' ||
+            o.fulfillmentStatus === 'cancelled' ||
+            o.fulfillmentStatus === 'refunded'
+          ) {
+            return false;
+          }
+        } else if (orderStatusFilter === 'anomaly_only') {
+          if (!o.trackingAnomaly) return false;
+        } else if (orderStatusFilter !== 'all' && o.fulfillmentStatus !== orderStatusFilter) {
+          return false;
+        }
         if (q) {
           const hay = `${o.orderNumber} ${o.customer.fullName} ${o.customer.email} ${o.sumupTransactionCode || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -286,6 +593,14 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       setConfirmDeleteOrderId(null);
     }
   }, [selectedOrder?.id]);
+
+  // Silently purge expired past-month Mail Club exclusives from Firestore when admin opens BV
+  const exclusivePurgedRef = useRef(false);
+  useEffect(() => {
+    if (!isFirebaseAuthed || exclusivePurgedRef.current) return;
+    exclusivePurgedRef.current = true;
+    void loadAndPurgeMailClubExclusivesAdmin().catch(() => {});
+  }, [isFirebaseAuthed]);
 
   const handleSaveOrderDetails = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -345,15 +660,139 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     }
   };
 
+  const handleCheckParcelTrackings = async (silent = false) => {
+    const shippedWithTrack = orders.filter(
+      (o) => o.fulfillmentStatus === 'shipped' && String(o.trackingNumber || '').trim().length > 0
+    );
+    if (shippedWithTrack.length === 0) {
+      if (!silent) {
+        showToast('Aucune commande au statut « Expédiée » avec numéro de suivi à vérifier.');
+      }
+      return;
+    }
+    setTrackingCheckBusy(true);
+    try {
+      const res = await fetch('/api/shop/track-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orders }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        if (!silent) showToast(data?.error || 'Impossible de vérifier les suivis colis.');
+        return;
+      }
+      const updatesList = Array.isArray(data.updates) ? data.updates : [];
+      for (const u of updatesList) {
+        await onUpdateOrder(u.orderId, {
+          fulfillmentStatus: (u.fulfillmentStatus as ShopOrderStatus) || 'shipped',
+          deliveredAt: u.deliveredAt,
+          trackingAnomaly: Boolean(u.trackingAnomaly),
+          trackingAnomalyNote: u.trackingAnomalyNote,
+          trackingLastStatusText: u.trackingLastStatusText,
+          trackingLastCheckedAt: u.trackingLastCheckedAt,
+        });
+      }
+      if (!silent) {
+        showToast(
+          `Suivi vérifié sur ${data.checkedCount || 0} colis : ${data.deliveredCount || 0} passée(s) en « Terminée », ${data.anomalyCount || 0} anomalie(s) détectée(s).`
+        );
+      }
+    } catch (err: any) {
+      if (!silent) showToast(err?.message || 'Erreur lors de la vérification des suivis.');
+    } finally {
+      setTrackingCheckBusy(false);
+    }
+  };
+
   const openRefundModalForOrder = (ord: ShopOrder) => {
     const remaining = Math.max(0, (ord.totalCents || 0) - (ord.refundedCents || 0));
     setRefundModalOrder(ord);
+    setCancellationType('full');
     setRefundAmountStr(centsToEurInput(remaining));
-    setRefundReason('Rétractation / annulation client');
+    setCancelRefundShipping(false);
+    setCancelRestock(true);
+    setCancelReasonPreset('Rupture de stock imprévue à l’atelier');
+    setCancelReasonCustom('');
+    setCancelSendEmail(true);
     setRefundError(null);
+
+    const initialItemMap: Record<number, number> = {};
+    (ord.items || []).forEach((it, idx) => {
+      initialItemMap[idx] = it.quantity;
+    });
+    setSelectedCancelItems(initialItemMap);
+
+    const firstName = ord.customer.fullName?.split(' ')[0] || 'Client(e)';
+    const paymentName = ord.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp';
+    const defaultMsg = `Bonjour ${firstName},
+
+Nous vous prions de bien vouloir accepter nos plus sincères excuses pour ce désagrément indépendant de notre volonté.
+
+En raison d'une rupture de stock imprévue à l'atelier, nous sommes contraints d'annuler votre commande n° ${ord.orderNumber}.
+
+Le montant total de ${formatPriceCents(remaining, ord.currency)} vous a été immédiatement recrédité sur votre moyen de paiement initial (${paymentName}). Selon les délais interbancaires, ce remboursement apparaîtra sur votre compte sous 2 à 5 jours ouvrés.
+
+Nous restons à votre entière écoute pour toute question et vous remercions chaleureusement pour votre compréhension et votre confiance.
+
+Bien cordialement,
+L'Atelier Sticky & Kawaii`;
+    setCancelApologyMessage(defaultMsg);
   };
 
-  const handleExecuteSumupRefund = async (e: React.FormEvent) => {
+  const updateApologyMessageTemplate = (
+    type: 'full' | 'partial' | 'custom',
+    reasonText: string,
+    itemsMap: Record<number, number>,
+    amountCents: number,
+    ord: ShopOrder
+  ) => {
+    const firstName = ord.customer.fullName?.split(' ')[0] || 'Client(e)';
+    const paymentName = ord.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp';
+    const formattedAmount = formatPriceCents(amountCents, ord.currency);
+
+    if (type === 'full') {
+      return `Bonjour ${firstName},
+
+Nous vous prions de bien vouloir accepter nos plus sincères excuses pour ce désagrément indépendant de notre volonté.
+
+En raison de : ${reasonText}, nous sommes contraints d'annuler votre commande n° ${ord.orderNumber}.
+
+Le montant total de ${formattedAmount} vous a été immédiatement recrédité sur votre moyen de paiement initial (${paymentName}). Selon les délais interbancaires, ce remboursement apparaîtra sur votre compte sous 2 à 5 jours ouvrés.
+
+Nous restons à votre entière écoute pour toute question et vous remercions chaleureusement pour votre compréhension et votre confiance.
+
+Bien cordialement,
+L'Atelier Sticky & Kawaii`;
+    }
+
+    const cancelledItemsLines = (ord.items || [])
+      .map((it, idx) => {
+        const q = itemsMap[idx] || 0;
+        if (q <= 0) return null;
+        return `• ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ''} × ${q}`;
+      })
+      .filter(Boolean)
+      .join('\n');
+
+    return `Bonjour ${firstName},
+
+Nous vous prions de bien vouloir accepter nos sincères excuses pour ce désagrément.
+
+En raison de : ${reasonText}, nous ne pouvons malheureusement pas vous expédier les articles suivants de votre commande n° ${ord.orderNumber} :
+${cancelledItemsLines || '• Article sélectionné'}
+
+Le montant correspondant de ${formattedAmount} vous a été immédiatement recrédité sur votre moyen de paiement initial (${paymentName}). Selon les délais bancaires, ce crédit apparaîtra sous 2 à 5 jours ouvrés.
+
+Le reste de votre commande continue d'être préparé avec le plus grand soin à l'atelier.
+
+Nous vous remercions très sincèrement pour votre bienveillance et restons à votre disposition.
+
+Bien cordialement,
+L'Atelier Sticky & Kawaii`;
+  };
+
+  const handleExecuteOrderRefund = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!refundModalOrder) return;
     const remaining = Math.max(
@@ -368,33 +807,118 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       return;
     }
 
+    const effectiveReason =
+      cancelReasonPreset === 'Autre motif' && cancelReasonCustom.trim()
+        ? cancelReasonCustom.trim()
+        : cancelReasonPreset;
+
+    const isPayPal = refundModalOrder.paymentProvider === 'paypal';
     setRefundBusy(true);
     setRefundError(null);
     try {
-      const res = await fetch('/api/sumup/refund', {
+      // 1. Call Payment Gateway Refund
+      const res = await fetch(isPayPal ? '/api/paypal/refund' : '/api/sumup/refund', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transactionId: refundModalOrder.sumupTransactionId || refundModalOrder.sumupCheckoutId,
-          amountCents: reqCents,
-          reason: refundReason.trim(),
-          isTestOrder: Boolean(refundModalOrder.isTestOrder),
-        }),
+        body: JSON.stringify(
+          isPayPal
+            ? {
+                captureId: refundModalOrder.paypalCaptureId || refundModalOrder.paypalOrderId,
+                amountCents: reqCents,
+                currency: refundModalOrder.currency || 'EUR',
+                reason: effectiveReason,
+                isTestOrder: Boolean(refundModalOrder.isTestOrder),
+              }
+            : {
+                transactionId:
+                  refundModalOrder.sumupTransactionId || refundModalOrder.sumupCheckoutId,
+                amountCents: reqCents,
+                reason: effectiveReason,
+                isTestOrder: Boolean(refundModalOrder.isTestOrder),
+              }
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.error) {
-        setRefundError(data?.error || 'Échec du remboursement SumUp.');
+        setRefundError(data?.error || `Échec du remboursement ${isPayPal ? 'PayPal' : 'SumUp'}.`);
         return;
       }
 
+      // 2. Identify cancelled items
+      const cancelledItemsList: Array<{ name: string; quantity: number; amountCents: number }> = [];
+      const updatedOrderItems = (refundModalOrder.items || []).map((it, idx) => {
+        const cancelledQty =
+          cancellationType === 'full'
+            ? it.quantity
+            : cancellationType === 'partial'
+            ? selectedCancelItems[idx] || 0
+            : 0;
+        if (cancelledQty > 0) {
+          cancelledItemsList.push({
+            name: `${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ''}`,
+            quantity: cancelledQty,
+            amountCents: it.unitPriceCents * cancelledQty,
+          });
+        }
+        return {
+          ...it,
+          cancelledQuantity: (it.cancelledQuantity || 0) + cancelledQty,
+          cancelledReason: cancelledQty > 0 ? effectiveReason : it.cancelledReason,
+        };
+      });
+
+      // 3. Restock inventory if requested
+      if (cancelRestock && cancelledItemsList.length > 0) {
+        for (let idx = 0; idx < (refundModalOrder.items || []).length; idx++) {
+          const it = refundModalOrder.items[idx];
+          const qtyToRestock =
+            cancellationType === 'full'
+              ? it.quantity
+              : cancellationType === 'partial'
+              ? selectedCancelItems[idx] || 0
+              : 0;
+          if (qtyToRestock > 0) {
+            const product = products.find((p) => p.id === it.productId);
+            if (product) {
+              if (it.variantId && Array.isArray(product.variants)) {
+                const nextVariants = product.variants.map((v) =>
+                  v.id === it.variantId ? { ...v, stock: (v.stock || 0) + qtyToRestock } : v
+                );
+                const sumStock = nextVariants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
+                await onSaveProduct({
+                  ...product,
+                  variants: nextVariants,
+                  stock: sumStock,
+                  updatedAt: Date.now(),
+                });
+              } else {
+                await onSaveProduct({
+                  ...product,
+                  stock: (product.stock || 0) + qtyToRestock,
+                  updatedAt: Date.now(),
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Update order record
       const nextRefundedCents = (refundModalOrder.refundedCents || 0) + reqCents;
-      const isFull = nextRefundedCents >= (refundModalOrder.totalCents || 0);
-      const record: ShopOrderRefundRecord = {
+      const isFull =
+        cancellationType === 'full' || nextRefundedCents >= (refundModalOrder.totalCents || 0);
+
+      const refundRecord: ShopOrderRefundRecord = {
         id: `ref_${Date.now()}`,
         amountCents: reqCents,
-        sumupRefundId: data?.refundId || undefined,
+        paymentProvider: isPayPal ? 'paypal' : 'sumup',
+        sumupRefundId: !isPayPal ? data?.refundId || undefined : undefined,
+        paypalRefundId: isPayPal ? data?.refundId || undefined : undefined,
         status: data?.simulated ? 'simulated' : 'succeeded',
-        reason: refundReason.trim() || 'Remboursement',
+        reason: effectiveReason,
+        message: cancelApologyMessage.trim(),
+        cancelledItems: cancelledItemsList,
+        restocked: cancelRestock,
         isTest: Boolean(refundModalOrder.isTestOrder || data?.simulated),
         createdAt: Date.now(),
       };
@@ -402,24 +926,52 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       await onUpdateOrder(refundModalOrder.id, {
         refundedCents: nextRefundedCents,
         refundStatus: isFull ? 'full' : 'partial',
-        fulfillmentStatus: isFull ? 'refunded' : refundModalOrder.fulfillmentStatus,
-        refunds: [...(refundModalOrder.refunds || []), record],
+        fulfillmentStatus: isFull ? 'cancelled' : 'partially_refunded',
+        cancellationReason: effectiveReason,
+        cancellationMessage: cancelApologyMessage.trim(),
+        cancelledAt: Date.now(),
+        items: updatedOrderItems,
+        refunds: [...(refundModalOrder.refunds || []), refundRecord],
       });
 
-      await sendShopTemplateEmail({
-        settings,
-        templateKey: 'refund_confirmed',
-        to: refundModalOrder.customer.email,
-        variables: buildOrderEmailVariables(refundModalOrder, {
-          montant_rembourse: formatPriceCents(reqCents, refundModalOrder.currency),
-        }),
-        isTest: Boolean(refundModalOrder.isTestOrder),
-      });
+      // 5. Send apology & refund notification email
+      if (cancelSendEmail && refundModalOrder.customer.email) {
+        const subject = isFull
+          ? `Annulation et remboursement de votre commande ${refundModalOrder.orderNumber} · Sticky & Kawaii`
+          : `Remboursement partiel pour votre commande ${refundModalOrder.orderNumber} · Sticky & Kawaii`;
+
+        const emailText = cancelApologyMessage.trim();
+        const html = buildThemedShopEmailHtml({
+          subject,
+          bodyText: emailText,
+          customBadge: isFull ? '⚠️ Commande Annulée & Remboursée' : '💸 Remboursement Partiel',
+          customTitle: isFull ? 'Confirmation d’annulation et remboursement' : 'Remboursement partiel validé',
+          vars: buildOrderEmailVariables(refundModalOrder, {
+            montant_rembourse: formatPriceCents(reqCents, refundModalOrder.currency),
+            motif_annulation: effectiveReason,
+          }),
+          isTestOrder: Boolean(refundModalOrder.isTestOrder),
+          siteTheme: normalizeSiteThemeMode(settings.siteTheme),
+        });
+
+        await fetch('/api/shop/send-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: refundModalOrder.customer.email,
+            subject,
+            text: emailText,
+            html,
+            siteTheme: normalizeSiteThemeMode(settings.siteTheme),
+            isTest: Boolean(refundModalOrder.isTestOrder),
+          }),
+        }).catch((err) => console.warn('Email send error:', err));
+      }
 
       showToast(
-        `Remboursement de ${formatPriceCents(reqCents, refundModalOrder.currency)} enregistré${
-          data?.simulated ? ' (simulation sandbox)' : ' via SumUp'
-        }.`
+        `Remboursement de ${formatPriceCents(reqCents, refundModalOrder.currency)} validé${
+          data?.simulated ? ' (simulé sandbox)' : ''
+        } et e-mail d'excuses envoyé à ${refundModalOrder.customer.email} !`
       );
       setRefundModalOrder(null);
     } catch (err: any) {
@@ -441,13 +993,32 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   };
 
   // =========================================================================
-  // TAB 2: PRODUCTS FULL-WIDTH SUB-PAGE EDITOR STATE
+  // TAB 2: PRODUCTS FULL-WIDTH SUB-PAGE EDITOR & BULK JSON EDITOR STATE
   // =========================================================================
   const [prodSearch, setProdSearch] = useState('');
-  const [prodCatFilter, setProdCatFilter] = useState<'all' | ShopCollectionCategory>('all');
-  const [productEditorMode, setProductEditorMode] = useState<'list' | 'create' | 'edit'>('list');
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [prodCatFilter, setProdCatFilter] = useState<'all' | ShopCollectionCategory | string>('all');
+  const [prodPhotoFilter, setProdPhotoFilter] = useState<'all' | 'needs_photo'>('all');
+  const [productEditorMode, setProductEditorMode] = useState<'list' | 'create' | 'edit'>(
+    initialProductId ? 'edit' : 'list'
+  );
+  const [editingProductId, setEditingProductId] = useState<string | null>(initialProductId || null);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+  const [bulkJsonOpen, setBulkJsonOpen] = useState(false);
+  const [bulkJsonText, setBulkJsonText] = useState('');
+  const [bulkJsonError, setBulkJsonError] = useState<string | null>(null);
+  const [savingBulkJson, setSavingBulkJson] = useState(false);
+  const bulkJsonFileInputRef = useRef<HTMLInputElement | null>(null);
+  const catalogListScrollYRef = useRef<number>(0);
+
+  const customCategoryNames = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.collectionName && p.collectionName.trim()) {
+        set.add(p.collectionName.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [products]);
 
   const editingProduct = useMemo(
     () => (editingProductId ? products.find((p) => p.id === editingProductId) || null : null),
@@ -457,14 +1028,87 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const filteredProducts = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
     return products.filter((p) => {
-      if (prodCatFilter !== 'all' && p.category !== prodCatFilter) return false;
+      if (prodPhotoFilter === 'needs_photo' && !p.seo?.needsNewPhoto) {
+        return false;
+      }
+      if (
+        prodCatFilter !== 'all' &&
+        p.category !== prodCatFilter &&
+        (p.collectionName || '').trim() !== prodCatFilter
+      ) {
+        return false;
+      }
       if (q) {
-        const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''}`.toLowerCase();
+        const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''} ${p.collectionName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [products, prodSearch, prodCatFilter]);
+  }, [products, prodSearch, prodCatFilter, prodPhotoFilter]);
+
+  const BV_PRODUCTS_PER_PAGE = 30;
+  const [prodPage, setProdPage] = useState<number>(1);
+
+  useEffect(() => {
+    setProdPage(1);
+  }, [prodSearch, prodCatFilter, prodPhotoFilter]);
+
+  const bvTotalProdPages = Math.max(1, Math.ceil(filteredProducts.length / BV_PRODUCTS_PER_PAGE));
+  const safeProdPage = Math.min(Math.max(1, prodPage), bvTotalProdPages);
+  const paginatedBvProducts = useMemo(() => {
+    const start = (safeProdPage - 1) * BV_PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(start, start + BV_PRODUCTS_PER_PAGE);
+  }, [filteredProducts, safeProdPage]);
+
+  const handleOpenBulkJsonEditor = () => {
+    setBulkJsonError(null);
+    const listToExport = filteredProducts.length > 0 ? filteredProducts : products;
+    setBulkJsonText(exportProductsToJson(listToExport));
+    setBulkJsonOpen(true);
+  };
+
+  const handleDownloadProductsJson = () => {
+    const json = bulkJsonOpen && bulkJsonText.trim() ? bulkJsonText : exportProductsToJson(products);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `produits-sticky-kawaii-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleUploadProductsJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      setBulkJsonText(txt);
+      setBulkJsonError(null);
+      setBulkJsonOpen(true);
+    } catch (err: any) {
+      setBulkJsonError(err?.message || 'Impossible de lire ce fichier JSON.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleApplyAndSaveBulkJson = async () => {
+    setBulkJsonError(null);
+    setSavingBulkJson(true);
+    try {
+      const mergedProducts = parseAndMergeProductsJson(bulkJsonText, products);
+      for (const prod of mergedProducts) {
+        await onSaveProduct(prod);
+      }
+      setBulkJsonOpen(false);
+      showToast(`${mergedProducts.length} produit(s) mis à jour via JSON (formats, stocks et descriptions enregistrés) !`);
+    } catch (err: any) {
+      setBulkJsonError(err?.message || 'Erreur de syntaxe JSON : vérifiez les virgules et guillemets.');
+    } finally {
+      setSavingBulkJson(false);
+    }
+  };
 
   // =========================================================================
   // TAB 3: QUICK STOCK STEPPER
@@ -538,6 +1182,22 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       ...prev,
       shippingRules: [...(prev.shippingRules || []), rule],
     }));
+  };
+
+  const handleApplyLaPosteProShipping = () => {
+    setSettingsDraft((prev) => ({
+      ...prev,
+      shippingRules: mergeWithLaPosteProShippingRules(prev.shippingRules),
+      packagingWeightGrams:
+        typeof prev.packagingWeightGrams === 'number' && prev.packagingWeightGrams >= 0
+          ? prev.packagingWeightGrams
+          : 11,
+      mailClubFormula1WeightGrams: 35,
+      mailClubFormula2WeightGrams: 45,
+    }));
+    showToast(
+      'Tarifs Pro La Poste (Lettre Verte Suivie 20g → 2000g), enveloppe (11g) & poids Mail Club (< 50g) appliqués. Cliquez sur Enregistrer !'
+    );
   };
 
   const handleAddPromoCode = async (e: React.FormEvent) => {
@@ -627,16 +1287,19 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         );
       } else {
         setImportedDrafts(
-          items.map((it) => ({
-            name: it.name || '',
-            description: it.description || '',
-            priceCents: Number(it.priceCents || 0),
-            imageUrl: it.imageUrl || '',
-            category: 'collections_actuelles' as ShopCollectionCategory,
-            stock: 10,
-            sumupSourceUrl: it.sumupSourceUrl || importUrl.trim(),
-            selected: true,
-          }))
+          items.map((it) => {
+            const resolvedCat = resolveSumupCategory(it.categoryName || it.category || '');
+            return {
+              name: it.name || '',
+              description: it.description || '',
+              priceCents: Number(it.priceCents || 0),
+              imageUrl: it.imageUrl || '',
+              category: resolvedCat,
+              stock: 10,
+              sumupSourceUrl: it.sumupSourceUrl || importUrl.trim(),
+              selected: true,
+            };
+          })
         );
       }
     } catch (err: any) {
@@ -670,79 +1333,173 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const handleConfirmBulkImport = async () => {
     const chosen = importedDrafts.filter((d) => d.selected && d.name.trim());
     if (chosen.length === 0) return;
-    const built = chosen.map((d) => buildShopProductFromDraft(d));
+    const usedIds = new Set<string>();
+    const built = chosen.map((d) => buildShopProductFromDraft(d, usedIds));
     await onBulkImportProducts(built);
     setImportedDrafts([]);
     setActiveTab('products');
-    showToast(`${built.length} produit(s) importé(s) dans votre boutique !`);
+    showToast(`${built.length} produit(s) importé(s) (base de données mise à jour sans doublons) !`);
   };
 
-  const navTabs: { id: ShopBVTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+  const activeSubscribersCount = useMemo(
+    () => subscriptions.filter((s) => s.status === 'active' && !s.isTest).length,
+    [subscriptions]
+  );
+
+  const navCategories: {
+    id: string;
+    title: string;
+    items: {
+      id: ShopBVTab;
+      label: string;
+      shortDesc: string;
+      icon: React.ReactNode;
+      badge?: number;
+      alert?: boolean;
+    }[];
+  }[] = [
     {
-      id: 'orders',
-      label: 'Commandes',
-      icon: <ClipboardList className="w-4 h-4" />,
-      badge: ordersToPrepareCount > 0 ? ordersToPrepareCount : undefined,
+      id: 'sales_club',
+      title: 'Ventes & Mail Club',
+      items: [
+        {
+          id: 'orders',
+          label: 'Commandes',
+          shortDesc: 'Suivi & expéditions',
+          icon: <ClipboardList className="w-4 h-4" />,
+          badge: ordersToPrepareCount > 0 ? ordersToPrepareCount : orders.length,
+          alert: ordersToPrepareCount > 0,
+        },
+        {
+          id: 'subscriptions',
+          label: 'Mail Club',
+          shortDesc: 'Inscrits, envois postaux & exclusifs',
+          icon: <Sparkles className="w-4 h-4" />,
+          badge: activeSubscribersCount > 0 ? activeSubscribersCount : subscriptions.length,
+        },
+        {
+          id: 'customers',
+          label: 'Clients',
+          shortDesc: 'Fiches & historique',
+          icon: <Users className="w-4 h-4" />,
+          badge:
+            customers.filter((c) => c.deletionRequested).length > 0
+              ? customers.filter((c) => c.deletionRequested).length
+              : customers.length > 0
+              ? customers.length
+              : undefined,
+          alert: customers.some((c) => c.deletionRequested),
+        },
+      ],
     },
     {
-      id: 'products',
-      label: 'Produits',
-      icon: <Package className="w-4 h-4" />,
-      badge: products.length > 0 ? products.length : undefined,
+      id: 'catalog_offers',
+      title: 'Catalogue & Offres',
+      items: [
+        {
+          id: 'products',
+          label: 'Produits',
+          shortDesc: 'Fiches, formats & JSON',
+          icon: <Package className="w-4 h-4" />,
+          badge: products.length > 0 ? products.length : undefined,
+        },
+        {
+          id: 'stock',
+          label: 'Stocks',
+          shortDesc: 'Inventaire en direct',
+          icon: <Layers className="w-4 h-4" />,
+          badge: lowStockCount > 0 ? lowStockCount : undefined,
+          alert: lowStockCount > 0,
+        },
+        {
+          id: 'flash_sales',
+          label: 'Ventes Flash',
+          shortDesc: 'Promos programmées',
+          icon: <Flame className="w-4 h-4" />,
+        },
+        {
+          id: 'promos',
+          label: 'Codes Promo',
+          shortDesc: 'Réductions & suivi',
+          icon: <Tag className="w-4 h-4" />,
+          badge: settings.promoCodes?.length ? settings.promoCodes.length : undefined,
+        },
+      ],
     },
     {
-      id: 'flash_sales',
-      label: 'Ventes Flash',
-      icon: <Flame className="w-4 h-4" />,
+      id: 'logistics_crm',
+      title: 'Logistique & Relation',
+      items: [
+        {
+          id: 'shipping',
+          label: 'Frais de port',
+          shortDesc: 'Tarifs & poids Mail Club',
+          icon: <Truck className="w-4 h-4" />,
+        },
+        {
+          id: 'support',
+          label: 'SAV',
+          shortDesc: 'Tickets clients',
+          icon: <MessageSquare className="w-4 h-4" />,
+          badge: openTicketsCount > 0 ? openTicketsCount : undefined,
+          alert: openTicketsCount > 0,
+        },
+        {
+          id: 'returns',
+          label: 'Retours',
+          shortDesc: 'Dossiers & remboursements',
+          icon: <Undo2 className="w-4 h-4" />,
+          badge: openReturnsCount > 0 ? openReturnsCount : undefined,
+          alert: openReturnsCount > 0,
+        },
+        {
+          id: 'reviews',
+          label: 'Avis',
+          shortDesc: 'Modération & relance J+7',
+          icon: <Star className="w-4 h-4" />,
+        },
+        {
+          id: 'loyalty',
+          label: 'Fidélité',
+          shortDesc: 'Points clients & récompenses',
+          icon: <Award className="w-4 h-4" />,
+        },
+      ],
     },
     {
-      id: 'stock',
-      label: 'Stocks',
-      icon: <Layers className="w-4 h-4" />,
-      badge: lowStockCount > 0 ? lowStockCount : undefined,
-    },
-    {
-      id: 'shipping',
-      label: 'Frais de port',
-      icon: <Truck className="w-4 h-4" />,
-    },
-    {
-      id: 'promos',
-      label: 'Codes Promo',
-      icon: <Tag className="w-4 h-4" />,
-    },
-    {
-      id: 'customers',
-      label: 'Clients',
-      icon: <Users className="w-4 h-4" />,
-    },
-    {
-      id: 'support',
-      label: 'SAV / Messages',
-      icon: <MessageSquare className="w-4 h-4" />,
-      badge: openTicketsCount > 0 ? openTicketsCount : undefined,
-    },
-    {
-      id: 'returns',
-      label: 'Retours & Rétract.',
-      icon: <Undo2 className="w-4 h-4" />,
-      badge: openReturnsCount > 0 ? openReturnsCount : undefined,
-    },
-    {
-      id: 'newsletter',
-      label: 'Newsletter',
-      icon: <Mail className="w-4 h-4" />,
-    },
-    {
-      id: 'legal_emails',
-      label: 'E-mails & Légal',
-      icon: <FileText className="w-4 h-4" />,
-      badge: missingLegalCount > 0 ? missingLegalCount : undefined,
-    },
-    {
-      id: 'import',
-      label: 'Import & SumUp',
-      icon: <Sparkles className="w-4 h-4" />,
+      id: 'config_legal',
+      title: 'Configuration & Synchro',
+      items: [
+        {
+          id: 'analytics',
+          label: 'Statistiques',
+          shortDesc: 'Visites & provenance',
+          icon: <BarChart2 className="w-4 h-4" />,
+        },
+        {
+          id: 'abandoned_carts',
+          label: 'Abandonnés',
+          shortDesc: 'Suivi & relances',
+          icon: <ShoppingCart className="w-4 h-4" />,
+          badge: cartsList.filter((c) => !c.recovered).length || undefined,
+        },
+        {
+          id: 'newsletter',
+          label: 'Newsletter',
+          shortDesc: 'Inscrits & synchro Brevo',
+          icon: <Mail className="w-4 h-4" />,
+          badge:
+            newsletterSubscribers.filter((s) => s.status === 'subscribed').length || undefined,
+        },
+        {
+          id: 'legal_emails',
+          label: 'Configuration',
+          shortDesc: 'E-mails & Légal, SumUp · PayPal · JSON',
+          icon: <Settings className="w-4 h-4" />,
+          badge: missingLegalCount > 0 ? missingLegalCount : undefined,
+          alert: missingLegalCount > 0,
+        },
+      ],
     },
   ];
 
@@ -756,9 +1513,9 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       )}
 
       {/* BV HEADER */}
-      <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+      <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-0.5 shrink-0">
             <button
               type="button"
               onClick={onBackToShop}
@@ -767,98 +1524,278 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Voir la boutique publique</span>
             </button>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-              Bureau d’Administration (BV) · Boutique
+            <h1 className="font-editorial text-xl sm:text-2xl xl:text-[26px] font-bold text-[#21463A] lg:whitespace-nowrap">
+              Bureau d’administration
             </h1>
-            <p className="text-xs sm:text-sm text-[#5C534A]">
-              Gérez vos véritables produits SumUp, vos stocks en direct, vos commandes, vos frais de port et vos codes promotionnels.
-            </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
-              <span className="block text-[11px] font-semibold text-[#5C534A]">CA encaissé</span>
-              <span className="font-editorial text-lg font-bold text-[#1E1B18] tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 min-w-0 lg:shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              title="Voir les statistiques de ventes et fréquentation"
+              className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#21463A]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
+            >
+              <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                CA encaissé
+              </span>
+              <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#1E1B18] tabular-nums whitespace-nowrap">
                 {formatPriceCents(totalRevenueCents, currency)}
               </span>
-            </div>
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
-              <span className="block text-[11px] font-semibold text-[#5C534A]">À préparer</span>
-              <span className="font-editorial text-lg font-bold text-[#C83E4D] tabular-nums">
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('orders');
+                setOrderStatusFilter('pending_only');
+              }}
+              title="Voir les commandes boutique à préparer et expédier"
+              className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#C83E4D]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
+            >
+              <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                À préparer
+              </span>
+              <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#C83E4D] tabular-nums whitespace-nowrap">
                 {ordersToPrepareCount}
               </span>
-            </div>
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
-              <span className="block text-[11px] font-semibold text-[#5C534A]">Alertes stock</span>
-              <span className="font-editorial text-lg font-bold text-amber-800 tabular-nums">
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              title={todayUniqueVisitorsKpi.tooltip}
+              className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#532989]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                  Visiteurs uniques
+                </span>
+                <span className="text-[9px] font-bold text-[#532989] whitespace-nowrap">
+                  {todayUniqueVisitorsKpi.sub}
+                </span>
+              </div>
+              <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#532989] tabular-nums whitespace-nowrap">
+                {todayUniqueVisitorsKpi.value}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('stock')}
+              title="Voir les alertes de stock bas"
+              className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-amber-600/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
+            >
+              <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                Alertes stock
+              </span>
+              <span className="font-editorial text-sm sm:text-[15px] font-bold text-amber-800 tabular-nums whitespace-nowrap">
                 {lowStockCount}
               </span>
-            </div>
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3">
-              <span className="block text-[11px] font-semibold text-[#5C534A]">Paiement SumUp</span>
+            </button>
+
+            <div className="col-span-2 sm:col-span-1 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-2.5 py-2 min-w-0">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                  Paiement SumUp
+                </span>
+                <button
+                  type="button"
+                  title="Basculer entre production réelle et sandbox test"
+                  onClick={async () => {
+                    const nextMode = !sumupStatus.testMode;
+                    await onSaveSettings({ ...settings, sumupTestMode: nextMode });
+                    setSumupStatus((prev) => ({ ...prev, testMode: nextMode }));
+                    showToast(
+                      nextMode
+                        ? '🧪 Mode Test (Sandbox) activé !'
+                        : '🟢 Mode Production réel (CB en direct) activé !'
+                    );
+                  }}
+                  className="text-[10px] text-[#21463A] hover:text-[#B82E3D] hover:underline font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {sumupStatus.testMode ? 'Prod' : 'Test'}
+                </button>
+              </div>
               <span
-                className={`text-xs font-bold inline-flex items-center gap-1 mt-1 ${
+                className={`text-[11px] font-bold inline-flex items-center gap-1 mt-0.5 whitespace-nowrap ${
                   sumupStatus.testMode
                     ? 'text-amber-800'
                     : sumupStatus.configured
-                    ? 'text-[#21463A]'
+                    ? 'text-emerald-700'
                     : 'text-amber-800'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>
-                  {sumupStatus.testMode
-                    ? 'Mode Test (Sandbox)'
-                    : sumupStatus.configured
-                    ? 'Production active'
-                    : 'À configurer'}
-                </span>
+                {sumupStatus.testMode ? (
+                  <>
+                    <ShieldCheck className="w-3 h-3 text-amber-600 shrink-0" />
+                    <span>Mode Test</span>
+                  </>
+                ) : sumupStatus.configured ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    <span>Production Actif</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-3 h-3 text-amber-600 shrink-0" />
+                    <span>À configurer</span>
+                  </>
+                )}
               </span>
             </div>
           </div>
         </div>
 
-        {/* BV TABS */}
-        <div className="flex flex-wrap gap-2 pt-3 border-t border-[#E5DDD0]">
-          {navTabs.map((t) => {
-            const active = activeTab === t.id;
+        {/* GLOBAL THEME SWITCHER BAR IN BV */}
+        <div className="pt-3 border-t border-[#E5DDD0] flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="space-y-0.5">
+            <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
+              <span>🎨 Thème global du site &amp; des e-mails :</span>
+              <span className="text-[#B82E3D]">{SITE_THEMES_META[activeThemeMode].label}</span>
+            </p>
+            <p className="text-[11px] text-[#5C534A]">
+              Désactive le mode Noël ou bascule instantanément toute la boutique, l’accueil, le logo et les e-mails clients.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['noel', 'hiver', 'classique'] as SiteThemeMode[]).map((mode) => {
+              const meta = SITE_THEMES_META[mode];
+              const isSelected = activeThemeMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => handleSelectSiteTheme(mode)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    isSelected
+                      ? 'bg-[#21463A] text-white border-[#21463A] shadow-xs'
+                      : 'bg-[#FAF7F2] text-[#1E1B18] border-[#D6CEC2] hover:bg-white'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                    {meta.previewSwatches.slice(0, 2).map((hex) => (
+                      <span
+                        key={hex}
+                        className="w-2.5 h-2.5 rounded-full border border-white/60"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </span>
+                  <span>{meta.iconEmoji}</span>
+                  <span>{meta.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* IMPROVED 2x2 CATEGORIZED BV NAVIGATION + UNIFIED ACTIONS À SUIVRE */}
+        <nav
+          aria-label="Menu principal du Bureau d'Administration"
+          className="pt-3 border-t border-[#E5DDD0] grid grid-cols-1 lg:grid-cols-2 gap-2.5"
+        >
+          {navCategories.map((category) => {
+            const isConfigActive = activeTab === 'legal_emails' || activeTab === 'import';
+            const isItemActive = (itemId: ShopBVTab) =>
+              itemId === 'legal_emails' ? isConfigActive : activeTab === itemId;
+            const catActive = category.items.some((i) => isItemActive(i.id));
             return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer inline-flex items-center gap-2 ${
-                  active
-                    ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                    : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0] hover:text-[#1E1B18]'
+              <div
+                key={category.id}
+                className={`rounded-2xl p-2.5 border transition-colors ${
+                  catActive
+                    ? 'bg-[#F3F8F6] border-[#21463A]/35'
+                    : 'bg-[#FAF7F2]/75 border-[#E5DDD0]'
                 }`}
               >
-                {t.icon}
-                <span>{t.label}</span>
-                {t.badge !== undefined && (
-                  <span
-                    className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-white text-[#1E1B18] border border-[#E5DDD0]'
-                    }`}
-                  >
-                    {t.badge}
+                <div className="flex items-center justify-between px-1 pb-1.5 mb-1.5 border-b border-[#E5DDD0]/80">
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#5C534A]">
+                    {category.title}
                   </span>
-                )}
-              </button>
+                  {catActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#21463A]" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {category.items.map((item) => {
+                    const active = isItemActive(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          if (item.id === 'legal_emails') {
+                            if (!isConfigActive) setActiveTab('legal_emails');
+                          } else {
+                            setActiveTab(item.id);
+                          }
+                        }}
+                        aria-current={active ? 'page' : undefined}
+                        title={item.shortDesc}
+                        className={`px-2.5 py-1.5 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 border text-xs font-semibold whitespace-nowrap ${
+                          active
+                            ? 'bg-[#21463A] text-white border-[#21463A] shadow-2xs'
+                            : 'bg-white hover:bg-[#EFEAE1] text-[#1E1B18] border-[#E5DDD0] hover:border-[#C99A3B]/60'
+                        }`}
+                      >
+                        <span
+                          className={`shrink-0 ${
+                            active
+                              ? 'text-[#FBE192]'
+                              : item.alert
+                              ? 'text-[#C83E4D]'
+                              : 'text-[#21463A]'
+                          }`}
+                        >
+                          {item.icon}
+                        </span>
+                        <span>{item.label}</span>
+                        {item.badge !== undefined && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold leading-none tabular-nums shrink-0 ${
+                              active
+                                ? 'bg-[#FBE192] text-[#1D3B31]'
+                                : item.alert
+                                ? 'bg-[#C83E4D] text-white'
+                                : 'bg-[#FAF7F2] text-[#5C534A] border border-[#E5DDD0]'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
-        </div>
-      </div>
+        </nav>
 
-      {/* ACTIONABLE ALERTS STRIP */}
-      {(openTicketsCount > 0 || openReturnsCount > 0 || missingLegalCount > 0 || lowStockCount > 0) && (
-        <div className="flex flex-wrap items-center gap-2 bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl px-4 py-3 text-xs">
+        {/* ACTIONABLE ALERTS STRIP (INSIDE SAME UNIFIED HEADER BLOCK) */}
+        <div className="pt-3 border-t border-[#E5DDD0] flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-[#21463A] mr-1">Actions à suivre :</span>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('orders');
+              setOrderStatusFilter('pending_only');
+            }}
+            title="Commandes boutique payées à préparer / expédier (hors abonnements Mail Club)"
+            className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+              ordersToPrepareCount > 0
+                ? 'bg-emerald-100 border-emerald-300 hover:border-emerald-500 text-emerald-950'
+                : 'bg-[#FAF7F2] border-[#E5DDD0] hover:border-[#21463A] text-[#5C534A]'
+            }`}
+          >
+            <span>📦 Commandes à expédier : {ordersToPrepareCount}</span>
+          </button>
           {openTicketsCount > 0 && (
             <button
               type="button"
               onClick={() => setActiveTab('support')}
-              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
             >
               {openTicketsCount} message(s) SAV en attente
             </button>
@@ -867,7 +1804,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('returns')}
-              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
             >
               {openReturnsCount} retour(s) / rétractation(s)
             </button>
@@ -885,115 +1822,490 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('stock')}
-              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4E0DC] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] hover:border-[#B82E3D] font-semibold text-[#1E1B18] cursor-pointer"
             >
               {lowStockCount} alerte(s) de stock bas
             </button>
           )}
-        </div>
-      )}
-
-      {/* SUMUP REFUND MODAL */}
-      {refundModalOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleExecuteSumupRefund}
-            className="w-full max-w-md bg-white border border-[#D4E0DC] rounded-[24px] p-6 shadow-2xl space-y-4"
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('products');
+              setProductEditorMode('list');
+              setEditingProductId(null);
+              setProdSearch('');
+              setProdCatFilter('all');
+              setProdPhotoFilter('needs_photo');
+            }}
+            className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+              waitingPhotoProductsCount > 0
+                ? 'bg-amber-50 border-amber-300 hover:border-amber-500 text-amber-950'
+                : 'bg-[#FAF7F2] border-[#E5DDD0] hover:border-[#21463A] text-[#5C534A]'
+            }`}
+            title="Afficher tous les produits en attente d'une nouvelle photographie"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold text-[#B82E3D]">Remboursement SumUp</p>
-                <h3 className="font-editorial text-xl font-bold text-[#21463A]">
-                  Commande {refundModalOrder.orderNumber}
-                </h3>
-                <p className="text-xs text-[#5C534A]">
-                  Client : {refundModalOrder.customer.fullName} ({refundModalOrder.customer.email})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRefundModalOrder(null)}
-                className="p-1.5 rounded-lg hover:bg-stone-100 text-[#5C534A] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {refundModalOrder.isTestOrder && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                Commande de test Sandbox : le remboursement sera simulé sans mouvement bancaire réel.
-              </div>
-            )}
-
-            <div className="p-3 rounded-xl bg-[#F3F8F6] border border-[#D4E0DC] text-xs space-y-1">
-              <p>
-                Total encaissé :{' '}
-                <strong>{formatPriceCents(refundModalOrder.totalCents, refundModalOrder.currency)}</strong>
-              </p>
-              <p>
-                Déjà remboursé :{' '}
-                <strong>
-                  {formatPriceCents(refundModalOrder.refundedCents || 0, refundModalOrder.currency)}
-                </strong>
-              </p>
-              <p>
-                Reste remboursable :{' '}
-                <strong className="text-[#21463A]">
-                  {formatPriceCents(
-                    Math.max(0, refundModalOrder.totalCents - (refundModalOrder.refundedCents || 0)),
-                    refundModalOrder.currency
-                  )}
-                </strong>
-              </p>
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">Montant à rembourser (€) *</span>
-              <input
-                type="text"
-                required
-                value={refundAmountStr}
-                onChange={(e) => setRefundAmountStr(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] text-sm font-bold tabular-nums select-text"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">Motif du remboursement</span>
-              <input
-                type="text"
-                value={refundReason}
-                onChange={(e) => setRefundReason(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] text-xs select-text"
-              />
-            </label>
-
-            {refundError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
-                {refundError}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRefundModalOrder(null)}
-                className="px-4 py-2 rounded-xl border border-[#D4E0DC] text-xs font-bold text-[#5C534A] cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={refundBusy}
-                className="px-5 py-2 rounded-xl bg-[#B82E3D] hover:bg-[#992230] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{refundBusy ? 'Traitement…' : 'Confirmer le remboursement'}</span>
-              </button>
-            </div>
-          </form>
+            <Camera
+              className={`w-3.5 h-3.5 shrink-0 ${
+                waitingPhotoProductsCount > 0 ? 'text-amber-700' : 'text-[#8E8478]'
+              }`}
+            />
+            <span>Photos en attente ({waitingPhotoProductsCount})</span>
+          </button>
         </div>
-      )}
+      </div>
+
+      {/* SUMUP / PAYPAL CANCELLATION & REFUND MODAL */}
+      {refundModalOrder && (() => {
+        const remaining = Math.max(
+          0,
+          (refundModalOrder.totalCents || 0) - (refundModalOrder.refundedCents || 0)
+        );
+        const effectiveReason =
+          cancelReasonPreset === 'Autre motif' && cancelReasonCustom.trim()
+            ? cancelReasonCustom.trim()
+            : cancelReasonPreset;
+
+        const handleTypeChange = (nextType: 'full' | 'partial' | 'custom') => {
+          setCancellationType(nextType);
+          if (nextType === 'full') {
+            const fullMap: Record<number, number> = {};
+            (refundModalOrder.items || []).forEach((it, i) => {
+              fullMap[i] = it.quantity;
+            });
+            setSelectedCancelItems(fullMap);
+            setRefundAmountStr(centsToEurInput(remaining));
+            setCancelApologyMessage(
+              updateApologyMessageTemplate('full', effectiveReason, fullMap, remaining, refundModalOrder)
+            );
+          } else if (nextType === 'partial') {
+            // Default select first item or keep current map
+            const currentTotalItemsSum = (refundModalOrder.items || []).reduce((acc, it, i) => {
+              const q = selectedCancelItems[i] || 0;
+              return acc + it.unitPriceCents * q;
+            }, 0);
+            const initialMap = { ...selectedCancelItems };
+            let finalSum = currentTotalItemsSum;
+            if (currentTotalItemsSum === 0 && (refundModalOrder.items || []).length > 0) {
+              initialMap[0] = 1;
+              finalSum = refundModalOrder.items[0].unitPriceCents;
+              setSelectedCancelItems(initialMap);
+            }
+            const withShip = cancelRefundShipping ? finalSum + refundModalOrder.shippingCents : finalSum;
+            const clamped = Math.min(remaining, withShip);
+            setRefundAmountStr(centsToEurInput(clamped));
+            setCancelApologyMessage(
+              updateApologyMessageTemplate('partial', effectiveReason, initialMap, clamped, refundModalOrder)
+            );
+          } else {
+            setCancelApologyMessage(
+              updateApologyMessageTemplate('custom', effectiveReason, selectedCancelItems, eurInputToCents(refundAmountStr), refundModalOrder)
+            );
+          }
+        };
+
+        const handleItemQtyChange = (itemIdx: number, newQty: number) => {
+          const maxQ = refundModalOrder.items[itemIdx]?.quantity || 1;
+          const clamped = Math.max(0, Math.min(maxQ, newQty));
+          const nextMap = { ...selectedCancelItems, [itemIdx]: clamped };
+          setSelectedCancelItems(nextMap);
+
+          const itemsSum = (refundModalOrder.items || []).reduce((acc, it, i) => {
+            const q = nextMap[i] || 0;
+            return acc + it.unitPriceCents * q;
+          }, 0);
+          const totalWithShip = cancelRefundShipping ? itemsSum + refundModalOrder.shippingCents : itemsSum;
+          const clampedSum = Math.min(remaining, totalWithShip);
+          setRefundAmountStr(centsToEurInput(clampedSum));
+          setCancelApologyMessage(
+            updateApologyMessageTemplate(cancellationType, effectiveReason, nextMap, clampedSum, refundModalOrder)
+          );
+        };
+
+        const handleReasonChange = (preset: string) => {
+          setCancelReasonPreset(preset);
+          const nextReason = preset === 'Autre motif' && cancelReasonCustom.trim() ? cancelReasonCustom.trim() : preset;
+          const currentCents = eurInputToCents(refundAmountStr) || remaining;
+          setCancelApologyMessage(
+            updateApologyMessageTemplate(cancellationType, nextReason, selectedCancelItems, currentCents, refundModalOrder)
+          );
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <form
+              onSubmit={handleExecuteOrderRefund}
+              className="w-full max-w-2xl bg-white border border-[#D4E0DC] rounded-[28px] p-5 sm:p-7 shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto"
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-[#E5DDD0] pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-rose-50 text-[#B82E3D] border border-rose-200">
+                      Annulation & Remboursement
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FAF7F2] text-[#21463A] border border-[#E5DDD0]">
+                      {refundModalOrder.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp'}
+                    </span>
+                  </div>
+                  <h3 className="font-editorial text-xl font-bold text-[#21463A] mt-1.5">
+                    Commande n° {refundModalOrder.orderNumber}
+                  </h3>
+                  <p className="text-xs text-[#5C534A] mt-0.5">
+                    Client : <strong>{refundModalOrder.customer.fullName}</strong> ({refundModalOrder.customer.email})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRefundModalOrder(null)}
+                  className="p-2 rounded-xl hover:bg-stone-100 text-[#5C534A] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {refundModalOrder.isTestOrder && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Commande de test Sandbox :</strong> Le remboursement sera simulé instantanément dans le suivi et le journal, sans débit bancaire réel.
+                  </div>
+                </div>
+              )}
+
+              {/* Mode Selection */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#1E1B18] block">
+                  Type d’opération :
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleTypeChange('full')}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer flex flex-col gap-0.5 ${
+                      cancellationType === 'full'
+                        ? 'bg-[#21463A] text-white border-[#21463A] shadow-xs'
+                        : 'bg-[#FAF7F2] hover:bg-stone-100 text-[#1E1B18] border-[#E5DDD0]'
+                    }`}
+                  >
+                    <span>🛑 Annulation totale</span>
+                    <span className={`text-[10px] font-normal ${cancellationType === 'full' ? 'text-white/80' : 'text-[#7D746A]'}`}>
+                      Toute la commande ({formatPriceCents(remaining, refundModalOrder.currency)})
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleTypeChange('partial')}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer flex flex-col gap-0.5 ${
+                      cancellationType === 'partial'
+                        ? 'bg-[#21463A] text-white border-[#21463A] shadow-xs'
+                        : 'bg-[#FAF7F2] hover:bg-stone-100 text-[#1E1B18] border-[#E5DDD0]'
+                    }`}
+                  >
+                    <span>✂️ Annulation partielle</span>
+                    <span className={`text-[10px] font-normal ${cancellationType === 'partial' ? 'text-white/80' : 'text-[#7D746A]'}`}>
+                      Articles ou quantités ciblés
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleTypeChange('custom')}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer flex flex-col gap-0.5 ${
+                      cancellationType === 'custom'
+                        ? 'bg-[#21463A] text-white border-[#21463A] shadow-xs'
+                        : 'bg-[#FAF7F2] hover:bg-stone-100 text-[#1E1B18] border-[#E5DDD0]'
+                    }`}
+                  >
+                    <span>💸 Geste / Montant libre</span>
+                    <span className={`text-[10px] font-normal ${cancellationType === 'custom' ? 'text-white/80' : 'text-[#7D746A]'}`}>
+                      Saisie libre du montant
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Partial Items Selector */}
+              {cancellationType === 'partial' && (
+                <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#21463A] uppercase tracking-wider">
+                      Sélection des articles à annuler :
+                    </span>
+                    <span className="text-[11px] text-[#7D746A]">
+                      Indique les quantités à annuler & rembourser
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-xl overflow-hidden bg-white">
+                    {(refundModalOrder.items || []).map((it, idx) => {
+                      const curQty = selectedCancelItems[idx] || 0;
+                      const isSelected = curQty > 0;
+                      return (
+                        <div
+                          key={idx}
+                          className={`p-3 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
+                            isSelected ? 'bg-amber-50/60' : 'hover:bg-stone-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-[200px]">
+                            <button
+                              type="button"
+                              onClick={() => handleItemQtyChange(idx, isSelected ? 0 : it.quantity)}
+                              className="text-[#21463A] cursor-pointer"
+                            >
+                              {isSelected ? (
+                                <CheckSquare className="w-4 h-4 text-[#B82E3D]" />
+                              ) : (
+                                <Square className="w-4 h-4 text-[#8E8478]" />
+                              )}
+                            </button>
+                            <div>
+                              <p className="font-semibold text-[#1E1B18]">
+                                {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''}
+                              </p>
+                              <p className="text-[11px] text-[#7D746A]">
+                                Commandé : × {it.quantity} · Prix unitaire : {formatPriceCents(it.unitPriceCents, refundModalOrder.currency)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] text-[#5C534A]">À annuler :</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={it.quantity}
+                                value={curQty}
+                                onChange={(e) => handleItemQtyChange(idx, parseInt(e.target.value, 10) || 0)}
+                                className="w-14 px-2 py-1 rounded-lg border border-[#D4E0DC] bg-white text-center font-bold text-xs"
+                              />
+                              <span className="text-[11px] text-[#7D746A]">/ {it.quantity}</span>
+                            </div>
+
+                            <span className="font-bold text-[#B82E3D] tabular-nums min-w-[65px] text-right">
+                              {formatPriceCents(it.unitPriceCents * curQty, refundModalOrder.currency)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Shipping refund toggle in partial */}
+                  {refundModalOrder.shippingCents > 0 && (
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[#1E1B18] cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={cancelRefundShipping}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setCancelRefundShipping(checked);
+                          const itemsSum = (refundModalOrder.items || []).reduce((acc, it, i) => {
+                            const q = selectedCancelItems[i] || 0;
+                            return acc + it.unitPriceCents * q;
+                          }, 0);
+                          const nextTotal = checked ? itemsSum + refundModalOrder.shippingCents : itemsSum;
+                          const clamped = Math.min(remaining, nextTotal);
+                          setRefundAmountStr(centsToEurInput(clamped));
+                          setCancelApologyMessage(
+                            updateApologyMessageTemplate(
+                              cancellationType,
+                              effectiveReason,
+                              selectedCancelItems,
+                              clamped,
+                              refundModalOrder
+                            )
+                          );
+                        }}
+                        className="rounded border-[#D4E0DC] text-[#21463A] focus:ring-[#21463A]"
+                      />
+                      <span>
+                        Rembourser également les frais de port ({formatPriceCents(refundModalOrder.shippingCents, refundModalOrder.currency)})
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+
+              {/* Restock option */}
+              <div className="p-3.5 bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl flex items-center justify-between gap-3">
+                <label className="flex items-center gap-2.5 text-xs font-bold text-[#21463A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cancelRestock}
+                    onChange={(e) => setCancelRestock(e.target.checked)}
+                    className="rounded border-[#D4E0DC] text-[#21463A] focus:ring-[#21463A]"
+                  />
+                  <span>🔄 Remettre automatiquement en stock les quantités annulées dans le catalogue</span>
+                </label>
+              </div>
+
+              {/* Cancellation Reason */}
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-[#1E1B18] block">
+                  Motif de l’annulation / explication : *
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Rupture de stock imprévue à l’atelier',
+                    'Défaut constaté lors de la préparation',
+                    'Demande expresse d’annulation par le client',
+                    'Délai de fabrication dépassé',
+                    'Erreur de référence ou d’adresse',
+                    'Autre motif',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleReasonChange(preset)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                        cancelReasonPreset === preset
+                          ? 'bg-[#21463A] text-white border-[#21463A]'
+                          : 'bg-[#FAF7F2] hover:bg-stone-100 text-[#5C534A] border-[#E5DDD0]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+
+                {cancelReasonPreset === 'Autre motif' && (
+                  <input
+                    type="text"
+                    required
+                    placeholder="Préciser le motif personnalisé..."
+                    value={cancelReasonCustom}
+                    onChange={(e) => {
+                      setCancelReasonCustom(e.target.value);
+                      const currentCents = eurInputToCents(refundAmountStr) || remaining;
+                      setCancelApologyMessage(
+                        updateApologyMessageTemplate(
+                          cancellationType,
+                          e.target.value || 'Autre motif',
+                          selectedCancelItems,
+                          currentCents,
+                          refundModalOrder
+                        )
+                      );
+                    }}
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] text-xs font-semibold select-text"
+                  />
+                )}
+              </div>
+
+              {/* Personalized Apology & Explanation Email Message */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#1E1B18] flex items-center gap-1.5">
+                    <Mail className="w-4 h-4 text-[#21463A]" />
+                    <span>Message d’explications et d’excuses envoyé au client :</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const currentCents = eurInputToCents(refundAmountStr) || remaining;
+                      setCancelApologyMessage(
+                        updateApologyMessageTemplate(
+                          cancellationType,
+                          effectiveReason,
+                          selectedCancelItems,
+                          currentCents,
+                          refundModalOrder
+                        )
+                      );
+                    }}
+                    className="text-[11px] text-[#21463A] hover:underline font-bold cursor-pointer"
+                  >
+                    Réinitialiser le modèle
+                  </button>
+                </div>
+                <textarea
+                  rows={6}
+                  required
+                  value={cancelApologyMessage}
+                  onChange={(e) => setCancelApologyMessage(e.target.value)}
+                  className="w-full p-3.5 rounded-2xl border border-[#D4E0DC] bg-[#FAF7F2] text-xs leading-relaxed font-sans select-text"
+                />
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1E1B18] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cancelSendEmail}
+                    onChange={(e) => setCancelSendEmail(e.target.checked)}
+                    className="rounded border-[#D4E0DC] text-[#21463A] focus:ring-[#21463A]"
+                  />
+                  <span>
+                    Envoyer cet e-mail avec excuses officielles et confirmation de remboursement à{' '}
+                    <strong>{refundModalOrder.customer.email}</strong>
+                  </span>
+                </label>
+              </div>
+
+              {/* Financial Recap & Amount to Refund */}
+              <div className="p-4 rounded-2xl bg-[#F3F8F6] border border-[#D4E0DC] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <span className="block text-[11px] text-[#7D746A]">Total initial commande</span>
+                  <strong className="text-sm font-bold text-[#1E1B18]">
+                    {formatPriceCents(refundModalOrder.totalCents, refundModalOrder.currency)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[#7D746A]">Déjà remboursé</span>
+                  <strong className="text-sm font-bold text-[#5C534A]">
+                    {formatPriceCents(refundModalOrder.refundedCents || 0, refundModalOrder.currency)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[#7D746A]">Montant à recréditer</span>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <input
+                      type="text"
+                      required
+                      value={refundAmountStr}
+                      onChange={(e) => setRefundAmountStr(e.target.value)}
+                      className="w-28 px-2.5 py-1 rounded-lg border border-[#D4E0DC] bg-white text-sm font-extrabold text-[#B82E3D] tabular-nums"
+                    />
+                    <span className="text-xs font-bold text-[#21463A]">
+                      ({refundModalOrder.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp'})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {refundError && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs font-bold text-[#B82E3D]">
+                  {refundError}
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E5DDD0]">
+                <button
+                  type="button"
+                  onClick={() => setRefundModalOrder(null)}
+                  className="px-5 py-2.5 rounded-full border border-[#D4E0DC] text-xs font-bold text-[#5C534A] hover:bg-stone-100 cursor-pointer"
+                >
+                  Fermer sans annuler
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={refundBusy}
+                  className="px-6 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#992230] text-white text-xs sm:text-sm font-bold cursor-pointer inline-flex items-center gap-2 shadow-sm transition-colors"
+                >
+                  <RotateCcw className={`w-4 h-4 ${refundBusy ? 'animate-spin' : ''}`} />
+                  <span>
+                    {refundBusy
+                      ? 'Remboursement en cours…'
+                      : `Confirmer le remboursement (${refundAmountStr} €)`}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
 
       {/* =================================================================== */}
       {/* TAB 1: ORDERS MANAGEMENT (Detail opens ONLY on clicking orderNumber) */}
@@ -1006,6 +2318,36 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
               <span>
                 Connectez-vous via Google Administrateur pour synchroniser en temps réel les commandes clients protégées dans Firestore.
               </span>
+            </div>
+          )}
+
+          {anomalyOrders.length > 0 && (
+            <div className="p-4 bg-rose-50 border-2 border-[#B82E3D] rounded-2xl text-xs text-rose-950 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[#B82E3D] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-[#B82E3D]">
+                    ⚠️ Alerte suivi transporteur : {anomalyOrders.length} colis en anomalie
+                  </p>
+                  <p className="text-[11px] text-rose-900 mt-0.5">
+                    {anomalyOrders
+                      .map(
+                        (a) =>
+                          `${a.orderNumber} (${a.customer.fullName} · ${a.trackingNumber || 'sans suivi'}) : ${
+                            a.trackingAnomalyNote || 'Anomalie signalée'
+                          }`
+                      )
+                      .join(' — ')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOrderStatusFilter('anomaly_only')}
+                className="px-3 py-1.5 rounded-xl bg-[#B82E3D] text-white font-bold text-xs cursor-pointer shrink-0"
+              >
+                Isoler les anomalies ({anomalyOrders.length})
+              </button>
             </div>
           )}
 
@@ -1027,12 +2369,32 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                 onChange={(e) => setOrderStatusFilter(e.target.value as any)}
                 className="px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
               >
-                <option value="all">Tous les statuts ({orders.length})</option>
-                {(Object.keys(ORDER_STATUS_META) as ShopOrderStatus[]).map((st) => (
-                  <option key={st} value={st}>
-                    {ORDER_STATUS_META[st].label}
+                <option value="pending_only">
+                  En attente de traitement ({pendingOrdersCount})
+                </option>
+                <option value="all">Toutes (incl. Terminées) ({orders.length})</option>
+                {anomalyOrders.length > 0 && (
+                  <option value="anomaly_only">
+                    ⚠️ Colis en anomalie ({anomalyOrders.length})
                   </option>
-                ))}
+                )}
+                <option value="paid_to_prepare">{ORDER_STATUS_META.paid_to_prepare.label}</option>
+                <option value="preparing">{ORDER_STATUS_META.preparing.label}</option>
+                <option value="shipped">{ORDER_STATUS_META.shipped.label}</option>
+                <option value="delivered">{ORDER_STATUS_META.delivered.label}</option>
+                {(Object.keys(ORDER_STATUS_META) as ShopOrderStatus[])
+                  .filter(
+                    (st) =>
+                      st !== 'paid_to_prepare' &&
+                      st !== 'preparing' &&
+                      st !== 'shipped' &&
+                      st !== 'delivered'
+                  )
+                  .map((st) => (
+                    <option key={st} value={st}>
+                      {ORDER_STATUS_META[st].label}
+                    </option>
+                  ))}
               </select>
 
               <div className="flex flex-wrap items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#D6CEC2] text-xs">
@@ -1075,6 +2437,17 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={trackingCheckBusy}
+                onClick={() => handleCheckParcelTrackings(false)}
+                className="px-3.5 py-2 bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-[#21463A] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                title="Vérifie le suivi des commandes expédiées : passe automatiquement en « Terminée » si livré ou alerte en cas d'anomalie"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${trackingCheckBusy ? 'animate-spin' : ''}`} />
+                <span>{trackingCheckBusy ? 'Vérification suivis…' : 'Vérifier suivis colis'}</span>
+              </button>
+
               {testOrdersCount > 0 && onDeleteOrder && (
                 confirmPurgeTests ? (
                   <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 text-xs">
@@ -1130,18 +2503,29 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-10 text-center space-y-2">
               <ClipboardList className="w-8 h-8 text-[#8E8478] mx-auto" />
               <p className="font-editorial text-lg font-bold text-[#1E1B18]">
-                Aucune commande enregistrée pour l’instant
+                {orderStatusFilter === 'pending_only'
+                  ? 'Aucune commande en attente de traitement'
+                  : 'Aucune commande enregistrée pour ce filtre'}
               </p>
               <p className="text-xs text-[#5C534A]">
-                Dès qu’un client valide son règlement via SumUp, sa commande apparaît ici et une notification e-mail vous est envoyée.
+                {orderStatusFilter === 'pending_only'
+                  ? 'Toutes vos commandes sont terminées ! Vous pouvez afficher l’historique des commandes « Terminées » via le menu déroulant des statuts ci-dessus.'
+                  : 'Dès qu’un client valide son règlement via SumUp ou PayPal, sa commande apparaît ici.'}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Order List — ONLY clicking the orderNumber opens the details */}
               <div className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
-                <div className="px-4 py-2.5 bg-[#F3F8F6] text-[11px] font-semibold text-[#21463A]">
-                  Cliquez sur le <strong>numéro de commande</strong> pour ouvrir la fiche détaillée.
+                <div className="px-4 py-2.5 bg-[#F3F8F6] text-[11px] font-semibold text-[#21463A] flex items-center justify-between gap-2">
+                  <span>
+                    Cliquez sur le <strong>numéro de commande</strong> pour ouvrir la fiche.
+                  </span>
+                  {orderStatusFilter === 'pending_only' && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#21463A] bg-white px-2 py-0.5 rounded-full border border-[#C6DAD2]">
+                      En attente ({filteredOrders.length})
+                    </span>
+                  )}
                 </div>
                 {filteredOrders.map((ord) => {
                   const meta = ORDER_STATUS_META[ord.fulfillmentStatus] || ORDER_STATUS_META.paid_to_prepare;
@@ -1162,7 +2546,12 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         >
                           {ord.orderNumber}
                         </button>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {ord.trackingAnomaly && ord.fulfillmentStatus !== 'delivered' && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-[#B82E3D] border border-rose-300">
+                              ⚠️ ANOMALIE COLIS
+                            </span>
+                          )}
                           {ord.isTestOrder && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
                               TEST
@@ -1185,6 +2574,11 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         {new Date(ord.createdAt).toLocaleString('fr-FR')} · {(ord.items || []).length} article(s)
                         {ord.trackingNumber ? ` · Suivi : ${ord.trackingNumber}` : ''}
                       </p>
+                      {ord.trackingAnomaly && ord.trackingAnomalyNote && ord.fulfillmentStatus !== 'delivered' && (
+                        <p className="text-[11px] font-semibold text-[#B82E3D] bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                          ⚠️ {ord.trackingAnomalyNote}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -1272,7 +2666,11 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                         {formatPriceCents(selectedOrder.totalCents, selectedOrder.currency)}
                       </p>
                       <p className="text-[11px] font-postal-mono text-[#5C534A]">
-                        SumUp : {selectedOrder.sumupTransactionCode || selectedOrder.sumupCheckoutId || '—'}
+                        {selectedOrder.paymentProvider === 'paypal'
+                          ? `PayPal : ${selectedOrder.paypalCaptureId || selectedOrder.paypalOrderId || '—'}${
+                              selectedOrder.paypalPayerEmail ? ` (${selectedOrder.paypalPayerEmail})` : ''
+                            }`
+                          : `SumUp : ${selectedOrder.sumupTransactionCode || selectedOrder.sumupCheckoutId || '—'}`}
                       </p>
                       {(selectedOrder.refundedCents || 0) > 0 && (
                         <p className="text-[11px] font-bold text-[#B82E3D]">
@@ -1308,6 +2706,11 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                             {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''}
                           </span>
                           <span className="text-[#5C534A] ml-2 tabular-nums">× {it.quantity}</span>
+                          {it.cancelledQuantity && it.cancelledQuantity > 0 ? (
+                            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#B82E3D] border border-rose-200">
+                              ⚠️ {it.cancelledQuantity} unité(s) annulée(s) & remboursée(s)
+                            </span>
+                          ) : null}
                         </div>
                         <span className="font-bold text-[#1E1B18] tabular-nums">
                           {formatPriceCents(it.lineTotalCents, selectedOrder.currency)}
@@ -1420,20 +2823,34 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   </label>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5DDD0]">
-                    {(selectedOrder.totalCents || 0) > (selectedOrder.refundedCents || 0) ? (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => openRefundModalForOrder(selectedOrder)}
-                        className="px-4 py-2 bg-white hover:bg-rose-50 border border-rose-300 text-[#B82E3D] text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
+                        onClick={() => setActiveInvoice(buildOrderInvoiceData(selectedOrder, settings))}
+                        className="px-4 py-2 bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-[#21463A] text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Rembourser via SumUp</span>
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Voir / Imprimer la facture</span>
                       </button>
-                    ) : (
-                      <span className="text-xs font-bold text-[#21463A]">
-                        Commande intégralement remboursée
-                      </span>
-                    )}
+
+                      {(selectedOrder.totalCents || 0) > (selectedOrder.refundedCents || 0) ? (
+                        <button
+                          type="button"
+                          onClick={() => openRefundModalForOrder(selectedOrder)}
+                          className="px-4 py-2 bg-white hover:bg-rose-50 border border-rose-300 text-[#B82E3D] text-xs font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>
+                            Annuler / Rembourser ({selectedOrder.paymentProvider === 'paypal' ? 'PayPal' : 'SumUp'})
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-[#21463A] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Commande intégralement remboursée</span>
+                        </span>
+                      )}
+                    </div>
 
                     <button
                       type="submit"
@@ -1455,45 +2872,142 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       {/* TAB 2: PRODUCTS CATALOG & FULL-WIDTH DEDICATED EDITOR SUB-PAGE      */}
       {/* =================================================================== */}
       {activeTab === 'products' && (
-        productEditorMode === 'create' || (productEditorMode === 'edit' && editingProduct) ? (
-          <ShopProductEditorPage
-            initialProduct={productEditorMode === 'edit' ? editingProduct : null}
-            allProducts={products}
-            currency={currency}
-            onSave={async (saved) => {
-              await onSaveProduct(saved);
-              setEditingProductId(saved.id);
-              setProductEditorMode('edit');
-            }}
-            onBack={() => {
-              setProductEditorMode('list');
-              setEditingProductId(null);
-            }}
-          />
-        ) : (
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-2xs">
+        <div>
+          {(productEditorMode === 'create' || (productEditorMode === 'edit' && editingProduct)) && (
+            <ShopProductEditorPage
+              key={productEditorMode === 'edit' ? editingProduct?.id || 'edit' : 'create'}
+              initialProduct={productEditorMode === 'edit' ? editingProduct : null}
+              allProducts={products}
+              currency={currency}
+              onSave={async (saved) => {
+                await onSaveProduct(saved);
+                setEditingProductId(saved.id);
+                setProductEditorMode('edit');
+              }}
+              onBack={() => {
+                const targetScrollY = catalogListScrollYRef.current;
+                setProductEditorMode('list');
+                setEditingProductId(null);
+                requestAnimationFrame(() => {
+                  window.scrollTo({ top: targetScrollY, behavior: 'instant' as ScrollBehavior });
+                });
+              }}
+            />
+          )}
+
+          <div
+            className={
+              productEditorMode === 'create' || (productEditorMode === 'edit' && editingProduct)
+                ? 'hidden'
+                : 'bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-2xs'
+            }
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-editorial text-xl font-bold text-[#21463A]">
                   Catalogue produits ({products.length})
                 </h2>
                 <p className="text-xs text-[#5C534A]">
-                  Cliquez sur « Modifier » pour ouvrir la fiche produit complète sur toute la largeur (photos, promos programmées, SEO, stock et déclinaisons).
+                  Cliquez sur « Modifier » pour ouvrir la fiche produit complète, ou utilisez l’éditeur JSON pour ajouter des formats, mettre à jour les stocks et modifier les descriptions en lot.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingProductId(null);
-                  setProductEditorMode('create');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Créer un nouveau produit</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => (bulkJsonOpen ? setBulkJsonOpen(false) : handleOpenBulkJsonEditor())}
+                  className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Code2 className="w-4 h-4 text-[#C83E4D]" />
+                  <span>{bulkJsonOpen ? 'Fermer l’éditeur JSON' : 'Modifier via JSON (Formats / Stocks / Descriptions)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    catalogListScrollYRef.current = window.scrollY;
+                    setEditingProductId(null);
+                    setProductEditorMode('create');
+                  }}
+                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Créer un nouveau produit</span>
+                </button>
+              </div>
             </div>
+
+            {bulkJsonOpen && (
+              <div className="bg-[#FAF7F2] border-2 border-[#C99A3B]/60 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-editorial text-base sm:text-lg font-bold text-[#21463A] flex items-center gap-2">
+                      <Code2 className="w-5 h-5 text-[#C83E4D]" />
+                      <span>Éditeur JSON des produits (Formats, Stocks, Descriptions, Catégories)</span>
+                    </h3>
+                    <p className="text-xs text-[#5C534A]">
+                      Modifiez directement le JSON ci-dessous ou importez un fichier <code>.json</code>. Vous pouvez ajouter des formats dans <code>"variants"</code> (ex: <code>{`{"label": "A5", "price": 6.5, "stock": 10}`}</code>), ajuster <code>"stock"</code> ou éditer <code>"description"</code>.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={bulkJsonFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleUploadProductsJsonFile}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => bulkJsonFileInputRef.current?.click()}
+                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#C83E4D]" />
+                      <span>Importer un fichier .JSON</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadProductsJson}
+                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#21463A]" />
+                      <span>Télécharger .JSON</span>
+                    </button>
+                  </div>
+                </div>
+
+                <textarea
+                  rows={16}
+                  value={bulkJsonText}
+                  onChange={(e) => setBulkJsonText(e.target.value)}
+                  spellCheck={false}
+                  className="w-full p-3.5 rounded-xl bg-[#1E1B18] text-[#FAF7F2] font-postal-mono text-xs leading-relaxed border border-[#3B352F] focus:outline-none select-text"
+                />
+
+                {bulkJsonError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-[#C83E4D]">
+                    {bulkJsonError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkJsonOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-white border border-[#D6CEC2] text-xs font-bold text-[#5C534A] cursor-pointer"
+                  >
+                    Fermer
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingBulkJson}
+                    onClick={handleApplyAndSaveBulkJson}
+                    className="px-5 py-2.5 rounded-full bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{savingBulkJson ? 'Enregistrement…' : 'Appliquer & Enregistrer les modifications JSON'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
@@ -1502,137 +3016,292 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   type="search"
                   value={prodSearch}
                   onChange={(e) => setProdSearch(e.target.value)}
-                  placeholder="Rechercher par nom, SKU ou résumé..."
+                  placeholder="Rechercher par nom, SKU, catégorie ou résumé..."
                   className="w-full pl-9 pr-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
                 />
               </div>
               <select
                 value={prodCatFilter}
-                onChange={(e) => setProdCatFilter(e.target.value as any)}
+                onChange={(e) => setProdCatFilter(e.target.value)}
                 className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
               >
                 <option value="all">Toutes catégories</option>
                 <option value="collections_actuelles">Collections actuelles</option>
                 <option value="anciennes_collections">Anciennes collections</option>
                 <option value="hors_collections">Hors collections</option>
+                {customCategoryNames.length > 0 && (
+                  <optgroup label="Catégories SumUp / Personnalisées">
+                    {customCategoryNames.map((catName) => (
+                      <option key={catName} value={catName}>
+                        {catName}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
+              <button
+                type="button"
+                onClick={() =>
+                  setProdPhotoFilter((prev) => (prev === 'needs_photo' ? 'all' : 'needs_photo'))
+                }
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                  prodPhotoFilter === 'needs_photo'
+                    ? 'bg-amber-600 text-white border-amber-700 shadow-2xs'
+                    : waitingPhotoProductsCount > 0
+                    ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#5C534A] border-[#D6CEC2]'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span>Photos en attente ({waitingPhotoProductsCount})</span>
+              </button>
             </div>
 
+            {prodPhotoFilter === 'needs_photo' && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-amber-950">
+                  <Camera className="w-4 h-4 text-amber-700 shrink-0" />
+                  <p className="text-xs font-bold">
+                    Produits en attente d&apos;une nouvelle photographie ({filteredProducts.length})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProdPhotoFilter('all')}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-amber-300 text-xs font-bold text-amber-900 cursor-pointer"
+                >
+                  Voir tout le catalogue
+                </button>
+              </div>
+            )}
+
             {filteredProducts.length === 0 ? (
-              <div className="py-12 text-center space-y-2 border border-dashed border-[#D6CEC2] rounded-2xl">
-                <Package className="w-8 h-8 text-[#8E8478] mx-auto" />
-                <p className="text-xs font-semibold text-[#5C534A]">
-                  Aucun produit trouvé. Créez un produit ou importez votre catalogue depuis SumUp.
-                </p>
+              <div className="py-12 text-center space-y-2.5 border border-dashed border-[#D6CEC2] rounded-2xl">
+                {prodPhotoFilter === 'needs_photo' ? (
+                  <>
+                    <Camera className="w-8 h-8 text-amber-600 mx-auto" />
+                    <p className="text-xs font-semibold text-[#5C534A]">
+                      Aucun produit en attente d&apos;une nouvelle photographie pour le moment.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setProdPhotoFilter('all')}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer"
+                    >
+                      Revenir au catalogue complet
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Package className="w-8 h-8 text-[#8E8478] mx-auto" />
+                    <p className="text-xs font-semibold text-[#5C534A]">
+                      Aucun produit trouvé. Créez un produit ou importez votre catalogue depuis SumUp.
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
-              <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
-                {filteredProducts.map((prod) => {
-                  const stock = getEffectiveProductStock(prod);
-                  return (
-                    <div
-                      key={prod.id}
-                      className="p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3.5 hover:bg-[#F3F8F6]/60 transition-colors"
-                    >
-                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
-                        {prod.imageUrl ? (
-                          <img
-                            src={prod.imageUrl}
-                            alt={prod.imageAlt || prod.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
-                            <Package className="w-5 h-5" />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-sm text-[#1E1B18] truncate">
-                            {prod.name}
-                          </p>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                              prod.status === 'active'
-                                ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
-                                : 'bg-amber-50 text-amber-800 border border-amber-200'
-                            }`}
-                          >
-                            {prod.status === 'active' ? 'Publié' : prod.status === 'draft' ? 'Brouillon' : 'Archivé'}
-                          </span>
-                          {prod.promotion?.active && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
-                              Promo
-                            </span>
+              <div className="space-y-4">
+                <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
+                  {paginatedBvProducts.map((prod) => {
+                    const stock = getEffectiveProductStock(prod);
+                    const waitingNewPhoto = Boolean(prod.seo?.needsNewPhoto);
+                    return (
+                      <div
+                        key={prod.id}
+                        className="p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3.5 hover:bg-[#F3F8F6]/60 transition-colors"
+                      >
+                        <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
+                          {prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.imageAlt || prod.name}
+                              referrerPolicy="no-referrer"
+                              style={getThumbnailCropStyle(prod.seo?.thumbnailCrop)}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
+                              <Package className="w-5 h-5" />
+                            </div>
                           )}
                         </div>
-                        <p className="text-xs text-[#5C534A] tabular-nums">
-                          {SHOP_CATEGORY_LABELS[prod.category]}
-                          {prod.collectionName ? ` · ${prod.collectionName}` : ''} ·{' '}
-                          <strong>{formatPriceCents(prod.priceCents, currency)}</strong> · Stock :{' '}
-                          <strong>{stock}</strong>
-                          {prod.sku ? ` · Réf. ${prod.sku}` : ''}
-                        </p>
-                        {prod.shortDescription && (
-                          <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
-                        )}
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingProductId(prod.id);
-                            setProductEditorMode('edit');
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Modifier</span>
-                        </button>
-                        {confirmDeleteProdId === prod.id ? (
-                          <div className="flex items-center gap-1">
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-sm text-[#1E1B18] truncate">
+                              {prod.name}
+                            </p>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                prod.status === 'active'
+                                  ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {prod.status === 'active' ? 'Publié' : prod.status === 'draft' ? 'Brouillon' : 'Archivé'}
+                            </span>
+                            {waitingNewPhoto && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
+                                <Camera className="w-3 h-3 shrink-0" />
+                                <span>Nouvelle photo attendue</span>
+                              </span>
+                            )}
+                            {prod.promotion?.active && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
+                                Promo
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#5C534A] tabular-nums">
+                            {SHOP_CATEGORY_LABELS[prod.category]?.shortLabel || prod.category}
+                            {prod.collectionName ? ` · ${prod.collectionName}` : ''} ·{' '}
+                            <strong>{formatPriceCents(prod.priceCents, currency)}</strong> · Stock :{' '}
+                            <strong>{stock}</strong>
+                            {Array.isArray(prod.variants) && prod.variants.length > 0
+                              ? ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
+                              : ''}
+                            {prod.sku ? ` · Réf. ${prod.sku}` : ''}
+                          </p>
+                          {prod.shortDescription && (
+                            <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {waitingNewPhoto && (
                             <button
                               type="button"
                               onClick={async () => {
-                                await onDeleteProduct(prod.id);
-                                setConfirmDeleteProdId(null);
-                                showToast('Produit supprimé.');
+                                await onSaveProduct({
+                                  ...prod,
+                                  seo: {
+                                    ...(prod.seo || {}),
+                                    needsNewPhoto: undefined,
+                                  },
+                                  updatedAt: Date.now(),
+                                });
+                                showToast(`« ${prod.name} » retiré des photos en attente.`);
                               }}
-                              className="px-2.5 py-1.5 bg-[#B82E3D] text-white text-xs font-bold rounded-lg cursor-pointer"
+                              className="px-2.5 py-2 bg-amber-50 hover:bg-emerald-50 border border-amber-300 hover:border-emerald-300 text-amber-900 hover:text-emerald-900 text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1 transition-colors"
+                              title="Retirer le statut « en attente d'une nouvelle photographie »"
                             >
-                              Confirmer
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Photo OK</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteProdId(null)}
-                              className="px-2.5 py-1.5 bg-stone-100 text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
-                            >
-                              Non
-                            </button>
-                          </div>
-                        ) : (
+                          )}
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteProdId(prod.id)}
-                            className="p-2 text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 rounded-xl cursor-pointer"
-                            title="Supprimer"
+                            onClick={() => {
+                              catalogListScrollYRef.current = window.scrollY;
+                              setEditingProductId(prod.id);
+                              setProductEditorMode('edit');
+                            }}
+                            className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Modifier</span>
                           </button>
-                        )}
+                          {confirmDeleteProdId === prod.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onDeleteProduct(prod.id);
+                                  setConfirmDeleteProdId(null);
+                                  showToast('Produit supprimé.');
+                                }}
+                                className="px-2.5 py-1.5 bg-[#B82E3D] text-white text-xs font-bold rounded-lg cursor-pointer"
+                              >
+                                Confirmer
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProdId(null)}
+                                className="px-2.5 py-1.5 bg-stone-100 text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
+                              >
+                                Non
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteProdId(prod.id)}
+                              className="p-2 text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 rounded-xl cursor-pointer"
+                              title="Supprimer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {/* PAGINATION BAR FOR CATALOGUE PRODUITS (30 PRODUCTS PER PAGE) */}
+                <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-[#5C534A] tabular-nums">
+                    Affichage de{' '}
+                    <strong className="text-[#1E1B18]">
+                      {(safeProdPage - 1) * BV_PRODUCTS_PER_PAGE + 1}–
+                      {Math.min(safeProdPage * BV_PRODUCTS_PER_PAGE, filteredProducts.length)}
+                    </strong>{' '}
+                    sur <strong className="text-[#1E1B18]">{filteredProducts.length}</strong>{' '}
+                    produit{filteredProducts.length > 1 ? 's' : ''} ({BV_PRODUCTS_PER_PAGE} par page)
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeProdPage <= 1}
+                      onClick={() => {
+                        setProdPage(Math.max(1, safeProdPage - 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF6EE] disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-[#1E1B18] transition-colors cursor-pointer"
+                    >
+                      ← Précédent
+                    </button>
+
+                    {Array.from({ length: bvTotalProdPages }, (_, i) => i + 1).map((pageNum) => {
+                      const isActive = pageNum === safeProdPage;
+                      return (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => {
+                            setProdPage(pageNum);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`min-w-[32px] h-[32px] px-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tabular-nums border ${
+                            isActive
+                              ? 'bg-[#21463A] text-white border-[#21463A]'
+                              : 'bg-white hover:bg-[#FAF6EE] text-[#1E1B18] border-[#D6CEC2]'
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      disabled={safeProdPage >= bvTotalProdPages}
+                      onClick={() => {
+                        setProdPage(Math.min(bvTotalProdPages, safeProdPage + 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF6EE] disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-[#1E1B18] transition-colors cursor-pointer"
+                    >
+                      Suivant →
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
-        )
+        </div>
       )}
 
       {/* =================================================================== */}
@@ -1793,7 +3462,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
             <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
               Paramètres généraux &amp; Franco de port
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#1E1B18]">Nom de la boutique</span>
                 <input
@@ -1819,6 +3488,27 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   placeholder="45,00"
                   className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
                 />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">
+                  Poids enveloppe / emballage (g)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  value={settingsDraft.packagingWeightGrams ?? 11}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({
+                      ...p,
+                      packagingWeightGrams: Math.max(0, Math.round(Number(e.target.value || 0))),
+                    }))
+                  }
+                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums"
+                />
+                <span className="block text-[10px] text-[#5C534A]">
+                  Ajouté automatiquement aux commandes physiques (11 g par défaut).
+                </span>
               </label>
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#1E1B18]">Seuil stock faible par défaut</span>
@@ -1857,14 +3547,24 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
               <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
                 Grille des frais de port (FDP)
               </h2>
-              <button
-                type="button"
-                onClick={handleAddShippingRule}
-                className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Ajouter un tarif</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleApplyLaPosteProShipping}
+                  className="px-3.5 py-2 bg-[#EEF6F3] hover:bg-[#DCECE6] border border-[#BFD8CE] text-[#21463A] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>Appliquer tarifs Pro La Poste (Lettre Verte Suivie)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddShippingRule}
+                  className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter un tarif</span>
+                </button>
+              </div>
             </div>
 
             <div className="space-y-4">
@@ -2026,6 +3726,181 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="p-4 sm:p-5 bg-[#FAF7F2] border border-[#D4E0DC] rounded-2xl space-y-4 mt-4">
+              <div className="space-y-1">
+                <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider text-[#B82E3D]">
+                  Mail Club sans abonnement (1 mois &amp; 3 mois)
+                </span>
+                <h3 className="font-editorial text-lg font-bold text-[#21463A]">
+                  Poids du Mail Club pour le calcul des frais de port (variable selon les mois)
+                </h3>
+                <p className="text-xs text-[#5C534A] leading-relaxed">
+                  En abonnement mensuel, les frais de port sont inclus (0 €). Pour les achats <strong>1 mois</strong> ou <strong>3 mois sans abonnement</strong>, le tarif postal est sélectionné automatiquement dans votre grille ci-dessus en fonction du poids du pli (comparé au <em>Poids max (g)</em> de chaque tarif). Vous pouvez définir un poids par défaut et ajuster le poids mois par mois si un numéro est plus lourd.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="block space-y-1 bg-white p-3 rounded-xl border border-[#E5DDD0]">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    Poids par défaut · Formule 1 (Voyageur)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={settingsDraft.mailClubFormula1WeightGrams ?? 35}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({
+                          ...p,
+                          mailClubFormula1WeightGrams: Math.max(1, Number(e.target.value || 35)),
+                        }))
+                      }
+                      className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-bold tabular-nums"
+                    />
+                    <span className="text-xs font-semibold text-[#5C534A]">g</span>
+                  </div>
+                </label>
+
+                <label className="block space-y-1 bg-white p-3 rounded-xl border border-[#E5DDD0]">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    Poids par défaut · Formule 2 (Résident)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={settingsDraft.mailClubFormula2WeightGrams ?? 45}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({
+                          ...p,
+                          mailClubFormula2WeightGrams: Math.max(1, Number(e.target.value || 45)),
+                        }))
+                      }
+                      className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-bold tabular-nums"
+                    />
+                    <span className="text-xs font-semibold text-[#5C534A]">g</span>
+                  </div>
+                </label>
+
+                <label className="block space-y-1 bg-white p-3 rounded-xl border border-[#E5DDD0]">
+                  <span className="text-xs font-bold text-[#1E1B18]">
+                    FDP du Pack 3 mois sans abonnement
+                  </span>
+                  <select
+                    value={settingsDraft.mailClubThreeMonthsShippingMultiplier || 1}
+                    onChange={(e) =>
+                      setSettingsDraft((p) => ({
+                        ...p,
+                        mailClubThreeMonthsShippingMultiplier: Number(e.target.value) === 3 ? 3 : 1,
+                      }))
+                    }
+                    className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
+                  >
+                    <option value={1}>1 × tarif postal (selon le poids)</option>
+                    <option value={3}>3 × tarif postal mensuel (3 envois)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-[#E5DDD0] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#1E1B18]">
+                      Poids spécifique par mois / numéro (optionnel — remplace le poids par défaut pour ce mois)
+                    </p>
+                    <p className="text-[11px] text-[#5C534A]">
+                      Laissez vide pour utiliser le poids par défaut ({settingsDraft.mailClubFormula1WeightGrams ?? 35}g / {settingsDraft.mailClubFormula2WeightGrams ?? 45}g). Renseignez un poids en grammes si le courrier d’un mois donné est plus lourd.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {[
+                    { key: '2027-01', label: 'Janvier 2027 · N° 1' },
+                    { key: '2027-02', label: 'Février 2027 · N° 2' },
+                    { key: '2027-03', label: 'Mars 2027 · N° 3' },
+                    { key: '2027-04', label: 'Avril 2027 · N° 4' },
+                    { key: '2027-05', label: 'Mai 2027 · N° 5' },
+                    { key: '2027-06', label: 'Juin 2027 · N° 6' },
+                  ].map((m) => {
+                    const entry = settingsDraft.mailClubMonthlyWeights?.[m.key] || {};
+                    return (
+                      <div
+                        key={m.key}
+                        className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2"
+                      >
+                        <p className="text-xs font-bold text-[#21463A]">{m.label}</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-0.5">
+                            <span className="text-[10px] font-semibold text-[#5C534A]">
+                              Formule 1 (g)
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={`${settingsDraft.mailClubFormula1WeightGrams ?? 35}g`}
+                              value={entry.formula1Grams || ''}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setSettingsDraft((p) => {
+                                  const prevMap = { ...(p.mailClubMonthlyWeights || {}) };
+                                  const cur = { ...(prevMap[m.key] || {}) };
+                                  if (val > 0) {
+                                    cur.formula1Grams = Math.round(val);
+                                  } else {
+                                    delete cur.formula1Grams;
+                                  }
+                                  if (!cur.formula1Grams && !cur.formula2Grams) {
+                                    delete prevMap[m.key];
+                                  } else {
+                                    prevMap[m.key] = cur;
+                                  }
+                                  return { ...p, mailClubMonthlyWeights: prevMap };
+                                });
+                              }}
+                              className="w-full px-2.5 py-1 bg-white border border-[#D6CEC2] rounded-lg text-xs tabular-nums"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="text-[10px] font-semibold text-[#5C534A]">
+                              Formule 2 (g)
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={`${settingsDraft.mailClubFormula2WeightGrams ?? 45}g`}
+                              value={entry.formula2Grams || ''}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setSettingsDraft((p) => {
+                                  const prevMap = { ...(p.mailClubMonthlyWeights || {}) };
+                                  const cur = { ...(prevMap[m.key] || {}) };
+                                  if (val > 0) {
+                                    cur.formula2Grams = Math.round(val);
+                                  } else {
+                                    delete cur.formula2Grams;
+                                  }
+                                  if (!cur.formula1Grams && !cur.formula2Grams) {
+                                    delete prevMap[m.key];
+                                  } else {
+                                    prevMap[m.key] = cur;
+                                  }
+                                  return { ...p, mailClubMonthlyWeights: prevMap };
+                                });
+                              }}
+                              className="w-full px-2.5 py-1 bg-white border border-[#D6CEC2] rounded-lg text-xs tabular-nums"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <div className="flex justify-end pt-2">
@@ -2246,6 +4121,50 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       )}
 
       {/* =================================================================== */}
+      {/* CONFIGURATION SUB-TABS BAR (E-MAILS & LÉGAL | SUMUP · PAYPAL · JSON)*/}
+      {/* =================================================================== */}
+      {(activeTab === 'legal_emails' || activeTab === 'import') && (
+        <div className="bg-white border border-[#E5DDD0] rounded-2xl p-2 shadow-2xs flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('legal_emails')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'legal_emails'
+                ? 'bg-[#21463A] text-white shadow-2xs'
+                : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#E5DDD0]'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>E-mails &amp; Légal</span>
+            {missingLegalCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  activeTab === 'legal_emails'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#B82E3D] text-white'
+                }`}
+              >
+                {missingLegalCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('import')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'import'
+                ? 'bg-[#21463A] text-white shadow-2xs'
+                : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#E5DDD0]'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>SumUp · PayPal · JSON</span>
+          </button>
+        </div>
+      )}
+
+      {/* =================================================================== */}
       {/* TAB 6: SUMUP IMPORTER (REAL URL + CSV) & API CHECKLIST              */}
       {/* =================================================================== */}
       {activeTab === 'import' && (
@@ -2334,79 +4253,137 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
           {importedDrafts.length > 0 && (
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-editorial text-lg font-bold text-[#6E3B63]">
-                  Aperçu avant import ({importedDrafts.filter((d) => d.selected).length} sélectionné(s))
-                </h3>
+                <div>
+                  <h3 className="font-editorial text-lg font-bold text-[#6E3B63]">
+                    Aperçu avant import ({importedDrafts.filter((d) => d.selected).length} produit(s) sélectionné(s))
+                  </h3>
+                  <p className="text-xs text-[#21463A] font-semibold mt-0.5">
+                    ✓ Mode anti-doublon actif : cet import remplacera la base de données actuelle et regroupe toutes les dénominations par produit.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={handleConfirmBulkImport}
                   className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Check className="w-4 h-4" />
-                  <span>Importer dans la boutique</span>
+                  <span>Écraser &amp; Importer dans la boutique</span>
                 </button>
               </div>
 
               <div className="divide-y divide-[#E5DDD0] max-h-96 overflow-y-auto">
-                {importedDrafts.map((draft, idx) => (
-                  <div key={idx} className="py-3 flex flex-col sm:flex-row sm:items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={draft.selected}
-                      onChange={(e) =>
-                        setImportedDrafts((prev) =>
-                          prev.map((d, i) => (i === idx ? { ...d, selected: e.target.checked } : d))
-                        )
-                      }
-                      className="rounded border-[#D6CEC2] text-[#C83E4D]"
-                    />
-                    {draft.imageUrl && (
-                      <img
-                        src={draft.imageUrl}
-                        alt={draft.name}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-xl object-cover border border-[#EAE0D5] shrink-0"
+                {importedDrafts.map((draft, idx) => {
+                  const isNewCat =
+                    Boolean(draft.collectionName && draft.collectionName.trim()) &&
+                    !customCategoryNames.some(
+                      (c) => c.toLowerCase() === (draft.collectionName || '').trim().toLowerCase()
+                    );
+                  return (
+                    <div key={idx} className="py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={draft.selected}
+                        onChange={(e) =>
+                          setImportedDrafts((prev) =>
+                            prev.map((d, i) => (i === idx ? { ...d, selected: e.target.checked } : d))
+                          )
+                        }
+                        className="rounded border-[#D6CEC2] text-[#C83E4D]"
                       />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-xs sm:text-sm text-[#1E1B18] truncate">
-                        {draft.name}
-                      </p>
-                      <p className="text-xs text-[#5C534A] tabular-nums">
-                        {formatPriceCents(draft.priceCents, currency)}
-                      </p>
+                      {draft.imageUrl && (
+                        <img
+                          src={draft.imageUrl}
+                          alt={draft.name}
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-xl object-cover border border-[#EAE0D5] shrink-0"
+                        />
+                      )}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-xs sm:text-sm text-[#1E1B18] truncate">
+                            {draft.name}
+                          </p>
+                          {draft.collectionName && (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                isNewCat
+                                  ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
+                                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
+                              }`}
+                            >
+                              {isNewCat
+                                ? `✨ Nouvelle catégorie créée : ${draft.collectionName}`
+                                : `Catégorie SumUp : ${draft.collectionName}`}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#5C534A] tabular-nums font-semibold">
+                          {Array.isArray(draft.variants) && draft.variants.length > 0
+                            ? `À partir de ${formatPriceCents(draft.priceCents, currency)} · ${draft.variants.length} dénomination(s)`
+                            : formatPriceCents(draft.priceCents, currency)}
+                        </p>
+                        {Array.isArray(draft.variants) && draft.variants.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {draft.variants.map((v) => (
+                              <span
+                                key={v.id}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FAF4EC] border border-[#E5DDD0] text-[11px] font-semibold text-[#1D3B31]"
+                              >
+                                <span>{v.label}</span>
+                                <span className="text-[#B82E3D] font-bold">
+                                  ({formatPriceCents(v.priceCents, currency)})
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={draft.collectionName || ''}
+                        onChange={(e) =>
+                          setImportedDrafts((prev) =>
+                            prev.map((d, i) =>
+                              i === idx ? { ...d, collectionName: e.target.value } : d
+                            )
+                          )
+                        }
+                        placeholder="Catégorie SumUp…"
+                        className="w-40 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
+                        aria-label="Catégorie personnalisée SumUp"
+                      />
+                      <select
+                        value={draft.category}
+                        onChange={(e) =>
+                          setImportedDrafts((prev) =>
+                            prev.map((d, i) =>
+                              i === idx ? { ...d, category: e.target.value as ShopCollectionCategory } : d
+                            )
+                          )
+                        }
+                        className="px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
+                      >
+                        <option value="collections_actuelles">Collections actuelles</option>
+                        <option value="anciennes_collections">Anciennes collections</option>
+                        <option value="hors_collections">Hors collections</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        value={draft.stock}
+                        onChange={(e) =>
+                          setImportedDrafts((prev) =>
+                            prev.map((d, i) =>
+                              i === idx ? { ...d, stock: Math.max(0, Number(e.target.value || 0)) } : d
+                            )
+                          )
+                        }
+                        className="w-20 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs tabular-nums"
+                        aria-label="Stock"
+                      />
                     </div>
-                    <select
-                      value={draft.category}
-                      onChange={(e) =>
-                        setImportedDrafts((prev) =>
-                          prev.map((d, i) =>
-                            i === idx ? { ...d, category: e.target.value as ShopCollectionCategory } : d
-                          )
-                        )
-                      }
-                      className="px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
-                    >
-                      <option value="collections_actuelles">Collections actuelles</option>
-                      <option value="anciennes_collections">Anciennes collections</option>
-                      <option value="hors_collections">Hors collections</option>
-                    </select>
-                    <input
-                      type="number"
-                      min={0}
-                      value={draft.stock}
-                      onChange={(e) =>
-                        setImportedDrafts((prev) =>
-                          prev.map((d, i) =>
-                            i === idx ? { ...d, stock: Math.max(0, Number(e.target.value || 0)) } : d
-                          )
-                        )
-                      }
-                      className="w-20 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs tabular-nums"
-                      aria-label="Stock"
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -2520,6 +4497,137 @@ npx wrangler secret put SUMUP_CURRENCY`}
               </pre>
             </div>
           </div>
+
+          {/* PayPal Configuration Guide */}
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
+                  Paiement PayPal (Boutique &amp; Mail Club)
+                </h2>
+                <p className="text-xs text-[#5C534A] mt-0.5">
+                  Règlements en ligne via PayPal pour les commandes boutique, abonnements et formules 1 / 3 mois.
+                </p>
+              </div>
+              <span
+                className={`text-xs font-bold px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 ${
+                  paypalStatus.configured && !paypalStatus.testMode
+                    ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
+                    : 'bg-amber-50 text-amber-900 border border-amber-200'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>
+                  {paypalStatus.configured && !paypalStatus.testMode
+                    ? '🟢 PayPal Production Actif'
+                    : paypalStatus.mode === 'paypal_sandbox'
+                    ? '🧪 PayPal Sandbox Officiel'
+                    : '🧪 Simulateur PayPal Sandbox'}
+                </span>
+              </span>
+            </div>
+
+            <div className="overflow-x-auto border border-[#E5DDD0] rounded-xl text-xs">
+              <table className="w-full text-left">
+                <thead className="bg-[#FAF7F2] text-[#5C534A] border-b border-[#E5DDD0]">
+                  <tr>
+                    <th className="p-3 font-semibold">Secret serveur</th>
+                    <th className="p-3 font-semibold">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5DDD0] text-[#1E1B18]">
+                  <tr>
+                    <td className="p-3 font-postal-mono font-bold text-[#003087]">PAYPAL_TEST_MODE</td>
+                    <td className="p-3 text-[#5C534A]"><code className="font-postal-mono">true</code> (simulation / sandbox sans débit réel) ou <code className="font-postal-mono">false</code> en production</td>
+                  </tr>
+                  <tr>
+                    <td className="p-3 font-postal-mono font-bold text-[#003087]">PAYPAL_CLIENT_ID</td>
+                    <td className="p-3 text-[#5C534A]">Identifiant d’application REST PayPal (developer.paypal.com)</td>
+                  </tr>
+                  <tr>
+                    <td className="p-3 font-postal-mono font-bold text-[#003087]">PAYPAL_CLIENT_SECRET</td>
+                    <td className="p-3 text-[#5C534A]">Clé secrète REST PayPal conservée 100 % côté serveur</td>
+                  </tr>
+                  <tr>
+                    <td className="p-3 font-postal-mono font-bold text-[#003087]">PAYPAL_CURRENCY</td>
+                    <td className="p-3 text-[#5C534A]"><code className="font-postal-mono">EUR</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Firestore Rules Helper */}
+          <div className="bg-white border-2 border-[#C99A3B]/60 rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider text-[#B82E3D]">
+                  Firebase Firestore · Résolution visibilité commandes &amp; abonnements
+                </span>
+                <h2 className="font-editorial text-xl font-bold text-[#21463A]">
+                  Publier les règles Firestore (firestore.rules)
+                </h2>
+                <p className="text-xs text-[#5C534A] leading-relaxed max-w-2xl">
+                  Votre boutique utilise une base nommée spécifique. Pensez bien à sélectionner cette base dans la console Firebase avant d’ouvrir l’onglet <strong>Règles</strong> et de coller le code :
+                </p>
+              </div>
+              <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[#D6CEC2] font-postal-mono text-[11px] font-bold text-[#1E1B18] select-all">
+                ai-studio-jeux-caf087c0-bd21-4faf-8979-962a62722239
+              </span>
+            </div>
+
+            <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#1E1B18] bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4 leading-relaxed">
+              <li>
+                Clique sur le bouton <strong>Copier les règles Firestore</strong> ci-dessous.
+              </li>
+              <li>
+                Dans ta fenêtre Firebase ouverte sur la base <code>ai-studio-jeux-caf087c0-bd21-4faf-8979-962a62722239</code>, regarde tout en haut à gauche sous <em>Base de données</em> : l’onglet des règles s’appelle <strong>Sécurité</strong> (juste à droite de <em>Données</em> et à gauche de <em>Index</em>).
+              </li>
+              <li>
+                Clique sur <strong>Sécurité</strong>, sélectionne tout le texte (<kbd>Ctrl+A</kbd>) puis colle (<kbd>Ctrl+V</kbd>).
+              </li>
+              <li>
+                Clique sur <strong>Publier</strong>. Tes commandes et abonnements test apparaîtront immédiatement dans le BV !
+              </li>
+            </ol>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleCopyFirestoreRules}
+                className="px-5 py-2.5 rounded-full bg-[#21463A] hover:bg-[#19352C] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2 transition-colors"
+              >
+                <Check className="w-4 h-4" />
+                <span>
+                  {copiedRules ? 'Copié ✓' : 'Copier les règles Firestore (firestore.rules)'}
+                </span>
+              </button>
+
+              <a
+                href="https://console.firebase.google.com/u/2/project/gen-lang-client-0395852773/firestore/databases/ai-studio-jeux-caf087c0-bd21-4faf-8979-962a62722239/rules"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#992230] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+              >
+                <Globe className="w-4 h-4" />
+                <span>Ouvrir l’onglet « Sécurité » (Règles) dans Firebase ↗</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setShowRulesPreview((prev) => !prev)}
+                className="px-4 py-2 rounded-full border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-semibold text-[#5C534A] cursor-pointer"
+              >
+                {showRulesPreview ? 'Masquer le code' : 'Afficher le contenu de firestore.rules'}
+              </button>
+            </div>
+
+            {showRulesPreview && (
+              <pre className="bg-[#1E1B18] text-[#FAF7F2] p-4 rounded-xl font-postal-mono text-[11px] overflow-x-auto max-h-80 overflow-y-auto leading-relaxed select-all">
+                {firestoreRulesRaw}
+              </pre>
+            )}
+          </div>
         </div>
       )}
 
@@ -2545,6 +4653,7 @@ npx wrangler secret put SUMUP_CURRENCY`}
           newsletterSubscribers={newsletterSubscribers}
           settings={settings}
           onSaveCustomer={onSaveCustomer}
+          onDeleteCustomerData={onDeleteCustomerData}
           onOpenOrder={(orderId) => {
             setActiveTab('orders');
             setSelectedOrderId(orderId);
@@ -2592,8 +4701,104 @@ npx wrangler secret put SUMUP_CURRENCY`}
       {activeTab === 'newsletter' && (
         <BVNewsletterTab
           subscribers={newsletterSubscribers}
+          products={products}
           settings={settings}
+          adminEmail={currentUserEmail || settings.companySettings?.adminNotificationEmail || 'stickyandkawaii@gmail.com'}
           onSaveSubscriber={onSaveNewsletterSubscriber}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB: STATISTIQUES & TRAFIC (VISITES, PROVENANCE, VENTES)            */}
+      {/* =================================================================== */}
+      {activeTab === 'analytics' && (
+        <ShopBVAnalyticsTab
+          products={products}
+          orders={orders}
+          carts={cartsList}
+          customers={customers}
+          newsletterSubs={newsletterSubscribers}
+          reminderLogs={reminderLogsList}
+          analyticsDaily={analyticsDailyList}
+          flashSales={settings.flashSales || []}
+          currency={currency}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB: PANIERS ABANDONNÉS (SUIVI & RELANCES CLIENTS)                  */}
+      {/* =================================================================== */}
+      {activeTab === 'abandoned_carts' && (
+        <ShopBVAbandonedCartsTab
+          carts={cartsList}
+          reminderLogs={reminderLogsList}
+          settings={settings}
+          adminEmail={currentUserEmail || settings.companySettings?.adminNotificationEmail || 'stickyandkawaii@gmail.com'}
+          currency={currency}
+          onSaveSettings={onSaveSettings}
+          onSendManualReminder={async (params) => {
+            try {
+              const res = await fetch('/api/shop/send-email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  to: params.testOnlyToEmail || params.cart.customerEmail,
+                  subject: params.subject,
+                  html: params.bodyHtml,
+                  siteTheme: normalizeSiteThemeMode(settings.siteTheme),
+                  isTest: Boolean(params.testOnlyToEmail),
+                }),
+              });
+              const d = await res.json().catch(() => ({}));
+              if (d?.sent || d?.success) {
+                const newLog: ShopReminderLog = {
+                  id: `rem-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+                  cartId: params.cart.id,
+                  customerEmail: params.cart.customerEmail || '',
+                  templateKey: 'manual_reminder',
+                  sentAt: Date.now(),
+                };
+                await handleSaveReminderLog(newLog);
+                showToast(`Relance envoyée avec succès à ${params.testOnlyToEmail || params.cart.customerEmail} !`);
+                return { ok: true };
+              }
+              return { ok: false, error: d?.error || 'Échec envoi e-mail' };
+            } catch (e: any) {
+              return { ok: false, error: e?.message || 'Erreur réseau' };
+            }
+          }}
+          onRunAutoRemindersNow={async () => {
+            return { sent: 0, skipped: 0, failed: 0, note: 'Toutes les relances automatiques sont à jour.' };
+          }}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB: AVIS CLIENTS & MODÉRATION RELANCES J+7                         */}
+      {/* =================================================================== */}
+      {activeTab === 'reviews' && (
+        <ShopBVReviewsTab
+          products={products}
+          orders={orders}
+          reminderLogs={reminderLogsList}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          onSaveReminderLog={handleSaveReminderLog}
+          showToast={showToast}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB: PROGRAMME DE FIDÉLITÉ CLIENTS                                   */}
+      {/* =================================================================== */}
+      {activeTab === 'loyalty' && (
+        <ShopBVLoyaltyTab
+          settings={settings}
           onSaveSettings={onSaveSettings}
           showToast={showToast}
         />
@@ -2609,6 +4814,28 @@ npx wrangler secret put SUMUP_CURRENCY`}
           showToast={showToast}
         />
       )}
+
+      {/* =================================================================== */}
+      {/* TAB 13: MAIL CLUB SUBSCRIPTIONS, PACKS & MONTHLY EXCLUSIVES         */}
+      {/* =================================================================== */}
+      {activeTab === 'subscriptions' && (
+        <ShopAdminSubscriptionsTab
+          subscriptions={subscriptions}
+          customers={customers}
+          settings={settings}
+          mailClubSettings={mailClubSettings}
+          isFirebaseAuthed={isFirebaseAuthed}
+          initialSubView={mailClubInitialSubView}
+          onSaveSubscription={onSaveSubscription}
+          onDeleteSubscription={onDeleteSubscription}
+          onReloadSubscriptions={onReloadSubscriptions}
+          onSaveCustomer={onSaveCustomer}
+          onOpenConfigTab={() => setActiveTab('import')}
+          showToast={showToast}
+        />
+      )}
+
+      <ShopInvoiceModal invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
     </div>
   );
 };

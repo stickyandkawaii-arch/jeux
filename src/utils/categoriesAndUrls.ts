@@ -3,7 +3,12 @@ import { GameItem, GameCategory, GameType } from '../types';
 export function isAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   const clean = email.toLowerCase().trim();
-  return clean === 'stickyandkawaii@gmail.com' || clean === 'karinecrea@gmail.com' || clean === 'karinecrea62@gmail.com';
+  return (
+    clean === 'stickyandkawaii@gmail.com' ||
+    clean === 'karinecrea@gmail.com' ||
+    clean === 'karinecrea62@gmail.com' ||
+    clean === 'gruyere59@gmail.com'
+  );
 }
 
 export function getGameCategory(game: GameItem): GameCategory {
@@ -68,9 +73,9 @@ export function getGameShortCode(game: GameItem): string {
   return game.id.replace('game-', '').slice(0, 6);
 }
 
-export const DEFAULT_PUBLIC_DOMAIN = 'https://jeux.stickyandkawaii.eu/';
+export const DEFAULT_PUBLIC_DOMAIN = 'https://stickyandkawaii.eu/';
 const CLOUD_FALLBACK_SENTINEL = '__CLOUD__';
-const DOMAIN_MIGRATION_KEY = 'gazette_domain_default_v2';
+const DOMAIN_MIGRATION_KEY = 'gazette_domain_default_v3';
 
 export function getCustomDomain(): string {
   try {
@@ -79,8 +84,8 @@ export function getCustomDomain(): string {
       const oldSaved = localStorage.getItem('gazette_custom_domain');
       if (
         oldSaved === CLOUD_FALLBACK_SENTINEL ||
-        oldSaved === 'https://stickyandkawaii.eu/' ||
-        oldSaved === 'https://stickyandkawaii.eu' ||
+        oldSaved === 'https://jeux.stickyandkawaii.eu/' ||
+        oldSaved === 'https://jeux.stickyandkawaii.eu' ||
         (oldSaved && oldSaved.includes('run.app'))
       ) {
         localStorage.removeItem('gazette_custom_domain');

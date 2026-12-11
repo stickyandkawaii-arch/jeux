@@ -28,7 +28,7 @@ const ALLOWED_TAGS = new Set([
 
 const ALLOWED_ALIGN_VALUES = new Set(['left', 'center', 'right', 'justify']);
 
-function isSafeUrl(raw: string): boolean {
+export function isSafeUrl(raw: string): boolean {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed) return false;
   if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
@@ -39,6 +39,8 @@ function isSafeUrl(raw: string): boolean {
     trimmed.startsWith('tel:')
   );
 }
+
+export const isSafeHref = isSafeUrl;
 
 function escapeText(str: string): string {
   return str
@@ -167,3 +169,22 @@ export function sanitizeRichHtml(rawHtml: string): string {
     return escapeText(rawHtml);
   }
 }
+
+export function extractPlainTextFromHtml(html: string): string {
+  return stripHtmlToPlainText(html);
+}
+
+export function extractHeadingsFromHtml(html: string): { h2: string[]; h3: string[]; listCount: number } {
+  if (!html) return { h2: [], h3: [], listCount: 0 };
+  const h2Matches = html.match(/<h2[^>]*>([\s\S]*?)<\/h2>/gi) || [];
+  const h3Matches = html.match(/<h3[^>]*>([\s\S]*?)<\/h3>/gi) || [];
+  const ulMatches = html.match(/<ul[^>]*>/gi) || [];
+  const olMatches = html.match(/<ol[^>]*>/gi) || [];
+
+  const h2 = h2Matches.map((m) => stripHtmlToPlainText(m.replace(/<\/?h2[^>]*>/gi, '')));
+  const h3 = h3Matches.map((m) => stripHtmlToPlainText(m.replace(/<\/?h3[^>]*>/gi, '')));
+  const listCount = ulMatches.length + olMatches.length;
+
+  return { h2, h3, listCount };
+}
+

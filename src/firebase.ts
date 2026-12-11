@@ -15,7 +15,8 @@ import {
   query, 
   orderBy, 
   limit,
-  where 
+  where,
+  increment 
 } from 'firebase/firestore';
 import { 
   getAuth, 
@@ -204,6 +205,7 @@ export {
   orderBy, 
   limit,
   where,
+  increment,
   signInWithPopup,
   firebaseSignOut,
   onAuthStateChanged,

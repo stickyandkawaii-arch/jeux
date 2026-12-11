@@ -1,7 +1,12 @@
-import React from 'react';
-import { ShopLegalPageSlug } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ShieldCheck, X } from 'lucide-react';
+import { ShopLegalPageSlug, ShopStoreSettings } from '../types';
 import { FestivePineGarland } from './common/ChristmasThemeDecor';
 import { MAIN_HOME_URL, isGamesSubdomainHost } from '../utils/appRouter';
+import { DEFAULT_LEGAL_PAGES, renderLegalPlaceholders } from '../data/defaultLegalContent';
+import { getEffectiveCompanySettings } from '../utils/shopDataService';
+import { sanitizeRichHtml } from '../utils/htmlSanitizer';
+import { useSiteTheme } from '../utils/siteTheme';
 
 interface FooterProps {
   // Kept optional for backward-compatible callers; intentionally never rendered in footer.
@@ -11,6 +16,37 @@ interface FooterProps {
 const footerHref = (hash: string) => `${MAIN_HOME_URL}${hash}`;
 
 export const Footer: React.FC<FooterProps> = () => {
+  const siteTheme = useSiteTheme();
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+
+  useEffect(() => {
+    if (!showPaymentModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPaymentModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPaymentModal]);
+
+  const paymentDoc = useMemo(() => {
+    let cachedSettings: ShopStoreSettings | undefined;
+    try {
+      const raw = localStorage.getItem('sk_shop_settings_v1');
+      if (raw) cachedSettings = JSON.parse(raw);
+    } catch {}
+    const customPage = cachedSettings?.legalPages?.['paiement-securite'];
+    const fallbackPage = DEFAULT_LEGAL_PAGES['paiement-securite'];
+    const company = getEffectiveCompanySettings(cachedSettings);
+    const title = customPage?.title || fallbackPage.title || 'Paiement et sécurité';
+    const rawHtml =
+      customPage?.publishedHtml ||
+      customPage?.draftHtml ||
+      fallbackPage.publishedHtml ||
+      fallbackPage.draftHtml ||
+      '';
+    const html = sanitizeRichHtml(renderLegalPlaceholders(rawHtml, company));
+    return { title, html };
+  }, [showPaymentModal]);
   const shouldNavigateToMainDomain = () => {
     if (typeof window === 'undefined') return false;
     return isGamesSubdomainHost(window.location.hostname);
@@ -60,11 +96,11 @@ export const Footer: React.FC<FooterProps> = () => {
         <FestivePineGarland className="h-6 sm:h-8" />
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-7">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-7 text-center sm:text-left">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-6 md:gap-7 text-left items-start">
           {/* Colonne 1 : Informations */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+          <div className="space-y-2">
+            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
               Informations
             </h3>
             <ul className="space-y-1.5">
@@ -75,7 +111,7 @@ export const Footer: React.FC<FooterProps> = () => {
               </li>
               <li>
                 <a href={footerHref('#cgv')} onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
-                  Conditions Générales de Vente (CGV)
+                  CGV
                 </a>
               </li>
               <li>
@@ -96,14 +132,18 @@ export const Footer: React.FC<FooterProps> = () => {
           </div>
 
           {/* Colonne 2 : Service client */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+          <div className="space-y-2">
+            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
               Service client
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href={footerHref('#contact')} onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
-                  Me contacter
+                <a
+                  href={footerHref('#paiement-securite')}
+                  onClick={(e) => openLegal(e, 'paiement-securite')}
+                  className={linkCls}
+                >
+                  Paiement et sécurité
                 </a>
               </li>
               <li>
@@ -126,18 +166,23 @@ export const Footer: React.FC<FooterProps> = () => {
                   onClick={(e) => openRoute(e, '__onOpenRetraction', '#retractation')}
                   className={`${linkCls} font-semibold`}
                 >
-                  Exercer mon droit de rétractation
+                  Droit de rétractation
                 </a>
               </li>
             </ul>
           </div>
 
-          {/* Colonne 3 : Mon espace et confidentialité (Newsletter link removed per user request) */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-bold tracking-wider uppercase text-[#F3D27A]">
+          {/* Colonne 3 : Mon espace et confidentialité */}
+          <div className="space-y-2 pt-4 md:pt-0 border-t border-[#2E5547]/70 md:border-t-0">
+            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
               Mon espace &amp; confidentialité
             </h3>
             <ul className="space-y-1.5">
+              <li>
+                <a href={footerHref('#contact')} onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
+                  Me contacter
+                </a>
+              </li>
               <li>
                 <a
                   href={footerHref('#mon-compte')}
@@ -149,18 +194,157 @@ export const Footer: React.FC<FooterProps> = () => {
               </li>
               <li>
                 <button type="button" onClick={openCookies} className={linkCls}>
-                  Gérer mes préférences de cookies
+                  Préférences cookies
                 </button>
               </li>
             </ul>
+          </div>
+
+          {/* Colonne 4 : Modes de paiement acceptés (sur la même ligne que Mon espace) */}
+          <div className="space-y-2 pt-4 md:pt-0 border-t border-[#2E5547]/70 md:border-t-0">
+            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
+              Modes de paiement acceptés
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowPaymentModal(true)}
+              title="Voir les informations sur le paiement 100 % sécurisé"
+              className="grid grid-cols-3 gap-1.5 max-w-[186px] sm:max-w-[210px] cursor-pointer pt-0.5 text-left"
+            >
+              {/* CB */}
+              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#003B7E] font-black text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+                CB
+              </span>
+              {/* VISA */}
+              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#1A1F71] font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+                VISA
+              </span>
+              {/* Mastercard */}
+              <span
+                className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white shadow-2xs border border-white/80"
+                aria-label="Mastercard"
+              >
+                <svg className="w-5 h-3.5" viewBox="0 0 24 16" fill="none" aria-hidden="true">
+                  <circle cx="9" cy="8" r="6" fill="#EB001B" />
+                  <circle cx="15" cy="8" r="6" fill="#F79E1B" fillOpacity="0.9" />
+                </svg>
+              </span>
+              {/* PayPal */}
+              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+                <span className="text-[#003087]">Pay</span>
+                <span className="text-[#0079C1]">Pal</span>
+              </span>
+              {/* Google Pay */}
+              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80 text-[#1A73E8]">
+                GPay
+              </span>
+              {/* Apple Pay */}
+              <span
+                className="inline-flex items-center justify-center gap-0.5 h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80 text-black"
+                aria-label="Apple Pay"
+              >
+                <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 14 17" fill="currentColor" aria-hidden="true">
+                  <path d="M11.6 9.03c-.02-1.88 1.54-2.79 1.61-2.83-.88-1.29-2.25-1.46-2.73-1.48-1.15-.12-2.27.69-2.86.69-.59 0-1.49-.67-2.46-.65-1.26.02-2.43.74-3.08 1.87-1.32 2.29-.34 5.68.94 7.53.63.91 1.37 1.93 2.35 1.89.95-.04 1.31-.61 2.45-.61 1.14 0 1.47.61 2.46.59 1.02-.02 1.66-.92 2.28-1.84.72-1.05 1.02-2.08 1.03-2.13-.02-.01-1.97-.76-1.99-3.03ZM9.74 3.49c.52-.63.87-1.5.77-2.38-.75.03-1.67.5-2.21 1.13-.48.55-.9 1.44-.79 2.3.84.06 1.7-.42 2.23-1.05Z" />
+                </svg>
+                <span>Pay</span>
+              </span>
+            </button>
           </div>
         </div>
 
         <div className="pt-5 border-t border-[#2E5547] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#C7D7CF]">
           <span>© Sticky &amp; Kawaii 2023-2026 — Tous droits réservés</span>
-          <span>Paiement sécurisé SumUp · Atelier artisanal en France</span>
+          {typeof window !== 'undefined' &&
+            (() => {
+              try {
+                const saved = (localStorage.getItem('gazette_user_email') || '').trim().toLowerCase();
+                return saved === 'gruyere59@gmail.com' || saved === 'stickyandkawaii@gmail.com';
+              } catch {
+                return false;
+              }
+            })() && (
+              <button
+                type="button"
+                onClick={(e) => openLegal(e, 'mentions-legales')}
+                className="px-3 py-1 rounded-full bg-[#C99A3B]/25 hover:bg-[#C99A3B]/40 text-[#F3D27A] border border-[#C99A3B]/50 text-[11px] font-bold transition-colors cursor-pointer"
+                title="Modifier facilement les Mentions légales, CGV, Confidentialité, Cookies, Livraison et Paiement"
+              >
+                ✏️ Modifier les pages du footer
+              </button>
+            )}
         </div>
       </div>
+
+      {/* Popup Paiement et sécurité */}
+      {showPaymentModal && (
+        <div
+          className="fixed inset-0 z-[120] bg-[#1E1B18]/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 select-text"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="footer-payment-modal-title"
+          onClick={() => setShowPaymentModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[86dvh] bg-white rounded-[22px] border border-[#E5DDD0] shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className={`px-4 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between gap-3 text-white shrink-0 ${
+                siteTheme === 'noel'
+                  ? 'bg-[#B82E3D]'
+                  : siteTheme === 'hiver'
+                    ? 'bg-[#21463A]'
+                    : 'bg-gradient-to-r from-[#6B3FA0] via-[#7E52B5] to-[#573184]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FBE4A4] shrink-0" />
+                <h3
+                  id="footer-payment-modal-title"
+                  className="font-editorial text-sm sm:text-base font-bold leading-snug truncate"
+                >
+                  {paymentDoc.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                aria-label="Fermer les informations de paiement"
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-3.5 sm:py-5 bg-white">
+              <div
+                className="max-w-none text-xs sm:text-[13px] text-[#3D3630] leading-relaxed [&_h2]:font-editorial [&_h2]:text-[13px] sm:[&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-[#1D3B31] [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:font-editorial [&_h3]:text-xs sm:[&_h3]:text-[13px] [&_h3]:font-bold [&_h3]:text-[#1E1B18] [&_h3]:mt-3 [&_h3]:mb-1 [&_p]:text-xs sm:[&_p]:text-[13px] [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2.5 [&_li]:text-xs sm:[&_li]:text-[13px] [&_li]:mb-1 [&_a]:text-[#B82E3D] [&_a]:underline"
+                dangerouslySetInnerHTML={{ __html: paymentDoc.html }}
+              />
+            </div>
+
+            <div className="px-4 sm:px-6 py-3 bg-[#FAF8F5] border-t border-[#EFE8DC] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  setShowPaymentModal(false);
+                  openLegal(e, 'paiement-securite');
+                }}
+                className="text-[11px] sm:text-xs font-semibold text-[#5C534A] hover:text-[#B82E3D] underline underline-offset-2 cursor-pointer"
+              >
+                Ouvrir en page complète
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                className="px-4 py-1.5 sm:py-2 rounded-xl bg-[#21463A] hover:bg-[#18352C] text-white text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </footer>
   );
 };

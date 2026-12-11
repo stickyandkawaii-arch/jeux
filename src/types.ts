@@ -441,6 +441,8 @@ export interface MailClubFormula {
   badge?: string;
   name: string;
   priceLabel: string;
+  priceCents?: number;
+  billingMode?: 'sumup_recurring' | 'external';
   billingNote?: string;
   description: string;
   imageUrl?: string;
@@ -449,14 +451,30 @@ export interface MailClubFormula {
   ctaUrl: string;
   highlighted?: boolean;
   hideImage?: boolean;
+  noPopupImage?: boolean;
   colorTheme?: 'crimson' | 'pine';
   giftTagLabel?: string;
   subscriptionBadge?: string;
+  oneMonthPriceCents?: number;
+  threeMonthsPriceCents?: number;
   oneShotBadge?: string;
   oneShotOptions?: Array<{ label: string; price: string }>;
   oneShotNote?: string;
+  oneShotShippingNote?: string;
   oneShotCtaLabel?: string;
   oneShotCtaUrl?: string;
+  /** Toggle visibility of this formula or individual purchase modes */
+  hidden?: boolean;
+  allowRecurringMonthly?: boolean;
+  allowFixed1Month?: boolean;
+  allowFixed3Months?: boolean;
+  thumbnailCrop?: ThumbnailCropSettings;
+}
+
+export interface ThumbnailCropSettings {
+  x: number;
+  y: number;
+  zoom: number;
 }
 
 export interface MailClubPrincipleStep {
@@ -485,6 +503,13 @@ export interface MailClubPageSettings {
   spacesSubtitle?: string;
   sectionsOrder?: MailClubSectionId[];
   hiddenSections?: MailClubSectionId[];
+  hideScheduleBanner?: boolean;
+  hideShippingComparison?: boolean;
+  shippingDifferenceNote?: string;
+  /** Anchor calendar reference used to compute monthly issue numbers (e.g. Jan 2027 = Issue #1 -> Dec 2026 order ships Jan 2027 = Issue #1) */
+  firstIssueYear?: number;
+  firstIssueMonth?: number;
+  firstIssueNumber?: number;
   updatedAt?: number;
 }
 
@@ -501,6 +526,7 @@ export interface HomeFeaturedProduct {
   tagColor?: HomeTagColor;
   elevated?: boolean;
   hideImage?: boolean;
+  thumbnailCrop?: ThumbnailCropSettings;
 }
 
 export interface HomeNoveltyProduct {
@@ -514,6 +540,7 @@ export interface HomeNoveltyProduct {
   ctaLabel?: string;
   tagColor?: HomeTagColor;
   hideImage?: boolean;
+  thumbnailCrop?: ThumbnailCropSettings;
 }
 
 export interface HomeReassuranceItem {
@@ -569,6 +596,7 @@ export interface HomeCustomBlock {
   noveltiesTitle?: string;
   noveltiesSubtitle?: string;
   noveltiesColumns?: 2 | 3 | 4;
+  noveltiesMaxItems?: number;
   noveltiesCtaLabel?: string;
   noveltiesCtaUrl?: string;
   noveltiesProducts?: HomeNoveltyProduct[];
@@ -615,6 +643,7 @@ export interface HomePageSettings {
   noveltiesTitle?: string;
   noveltiesSubtitle?: string;
   noveltiesColumns?: 2 | 3 | 4;
+  noveltiesMaxItems?: number;
   noveltiesCtaLabel?: string;
   noveltiesCtaUrl?: string;
   noveltiesProducts?: HomeNoveltyProduct[];
@@ -717,17 +746,26 @@ export interface ShopProductPromotion {
 }
 
 export interface ShopPriceHistoryEntry {
+  id?: string;
   priceCents: number;
   recordedAt: number;
+  changedAt?: number;
+  source?: string;
   note?: string;
 }
 
 export interface ShopProductSeo {
   primaryKeyword?: string;
+  focusKeyword?: string;
   secondaryKeywords?: string[];
   seoTitle?: string;
   metaDescription?: string;
+  mainImageAlt?: string;
+  canonicalUrl?: string;
+  noIndex?: boolean;
   previousSlugs?: string[];
+  thumbnailCrop?: ThumbnailCropSettings;
+  needsNewPhoto?: boolean;
 }
 
 export interface ShopRetractionException {
@@ -746,6 +784,10 @@ export interface ShopProductVariant {
   imageUrl?: string;
   imageAlt?: string;
   promotion?: ShopProductPromotion;
+  promoPriceCents?: number;
+  promoStartsAt?: number;
+  promoEndsAt?: number;
+  promoActive?: boolean;
 }
 
 export interface ShopProduct {
@@ -759,17 +801,26 @@ export interface ShopProduct {
   category: ShopCollectionCategory;
   isNew?: boolean;
   newUntil?: number;
+  newUntilAt?: number;
   featured?: boolean;
   status: 'active' | 'draft' | 'archived';
   priceCents: number;
   compareAtPriceCents?: number;
   promotion?: ShopProductPromotion;
+  promoMode?: 'percent' | 'fixed';
+  promoPercent?: number;
+  promoPriceCents?: number;
+  promoStartsAt?: number;
+  promoEndsAt?: number;
+  promoActive?: boolean;
   priceHistory?: ShopPriceHistoryEntry[];
   tagColor?: HomeTagColor;
   badgeLabel?: string;
   imageUrl: string;
   imageAlt?: string;
+  mainImageAlt?: string;
   galleryUrls?: string[];
+  galleryAlts?: string[];
   galleryItems?: ShopProductImageItem[];
   weightGrams?: number;
   stock: number;
@@ -778,6 +829,8 @@ export interface ShopProduct {
   seo?: ShopProductSeo;
   retractionException?: ShopRetractionException;
   sumupSourceUrl?: string;
+  previousSlugs?: string[];
+  isGiftCard?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -785,14 +838,20 @@ export interface ShopProduct {
 export interface ShopFlashSale {
   id: string;
   name: string;
+  title?: string;
   targetType: 'products' | 'categories';
+  targetMode?: string;
   productIds?: string[];
   categories?: ShopCollectionCategory[];
   discountType: 'percent' | 'fixed_cents';
   discountValue: number;
+  value?: number;
   startAt: number;
   endAt: number;
+  startsAt?: number;
+  endsAt?: number;
   active: boolean;
+  cancelled?: boolean;
   cancelledAt?: number;
   createdAt: number;
   updatedAt: number;
@@ -825,6 +884,7 @@ export interface ShopPromoCode {
   code: string;
   description?: string;
   discountType: 'percent' | 'fixed';
+  type?: 'percent' | 'fixed';
   value: number;
   minSubtotalCents?: number;
   startsAt?: number;
@@ -833,7 +893,13 @@ export interface ShopPromoCode {
   usedCount: number;
   /** Optional customer email restriction for personalized codes */
   assignedCustomerEmail?: string;
+  assignedCustomerEmails?: string[];
   usageHistory?: ShopPromoUsageRecord[];
+  isGiftCard?: boolean;
+  giftCardOrderNumber?: string;
+  giftCardSenderName?: string;
+  giftCardRecipientName?: string;
+  giftCardMessage?: string;
   active: boolean;
   createdAt: number;
 }
@@ -849,7 +915,19 @@ export type ShopEmailTemplateKey =
   | 'return_received'
   | 'cancellation_confirmed'
   | 'refund_confirmed'
-  | 'support_reply';
+  | 'support_reply'
+  | 'subscription_confirmed'
+  | 'subscription_renewed'
+  | 'subscription_payment_failed'
+  | 'subscription_cancelled'
+  | 'subscription_continue_adventure'
+  | 'review_request_7d'
+  | 'wishlist_santa_other'
+  | 'wishlist_santa_self'
+  | 'account_deletion_request_admin'
+  | 'account_deleted_customer'
+  | 'gift_card_recipient'
+  | 'mail_club_exclusive_notice';
 
 export interface ShopEmailTemplate {
   key: ShopEmailTemplateKey;
@@ -893,7 +971,8 @@ export type ShopLegalPageSlug =
   | 'cgv'
   | 'politique-confidentialite'
   | 'politique-cookies'
-  | 'livraison-retours';
+  | 'livraison-retours'
+  | 'paiement-securite';
 
 export interface ShopLegalPageVersion {
   version: number;
@@ -922,20 +1001,67 @@ export interface ShopNewsletterBlockSettings {
   consentLabel?: string;
 }
 
+export type SiteThemeMode = 'noel' | 'hiver' | 'classique';
+
+export interface ShopMailClubMonthlyWeight {
+  formula1Grams?: number;
+  formula2Grams?: number;
+  note?: string;
+}
+
+export interface ShopLoyaltyRewardCatalogItem {
+  id: string;
+  title: string;
+  pointsCost: number;
+  rewardType: 'discount_5' | 'discount_10' | 'free_stickers' | 'free_mailclub_month';
+  discountCents?: number;
+  description: string;
+  active: boolean;
+}
+
+export interface ShopLoyaltySettings {
+  enabled: boolean;
+  pointsPerEur: number;
+  welcomeBonusPoints: number;
+  mailClubBonusPoints: number;
+  tierExplorateurPoints: number;
+  tierEmeritePoints: number;
+  rewardsCatalog: ShopLoyaltyRewardCatalogItem[];
+}
+
+export interface ShopGoogleAnalyticsSettings {
+  measurementId?: string;
+  propertyId?: string;
+  propertyLabel?: string;
+  disableLocalTracking?: boolean;
+  updatedAt?: number;
+}
+
 export interface ShopStoreSettings {
   storeName: string;
   currency: string;
+  siteTheme?: SiteThemeMode;
   lowStockDefaultThreshold: number;
   freeShippingGlobalThresholdCents?: number;
   orderConfirmationNote?: string;
   sumupStatementDescriptor?: string;
   sumupTestMode?: boolean;
+  paypalEnabled?: boolean;
+  paypalMode?: 'sandbox' | 'live';
   shippingRules: ShopShippingRule[];
+  packagingWeightGrams?: number;
+  mailClubFormula1WeightGrams?: number;
+  mailClubFormula2WeightGrams?: number;
+  mailClubMonthlyWeights?: Record<string, ShopMailClubMonthlyWeight>;
+  mailClubThreeMonthsShippingMultiplier?: 1 | 3;
   promoCodes: ShopPromoCode[];
   flashSales?: ShopFlashSale[];
   companySettings?: ShopCompanySettings;
   legalPages?: Record<ShopLegalPageSlug, ShopLegalPageDoc>;
   newsletterBlock?: ShopNewsletterBlockSettings;
+  loyaltySettings?: ShopLoyaltySettings;
+  reviewSettings?: ShopReviewAutomationSettings;
+  googleAnalytics?: ShopGoogleAnalyticsSettings;
   updatedAt?: number;
 }
 
@@ -943,6 +1069,12 @@ export interface ShopCartItem {
   productId: string;
   variantId?: string;
   quantity: number;
+}
+
+export interface ShopWishlistItem {
+  productId: string;
+  variantId?: string;
+  addedAt: number;
 }
 
 export interface ShopCustomerAddress {
@@ -962,14 +1094,21 @@ export interface ShopCustomerProfile {
   uid?: string;
   firstName: string;
   lastName: string;
+  fullName?: string;
   email: string;
   phone?: string;
   shippingAddress?: Omit<ShopCustomerAddress, 'email' | 'customerNote'>;
   billingAddress?: Omit<ShopCustomerAddress, 'email' | 'customerNote'>;
+  savedAddresses?: ShopCustomerSavedAddress[];
   newsletterSubscribed: boolean;
   newsletterConsentAt?: number;
   newsletterUnsubscribedAt?: number;
+  abandonedCartEmailOptIn?: boolean;
+  newsletterOptIn?: boolean;
   adminNotes?: string;
+  deletionRequested?: boolean;
+  deletionRequestedAt?: number;
+  deletionReason?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -984,6 +1123,65 @@ export interface ShopNewsletterSubscriber {
   consentedAt: number;
   unsubscribedAt?: number;
   brevoSyncedAt?: number;
+  updatedAt: number;
+}
+
+export type NewsletterCampaignType =
+  | 'news'
+  | 'products'
+  | 'promo'
+  | 'mail_club'
+  | 'seasonal';
+
+export type NewsletterVisualTheme = 'noel' | 'matcha' | 'classique' | 'hiver';
+
+export interface NewsletterHighlightCard {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  body: string;
+  linkLabel?: string;
+  linkUrl?: string;
+}
+
+export interface ShopNewsletterCampaign {
+  id: string;
+  name: string;
+  type: NewsletterCampaignType;
+  visualTheme: NewsletterVisualTheme;
+  subject: string;
+  previewText?: string;
+  eyebrow: string;
+  headline: string;
+  introParagraph: string;
+  heroImageUrl?: string;
+  heroImageLink?: string;
+  heroImageAlt?: string;
+  showProductsSection: boolean;
+  productsSectionTitle?: string;
+  selectedProductIds: string[];
+  showPromoSection: boolean;
+  promoBadge?: string;
+  promoCode?: string;
+  promoTitle?: string;
+  promoDescription?: string;
+  promoExpiryText?: string;
+  showHighlightsSection: boolean;
+  highlightsTitle?: string;
+  highlights: NewsletterHighlightCard[];
+  closingNote?: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  senderName?: string;
+  senderEmail?: string;
+  brevoListIds?: number[];
+  status: 'draft' | 'brevo_draft' | 'scheduled' | 'sent';
+  brevoCampaignId?: number;
+  sentCount?: number;
+  lastError?: string;
+  scheduledAt?: string;
+  sentAt?: number;
+  createdAt: number;
   updatedAt: number;
 }
 
@@ -1067,9 +1265,17 @@ export type ReturnCaseStatus =
 export interface ShopOrderRefundRecord {
   id: string;
   amountCents: number;
+  paymentProvider?: 'sumup' | 'paypal';
   sumupRefundId?: string;
+  paypalRefundId?: string;
   status: 'succeeded' | 'failed' | 'simulated';
   reason: string;
+  message?: string;
+  cancelledItems?: Array<{
+    name: string;
+    quantity: number;
+    amountCents: number;
+  }>;
   restocked?: boolean;
   isTest?: boolean;
   createdAt: number;
@@ -1120,6 +1326,8 @@ export interface ShopOrderItem {
   lineTotalCents: number;
   retractionExcluded?: boolean;
   retractionExclusionNotice?: string;
+  cancelledQuantity?: number;
+  cancelledReason?: string;
 }
 
 export interface ShopOrder {
@@ -1135,32 +1343,324 @@ export interface ShopOrder {
   totalCents: number;
   currency: string;
   customer: ShopCustomerAddress;
-  paymentProvider: 'sumup';
+  paymentProvider: 'sumup' | 'paypal';
   sumupCheckoutId?: string;
   sumupCheckoutReference?: string;
   sumupTransactionId?: string;
   sumupTransactionCode?: string;
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  paypalPayerEmail?: string;
+  invoiceNumber?: string;
   paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
   fulfillmentStatus: ShopOrderStatus;
   shippingCarrier?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  trackingAnomaly?: boolean;
+  trackingAnomalyNote?: string;
+  trackingLastCheckedAt?: number;
+  trackingLastStatusText?: string;
   shippedAt?: number;
   shippingEmailSentAt?: number;
   deliveredAt?: number;
   deliveryDate?: number;
   adminNotes?: string;
   isTestOrder?: boolean;
-  testModeType?: 'sandbox_simulator' | 'sumup_sandbox_api';
+  testModeType?: 'sandbox_simulator' | 'sumup_sandbox_api' | 'paypal_sandbox_api';
   cgvAcceptedAt?: number;
   cgvVersion?: number;
   cancellationRequestedAt?: number;
+  cancellationReason?: string;
+  cancellationMessage?: string;
+  cancelledAt?: number;
   refundStatus?: 'none' | 'partial' | 'full';
   refundedCents?: number;
   refunds?: ShopOrderRefundRecord[];
+  giftCards?: ShopOrderGiftCard[];
   createdAt: number;
   updatedAt: number;
   paidAt?: number;
 }
 
+export interface ShopOrderGiftCard {
+  id: string;
+  code: string;
+  amountCents: number;
+  recipientEmail: string;
+  recipientName?: string;
+  senderName?: string;
+  personalMessage?: string;
+  expiresAt: number;
+  emailSent?: boolean;
+  emailSentAt?: number;
+}
 
+export type ShopSubscriptionStatus = 'active' | 'paused' | 'past_due' | 'cancelled';
+
+export interface ShopSubscriptionBillingEvent {
+  id: string;
+  type: 'initial' | 'renewal' | 'retry' | 'refund';
+  status: 'PAID' | 'FAILED';
+  amountCents: number;
+  paymentProvider?: 'sumup' | 'paypal' | 'cash' | 'gift';
+  checkoutId?: string;
+  transactionId?: string;
+  transactionCode?: string;
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  invoiceNumber?: string;
+  errorMessage?: string;
+  isTest?: boolean;
+  at: number;
+}
+
+export type ShopSubscriptionPlanType =
+  | 'recurring_monthly'
+  | 'fixed_1_month'
+  | 'fixed_3_months'
+  | 'custom_duration';
+
+export interface ShopSubscription {
+  id: string;
+  subscriptionNumber: string;
+  formulaId: string;
+  formulaName: string;
+  amountCents: number;
+  baseAmountCents?: number;
+  shippingCents?: number;
+  shippingLabel?: string;
+  currency: string;
+  interval: 'month' | 'one_time';
+  planType?: ShopSubscriptionPlanType;
+  durationMonths?: number;
+  startMonthYear?: string;
+  startMonthLabel?: string;
+  startIssueNumber?: number;
+  endMonthLabel?: string;
+  endIssueNumber?: number;
+  status: ShopSubscriptionStatus;
+  cancelAtPeriodEnd?: boolean;
+  customerEmail: string;
+  customerUid?: string;
+  customer: ShopCustomerAddress;
+  paymentProvider?: 'sumup' | 'paypal' | 'cash' | 'gift';
+  isGifted?: boolean;
+  excludeFromRevenue?: boolean;
+  sumupCustomerId?: string;
+  sumupPaymentToken?: string;
+  sumupCheckoutId?: string;
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  paypalPayerEmail?: string;
+  paypalSubscriptionId?: string;
+  invoiceNumber?: string;
+  cardBrand?: string;
+  cardLast4?: string;
+  isTest?: boolean;
+  mandateAcceptedAt: number;
+  startedAt: number;
+  currentPeriodStartAt: number;
+  nextBillingAt: number;
+  lastChargedAt?: number;
+  pausedAt?: number;
+  cancelledAt?: number;
+  cancelReason?: string;
+  continuationEmailSentAt?: number;
+  failedAttempts?: number;
+  lastError?: string;
+  billingHistory: ShopSubscriptionBillingEvent[];
+  adminNotes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopAnalyticsConsent {
+  decided: boolean;
+  necessary: boolean;
+  analytics: boolean;
+  marketingCartRecovery: boolean;
+  updatedAt: number;
+}
+
+export type ShopTrafficSourceBucket =
+  | 'newsletter'
+  | 'patreon'
+  | 'tiktok'
+  | 'instagram'
+  | 'facebook'
+  | 'google'
+  | 'search_engine'
+  | 'campaign'
+  | 'referral'
+  | 'direct'
+  | 'unknown';
+
+export interface ShopAnalyticsDailyDoc {
+  id: string;
+  date: string;
+  sessions?: number;
+  uniqueVisitors?: number;
+  newVisitors?: number;
+  returningVisitors?: number;
+  pageViews?: number;
+  engagedSessions?: number;
+  bounces?: number;
+  totalDurationSeconds?: number;
+  sourceCounts?: Record<string, number>;
+  deviceCounts?: Record<string, number>;
+  osCounts?: Record<string, number>;
+  browserCounts?: Record<string, number>;
+  entryPages?: Record<string, number>;
+  exitPages?: Record<string, number>;
+  pageCounts?: Record<string, number>;
+  categoryViews?: Record<string, number>;
+  productViews?: Record<string, number>;
+  productClicks?: Record<string, number>;
+  productAddToCarts?: Record<string, number>;
+  searchTerms?: Record<string, number>;
+  zeroResultSearchTerms?: Record<string, number>;
+  funnel?: Record<string, number>;
+  updatedAt: number;
+}
+
+export interface ShopCartRecord {
+  id: string;
+  customerEmail?: string;
+  customerName?: string;
+  customerFirstName?: string;
+  customerLastName?: string;
+  items: any[];
+  subtotalCents: number;
+  currency: string;
+  createdAt: number;
+  updatedAt: number;
+  recovered?: boolean;
+}
+
+export interface ShopReminderLog {
+  id: string;
+  cartId?: string;
+  orderNumber?: string;
+  customerName?: string;
+  customerEmail: string;
+  templateKey: string;
+  status?: string;
+  sentAt: number;
+  metadata?: Record<string, any>;
+}
+
+export interface ShopAutoReminderRule {
+  id: string;
+  enabled: boolean;
+  delayHours: number;
+  templateKey: string;
+}
+
+export interface ShopCustomerSavedAddress {
+  id: string;
+  fullName?: string;
+  label?: string;
+  isDefault?: boolean;
+  addressLine1: string;
+  addressLine2?: string;
+  postalCode: string;
+  city: string;
+  countryCode: string;
+  phone?: string;
+}
+
+export interface LoyaltyHistoryEntry {
+  id: string;
+  type: 'purchase' | 'mailclub' | 'game' | 'bonus' | 'reward_redeemed' | 'manual_adjustment';
+  points: number;
+  description: string;
+  createdAt: number;
+}
+
+export interface LoyaltyRewardItem {
+  id: string;
+  code?: string;
+  title: string;
+  rewardType?: string;
+  description?: string;
+  pointsCost: number;
+  discountCents?: number;
+  isFreeStickers?: boolean;
+  isFreeMonth?: boolean;
+  expiresAt: number;
+  used: boolean;
+  createdAt: number;
+}
+
+export interface LoyaltyAccount {
+  id: string;
+  email: string;
+  customerName?: string;
+  points: number;
+  totalPointsEarned: number;
+  tier: 'Curieux' | 'Explorateur' | 'Émérite';
+  activeRewards?: LoyaltyRewardItem[];
+  history?: LoyaltyHistoryEntry[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopProductReview {
+  id: string;
+  productId: string;
+  productName?: string;
+  orderId?: string;
+  orderNumber?: string;
+  customerEmail: string;
+  customerName: string;
+  rating: number; // 1 to 5
+  title?: string;
+  comment: string;
+  status: 'published' | 'pending' | 'rejected';
+  isVerifiedBuyer: boolean;
+  replyFromAdmin?: string;
+  replyAt?: number;
+  scheduledFor?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopReviewAutomationSettings {
+  enabled: boolean;
+  delayDays: number; // default: 7 days
+  templateKey: string;
+  autoPublishVerified: boolean;
+  allowPublicReviews: boolean;
+}
+
+export type MailClubExclusiveItemKind = 'visual' | 'info' | 'bonus';
+export type MailClubExclusiveAudience = 'all' | 'voyageur' | 'resident';
+
+export interface MailClubExclusiveItem {
+  id: string;
+  kind: MailClubExclusiveItemKind;
+  title: string;
+  summary?: string;
+  description?: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+  audience: MailClubExclusiveAudience;
+  publishedAt?: number;
+  scheduledPublishAt?: number;
+  notifiedAt?: number;
+}
+
+export interface MailClubMonthlyExclusive {
+  id: string; // YYYY-MM
+  monthKey: string; // YYYY-MM
+  monthLabel: string; // e.g. 'Décembre 2026'
+  title: string;
+  introText?: string;
+  items: MailClubExclusiveItem[];
+  published: boolean;
+  publishedAt?: number;
+  expiresAt: number;
+  updatedAt: number;
+}

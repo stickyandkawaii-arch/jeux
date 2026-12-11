@@ -14,7 +14,10 @@ import {
   Truck,
   User,
   AlertCircle,
+  Award,
+  Gift,
 } from 'lucide-react';
+import { getOrCreateLoyaltyAccount, loadLoyaltyAccounts } from '../../utils/loyaltyService';
 import {
   auth,
   createUserWithEmailAndPassword,
@@ -81,12 +84,18 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [firstNameInput, setFirstNameInput] = useState('');
   const [lastNameInput, setLastNameInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [addressLine1Input, setAddressLine1Input] = useState('');
+  const [addressLine2Input, setAddressLine2Input] = useState('');
+  const [postalCodeInput, setPostalCodeInput] = useState('');
+  const [cityInput, setCityInput] = useState('');
+  const [countryCodeInput, setCountryCodeInput] = useState<'FR' | 'BE' | 'CH' | 'LU' | 'EU' | 'WORLD'>('FR');
   const [newsletterOptInSignup, setNewsletterOptInSignup] = useState(false); // STRICTEMENT NON COCHÉE PAR DÉFAUT (RGPD)
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
 
-  const [activeSubTab, setActiveSubTab] = useState<'profile' | 'orders' | 'newsletter'>('profile');
+  const [activeSubTab, setActiveSubTab] = useState<'profile' | 'orders' | 'loyalty' | 'newsletter'>('profile');
 
   // Profile & Address edit state
   const [firstName, setFirstName] = useState(customerProfile?.firstName || '');
@@ -150,11 +159,37 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
       setAuthError('Prénom, e-mail valide et mot de passe (6 caractères minimum) requis.');
       return;
     }
+    if (!addressLine1Input.trim() || !postalCodeInput.trim() || !cityInput.trim()) {
+      setAuthError('Merci de renseigner votre adresse de livraison (rue, code postal et ville).');
+      return;
+    }
     setAuthBusy(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
       const now = Date.now();
       const cleanEmail = emailInput.trim().toLowerCase();
+      const shippingAddr = {
+        fullName: `${firstNameInput.trim()} ${lastNameInput.trim()}`.trim(),
+        phone: phoneInput.trim(),
+        addressLine1: addressLine1Input.trim(),
+        addressLine2: addressLine2Input.trim() || undefined,
+        postalCode: postalCodeInput.trim(),
+        city: cityInput.trim(),
+        countryCode: countryCodeInput,
+      };
+      const savedAddress: ShopCustomerSavedAddress = {
+        id: `addr_${now}`,
+        label: 'Adresse de livraison principale',
+        fullName: shippingAddr.fullName,
+        phone: shippingAddr.phone,
+        addressLine1: shippingAddr.addressLine1,
+        addressLine2: shippingAddr.addressLine2,
+        postalCode: shippingAddr.postalCode,
+        city: shippingAddr.city,
+        countryCode: shippingAddr.countryCode,
+        isDefault: true,
+      };
+
       const newProfile: ShopCustomerProfile = {
         id: cleanEmail.replace(/[^a-z0-9@._-]/g, '_'),
         uid: cred.user.uid,
@@ -162,15 +197,22 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
         firstName: firstNameInput.trim(),
         lastName: lastNameInput.trim(),
         fullName: `${firstNameInput.trim()} ${lastNameInput.trim()}`.trim(),
-        savedAddresses: [],
+        phone: phoneInput.trim(),
+        shippingAddress: shippingAddr,
+        savedAddresses: [savedAddress],
+        newsletterSubscribed: newsletterOptInSignup,
         newsletterOptIn: newsletterOptInSignup,
-        ...(newsletterOptInSignup ? { newsletterOptInAt: now, newsletterSource: 'account_signup' } : {}),
+        ...(newsletterOptInSignup ? { newsletterConsentAt: now, newsletterSource: 'account_signup' } : {}),
         abandonedCartEmailOptIn: newsletterOptInSignup,
         ...(newsletterOptInSignup ? { abandonedCartOptInAt: now } : {}),
         createdAt: now,
         updatedAt: now,
       };
       await onSaveCustomerProfile(newProfile);
+      try {
+        getOrCreateLoyaltyAccount(cleanEmail, newProfile.fullName);
+      } catch (e) {}
+
       if (newsletterOptInSignup) {
         await onUpdateNewsletter({
           email: cleanEmail,
@@ -183,7 +225,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
       try {
         await sendEmailVerification(cred.user);
       } catch (e) {}
-      setAuthInfo('Compte créé ! Un e-mail de vérification vous a été envoyé.');
+      setAuthInfo('Compte créé avec succès ! +50 points de fidélité vous ont été crédités.');
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/email-already-in-use') {
@@ -433,6 +475,90 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
                 />
               </label>
 
+              <div className="pt-2 border-t border-[#E5DDD0] space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#6E3B63] uppercase tracking-wider">
+                  <Truck className="w-4 h-4 text-[#C83E4D]" />
+                  <span>Adresse de livraison par défaut</span>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Adresse (numéro et rue) *</span>
+                  <input
+                    type="text"
+                    required
+                    value={addressLine1Input}
+                    onChange={(e) => setAddressLine1Input(e.target.value)}
+                    placeholder="12 rue des Cerisiers"
+                    className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Complément d'adresse (bâtiment, étage...)</span>
+                  <input
+                    type="text"
+                    value={addressLine2Input}
+                    onChange={(e) => setAddressLine2Input(e.target.value)}
+                    placeholder="Bât. B, Appt 42, Digicode 1234"
+                    className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                  />
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#1E1B18]">Code postal *</span>
+                    <input
+                      type="text"
+                      required
+                      value={postalCodeInput}
+                      onChange={(e) => setPostalCodeInput(e.target.value)}
+                      placeholder="75001"
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#1E1B18]">Ville *</span>
+                    <input
+                      type="text"
+                      required
+                      value={cityInput}
+                      onChange={(e) => setCityInput(e.target.value)}
+                      placeholder="Paris"
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#1E1B18]">Pays *</span>
+                    <select
+                      value={countryCodeInput}
+                      onChange={(e) => setCountryCodeInput(e.target.value as any)}
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none"
+                    >
+                      <option value="FR">France métropolitaine</option>
+                      <option value="BE">Belgique</option>
+                      <option value="CH">Suisse</option>
+                      <option value="LU">Luxembourg</option>
+                      <option value="EU">Autre Union Européenne</option>
+                      <option value="WORLD">International (Monde)</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#1E1B18]">Téléphone portable (livraison) *</span>
+                    <input
+                      type="tel"
+                      required
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      placeholder="06 12 34 56 78"
+                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                    />
+                  </label>
+                </div>
+              </div>
+
               {/* RGPD : CASE FACULTATIVE NON COCHÉE PAR DÉFAUT */}
               <label className="flex items-start gap-2.5 p-3 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs text-[#5C534A] cursor-pointer">
                 <input
@@ -598,6 +724,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
           [
             { id: 'profile', label: 'Mes informations & Adresses', icon: MapPin },
             { id: 'orders', label: `Mes commandes (${customerOrders.length})`, icon: Package },
+            { id: 'loyalty', label: 'Programme Fidélité', icon: Sparkles },
             { id: 'newsletter', label: 'Newsletter & Préférences RGPD', icon: Mail },
           ] as const
         ).map((tab) => {
@@ -890,6 +1017,105 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
           )}
         </div>
       )}
+
+      {/* TAB: PROGRAMME DE FIDELITE */}
+      {activeSubTab === 'loyalty' && (() => {
+        const loyaltyAcc = getOrCreateLoyaltyAccount(currentUserEmail, customerProfile?.fullName || customerProfile?.firstName);
+        const pts = loyaltyAcc.points || 0;
+        const total = loyaltyAcc.totalPointsEarned || 0;
+        const tier = loyaltyAcc.tier || 'Curieux';
+        const nextTarget = tier === 'Curieux' ? 250 : tier === 'Explorateur' ? 750 : 1500;
+        const progressPct = Math.min(100, Math.round((total / nextTarget) * 100));
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-br from-[#FFF9F5] via-white to-[#FDF4F5] border border-[#E5DDD0] rounded-[28px] p-6 sm:p-8 shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5DDD0]/70 pb-5">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#C83E4D] inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Programme Fidélité Sticky &amp; Kawaii
+                  </span>
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E1B18]">
+                    Mes Points &amp; Avantages
+                  </h2>
+                  <p className="text-xs text-[#5C534A]">
+                    Cumulez des points sur chaque commande et débloquez des surprises exclusives !
+                  </p>
+                </div>
+                <div className="text-left sm:text-right bg-white p-4 rounded-2xl border border-[#E5DDD0] shadow-2xs">
+                  <p className="text-[11px] font-semibold text-[#5C534A]">Solde de points disponible</p>
+                  <p className="font-editorial text-3xl sm:text-4xl font-bold text-[#C83E4D] tabular-nums">
+                    {pts} <span className="text-sm font-sans font-semibold text-[#8E8478]">pts</span>
+                  </p>
+                  <p className="text-[11px] font-bold text-[#21463A] mt-0.5">
+                    Rang : {tier}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs font-semibold text-[#5C534A]">
+                  <span>Progression statut : <strong>{tier}</strong></span>
+                  <span>{total} / {nextTarget} points gagnés à vie</span>
+                </div>
+                <div className="w-full h-3 bg-[#E5DDD0]/50 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#C83E4D] to-amber-500 rounded-full transition-all duration-500"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-[#8E8478]">
+                  Plus que {Math.max(0, nextTarget - total)} points pour atteindre le palier suivant !
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 bg-white border border-[#E5DDD0] rounded-2xl space-y-1 text-xs">
+                <div className="w-8 h-8 rounded-xl bg-rose-50 text-[#C83E4D] flex items-center justify-center font-bold">1€</div>
+                <p className="font-bold text-[#1E1B18] pt-1">1 € = 10 Points</p>
+                <p className="text-[#5C534A]">Chaque commande passée sur la boutique crédite automatiquement votre cagnotte.</p>
+              </div>
+              <div className="p-4 bg-white border border-[#E5DDD0] rounded-2xl space-y-1 text-xs">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <Gift className="w-4 h-4" />
+                </div>
+                <p className="font-bold text-[#1E1B18] pt-1">Bons d'achat &amp; Cadeaux</p>
+                <p className="text-[#5C534A]">Échangez vos points contre 5€, 10€ de remise ou des planches de stickers offertes.</p>
+              </div>
+              <div className="p-4 bg-white border border-[#E5DDD0] rounded-2xl space-y-1 text-xs">
+                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+                  <Award className="w-4 h-4" />
+                </div>
+                <p className="font-bold text-[#1E1B18] pt-1">Bonus Mail Club</p>
+                <p className="text-[#5C534A]">Les abonnés du Mail Club reçoivent un bonus mensuel et des cadeaux réservés.</p>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
+              <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">Historique de mes points</h3>
+              {(!loyaltyAcc.history || loyaltyAcc.history.length === 0) ? (
+                <p className="text-xs text-[#5C534A]">Aucun mouvement de points pour l'instant.</p>
+              ) : (
+                <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
+                  {loyaltyAcc.history.map((h) => (
+                    <div key={h.id} className="p-3 bg-[#FAF7F2] flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <p className="font-semibold text-[#1E1B18]">{h.description}</p>
+                        <p className="text-[11px] text-[#8E8478]">{new Date(h.createdAt).toLocaleDateString('fr-FR')}</p>
+                      </div>
+                      <span className={`font-bold tabular-nums text-sm ${h.points >= 0 ? 'text-[#21463A]' : 'text-[#C83E4D]'}`}>
+                        {h.points >= 0 ? `+${h.points}` : h.points} pts
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* TAB 3: NEWSLETTER & RGPD */}
       {activeSubTab === 'newsletter' && (

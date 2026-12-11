@@ -2,13 +2,14 @@ import { ShopProduct } from '../types';
 import { stripHtmlToPlainText } from './htmlSanitizer';
 import { ResolvedProductPricing } from './shopPricingEngine';
 
-export type SeoCheckStatus = 'good' | 'ok' | 'bad';
+export type SeoCheckStatus = 'good' | 'ok' | 'warning' | 'bad';
 
 export interface SeoCheckItem {
   id: string;
   label: string;
   status: SeoCheckStatus;
   detail: string;
+  message?: string;
   category: 'seo' | 'readability';
 }
 
@@ -18,6 +19,9 @@ export interface SeoAnalysisReport {
   wordCount: number;
   seoTitleLength: number;
   metaDescriptionLength: number;
+  resolvedTitle: string;
+  resolvedMetaDescription: string;
+  canonicalUrl: string;
   keywordDensityPct: number;
   checks: SeoCheckItem[];
 }
@@ -45,24 +49,54 @@ function countOccurrences(haystack: string, needle: string): number {
 
 /**
  * Local Yoast/Rank Math style SEO & readability analyzer (0 external API calls).
+ * Accepts either a ShopProduct or an explicit SEO input object.
  */
 export function analyzeProductSeo(input: {
-  name: string;
-  slug: string;
+  name?: string;
+  slug?: string;
   shortDescription?: string;
-  descriptionHtml: string;
+  descriptionHtml?: string;
+  description?: string;
   primaryKeyword?: string;
+  seoFocusKeyword?: string;
   secondaryKeywords?: string[];
   seoTitle?: string;
   metaDescription?: string;
+  seoDescription?: string;
   imageAlt?: string;
+  mainImageAlt?: string;
   galleryAlts?: string[];
+  galleryItems?: Array<{ url: string; alt?: string }>;
+  seo?: {
+    primaryKeyword?: string;
+    focusKeyword?: string;
+    seoTitle?: string;
+    metaDescription?: string;
+    mainImageAlt?: string;
+    canonicalUrl?: string;
+  };
 }): SeoAnalysisReport {
   const checks: SeoCheckItem[] = [];
-  const kw = (input.primaryKeyword || '').trim();
-  const seoTitle = (input.seoTitle || input.name || '').trim();
-  const metaDesc = (input.metaDescription || input.shortDescription || '').trim();
-  const plainDesc = stripHtmlToPlainText(input.descriptionHtml || '');
+  const safeName = (input?.name || '').trim();
+  const safeSlug = (input?.slug || '').trim();
+  const safeShortDesc = (input?.shortDescription || '').trim();
+  const kw = (
+    input?.primaryKeyword ||
+    input?.seoFocusKeyword ||
+    input?.seo?.primaryKeyword ||
+    input?.seo?.focusKeyword ||
+    ''
+  ).trim();
+  const seoTitle = (input?.seoTitle || input?.seo?.seoTitle || safeName || '').trim();
+  const metaDesc = (
+    input?.metaDescription ||
+    input?.seoDescription ||
+    input?.seo?.metaDescription ||
+    safeShortDesc ||
+    ''
+  ).trim();
+  const rawHtml = input?.descriptionHtml ?? input?.description ?? '';
+  const plainDesc = stripHtmlToPlainText(rawHtml || '');
   const words = plainDesc ? plainDesc.split(/\s+/).filter(Boolean) : [];
   const wordCount = words.length;
 
@@ -164,7 +198,9 @@ export function analyzeProductSeo(input: {
     });
 
     const kwSlug = normalizeStr(kw).replace(/[^a-z0-9]+/g, '-');
-    const inSlug = normalizeStr(input.slug).includes(kwSlug) || normalizeStr(input.slug).includes(normalizeStr(kw).split(' ')[0]);
+    const inSlug =
+      normalizeStr(safeSlug).includes(kwSlug) ||
+      normalizeStr(safeSlug).includes(normalizeStr(kw).split(' ')[0]);
     checks.push({
       id: 'kw-slug',
       category: 'seo',
@@ -221,8 +257,14 @@ export function analyzeProductSeo(input: {
   }
 
   // 5. Image alt texts
-  const hasMainAlt = Boolean((input.imageAlt || '').trim());
-  const missingGalleryAlts = (input.galleryAlts || []).filter((a) => !a || !a.trim()).length;
+  const resolvedMainAlt = (input?.imageAlt || input?.mainImageAlt || input?.seo?.mainImageAlt || '').trim();
+  const resolvedGalleryAlts = Array.isArray(input?.galleryAlts)
+    ? input.galleryAlts
+    : Array.isArray(input?.galleryItems)
+    ? input.galleryItems.map((g) => g?.alt || '')
+    : [];
+  const hasMainAlt = Boolean(resolvedMainAlt);
+  const missingGalleryAlts = resolvedGalleryAlts.filter((a) => !a || !a.trim()).length;
   if (hasMainAlt && missingGalleryAlts === 0) {
     checks.push({
       id: 'img-alt',
@@ -277,8 +319,8 @@ export function analyzeProductSeo(input: {
   }
 
   // 7. Readability: headings (H2/H3) & lists
-  const hasHeadings = /<h[23][^>]*>/i.test(input.descriptionHtml || '');
-  const hasLists = /<(ul|ol)[^>]*>/i.test(input.descriptionHtml || '');
+  const hasHeadings = /<h[23][^>]*>/i.test(rawHtml || '');
+  const hasLists = /<(ul|ol)[^>]*>/i.test(rawHtml || '');
   checks.push({
     id: 'structure',
     category: 'readability',
@@ -315,11 +357,14 @@ export function analyzeProductSeo(input: {
   // Compute score 0..100
   const maxPoints = checks.length * 2;
   const earnedPoints = checks.reduce(
-    (acc, c) => acc + (c.status === 'good' ? 2 : c.status === 'ok' ? 1 : 0),
+    (acc, c) => acc + (c.status === 'good' ? 2 : c.status === 'ok' || c.status === 'warning' ? 1 : 0),
     0
   );
   const score = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 0;
   const status: SeoCheckStatus = score >= 75 ? 'good' : score >= 45 ? 'ok' : 'bad';
+  const canonicalUrl =
+    input?.seo?.canonicalUrl ||
+    `https://stickyandkawaii.eu/#produit/${encodeURIComponent(safeSlug || 'nouveau-produit')}`;
 
   return {
     score,
@@ -327,8 +372,11 @@ export function analyzeProductSeo(input: {
     wordCount,
     seoTitleLength: titleLen,
     metaDescriptionLength: metaLen,
+    resolvedTitle: seoTitle,
+    resolvedMetaDescription: metaDesc,
+    canonicalUrl,
     keywordDensityPct,
-    checks,
+    checks: checks.map((c) => ({ ...c, message: c.detail })),
   };
 }
 

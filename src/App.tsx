@@ -11,16 +11,21 @@ import {
   AdventDay,
   AdventCalendarSettings,
   AdventOpenLog,
+  MailClubFormula,
   MailClubPageSettings,
   HomePageSettings,
   ContactPageSettings,
   ShopProduct,
+  ShopPromoCode,
   ShopStoreSettings,
   ShopOrder,
   ShopCartItem,
+  ShopWishlistItem,
   ShopLegalPageSlug,
   ShopCustomerProfile,
   ShopNewsletterSubscriber,
+  ShopSubscription,
+  ShopSubscriptionPlanType,
   ShopSupportTicket,
   ShopReturnCase,
 } from './types';
@@ -48,6 +53,8 @@ import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { ContactPage } from './components/contact/ContactPage';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopPortal } from './components/shop/ShopPortal';
+import { ShopBVTab } from './components/shop/ShopAdminBV';
+import { MailClubSubscribeModal } from './components/shop/MailClubSubscribeModal';
 import { BlogPortal } from './blog/App';
 import {
   CustomerAccountView,
@@ -57,23 +64,41 @@ import {
   RetractionPageView,
 } from './components/shop/CustomerServiceAndAccountViews';
 import {
+  deleteShopCart,
+  deleteShopCustomer,
+  deleteShopNewsletterSubscriber,
+  deleteShopSubscription,
   deleteShopTicket,
   loadShopCustomers,
   loadShopNewsletter,
   loadShopReturnCases,
+  loadShopSubscriptions,
   loadShopTickets,
   saveShopCustomer,
   saveShopNewsletterSubscriber,
   saveShopReturnCase,
+  saveShopSubscription,
   saveShopTicket,
+  sendShopTemplateEmail,
 } from './utils/shopDataService';
-import { DEFAULT_SHOP_PRODUCTS, DEFAULT_SHOP_SETTINGS } from './data/defaultShopSettings';
+import { creditOrderLoyalty, removeLoyaltyAccountByEmail } from './utils/loyaltyService';
+import { formatParisDateTime } from './utils/shopPricingEngine';
+import {
+  normalizeFormulaVoyageurWording,
+  replaceVisiteurWithVoyageur,
+} from './utils/mailClubEdition';
+import {
+  DEFAULT_SHOP_PRODUCTS,
+  DEFAULT_SHOP_SETTINGS,
+  upgradeLegacyDefaultShippingIfNeeded,
+} from './data/defaultShopSettings';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import {
   resolveAppRoute,
   navigateToMainHome,
   navigateToGamesSalon,
+  getGamesSalonHash,
   ShopTabRoute,
   SubAppRoute,
 } from './utils/appRouter';
@@ -84,11 +109,25 @@ import { AdminChangelogModal } from './components/AdminChangelogModal';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
+  CHRISTMAS_PAGE_BG,
+  ChaletAwningStrip,
+  FestivePineGarland,
+  HollySprigCorner,
+} from './components/common/ChristmasThemeDecor';
+import { applySiteThemeToDom } from './utils/siteTheme';
+import {
   arrayBufferToBase64,
   inferMimeType,
   isUnexpectedHtmlResponse,
   saveRewardFileToFirestore,
 } from './utils/rewardFiles';
+import {
+  isValidGaMeasurementId,
+  subscribeGaConsentChanges,
+  syncGoogleAnalyticsTag,
+  trackGaPageView,
+} from './utils/googleAnalyticsTag';
+import { shopAnalytics } from './utils/shopAnalytics';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users } from 'lucide-react';
 
@@ -345,6 +384,11 @@ export default function App() {
   const [showChangelogModal, setShowChangelogModal] = useState(false);
   const [subApp, setSubApp] = useState<SubAppRoute>(() => resolveAppRoute().subApp);
   const [shopTab, setShopTab] = useState<ShopTabRoute>(() => resolveAppRoute().shopTab || 'all');
+  const [bvOpenRequest, setBvOpenRequest] = useState<{
+    tab?: ShopBVTab;
+    productId?: string | null;
+    nonce: number;
+  } | null>(null);
   const [selectedShopProductSlug, setSelectedShopProductSlug] = useState<string | null>(() => resolveAppRoute().productSlug || null);
   const [activeLegalSlug, setActiveLegalSlug] = useState<ShopLegalPageSlug>(() => resolveAppRoute().legalSlug || 'mentions-legales');
   const [activeBlogSlug, setActiveBlogSlug] = useState<string | null>(() => resolveAppRoute().blogSlug || null);
@@ -352,6 +396,11 @@ export default function App() {
   const [shopNewsletter, setShopNewsletter] = useState<ShopNewsletterSubscriber[]>([]);
   const [shopSupportTickets, setShopSupportTickets] = useState<ShopSupportTicket[]>([]);
   const [shopReturnCases, setShopReturnCases] = useState<ShopReturnCase[]>([]);
+  const [shopSubscriptions, setShopSubscriptions] = useState<ShopSubscription[]>([]);
+  const [subscribeModalState, setSubscribeModalState] = useState<{
+    formula: MailClubFormula;
+    initialPlan?: ShopSubscriptionPlanType;
+  } | null>(null);
 
   // Global site-wide right-click protection (anti clic droit) & image drag protection
   useEffect(() => {
@@ -374,26 +423,6 @@ export default function App() {
     return () => {
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('dragstart', handleDragStart);
-    };
-  }, []);
-
-  // Hydrate shop CRM, newsletter, support tickets & return cases
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      loadShopCustomers(),
-      loadShopNewsletter(),
-      loadShopTickets(),
-      loadShopReturnCases(),
-    ]).then(([custs, news, tkts, rets]) => {
-      if (!active) return;
-      setShopCustomers(custs);
-      setShopNewsletter(news);
-      setShopSupportTickets(tkts);
-      setShopReturnCases(rets);
-    });
-    return () => {
-      active = false;
     };
   }, []);
   const [games, setGames] = useState<GameItem[]>(() => {
@@ -547,6 +576,91 @@ export default function App() {
     }
   });
 
+  // Hydrate shop CRM, newsletter, support tickets, return cases & Mail Club subscriptions
+  // Re-runs whenever Firebase Auth or user email changes so authenticated users/Admin immediately retrieve Firestore records!
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      loadShopCustomers(),
+      loadShopNewsletter(),
+      loadShopTickets(),
+      loadShopReturnCases(),
+      loadShopSubscriptions(),
+    ]).then(([custs, news, tkts, rets, subs]) => {
+      if (!active) return;
+      setShopCustomers((prev) => {
+        const map = new Map<string, ShopCustomerProfile>();
+        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+        custs.forEach((x) => {
+          if (x?.id) {
+            const cur = map.get(x.id);
+            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+              map.set(x.id, x);
+            }
+          }
+        });
+        return Array.from(map.values());
+      });
+      setShopNewsletter((prev) => {
+        const map = new Map<string, ShopNewsletterSubscriber>();
+        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+        news.forEach((x) => {
+          if (x?.id) {
+            const cur = map.get(x.id);
+            if (!cur || (x.updatedAt || x.consentedAt || 0) >= (cur.updatedAt || cur.consentedAt || 0)) {
+              map.set(x.id, x);
+            }
+          }
+        });
+        return Array.from(map.values());
+      });
+      setShopSupportTickets((prev) => {
+        const map = new Map<string, ShopSupportTicket>();
+        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+        tkts.forEach((x) => {
+          if (x?.id) {
+            const cur = map.get(x.id);
+            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+              map.set(x.id, x);
+            }
+          }
+        });
+        return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      });
+      setShopReturnCases((prev) => {
+        const map = new Map<string, ShopReturnCase>();
+        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+        rets.forEach((x) => {
+          if (x?.id) {
+            const cur = map.get(x.id);
+            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+              map.set(x.id, x);
+            }
+          }
+        });
+        return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      });
+      setShopSubscriptions((prev) => {
+        const map = new Map<string, ShopSubscription>();
+        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+        subs.forEach((x) => {
+          if (x?.id) {
+            const cur = map.get(x.id);
+            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+              map.set(x.id, x);
+            }
+          }
+        });
+        const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        try { localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(merged)); } catch (e) {}
+        return merged;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [isFirebaseAuthed, currentUserEmail]);
+
   const [userFirstName, setUserFirstName] = useState<string>('');
   const [hasCheckedName, setHasCheckedName] = useState(false);
 
@@ -582,6 +696,17 @@ export default function App() {
     if (clean === 'talaetleschats07@gmail.com') return true;
     if (clean === 'stickyandkawaii@gmail.com') return true;
     if (clean === 'karinecrea@gmail.com') return true;
+
+    // Check direct active Mail Club SumUp subscriptions
+    if (
+      shopSubscriptions.some(
+        (s) =>
+          (s.customerEmail || s.customer?.email || '').trim().toLowerCase() === clean &&
+          s.status === 'active'
+      )
+    ) {
+      return true;
+    }
 
     // Check allSubscribers (usually populated for admins)
     const sub = allSubscribers.find(s => s.email.trim().toLowerCase() === clean);
@@ -652,13 +777,64 @@ export default function App() {
     return DEFAULT_POST_OFFICE_SETTINGS;
   });
 
+  const normalizeMailClubSettingsData = (s: MailClubPageSettings): MailClubPageSettings => ({
+    ...s,
+    heroEyebrow: replaceVisiteurWithVoyageur(s.heroEyebrow),
+    heroTitle: replaceVisiteurWithVoyageur(s.heroTitle),
+    heroSubtitle: replaceVisiteurWithVoyageur(s.heroSubtitle),
+    whatIsTitle: replaceVisiteurWithVoyageur(s.whatIsTitle),
+    whatIsText: replaceVisiteurWithVoyageur(s.whatIsText),
+    principleTitle: replaceVisiteurWithVoyageur(s.principleTitle),
+    principleSubtitle: replaceVisiteurWithVoyageur(s.principleSubtitle),
+    principleSteps: Array.isArray(s.principleSteps)
+      ? s.principleSteps.map((step) => ({
+          ...step,
+          title: replaceVisiteurWithVoyageur(step.title),
+          description: replaceVisiteurWithVoyageur(step.description),
+        }))
+      : s.principleSteps,
+    formulasTitle: replaceVisiteurWithVoyageur(s.formulasTitle),
+    formulasSubtitle: replaceVisiteurWithVoyageur(s.formulasSubtitle),
+    spacesTitle: replaceVisiteurWithVoyageur(s.spacesTitle),
+    spacesSubtitle: replaceVisiteurWithVoyageur(s.spacesSubtitle),
+    formulas: Array.isArray(s.formulas)
+      ? s.formulas.map((f) => normalizeFormulaVoyageurWording(f))
+      : s.formulas,
+  });
+
+  const normalizeHomeSettingsData = (s: HomePageSettings): HomePageSettings => ({
+    ...s,
+    customBlocks: Array.isArray(s.customBlocks)
+      ? s.customBlocks.map((b) => ({
+          ...b,
+          ...(typeof b?.clubFormulasEyebrow === 'string'
+            ? { clubFormulasEyebrow: replaceVisiteurWithVoyageur(b.clubFormulasEyebrow) }
+            : {}),
+          ...(typeof b?.clubFormulasTitle === 'string'
+            ? { clubFormulasTitle: replaceVisiteurWithVoyageur(b.clubFormulasTitle) }
+            : {}),
+          ...(typeof b?.clubFormulasSubtitle === 'string'
+            ? { clubFormulasSubtitle: replaceVisiteurWithVoyageur(b.clubFormulasSubtitle) }
+            : {}),
+          ...(typeof b?.clubFormulasCtaLabel === 'string'
+            ? { clubFormulasCtaLabel: replaceVisiteurWithVoyageur(b.clubFormulasCtaLabel) }
+            : {}),
+          ...(Array.isArray(b?.clubFormulas)
+            ? {
+                clubFormulas: b.clubFormulas.map((f) => normalizeFormulaVoyageurWording(f)),
+              }
+            : {}),
+        }))
+      : s.customBlocks,
+  });
+
   const [mailClubSettings, setMailClubSettings] = useState<MailClubPageSettings>(() => {
     try {
       const saved = localStorage.getItem('mailclub_page_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_MAIL_CLUB_SETTINGS, ...parsed };
+          return normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...parsed });
         }
       }
     } catch (e) {}
@@ -666,10 +842,10 @@ export default function App() {
   });
 
   const handleSaveMailClubSettings = async (nextSettings: MailClubPageSettings) => {
-    const withTs: MailClubPageSettings = {
+    const withTs: MailClubPageSettings = normalizeMailClubSettingsData({
       ...nextSettings,
       updatedAt: Date.now(),
-    };
+    });
     setMailClubSettings(withTs);
     try {
       localStorage.setItem('mailclub_page_settings', JSON.stringify(withTs));
@@ -696,7 +872,7 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_HOME_SETTINGS, ...parsed };
+          return normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...parsed });
         }
       }
     } catch (e) {}
@@ -748,7 +924,7 @@ export default function App() {
           setHomeSettings((prev) => {
             const chosen =
               (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? { ...DEFAULT_HOME_SETTINGS, ...remoteHome }
+                ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...remoteHome })
                 : prev;
             try {
               localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
@@ -771,10 +947,10 @@ export default function App() {
   }, []);
 
   const handleSaveHomeSettings = async (nextSettings: HomePageSettings) => {
-    const withTs: HomePageSettings = {
+    const withTs: HomePageSettings = normalizeHomeSettingsData({
       ...nextSettings,
       updatedAt: Date.now(),
-    };
+    });
     setHomeSettings(withTs);
     setIsHomeSettingsHydrated(true);
     try {
@@ -853,12 +1029,26 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_SHOP_SETTINGS, ...parsed };
+          const merged = upgradeLegacyDefaultShippingIfNeeded({
+            ...DEFAULT_SHOP_SETTINGS,
+            ...parsed,
+          });
+          if (typeof document !== 'undefined') {
+            document.documentElement.dataset.skTheme = merged.siteTheme || 'noel';
+          }
+          return merged;
         }
       }
     } catch (e) {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.skTheme = DEFAULT_SHOP_SETTINGS.siteTheme || 'noel';
+    }
     return DEFAULT_SHOP_SETTINGS;
   });
+
+  useEffect(() => {
+    applySiteThemeToDom(shopSettings.siteTheme || 'noel');
+  }, [shopSettings.siteTheme]);
 
   const [shopOrders, setShopOrders] = useState<ShopOrder[]>(() => {
     try {
@@ -887,6 +1077,23 @@ export default function App() {
       localStorage.setItem('sticky_shop_cart', JSON.stringify(shopCart));
     } catch (e) {}
   }, [shopCart]);
+
+  const [shopWishlist, setShopWishlist] = useState<ShopWishlistItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('sticky_shop_wishlist');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sticky_shop_wishlist', JSON.stringify(shopWishlist));
+    } catch (e) {}
+  }, [shopWishlist]);
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -969,7 +1176,25 @@ export default function App() {
       nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
     }
     document.title = nextTitle;
-  }, [subApp, shopTab, playingGame, activePostInteraction, activeAdventDayNum]);
+
+    const gaPath = `/${subApp}${subApp === 'shop' && shopTab ? `/${shopTab}` : ''}`;
+    trackGaPageView(gaPath, nextTitle, shopSettings.googleAnalytics, currentUserEmail);
+  }, [subApp, shopTab, playingGame, activePostInteraction, activeAdventDayNum, shopSettings.googleAnalytics, currentUserEmail]);
+
+  useEffect(() => {
+    shopAnalytics.setCurrentUserEmail(currentUserEmail);
+    const hasGa = isValidGaMeasurementId(shopSettings.googleAnalytics?.measurementId);
+    const disableLocal = Boolean(
+      shopSettings.googleAnalytics?.disableLocalTracking ?? hasGa
+    );
+    shopAnalytics.setLocalTrackingDisabled(disableLocal);
+
+    const runSync = () => {
+      syncGoogleAnalyticsTag(shopSettings.googleAnalytics, currentUserEmail);
+    };
+    runSync();
+    return subscribeGaConsentChanges(runSync);
+  }, [shopSettings.googleAnalytics, currentUserEmail]);
 
   useEffect(() => {
     try {
@@ -1599,7 +1824,7 @@ export default function App() {
           if (remoteSettings && isMounted) {
             setMailClubSettings((prev) => {
               const chosen = (remoteSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? { ...DEFAULT_MAIL_CLUB_SETTINGS, ...remoteSettings }
+                ? normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...remoteSettings })
                 : prev;
               try { localStorage.setItem('mailclub_page_settings', JSON.stringify(chosen)); } catch (e) {}
               return chosen;
@@ -1623,7 +1848,7 @@ export default function App() {
           if (remoteHome && isMounted) {
             setHomeSettings((prev) => {
               const chosen = (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? { ...DEFAULT_HOME_SETTINGS, ...remoteHome }
+                ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...remoteHome })
                 : prev;
               try { localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen)); } catch (e) {}
               return chosen;
@@ -1690,24 +1915,111 @@ export default function App() {
             });
           }
           if (isMounted && (prodMap.size > 0 || (dataProds && Array.isArray(dataProds.products)))) {
-            const mergedList = Array.from(prodMap.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+            // Deduplicate by normalized product name: keep the newest / richest version (with variants/price)
+            const byNameMap = new Map<string, ShopProduct>();
+            const staleIdsToDelete: string[] = [];
+            Array.from(prodMap.values()).forEach((prod) => {
+              const key = (prod.name || '').trim().toLowerCase() || prod.id;
+              const prev = byNameMap.get(key);
+              if (!prev) {
+                byNameMap.set(key, prod);
+              } else {
+                const prevScore =
+                  ((prev.variants?.length || 0) > 0 ? 10000000000000 : 0) +
+                  (prev.priceCents > 0 ? 1000000000000 : 0) +
+                  (prev.updatedAt || prev.createdAt || 0);
+                const prodScore =
+                  ((prod.variants?.length || 0) > 0 ? 10000000000000 : 0) +
+                  (prod.priceCents > 0 ? 1000000000000 : 0) +
+                  (prod.updatedAt || prod.createdAt || 0);
+                if (prodScore >= prevScore) {
+                  if (prev.id !== prod.id) staleIdsToDelete.push(prev.id);
+                  byNameMap.set(key, prod);
+                } else {
+                  if (prod.id !== prev.id) staleIdsToDelete.push(prod.id);
+                }
+              }
+            });
+            const mergedList = Array.from(byNameMap.values()).sort(
+              (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)
+            );
             setShopProducts(mergedList);
             try { localStorage.setItem('sticky_shop_products', JSON.stringify(mergedList)); } catch (e) {}
+            if (staleIdsToDelete.length > 0 && isAdmin && isFirebaseAuthed) {
+              Promise.all(
+                staleIdsToDelete.map((oldId) =>
+                  deleteDoc(doc(db, 'shop_products', oldId)).catch(() => null)
+                )
+              ).catch(() => null);
+              fetch('/api/shop/products', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ products: mergedList }),
+              }).catch(() => null);
+            }
           }
 
-          let remoteShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
+          const apiShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
+          let remoteShopSet: ShopStoreSettings | null = apiShopSet;
+          let fsShopSet: ShopStoreSettings | null = null;
           if (fsShopSetSnap && fsShopSetSnap.exists()) {
             const fsData = deserializeFromFirestore(fsShopSetSnap.data()) as ShopStoreSettings;
+            fsShopSet = fsData;
             if (fsData && (fsData.updatedAt || 0) >= (remoteShopSet?.updatedAt || 0)) {
               remoteShopSet = fsData;
             }
           }
           if (remoteShopSet && isMounted) {
+            // Merge promo codes (including server-issued gift card codes) from both server JSON & Firestore
+            const mergedPromoMap = new Map<string, ShopPromoCode>();
+            const ingestPromos = (list?: ShopPromoCode[]) => {
+              if (!Array.isArray(list)) return;
+              list.forEach((p) => {
+                if (!p || !p.code) return;
+                const k = p.code.trim().toUpperCase();
+                const existing = mergedPromoMap.get(k);
+                if (!existing) {
+                  mergedPromoMap.set(k, p);
+                } else {
+                  mergedPromoMap.set(k, {
+                    ...existing,
+                    ...p,
+                    usedCount: Math.max(Number(existing.usedCount || 0), Number(p.usedCount || 0)),
+                  });
+                }
+              });
+            };
+            ingestPromos(fsShopSet?.promoCodes);
+            ingestPromos(apiShopSet?.promoCodes);
+            const mergedPromos = Array.from(mergedPromoMap.values());
+
+            const apiGa = apiShopSet?.googleAnalytics;
+            const fsGa = fsShopSet?.googleAnalytics;
+            const mergedGa =
+              (apiGa?.updatedAt || 0) >= (fsGa?.updatedAt || 0)
+                ? apiGa || fsGa
+                : fsGa || apiGa;
+
             setShopSettings((prev) => {
-              const chosen =
+              const baseChosen =
                 (remoteShopSet!.updatedAt || 0) >= (prev.updatedAt || 0)
-                  ? { ...DEFAULT_SHOP_SETTINGS, ...remoteShopSet }
-                  : prev;
+                  ? upgradeLegacyDefaultShippingIfNeeded({
+                      ...DEFAULT_SHOP_SETTINGS,
+                      ...remoteShopSet,
+                    })
+                  : upgradeLegacyDefaultShippingIfNeeded(prev);
+              const chosen: ShopStoreSettings = {
+                ...baseChosen,
+                promoCodes: mergedPromos.length > 0 ? mergedPromos : baseChosen.promoCodes || [],
+                ...(mergedGa || prev.googleAnalytics
+                  ? {
+                      googleAnalytics:
+                        (mergedGa?.updatedAt || 0) >= (prev.googleAnalytics?.updatedAt || 0)
+                          ? mergedGa || prev.googleAnalytics
+                          : prev.googleAnalytics || mergedGa,
+                    }
+                  : {}),
+              };
               try { localStorage.setItem('sticky_shop_settings', JSON.stringify(chosen)); } catch (e) {}
               return chosen;
             });
@@ -2454,7 +2766,7 @@ export default function App() {
   const handleEditGame = (game: GameItem) => {
     setEditingGame(game);
     setPlayingGame(null);
-    window.location.hash = '';
+    window.location.hash = getGamesSalonHash();
     setActiveTab('create');
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
@@ -3078,7 +3390,14 @@ export default function App() {
   };
 
   const handleOpenShop = (tab: ShopTabRoute = 'all') => handleChangeShopTab(tab, null);
-  const handleOpenShopBV = () => handleChangeShopTab('bv', null);
+  const handleOpenShopBV = () => {
+    setBvOpenRequest({ tab: 'orders', productId: null, nonce: Date.now() });
+    handleChangeShopTab('bv', null);
+  };
+  const handleOpenShopProductInBV = (productId: string) => {
+    setBvOpenRequest({ tab: 'products', productId, nonce: Date.now() });
+    handleChangeShopTab('bv', null);
+  };
 
   const handleOpenLegalPage = (slug: ShopLegalPageSlug) => {
     setPlayingGame(null);
@@ -3140,6 +3459,116 @@ export default function App() {
     await saveShopCustomer(customer);
   };
 
+  const handleDeleteShopCustomerData = async (
+    email: string,
+    profile?: ShopCustomerProfile
+  ): Promise<{ emailSent: boolean; error?: string }> => {
+    const normEmail = (email || '').trim().toLowerCase();
+    if (!normEmail) return { emailSent: false, error: 'Adresse e-mail manquante.' };
+    if (isAdminEmail(normEmail)) {
+      return { emailSent: false, error: 'Impossible de supprimer un compte administrateur.' };
+    }
+
+    const displayName =
+      profile?.fullName ||
+      `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() ||
+      normEmail.split('@')[0];
+
+    // 1. Send customizable RGPD deletion confirmation email to the customer
+    let emailSent = false;
+    try {
+      const mailRes = await sendShopTemplateEmail({
+        settings: shopSettings,
+        templateKey: 'account_deleted_customer',
+        to: normEmail,
+        variables: {
+          nom: displayName,
+          email: normEmail,
+          date_suppression: formatParisDateTime(Date.now()),
+          boutique: shopSettings.storeName || 'Sticky & Kawaii',
+        },
+      });
+      emailSent = Boolean(mailRes?.sent);
+    } catch (e) {
+      console.warn('RGPD confirmation email notice:', e);
+    }
+
+    // 2. Purge server-side JSON stores
+    try {
+      await fetch('/api/shop/customers/purge-by-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normEmail,
+          adminEmail: currentUserEmail,
+        }),
+      });
+    } catch (e) {}
+
+    // 3. Unsubscribe from Brevo newsletter list if active
+    try {
+      await fetch('/api/shop/newsletter-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normEmail, unsubscribed: true }),
+      });
+    } catch (e) {}
+
+    // 4. Delete from Firestore & local state (customers, newsletter, carts, loyalty, subscribers)
+    const matchingCusts = shopCustomers.filter((c) => c.email.trim().toLowerCase() === normEmail);
+    const custIds = new Set<string>([
+      ...matchingCusts.map((c) => c.id),
+      ...(profile?.id ? [profile.id] : []),
+      `cust_${normEmail.replace(/[^a-z0-9]/g, '_')}`,
+    ]);
+    await Promise.allSettled(Array.from(custIds).map((id) => deleteShopCustomer(id)));
+
+    const matchingNews = shopNewsletter.filter((s) => s.email.trim().toLowerCase() === normEmail);
+    const newsIds = new Set<string>([
+      ...matchingNews.map((s) => s.id),
+      `nl_${normEmail.replace(/[^a-z0-9]/g, '_')}`,
+    ]);
+    await Promise.allSettled(Array.from(newsIds).map((id) => deleteShopNewsletterSubscriber(id)));
+
+    const cartId = `cart-${normEmail.replace(/[^a-z0-9]/g, '_')}`;
+    await deleteShopCart(cartId).catch(() => {});
+
+    try {
+      removeLoyaltyAccountByEmail(normEmail);
+    } catch (e) {}
+
+    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+      await Promise.allSettled([
+        deleteDoc(doc(db, 'subscribers', normEmail)),
+        deleteDoc(doc(db, 'shop_loyalty', normEmail)),
+      ]);
+    }
+
+    setShopCustomers((prev) => prev.filter((c) => c.email.trim().toLowerCase() !== normEmail));
+    setShopNewsletter((prev) => prev.filter((s) => s.email.trim().toLowerCase() !== normEmail));
+    setAllSubscribers((prev) => prev.filter((s) => (s.email || '').trim().toLowerCase() !== normEmail));
+
+    return { emailSent };
+  };
+
+  const handleGiftCardCodesIssued = (promoCodes: ShopPromoCode[]) => {
+    if (!Array.isArray(promoCodes) || promoCodes.length === 0) return;
+    setShopSettings((prev) => {
+      const next: ShopStoreSettings = {
+        ...prev,
+        promoCodes,
+        updatedAt: Date.now(),
+      };
+      try {
+        localStorage.setItem('sticky_shop_settings', JSON.stringify(next));
+      } catch (e) {}
+      if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+        setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(next), { merge: true }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
   const handleSaveShopNewsletter = async (sub: ShopNewsletterSubscriber) => {
     setShopNewsletter((prev) =>
       prev.some((s) => s.id === sub.id)
@@ -3170,6 +3599,128 @@ export default function App() {
         : [rc, ...prev]
     );
     await saveShopReturnCase(rc);
+  };
+
+  const syncSubscriberAccessFromSubscription = async (
+    sub: ShopSubscription,
+    allNextSubs: ShopSubscription[]
+  ) => {
+    const cleanEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
+    if (!cleanEmail) return;
+    const fullName = sub.customer?.fullName || '';
+    const firstName = fullName.split(' ')[0] || fullName || cleanEmail.split('@')[0];
+    const hasAnyActive =
+      sub.status === 'active' ||
+      allNextSubs.some(
+        (s) =>
+          s.id !== sub.id &&
+          (s.customerEmail || s.customer?.email || '').trim().toLowerCase() === cleanEmail &&
+          s.status === 'active'
+      );
+
+    setAllSubscribers((prev) => {
+      const existing = prev.find((u) => u.email.trim().toLowerCase() === cleanEmail);
+      if (existing) {
+        const keepAdmin = existing.role === 'admin' || isAdminEmail(cleanEmail);
+        return prev.map((u) =>
+          u.email.trim().toLowerCase() === cleanEmail
+            ? {
+                ...u,
+                firstName: u.firstName || firstName,
+                role: keepAdmin ? 'admin' : hasAnyActive ? 'subscriber' : 'user',
+                isSubscriber: keepAdmin ? true : hasAnyActive,
+                lastActive: Date.now(),
+              }
+            : u
+        );
+      }
+      if (!hasAnyActive) return prev;
+      return [
+        ...prev,
+        {
+          email: cleanEmail,
+          firstName,
+          role: isAdminEmail(cleanEmail) ? 'admin' : 'subscriber',
+          isSubscriber: true,
+          unlockedGameIds: [],
+          lastActive: Date.now(),
+        },
+      ];
+    });
+
+    try {
+      const existing = allSubscribers.find((u) => u.email.trim().toLowerCase() === cleanEmail);
+      const keepAdmin = existing?.role === 'admin' || isAdminEmail(cleanEmail);
+      const subscriberPayload = {
+        email: cleanEmail,
+        firstName: existing?.firstName || firstName,
+        role: keepAdmin ? 'admin' : hasAnyActive ? 'subscriber' : 'user',
+        isSubscriber: keepAdmin ? true : hasAnyActive,
+        unlockedGameIds: existing?.unlockedGameIds || [],
+        lastActive: Date.now(),
+      };
+      await fetch('/api/subscribers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscriber: subscriberPayload }),
+      }).catch(() => {});
+
+      if (
+        isFirebaseAuthed &&
+        (isAdminEmail(currentUserEmail) || currentUserEmail.trim().toLowerCase() === cleanEmail)
+      ) {
+        await setDoc(doc(db, 'subscribers', cleanEmail), subscriberPayload, { merge: true }).catch(
+          () => {}
+        );
+      }
+    } catch {}
+  };
+
+  const handleSaveShopSubscription = async (sub: ShopSubscription) => {
+    const exists = shopSubscriptions.some((s) => s.id === sub.id);
+    const nextList = exists
+      ? shopSubscriptions.map((s) => (s.id === sub.id ? sub : s))
+      : [sub, ...shopSubscriptions];
+    setShopSubscriptions(nextList);
+    await saveShopSubscription(sub);
+    await syncSubscriberAccessFromSubscription(sub, nextList);
+
+    const cleanEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
+    if (cleanEmail) {
+      const existingCust = shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail);
+      await handleSaveShopCustomer({
+        ...(existingCust || {
+          id: `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+          email: cleanEmail,
+          createdAt: Date.now(),
+        }),
+        fullName: sub.customer.fullName || existingCust?.fullName || cleanEmail,
+        phone: sub.customer.phone || existingCust?.phone,
+        shippingAddress: sub.customer,
+        updatedAt: Date.now(),
+      });
+      if (!currentUserEmail && sub.status === 'active') {
+        setCurrentUserEmail(cleanEmail);
+        try {
+          localStorage.setItem('gazette_user_email', cleanEmail);
+          const fn = sub.customer.fullName?.split(' ')[0];
+          if (fn) {
+            setUserFirstName(fn);
+            localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, fn);
+          }
+        } catch {}
+      }
+    }
+  };
+
+  const handleDeleteShopSubscription = async (subId: string) => {
+    setShopSubscriptions((prev) => prev.filter((s) => s.id !== subId));
+    await deleteShopSubscription(subId);
+  };
+
+  const handleReloadShopSubscriptions = async () => {
+    const subs = await loadShopSubscriptions();
+    setShopSubscriptions(subs);
   };
 
   const handleRequestOrderCancellation = async (order: ShopOrder) => {
@@ -3236,28 +3787,45 @@ export default function App() {
 
   const handleBulkImportShopProducts = async (items: ShopProduct[]) => {
     if (!Array.isArray(items) || items.length === 0) return;
-    const cleaned = items.map((it) => stripUndefinedFields({ ...it, updatedAt: Date.now() }));
-    let mergedList: ShopProduct[] = [];
-    setShopProducts((prev) => {
-      const map = new Map<string, ShopProduct>();
-      prev.forEach((p) => map.set(p.id, p));
-      cleaned.forEach((p) => map.set(p.id, p));
-      mergedList = Array.from(map.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-      try { localStorage.setItem('sticky_shop_products', JSON.stringify(mergedList)); } catch (e) {}
-      return mergedList;
+    const now = Date.now();
+    // Deduplicate incoming items by normalized name and overwrite the entire product database
+    const byName = new Map<string, ShopProduct>();
+    items.forEach((it, idx) => {
+      const clean = stripUndefinedFields({
+        ...it,
+        createdAt: it.createdAt || now - idx,
+        updatedAt: now,
+      });
+      const key = (clean.name || '').trim().toLowerCase() || clean.id;
+      byName.set(key, clean);
     });
+    const replacedList = Array.from(byName.values());
+    const newIdSet = new Set(replacedList.map((p) => p.id));
+
+    setShopProducts(replacedList);
+    try {
+      localStorage.setItem('sticky_shop_products', JSON.stringify(replacedList));
+    } catch (e) {}
+
     try {
       await fetch('/api/shop/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products: mergedList.length > 0 ? mergedList : cleaned }),
+        body: JSON.stringify({ products: replacedList }),
       });
     } catch (e) {}
+
     if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
       try {
+        const existingSnap = await getDocs(collection(db, 'shop_products'));
+        const deletePromises = existingSnap.docs
+          .filter((d) => !newIdSet.has(d.id))
+          .map((d) => deleteDoc(doc(db, 'shop_products', d.id)).catch(() => null));
+        await Promise.all(deletePromises);
+
         await Promise.all(
-          cleaned.map((prod) =>
-            setDoc(doc(db, 'shop_products', prod.id), sanitizeForFirestore(prod), { merge: true })
+          replacedList.map((prod) =>
+            setDoc(doc(db, 'shop_products', prod.id), sanitizeForFirestore(prod))
           )
         );
       } catch (e) {
@@ -3289,6 +3857,7 @@ export default function App() {
       updatedAt: Date.now(),
     });
     setShopSettings(withTs);
+    applySiteThemeToDom(withTs.siteTheme || 'noel');
     try { localStorage.setItem('sticky_shop_settings', JSON.stringify(withTs)); } catch (e) {}
     try {
       await fetch('/api/shop/settings', {
@@ -3301,7 +3870,17 @@ export default function App() {
       try {
         await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
       } catch (e) {
-        console.warn('Could not save shop_settings to Firestore:', e);
+        try {
+          const {
+            loyaltySettings: _l,
+            reviewSettings: _r,
+            googleAnalytics: _g,
+            ...coreSettings
+          } = withTs;
+          await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(coreSettings), { merge: true });
+        } catch (innerErr) {
+          console.warn('Could not save shop_settings to Firestore:', innerErr);
+        }
       }
     }
   };
@@ -3338,6 +3917,48 @@ export default function App() {
         (it) => !(it.productId === productId && (it.variantId || '') === (variantId || ''))
       )
     );
+  };
+
+  const handleToggleShopWishlist = (productId: string, variantId?: string) => {
+    setShopWishlist((prev) => {
+      const exists = prev.some(
+        (it) => it.productId === productId && (it.variantId || '') === (variantId || '')
+      );
+      if (exists) {
+        return prev.filter(
+          (it) => !(it.productId === productId && (it.variantId || '') === (variantId || ''))
+        );
+      }
+      return [...prev, { productId, ...(variantId ? { variantId } : {}), addedAt: Date.now() }];
+    });
+  };
+
+  const handleRemoveFromShopWishlist = (productId: string, variantId?: string) => {
+    setShopWishlist((prev) =>
+      prev.filter(
+        (it) => !(it.productId === productId && (it.variantId || '') === (variantId || ''))
+      )
+    );
+  };
+
+  const handleAddCartToShopWishlist = () => {
+    setShopWishlist((prev) => {
+      const next = [...prev];
+      const now = Date.now();
+      shopCart.forEach((c) => {
+        const exists = next.some(
+          (w) => w.productId === c.productId && (w.variantId || '') === (c.variantId || '')
+        );
+        if (!exists) {
+          next.push({
+            productId: c.productId,
+            ...(c.variantId ? { variantId: c.variantId } : {}),
+            addedAt: now,
+          });
+        }
+      });
+      return next;
+    });
   };
 
   const handleOrderConfirmed = async (confirmedOrder: ShopOrder) => {
@@ -3387,7 +4008,7 @@ export default function App() {
       } catch (e) {}
     }
 
-    // 4. Increment promo usage if applicable
+    // 4. Increment promo / gift card usage locally and on server
     if (cleanOrder.promoCode) {
       const nextPromos = (shopSettings.promoCodes || []).map((p) =>
         p.code.toUpperCase() === cleanOrder.promoCode!.toUpperCase()
@@ -3397,6 +4018,22 @@ export default function App() {
       const nextSettings = { ...shopSettings, promoCodes: nextPromos, updatedAt: Date.now() };
       setShopSettings(nextSettings);
       try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
+      try {
+        await fetch('/api/shop/promo-codes/consume', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: cleanOrder.promoCode,
+            orderId: cleanOrder.id,
+            orderNumber: cleanOrder.orderNumber,
+            customerEmail: cleanOrder.customer.email,
+            discountCents: cleanOrder.discountCents || 0,
+          }),
+        });
+      } catch (e) {}
+      if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+        setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(nextSettings), { merge: true }).catch(() => {});
+      }
     }
 
     // 5. Clear cart
@@ -3462,6 +4099,7 @@ export default function App() {
     (window as any).__onOpenContact = handleOpenContact;
     (window as any).__onOpenShop = handleOpenShop;
     (window as any).__onOpenShopBV = handleOpenShopBV;
+    (window as any).__onOpenShopProductInBV = handleOpenShopProductInBV;
     (window as any).__onOpenLegalPage = handleOpenLegalPage;
     (window as any).__onOpenRetraction = handleOpenRetraction;
     (window as any).__onOpenTracking = handleOpenTracking;
@@ -3713,18 +4351,64 @@ export default function App() {
     );
   }
 
+  const renderSubscribeModal = () => {
+    if (!subscribeModalState) return null;
+    const cleanEmail = (auth.currentUser?.email || currentUserEmail || '').trim().toLowerCase();
+    const matchedCust = cleanEmail
+      ? shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail)
+      : undefined;
+    return (
+      <MailClubSubscribeModal
+        formula={subscribeModalState.formula}
+        initialPlanType={subscribeModalState.initialPlan}
+        mailClubSettings={mailClubSettings}
+        settings={shopSettings}
+        prefillEmail={cleanEmail}
+        prefillCustomer={matchedCust?.shippingAddress}
+        userUid={auth.currentUser?.uid}
+        onClose={() => setSubscribeModalState(null)}
+        onSubscriptionCreated={handleSaveShopSubscription}
+        onSaveCustomerProfile={handleSaveShopCustomer}
+        onNavigateToAccount={() => {
+          setSubscribeModalState(null);
+          handleOpenAccount();
+        }}
+        onNavigateToPostOffice={() => {
+          setSubscribeModalState(null);
+          handleOpenPostOffice();
+        }}
+        onNavigateToGames={() => {
+          setSubscribeModalState(null);
+          handleOpenGames();
+        }}
+        onOpenLegalPage={(slug) => {
+          setSubscribeModalState(null);
+          handleOpenLegalPage(slug);
+        }}
+      />
+    );
+  };
+
   if (subApp === 'mailclub') {
     return (
-      <MailClubPage
-        settings={mailClubSettings}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onSaveSettings={handleSaveMailClubSettings}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToAdvent={handleOpenAdvent}
-        onOpenLoginModal={() => setShowPostLoginModal(true)}
-      />
+      <>
+        <MailClubPage
+          settings={mailClubSettings}
+          storeSettings={shopSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveMailClubSettings}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToAccount={handleOpenAccount}
+          onSwitchToAdvent={handleOpenAdvent}
+          onOpenLoginModal={() => setShowPostLoginModal(true)}
+          onSubscribeFormula={(formula, initialPlan) =>
+            setSubscribeModalState({ formula, initialPlan })
+          }
+        />
+        {renderSubscribeModal()}
+      </>
     );
   }
 
@@ -3735,6 +4419,8 @@ export default function App() {
           settings={homeSettings}
           isSettingsLoading={!isHomeSettingsHydrated}
           mailClubSettings={mailClubSettings}
+          storeSettings={shopSettings}
+          shopProducts={shopProducts}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
           adventDays={adventDays}
@@ -3749,14 +4435,22 @@ export default function App() {
             window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
           }}
           onSaveSettings={handleSaveHomeSettings}
+          onSaveMailClubSettings={handleSaveMailClubSettings}
+          onSaveShopProduct={handleSaveShopProduct}
           onSwitchToGames={handleOpenGames}
           onSwitchToPostOffice={handleOpenPostOffice}
           onSwitchToMailClub={handleOpenMailClub}
           onSwitchToAdvent={handleOpenAdvent}
           onSwitchToShop={() => handleOpenShop('all')}
+          onOpenShopProduct={(slugOrId) => handleChangeShopTab('product', slugOrId)}
           onOpenShopBV={handleOpenShopBV}
+          onOpenProductInBV={handleOpenShopProductInBV}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
+          onSubscribeFormula={(formula, initialPlan) =>
+            setSubscribeModalState({ formula, initialPlan })
+          }
         />
+        {renderSubscribeModal()}
         {showPostLoginModal && (
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
@@ -3833,6 +4527,9 @@ export default function App() {
         settings={shopSettings}
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
+        onSaveSettings={handleSaveShopSettings}
+        onSelectLegalSlug={handleOpenLegalPage}
+        onOpenShopBV={handleOpenShopBV}
         onOpenRetraction={handleOpenRetraction}
         onSwitchToHome={handleOpenHome}
         onSwitchToMailClub={handleOpenMailClub}
@@ -3869,6 +4566,7 @@ export default function App() {
     return (
       <OrderTrackingView
         orders={shopOrders}
+        settings={shopSettings}
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         onRequestCancellation={handleRequestOrderCancellation}
@@ -3906,11 +4604,14 @@ export default function App() {
     return (
       <CustomerAccountView
         orders={shopOrders}
+        subscriptions={shopSubscriptions}
+        shopSettings={shopSettings}
         customers={shopCustomers}
         newsletterSubscribers={shopNewsletter}
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         onSaveCustomer={handleSaveShopCustomer}
+        onSaveSubscription={handleSaveShopSubscription}
         onSaveNewsletterSubscriber={handleSaveShopNewsletter}
         onRequestCancellation={handleRequestOrderCancellation}
         onOpenRetraction={handleOpenRetraction}
@@ -3930,33 +4631,46 @@ export default function App() {
       <ShopPortal
         products={shopProducts}
         settings={shopSettings}
+        mailClubSettings={mailClubSettings}
         orders={shopOrders}
+        subscriptions={shopSubscriptions}
         customers={shopCustomers}
         newsletterSubscribers={shopNewsletter}
         supportTickets={shopSupportTickets}
         returnCases={shopReturnCases}
         cart={shopCart}
+        wishlist={shopWishlist}
         activeTab={shopTab}
         selectedProductSlug={selectedShopProductSlug}
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         isFirebaseAuthed={isFirebaseAuthed}
-        isWinterTheme={true}
+        isWinterTheme={(shopSettings.siteTheme || 'noel') !== 'classique'}
+        bvOpenRequest={bvOpenRequest}
         onChangeTab={handleChangeShopTab}
         onAddToCart={handleAddToShopCart}
         onUpdateCartQty={handleUpdateShopCartQty}
         onRemoveFromCart={handleRemoveFromShopCart}
+        onToggleWishlist={handleToggleShopWishlist}
+        onAddCartToWishlist={handleAddCartToShopWishlist}
+        onRemoveFromWishlist={handleRemoveFromShopWishlist}
         onOrderConfirmed={async (ord) => {
           await handleOrderConfirmed(ord);
+          try { creditOrderLoyalty(ord); } catch (e) {}
           const cleanEmail = ord.customer.email.trim().toLowerCase();
           if (cleanEmail) {
             const existing = shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail);
+            const rawParts = (ord.customer.fullName || existing?.fullName || '').trim().split(/\s+/);
+            const firstName = existing?.firstName || (rawParts.length > 1 ? rawParts[0] : (ord.customer.fullName || ''));
+            const lastName = existing?.lastName || (rawParts.length > 1 ? rawParts.slice(1).join(' ') : '');
             await handleSaveShopCustomer({
               ...(existing || {
                 id: `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
                 email: cleanEmail,
                 createdAt: Date.now(),
               }),
+              firstName,
+              lastName,
               fullName: ord.customer.fullName || existing?.fullName || cleanEmail,
               phone: ord.customer.phone || existing?.phone,
               shippingAddress: ord.customer,
@@ -3970,7 +4684,12 @@ export default function App() {
         onSaveSettings={handleSaveShopSettings}
         onUpdateOrder={handleUpdateShopOrder}
         onDeleteOrder={handleDeleteShopOrder}
+        onSaveSubscription={handleSaveShopSubscription}
+        onDeleteSubscription={handleDeleteShopSubscription}
+        onReloadSubscriptions={handleReloadShopSubscriptions}
         onSaveCustomer={handleSaveShopCustomer}
+        onDeleteCustomerData={handleDeleteShopCustomerData}
+        onGiftCardCodesIssued={handleGiftCardCodesIssued}
         onSaveNewsletterSubscriber={handleSaveShopNewsletter}
         onSaveSupportTicket={handleSaveShopTicket}
         onDeleteSupportTicket={handleDeleteShopTicket}
@@ -4068,7 +4787,7 @@ export default function App() {
             <button
               onClick={() => {
                 setPlayingGame(null);
-                window.location.hash = '';
+                window.location.hash = getGamesSalonHash();
               }}
               className="text-xs font-bold text-white bg-[#FF758F] hover:bg-[#FF5277] px-5 py-2.5 rounded-xl transition-colors cursor-pointer shadow-2xs"
             >
@@ -4091,7 +4810,7 @@ export default function App() {
             <button
               onClick={() => {
                 setPlayingGame(null);
-                window.location.hash = '';
+                window.location.hash = getGamesSalonHash();
               }}
               className="text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-xl transition-colors cursor-pointer"
             >
@@ -4149,7 +4868,7 @@ export default function App() {
         }}
         onBackToPortal={() => {
           setPlayingGame(null);
-          window.location.hash = '';
+          window.location.hash = getGamesSalonHash();
         }}
         scores={scores}
         userFirstName={userFirstName}
@@ -4168,7 +4887,7 @@ export default function App() {
         image={sharedImageViewing}
         onBackToApp={() => {
           setSharedImageViewing(null);
-          window.location.hash = '';
+          window.location.hash = getGamesSalonHash();
         }}
       />
     );
@@ -4445,7 +5164,7 @@ export default function App() {
           setUserFirstName('');
           localStorage.removeItem('gazette_user_email');
           // No need to remove name per user so they don't have to re-enter it if they log back in
-          window.location.hash = '';
+          window.location.hash = getGamesSalonHash();
         }}
         onUpdateAccount={handleUpdateAccount}
         onRequestDeletion={handleRequestDeletion}
@@ -4543,7 +5262,7 @@ export default function App() {
   // ==========================================
   return (
     <>
-      <div className="min-h-screen w-full bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] font-sans text-slate-800 flex flex-col select-none">
+      <div className={`min-h-screen w-full ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col select-none`}>
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -4590,15 +5309,19 @@ export default function App() {
           />
         ) : activeTab === 'stats' ? (
           <div className="space-y-6 max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 className="text-2xl font-extrabold text-slate-800">Statistiques Globales • Studio Admin</h2>
-                <p className="text-slate-500 text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
+            <div className="relative bg-white border-2 border-[#C99A3B]/45 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 overflow-hidden">
+              <HollySprigCorner className="top-3 right-3 opacity-85" />
+              <div className="pr-14">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#B82E3D] mb-1">
+                  Salon des Jeux · Studio Admin
+                </p>
+                <h2 className="font-editorial text-2xl font-bold text-[#1D3B31]">Statistiques Globales • Studio Admin</h2>
+                <p className="text-[#5C534A] text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={handleResetAllStats}
-                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                  className="px-4 py-2 bg-[#FDF2F3] hover:bg-[#FCE4E7] text-[#B82E3D] border border-[#B82E3D]/30 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
                   title="Remettre tous les compteurs de jeux, scores et parties jouées à 0"
                 >
                   <span>🗑️ Réinitialiser les statistiques à zéro</span>
@@ -4620,47 +5343,47 @@ export default function App() {
               return (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-3xl border border-purple-100 shadow-2xs">
-                      <p className="text-xs font-extrabold text-purple-600 uppercase tracking-wider mb-1">Jeux Actifs</p>
+                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">Jeux Actifs</p>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-slate-800">{games.length}</span>
-                        <span className="text-xs text-purple-600 font-bold">Jeux ✨</span>
+                        <span className="text-3xl font-extrabold text-[#1D3B31]">{games.length}</span>
+                        <span className="text-xs text-[#21463A] font-bold">Jeux 🎄</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-amber-100 shadow-2xs">
-                      <p className="text-xs font-extrabold text-amber-700 uppercase tracking-wider mb-1">Parties Abonnés</p>
+                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-xs font-extrabold text-[#9A6F18] uppercase tracking-wider mb-1">Parties Abonnés</p>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-amber-800">
+                        <span className="text-3xl font-extrabold text-[#7D5710]">
                           {activeScores.filter(s => s.isSubscriber || (!s.isGuest && s.playerName && s.playerName.includes('@'))).length}
                         </span>
-                        <span className="text-xs text-amber-700 font-bold">👑 Abonnés</span>
+                        <span className="text-xs text-[#9A6F18] font-bold">👑 Abonnés</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-emerald-100 shadow-2xs">
-                      <p className="text-xs font-extrabold text-emerald-700 uppercase tracking-wider mb-1">Parties Non-Membres</p>
+                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">Parties Non-Membres</p>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-emerald-800">
+                        <span className="text-3xl font-extrabold text-[#1D3B31]">
                           {activeScores.filter(s => s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@')))).length}
                         </span>
-                        <span className="text-xs text-emerald-700 font-bold">👤 Visiteurs</span>
+                        <span className="text-xs text-[#21463A] font-bold">👤 Voyageurs</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-pink-100 shadow-2xs">
-                      <p className="text-xs font-extrabold text-[#E11D48] uppercase tracking-wider mb-1">Total Parties Jouées</p>
+                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">Total Parties Jouées</p>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-[#E11D48]">{activeScores.length}</span>
-                        <span className="text-xs text-pink-600 font-bold">Total 📊</span>
+                        <span className="text-3xl font-extrabold text-[#B82E3D]">{activeScores.length}</span>
+                        <span className="text-xs text-[#B82E3D] font-bold">Total ✨</span>
                       </div>
                     </div>
                   </div>
 
                   {!selectedMemberStats ? (
-                    <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6 space-y-6">
+                    <div className="bg-white border border-[#C99A3B]/45 rounded-3xl shadow-2xs p-6 space-y-6">
                       <div>
-                        <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                          <span>Membres Mail Club, Comptes gratuits & Visiteurs</span>
+                        <h3 className="font-editorial font-bold text-[#1D3B31] text-lg flex items-center gap-2">
+                          <span>Membres Mail Club, Comptes gratuits &amp; Voyageurs</span>
                         </h3>
-                        <p className="text-xs text-slate-500 font-medium mt-1">Consultez les détails des parties jouées par vos abonnés ainsi que par les visiteurs non membres.</p>
+                        <p className="text-xs text-[#5C534A] font-medium mt-1">Consultez les détails des parties jouées par vos abonnés ainsi que par les voyageurs non membres.</p>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -4698,7 +5421,7 @@ export default function App() {
 
                           if (memberList.length === 0 && guestList.length === 0 && anonymousGuestScores.length === 0) {
                             return (
-                              <p className="text-sm text-slate-400 col-span-full py-4 text-center font-medium">Aucun membre ni joueur n'est encore enregistré.</p>
+                              <p className="text-sm text-[#6B7672] col-span-full py-4 text-center font-medium">Aucun membre ni joueur n'est encore enregistré.</p>
                             );
                           }
 
@@ -4715,23 +5438,23 @@ export default function App() {
                                   className={`p-4 rounded-2xl font-bold transition-all text-center shadow-2xs cursor-pointer border flex flex-col justify-center min-h-[115px] relative overflow-hidden ${
                                     isDeleteRequested 
                                       ? 'bg-rose-50 border-rose-200 hover:bg-rose-100/80 text-rose-950 animate-pulse' 
-                                      : 'bg-purple-50/60 border-purple-100 hover:bg-purple-100/80 text-purple-950'
+                                      : 'bg-[#FAF6EE] border-[#C99A3B]/40 hover:bg-[#F3EDE0] text-[#1D3B31]'
                                   }`}
                                 >
                                   <div className="text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
                                     {isDeleteRequested ? (
                                       <span className="text-rose-600 font-extrabold">🚨 Suppression Demandée</span>
                                     ) : (subData && ((subData as any).role === 'subscriber' || (subData as any).isSubscriber)) ? (
-                                      <span className="text-amber-700 font-extrabold flex items-center gap-0.5">👑 Mail Club Sticky</span>
+                                      <span className="text-[#B82E3D] font-extrabold flex items-center gap-0.5">👑 Mail Club Sticky</span>
                                     ) : (
                                       <span className="text-[#5C534A]">Compte gratuit</span>
                                     )}
                                   </div>
-                                  <div className="text-xs font-extrabold truncate max-w-full text-slate-800" title={member}>
+                                  <div className="text-xs font-extrabold truncate max-w-full text-[#1D3B31]" title={member}>
                                     {hasFirstName ? `${hasFirstName} (${member})` : member}
                                   </div>
                                   <div className={`text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full inline-block ${
-                                    isDeleteRequested ? 'bg-rose-200 text-rose-800' : 'bg-purple-100 text-purple-600'
+                                    isDeleteRequested ? 'bg-rose-200 text-rose-800' : 'bg-[#EEF6F3] text-[#21463A] border border-[#21463A]/20'
                                   }`}>
                                     {memberScores.length} {memberScores.length === 1 ? 'partie' : 'parties'}
                                   </div>
@@ -4743,15 +5466,15 @@ export default function App() {
                               <button
                                 key="guests-all"
                                 onClick={() => setSelectedMemberStats('__GUESTS_ALL__')}
-                                className="p-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-emerald-200 flex flex-col justify-center min-h-[115px]"
+                                className="p-4 bg-[#EEF6F3] hover:bg-[#E2EFEA] text-[#1D3B31] rounded-2xl font-bold transition-colors text-center shadow-2xs cursor-pointer border border-[#21463A]/25 flex flex-col justify-center min-h-[115px]"
                               >
-                                <div className="text-[10px] text-emerald-700 font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
+                                <div className="text-[10px] text-[#21463A] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1 justify-center">
                                   👤 Non-Membres & Invités
                                 </div>
-                                <div className="text-xs font-extrabold truncate max-w-full text-emerald-900" title="Tous les visiteurs sans compte">
-                                  Joueurs Visiteurs
+                                <div className="text-xs font-extrabold truncate max-w-full text-[#1D3B31]" title="Tous les voyageurs sans compte">
+                                  Joueurs Voyageurs
                                 </div>
-                                <div className="text-[10px] font-bold mt-2 bg-emerald-200/70 text-emerald-800 px-2 py-0.5 rounded-full inline-block">
+                                <div className="text-[10px] font-bold mt-2 bg-white text-[#21463A] border border-[#21463A]/20 px-2 py-0.5 rounded-full inline-block">
                                   {anonymousGuestScores.length} {anonymousGuestScores.length === 1 ? 'partie' : 'parties'}
                                 </div>
                               </button>
@@ -4777,17 +5500,17 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <div className="bg-white border border-purple-100 rounded-3xl shadow-2xs p-6">
+                    <div className="bg-white border border-[#C99A3B]/45 rounded-3xl shadow-2xs p-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                         <div>
-                          <h3 className="font-extrabold text-slate-800 text-lg flex items-center gap-2">
-                            Activité de <span className="text-purple-700">{selectedMemberStats === '__GUESTS_ALL__' ? 'Non-Membres & Invités' : selectedMemberStats}</span>
+                          <h3 className="font-editorial font-bold text-[#1D3B31] text-lg flex items-center gap-2">
+                            Activité de <span className="text-[#B82E3D]">{selectedMemberStats === '__GUESTS_ALL__' ? 'Non-Membres & Invités' : selectedMemberStats}</span>
                           </h3>
                           {(() => {
                             if (selectedMemberStats === '__GUESTS_ALL__') {
                               return (
-                                <p className="text-xs text-slate-500 font-medium mt-1">
-                                  Historique des parties jouées librement par les visiteurs sans compte.
+                                <p className="text-xs text-[#5C534A] font-medium mt-1">
+                                  Historique des parties jouées librement par les voyageurs sans compte.
                                 </p>
                               );
                             }
@@ -4796,12 +5519,12 @@ export default function App() {
                               return (
                                 <div className="flex flex-wrap items-center gap-2 mt-1.5">
                                   {sub.firstName && (
-                                    <span className="text-xs font-bold text-slate-600 bg-stone-100 px-2 py-0.5 rounded-lg border border-stone-200">
+                                    <span className="text-xs font-bold text-[#1D3B31] bg-[#FAF6EE] px-2 py-0.5 rounded-lg border border-[#C99A3B]/40">
                                       Prénom : {sub.firstName}
                                     </span>
                                   )}
                                   {((sub as any).role === 'subscriber' || (sub as any).isSubscriber) && (
-                                    <span className="text-xs font-black text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200 inline-flex items-center gap-1 shadow-2xs">
+                                    <span className="text-xs font-black text-[#9A6F18] bg-[#FAF6EE] px-2.5 py-0.5 rounded-lg border border-[#C99A3B]/50 inline-flex items-center gap-1 shadow-2xs">
                                       👑 Accès Abonné Actif (Tous les jeux débloqués)
                                     </span>
                                   )}
@@ -4829,7 +5552,7 @@ export default function App() {
                                   className={`text-xs font-black px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs border ${
                                     isSub 
                                       ? 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200 hover:border-transparent' 
-                                      : 'bg-[#FF758F]/10 hover:bg-[#FF758F] text-[#FF758F] hover:text-white border-[#FF758F]/20 hover:border-transparent'
+                                      : 'bg-[#EEF6F3] hover:bg-[#21463A] text-[#21463A] hover:text-white border-[#21463A]/30 hover:border-transparent'
                                   }`}
                                 >
                                   {isSub ? "🔓 Retirer l'accès Abonné" : "👑 Activer l'accès Abonné"}
@@ -4845,7 +5568,7 @@ export default function App() {
                           })()}
                           <button 
                             onClick={() => setSelectedMemberStats(null)} 
-                            className="text-xs font-bold text-purple-800 hover:text-purple-950 bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-purple-200"
+                            className="text-xs font-bold text-[#1D3B31] hover:text-[#FAF6EE] bg-[#FAF6EE] hover:bg-[#21463A] px-3 py-1.5 rounded-xl transition-colors cursor-pointer border border-[#C99A3B]/45"
                           >
                             Retour aux membres
                           </button>
@@ -4871,16 +5594,16 @@ export default function App() {
                           if (!game) return null;
                           const rate = data.maxScore > 0 ? Math.round((data.score / data.maxScore) * 100) : 0;
                           return (
-                            <div key={gameId} className="p-4 bg-purple-50/40 rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div key={gameId} className="p-4 bg-[#FAF6EE] rounded-2xl border border-[#C99A3B]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                               <div>
-                                <div className="font-bold text-slate-800 text-base">{game.title}</div>
-                                <div className="text-xs text-slate-500 font-medium mt-1">
-                                  Joué <span className="font-bold text-purple-700">{data.plays} fois</span> • Dernier essai : {new Date(data.date).toLocaleDateString()}
+                                <div className="font-bold text-[#1D3B31] text-base">{game.title}</div>
+                                <div className="text-xs text-[#5C534A] font-medium mt-1">
+                                  Joué <span className="font-bold text-[#B82E3D]">{data.plays} fois</span> • Dernier essai : {new Date(data.date).toLocaleDateString()}
                                 </div>
                               </div>
                               <div className="text-left sm:text-right">
-                                <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mb-0.5">Taux de réussite global</div>
-                                <div className={`font-black text-xl ${rate >= 75 ? 'text-purple-700' : rate >= 40 ? 'text-purple-500' : 'text-slate-500'}`}>
+                                <div className="text-[10px] uppercase tracking-wider font-extrabold text-[#6B7672] mb-0.5">Taux de réussite global</div>
+                                <div className={`font-black text-xl ${rate >= 75 ? 'text-[#21463A]' : rate >= 40 ? 'text-[#B82E3D]' : 'text-[#5C534A]'}`}>
                                   {rate}%
                                 </div>
                               </div>
@@ -4896,45 +5619,54 @@ export default function App() {
           </div>
         ) : (
           <div className="space-y-6 max-w-7xl mx-auto">
-            {/* TOP SUMMARY STATS - 2 BUTTONS SIDE-BY-SIDE ON MOBILE */}
+            {/* TOP SUMMARY STATS */}
             <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-6">
-              <div className="bg-[#FFF9C4]/60 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#FEF08A] shadow-2xs">
-                <p className="text-[10px] sm:text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">
+              <div className="relative bg-gradient-to-br from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden">
+                <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
+                <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
                   Jeux Actifs ({games.length})
                 </p>
                 <div className="flex items-baseline gap-1.5 sm:gap-2">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-800">{games.length}</span>
-                  <span className="text-[11px] sm:text-xs text-[#A16207] font-bold">Prêts 🌸</span>
+                  <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#1D3B31]">{games.length}</span>
+                  <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">Prêts à jouer</span>
                 </div>
               </div>
-              <div className="bg-[#FFE4E6]/60 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#FECDD3] shadow-2xs">
-                <p className="text-[10px] sm:text-xs font-extrabold text-[#FF6584] uppercase tracking-wider mb-1">
+              <div className="relative bg-gradient-to-br from-[#FDF8F4] via-[#FFF9F6] to-[#FAF0EC] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden">
+                <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
+                <p className="text-[10px] sm:text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">
                   Parties Totales
                 </p>
                 <div className="flex items-baseline gap-1.5 sm:gap-2">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-[#E11D48]">{scores.length}</span>
-                  <span className="text-[11px] sm:text-xs text-[#E11D48] font-bold">Jouées ✨</span>
+                  <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#B82E3D]">{scores.length}</span>
+                  <span className="text-[11px] sm:text-xs text-[#8E202C] font-bold">Jouées ✨</span>
                 </div>
               </div>
             </div>
 
             {/* MAIN GAMES LIST CARD */}
-            <div className="bg-white border border-[#FFE3E8] rounded-3xl shadow-2xs overflow-hidden">
-              <div className="p-4 sm:px-6 sm:py-5 border-b border-[#FFE3E8] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 bg-[#FFF5F7]/40">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold inline-flex items-center gap-1 shadow-2xs">
-                      👑 Mode Administrateur
+            <div className="relative bg-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
+              <ChaletAwningStrip />
+              <div className="-mt-1">
+                <FestivePineGarland />
+              </div>
+
+              <HollySprigCorner className="top-24 right-4 opacity-90" />
+
+              <div className="p-5 sm:px-7 sm:py-6 border-b border-[#C99A3B]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-[#F5EFE2]">
+                <div className="min-w-0 pr-12">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="text-[11px] px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                      <span>Studio Créateur · Mode Administrateur</span>
                     </span>
-                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] font-bold">
-                      {games.length} jeu{games.length > 1 ? 'x' : ''}
+                    <span className="text-[11px] px-3 py-1 rounded-full bg-[#B82E3D]/10 text-[#B82E3D] border border-[#B82E3D]/25 font-bold">
+                      {games.length} jeu{games.length > 1 ? 'x' : ''} au catalogue
                     </span>
                   </div>
-                  <h2 className="font-extrabold text-slate-800 text-base sm:text-lg">
-                    Studio Créateur • Sticky & Kawaii
+                  <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl">
+                    Studio Créateur · Salon des Jeux
                   </h2>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5 leading-relaxed">
-                    Gérez vos jeux, modifiez les paramètres, ou copiez les liens publics pour vos publications.
+                  <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed">
+                    Gérez vos jeux illustrés, modifiez les paramètres ou copiez les liens publics pour vos publications et courriers du Mail Club Sticky.
                   </p>
                 </div>
                 <button
@@ -4942,15 +5674,15 @@ export default function App() {
                     setEditingGame(null);
                     setActiveTab('create');
                   }}
-                  className="w-full sm:w-auto bg-[#FF758F] hover:bg-[#FF5277] text-white px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shrink-0"
+                  className="w-full sm:w-auto bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/50 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 shrink-0"
                 >
-                  <PlusCircle className="w-4 h-4 text-white" />
+                  <PlusCircle className="w-4 h-4 text-[#F3D27A]" />
                   <span>Créer un nouveau jeu</span>
                 </button>
               </div>
 
-              {/* GAME TYPE FILTER & SEARCH BAR (CLEAN DROPDOWN ONLY) */}
-              <div className="p-3.5 sm:px-6 sm:py-4 border-b border-[#FFE3E8] bg-white">
+              {/* GAME TYPE FILTER & SEARCH BAR (FESTIVE CHRISTMAS EDITION) */}
+              <div className="p-4 sm:px-7 sm:py-4 border-b border-[#C99A3B]/30 bg-[#FAF6EE]/60">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                   {/* LEFT: DROPDOWN SELECT FOR GAME TYPE */}
                   <div className="flex items-center gap-2.5 w-full sm:w-auto">
@@ -5006,29 +5738,29 @@ export default function App() {
 
                       return (
                         <div className="relative w-full sm:w-72">
-                          <Gamepad2 className="w-4 h-4 text-[#FF758F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Gamepad2 className="w-4 h-4 text-[#B82E3D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <select
                             value={selectedGameTypeFilter}
                             onChange={(e) => setSelectedGameTypeFilter(e.target.value)}
-                            className={`w-full appearance-none pl-9.5 pr-8 py-2.5 text-xs font-extrabold rounded-2xl border transition-all cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#FF758F]/20 ${
+                            className={`w-full appearance-none pl-9.5 pr-8 py-2.5 text-xs font-extrabold rounded-full border transition-all cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#21463A]/20 ${
                               selectedGameTypeFilter !== 'all'
-                                ? 'bg-[#FFE4E8] text-[#E11D48] border-[#FF758F]'
-                                : 'bg-[#FFF8F9] hover:bg-white text-slate-700 border-[#FFE3E8]'
+                                ? 'bg-[#21463A] text-[#FAF6EE] border-[#C99A3B]'
+                                : 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border-[#C99A3B]/45'
                             }`}
                           >
-                            <option value="all">🎮 Tous les types ({games.length})</option>
+                            <option value="all">🎄 Tous les types ({games.length})</option>
                             {existingTypes.map((gt) => (
                               <option key={gt.type} value={gt.type}>
                                 {gt.icon} {gt.label} ({gt.count})
                               </option>
                             ))}
                           </select>
-                          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <ChevronDown className={`w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none ${selectedGameTypeFilter !== 'all' ? 'text-[#FAF6EE]' : 'text-[#21463A]'}`} />
                           {selectedGameTypeFilter !== 'all' && (
                             <button
                               type="button"
                               onClick={() => setSelectedGameTypeFilter('all')}
-                              className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#E11D48] text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-xs hover:bg-[#BE123C] cursor-pointer"
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#B82E3D] text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-xs hover:bg-[#9E2431] cursor-pointer"
                               title="Réinitialiser le filtre type"
                             >
                               ✕
@@ -5040,20 +5772,20 @@ export default function App() {
                   </div>
 
                   {/* RIGHT: SEARCH INPUT */}
-                  <div className="relative shrink-0 w-full sm:w-64">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="relative shrink-0 w-full sm:w-72">
+                    <Search className="w-4 h-4 text-[#21463A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
-                      placeholder="Rechercher par titre..."
+                      placeholder="Rechercher un jeu de l'atelier..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full bg-[#FFF8F9] hover:bg-white focus:bg-white border border-[#FFE3E8] rounded-2xl pl-9.5 pr-8 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF758F] focus:ring-2 focus:ring-[#FF758F]/20 shadow-2xs transition-all"
+                      className="w-full bg-white hover:bg-[#FDFBF7] focus:bg-white border border-[#C99A3B]/45 rounded-full pl-9.5 pr-8 py-2.5 text-xs font-bold text-[#1D3B31] placeholder:text-[#7A8682] focus:outline-none focus:border-[#21463A] focus:ring-2 focus:ring-[#21463A]/15 shadow-2xs transition-all"
                     />
                     {searchQuery && (
                       <button
                         onClick={() => setSearchQuery('')}
                         aria-label="Effacer la recherche"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer p-0.5"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A8682] hover:text-[#B82E3D] text-xs font-black cursor-pointer p-0.5"
                       >
                         ✕
                       </button>
@@ -5097,10 +5829,10 @@ export default function App() {
                 if (displayGames.length === 0) {
                   return (
                     <div className="p-12 text-center max-w-md mx-auto">
-                      <p className="text-sm font-extrabold text-slate-700 mb-2">
+                      <p className="font-editorial text-base font-bold text-[#1D3B31] mb-2">
                         Aucun jeu trouvé
                       </p>
-                      <p className="text-xs text-slate-500 mb-4">
+                      <p className="text-xs text-[#5C534A] mb-4">
                         Modifiez ou réinitialisez vos critères de filtrage pour afficher vos jeux.
                       </p>
                       <button
@@ -5109,7 +5841,7 @@ export default function App() {
                           setSelectedGameTypeFilter('all');
                           setSearchQuery('');
                         }}
-                        className="text-xs font-bold bg-[#FFF0F3] hover:bg-[#FFE4E8] text-[#E11D48] px-5 py-2.5 rounded-full border border-[#FECDD3] transition-colors cursor-pointer"
+                        className="text-xs font-bold bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] px-5 py-2.5 rounded-full border border-[#C99A3B]/40 transition-colors cursor-pointer"
                       >
                         Réinitialiser tous les filtres
                       </button>
@@ -5118,7 +5850,7 @@ export default function App() {
                 }
 
                 return (
-                  <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <div className="p-6 sm:p-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 bg-gradient-to-b from-white to-[#FAF6EE]/40">
                     {displayGames.map(game => (
                       <GameCard
                         key={game.id}
@@ -5163,11 +5895,11 @@ export default function App() {
       {/* LOGIN SUCCESS TOAST */}
       {loginSuccessToast && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] animate-fade-in pointer-events-none">
-          <div className="bg-white border-2 border-[#FF758F] px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3">
-            <div className="w-8 h-8 bg-[#FFE4E6] rounded-full flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-[#E11D48]" />
+          <div className="bg-white border-2 border-[#C99A3B] px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3">
+            <div className="w-8 h-8 bg-[#EEF6F3] rounded-full flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-[#21463A]" />
             </div>
-            <p className="text-sm font-black text-slate-800 whitespace-nowrap">
+            <p className="text-sm font-black text-[#1D3B31] whitespace-nowrap">
               {loginSuccessToast}
             </p>
           </div>

@@ -29,5 +29,14 @@
     "unlockedGameIds": [],
     "lastActive": 1789741081129,
     "createdAt": 1789741081129
+  },
+  {
+    "email": "karinecrea62@gmail.com",
+    "firstName": "Karine Créa",
+    "role": "admin",
+    "isSubscriber": true,
+    "unlockedGameIds": [],
+    "lastActive": 1796858698533,
+    "createdAt": 1796858698533
   }
 ]

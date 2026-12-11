@@ -322,7 +322,7 @@ export const Header: React.FC<HeaderProps> = ({
 
                     {/* Sous-menu 2: Salle de jeux */}
                     <a
-                      href="https://jeux.stickyandkawaii.eu/"
+                      href="https://stickyandkawaii.eu/#jeux"
                       target="_parent"
                       className="px-4 py-2.5 text-[15px] font-normal text-[#1e293b] hover:bg-[#faf8fc] hover:text-[#4C2882] transition-colors block text-left"
                     >

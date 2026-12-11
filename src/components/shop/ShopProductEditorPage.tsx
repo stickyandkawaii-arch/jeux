@@ -4,7 +4,9 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Camera,
   CheckCircle2,
+  Crop,
   Image as ImageIcon,
   Plus,
   Save,
@@ -23,11 +25,16 @@ import { SHOP_CATEGORY_LABELS, formatPriceCents, slugifyProductName } from '../.
 import { RichTextEditor } from '../RichTextEditor';
 import { analyzeProductSeo } from '../../utils/shopSeoEngine';
 import {
+  PRODUCT_NEW_WORKING_DAYS,
+  addWorkingDaysMs,
   appendPriceHistoryEntry,
   computeLowest30DayPriceCents,
+  getProductNewUntilMs,
   isProductNewActive,
 } from '../../utils/shopPricingEngine';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
+import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 
 interface ShopProductEditorPageProps {
   initialProduct: ShopProduct | null;
@@ -72,6 +79,7 @@ function createBlankProduct(): ShopProduct {
     status: 'active',
     featured: false,
     isNew: true,
+    newUntil: addWorkingDaysMs(now, PRODUCT_NEW_WORKING_DAYS),
     createdAt: now,
     updatedAt: now,
   };
@@ -87,14 +95,33 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
   const isNewCreation = !initialProduct;
   const [draft, setDraft] = useState<ShopProduct>(() => {
     if (!initialProduct) return createBlankProduct();
+    const safeName = initialProduct.name || '';
     const galleryItems: ShopProductImageItem[] =
       Array.isArray(initialProduct.galleryItems) && initialProduct.galleryItems.length > 0
         ? initialProduct.galleryItems
-        : (initialProduct.galleryUrls || []).map((url) => ({ url, alt: initialProduct.name }));
+        : (initialProduct.galleryUrls || []).map((url) => ({ url, alt: safeName }));
     return {
       ...initialProduct,
+      name: safeName,
+      slug: initialProduct.slug || slugifyProductName(safeName),
+      shortDescription: initialProduct.shortDescription || '',
+      description: initialProduct.description || '',
+      imageUrl: initialProduct.imageUrl || '',
+      imageAlt: initialProduct.imageAlt || '',
       galleryItems,
       variants: Array.isArray(initialProduct.variants) ? initialProduct.variants : [],
+      seo: {
+        ...(initialProduct.seo || {}),
+        primaryKeyword:
+          initialProduct.seo?.primaryKeyword ||
+          initialProduct.seo?.focusKeyword ||
+          (initialProduct as any).seoFocusKeyword ||
+          '',
+        seoTitle: initialProduct.seo?.seoTitle || (initialProduct as any).seoTitle || '',
+        metaDescription:
+          initialProduct.seo?.metaDescription || (initialProduct as any).seoDescription || '',
+        needsNewPhoto: Boolean(initialProduct.seo?.needsNewPhoto),
+      },
     };
   });
 
@@ -113,6 +140,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
 
   const updateDraft = (updater: (prev: ShopProduct) => ShopProduct) => {
     setDraft((prev) => updater(prev));
@@ -130,7 +158,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     () => ({
       ...draft,
       priceCents: parsedPriceCents,
-      slug: draft.slug.trim() || slugifyProductName(draft.name),
+      slug: (draft.slug || '').trim() || slugifyProductName(draft.name || ''),
     }),
     [draft, parsedPriceCents]
   );
@@ -161,6 +189,10 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
         ...p,
         imageUrl: dataUrl,
         imageAlt: p.imageAlt || p.name || file.name.replace(/\.[^.]+$/, ''),
+        seo: {
+          ...(p.seo || {}),
+          thumbnailCrop: undefined,
+        },
       }));
     } catch {
       setSaveError('Impossible d’importer l’image principale.');
@@ -219,18 +251,17 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     setSaveError(null);
     setSaveSuccess(null);
 
-    if (!draft.name.trim()) {
+    const safeDraftName = (draft.name || '').trim();
+    if (!safeDraftName) {
       setSaveError('Le nom du produit est obligatoire.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (parsedPriceCents <= 0) {
       setSaveError('Le prix de vente normal doit être supérieur à 0,00 €.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
-    const baseSlug = slugifyProductName(draft.slug.trim() || draft.name.trim());
+    const baseSlug = slugifyProductName((draft.slug || '').trim() || safeDraftName);
     const slugConflict = allProducts.some((p) => p.id !== draft.id && p.slug === baseSlug);
     const finalSlug = slugConflict ? `${baseSlug}-${draft.id.slice(-4)}` : baseSlug;
 
@@ -239,12 +270,12 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       prevSlugs.push(initialProduct.slug);
     }
 
-    const cleanedGallery = (draft.galleryItems || []).filter((g) => g.url && g.url.trim());
+    const cleanedGallery = (draft.galleryItems || []).filter((g) => g && g.url && g.url.trim());
     const cleanedVariants = (draft.variants || [])
-      .filter((v) => v.label.trim())
+      .filter((v) => v && (v.label || '').trim())
       .map((v) => ({
         ...v,
-        label: v.label.trim(),
+        label: (v.label || '').trim(),
         stock: Math.max(0, Number(v.stock || 0)),
         priceCents: typeof v.priceCents === 'number' && v.priceCents > 0 ? Math.round(v.priceCents) : undefined,
         weightGrams: typeof v.weightGrams === 'number' && v.weightGrams > 0 ? Math.round(v.weightGrams) : undefined,
@@ -266,25 +297,59 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
 
     const updatedHistory = appendPriceHistoryEntry(draft.priceHistory, parsedPriceCents);
 
+    const isRetractionExcluded =
+      typeof draft.retractionException === 'object'
+        ? Boolean(draft.retractionException?.isExcluded)
+        : Boolean(draft.retractionException);
+    const retractionCustomNotice =
+      typeof draft.retractionException === 'object'
+        ? (draft.retractionException?.customNotice || '').trim()
+        : ((draft as any).retractionExceptionReason || '').trim();
+
     const payload: ShopProduct = {
-      ...draft,
-      name: draft.name.trim(),
+      id: draft.id,
+      name: safeDraftName,
       slug: finalSlug,
-      seo: {
-        ...(draft.seo || {}),
-        previousSlugs: prevSlugs.length > 0 ? prevSlugs : undefined,
-      },
+      description: draft.description || '',
+      category: draft.category || 'collections_actuelles',
+      status: draft.status || 'active',
+      priceCents: parsedPriceCents,
+      imageUrl: draft.imageUrl || '',
+      imageAlt: (draft.imageAlt || '').trim(),
+      stock: totalStock,
+      lowStockThreshold: Math.max(0, Number(draft.lowStockThreshold ?? 3)),
+      weightGrams: Math.max(1, Number(draft.weightGrams || 35)),
+      featured: Boolean(draft.featured),
+      isNew: Boolean(draft.isNew),
+      newUntil: draft.isNew ? getProductNewUntilMs(draft) : undefined,
       shortDescription: (draft.shortDescription || '').trim(),
       collectionName: (draft.collectionName || '').trim() || undefined,
       sku: (draft.sku || '').trim() || undefined,
-      priceCents: parsedPriceCents,
-      priceHistory: updatedHistory,
+      compareAtPriceCents: draft.compareAtPriceCents,
       promotion: nextPromotion,
-      stock: totalStock,
-      weightGrams: Math.max(1, Number(draft.weightGrams || 35)),
+      priceHistory: updatedHistory,
+      tagColor: draft.tagColor,
+      badgeLabel: draft.badgeLabel,
       galleryItems: cleanedGallery,
       galleryUrls: cleanedGallery.map((g) => g.url),
       variants: cleanedVariants,
+      seo: {
+        primaryKeyword: (draft.seo?.primaryKeyword || '').trim() || undefined,
+        seoTitle: (draft.seo?.seoTitle || '').trim() || undefined,
+        metaDescription: (draft.seo?.metaDescription || '').trim() || undefined,
+        previousSlugs: prevSlugs.length > 0 ? prevSlugs : undefined,
+        thumbnailCrop: draft.seo?.thumbnailCrop,
+        needsNewPhoto: draft.seo?.needsNewPhoto ? true : undefined,
+      },
+      retractionException: isRetractionExcluded
+        ? {
+            isExcluded: true,
+            reason: 'personalized',
+            customNotice: retractionCustomNotice || undefined,
+          }
+        : undefined,
+      sumupSourceUrl: draft.sumupSourceUrl,
+      createdAt: draft.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
 
@@ -294,193 +359,144 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       setDraft(payload);
       setIsDirty(false);
       setSaveSuccess(`Fiche « ${payload.name} » enregistrée et synchronisée avec succès !`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       setSaveError(err?.message || 'Une erreur est survenue lors de l’enregistrement.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
   };
 
+  const [section4Open, setSection4Open] = useState(false);
+
   return (
-    <div className="space-y-6">
-      {/* Sticky Top Action Bar */}
-      <div className="sticky top-14 z-20 bg-white/95 backdrop-blur-sm border border-[#E5DDD0] rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="bg-white border border-[#E5DDD0] rounded-[24px] shadow-2xs overflow-x-clip">
+      {/* Unified Sticky Top Action Bar */}
+      <div className="sticky top-11 z-20 bg-white/95 backdrop-blur-sm border-b border-[#E5DDD0] px-4 sm:px-6 py-4 rounded-t-[24px] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Retour au catalogue</span>
+            </button>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#C83E4D] uppercase tracking-wider">
+                {isNewCreation ? 'Nouvelle fiche produit' : 'Modification fiche produit'}
+                {isDirty && ' · Modifications non enregistrées'}
+              </p>
+              <h2 className="font-editorial text-lg font-bold text-[#1E1B18] truncate">
+                {draft.name || 'Produit sans titre'}
+              </h2>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={handleBackClick}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer shrink-0"
+            disabled={saving}
+            onClick={handleSaveSubmit}
+            className="px-6 py-2.5 bg-[#21463A] hover:bg-[#19372D] disabled:bg-stone-300 text-white text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2 shadow-sm"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Retour au catalogue</span>
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'Enregistrement…' : 'Enregistrer la fiche produit'}</span>
           </button>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold text-[#C83E4D] uppercase tracking-wider">
-              {isNewCreation ? 'Nouvelle fiche produit' : 'Modification fiche produit'}
-              {isDirty && ' · Modifications non enregistrées'}
-            </p>
-            <h2 className="font-editorial text-lg font-bold text-[#1E1B18] truncate">
-              {draft.name || 'Produit sans titre'}
-            </h2>
-          </div>
         </div>
 
-        <button
-          type="button"
-          disabled={saving}
-          onClick={handleSaveSubmit}
-          className="px-6 py-2.5 bg-[#21463A] hover:bg-[#19372D] disabled:bg-stone-300 text-white text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2 shadow-sm"
-        >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'Enregistrement…' : 'Enregistrer la fiche produit'}</span>
-        </button>
+        {/* Unsaved Changes Inline Confirmation Modal */}
+        {confirmLeaveOpen && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs space-y-0.5">
+              <p className="font-bold text-sm">Tu as des modifications non enregistrées !</p>
+              <p>Souhaites-tu quitter sans enregistrer ou rester sur cette fiche ?</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(false)}
+                className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold cursor-pointer"
+              >
+                Rester et enregistrer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLeaveOpen(false);
+                  onBack();
+                }}
+                className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
+              >
+                Quitter sans enregistrer
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Prominent Save Confirmation / Error Banners right inside the sticky bar */}
+        {saveSuccess && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-400 text-emerald-950 flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+            <div className="text-xs sm:text-sm font-bold">{saveSuccess}</div>
+          </div>
+        )}
+        {saveError && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-[#C83E4D] shrink-0" />
+            <div className="text-xs sm:text-sm font-bold">{saveError}</div>
+          </div>
+        )}
       </div>
 
-      {/* Unsaved Changes Inline Confirmation Modal */}
-      {confirmLeaveOpen && (
-        <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs space-y-0.5">
-            <p className="font-bold text-sm">Tu as des modifications non enregistrées !</p>
-            <p>Souhaites-tu quitter sans enregistrer ou rester sur cette fiche ?</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmLeaveOpen(false)}
-              className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold cursor-pointer"
-            >
-              Rester et enregistrer
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmLeaveOpen(false);
-                onBack();
-              }}
-              className="px-4 py-2 rounded-xl bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
-            >
-              Quitter sans enregistrer
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Prominent Save Confirmation / Error Banners */}
-      {saveSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3 shadow-sm">
-          <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0" />
-          <div className="text-sm font-bold">{saveSuccess}</div>
-        </div>
-      )}
-      {saveError && (
-        <div className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-center gap-3">
-          <AlertCircle className="w-6 h-6 text-[#C83E4D] shrink-0" />
-          <div className="text-sm font-bold">{saveError}</div>
-        </div>
-      )}
-
-      <form onSubmit={handleSaveSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT MAIN COLUMN (8 cols) */}
-        <div className="xl:col-span-8 space-y-6">
-          {/* SECTION 1: INFORMATIONS GÉNÉRALES */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
-            <h3 className="font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2">
-              1. Informations générales
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block space-y-1 sm:col-span-2">
-                <span className="text-xs font-bold">Nom du produit *</span>
-                <input
-                  type="text"
-                  required
-                  value={draft.name}
-                  onChange={(e) =>
-                    updateDraft((p) => ({
-                      ...p,
-                      name: e.target.value,
-                      slug: p.slug ? p.slug : slugifyProductName(e.target.value),
-                    }))
-                  }
-                  placeholder="Ex : Planche de stickers Automne Cosy"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-semibold"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Catégorie *</span>
-                <select
-                  value={draft.category}
-                  onChange={(e) =>
-                    updateDraft((p) => ({ ...p, category: e.target.value as ShopCollectionCategory }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm cursor-pointer"
-                >
-                  {(Object.keys(SHOP_CATEGORY_LABELS) as ShopCollectionCategory[]).map((cat) => (
-                    <option key={cat} value={cat}>
-                      {SHOP_CATEGORY_LABELS[cat].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Collection (ex : Automne 2026)</span>
-                <input
-                  type="text"
-                  value={draft.collectionName || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, collectionName: e.target.value }))}
-                  placeholder="Nom de la collection"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Référence produit (SKU)</span>
-                <input
-                  type="text"
-                  value={draft.sku || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, sku: e.target.value }))}
-                  placeholder="EX : STK-AUT-01"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-postal-mono"
-                />
-              </label>
-
-              <label className="block space-y-1 sm:col-span-2">
-                <span className="text-xs font-bold">Résumé court (affiché sur la carte catalogue)</span>
-                <textarea
-                  rows={2}
-                  maxLength={220}
-                  value={draft.shortDescription || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, shortDescription: e.target.value }))}
-                  placeholder="Une phrase accrocheuse qui présente rapidement ta création sous la photo…"
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-                />
-              </label>
-            </div>
-
-            <RichTextEditor
-              label="Description complète enrichie"
-              value={draft.description || ''}
-              onChange={(html) => updateDraft((p) => ({ ...p, description: html }))}
-              placeholder="Décris les formats, le papier utilisé, les finitions, conseils d'utilisation…"
-            />
-          </section>
-
-          {/* SECTION 2: IMAGES & GALERIE */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+      <form onSubmit={handleSaveSubmit} className="p-4 sm:p-6 space-y-6">
+        {/* ROW 1: 1. IMAGES & 2. INFORMATIONS PRINCIPALES SIDE-BY-SIDE */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* SECTION 1: IMAGES & GALERIE */}
+          <section className="lg:col-span-6 space-y-4">
             <h3 className="font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2 flex items-center gap-2">
               <ImageIcon className="w-5 h-5 text-[#C83E4D]" />
-              <span>2. Images &amp; textes alternatifs SEO</span>
+              <span>1. Images &amp; textes alternatifs SEO</span>
             </h3>
+
+            <label
+              className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                draft.seo?.needsNewPhoto
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : 'bg-[#FAF7F2] border-[#E5DDD0] text-[#1E1B18] hover:border-[#D6CEC2]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(draft.seo?.needsNewPhoto)}
+                onChange={(e) =>
+                  updateDraft((p) => ({
+                    ...p,
+                    seo: { ...(p.seo || {}), needsNewPhoto: e.target.checked },
+                  }))
+                }
+                className="mt-0.5 w-4 h-4 accent-amber-600 shrink-0"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <span className="text-xs font-bold inline-flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>En attente d&apos;une nouvelle photographie</span>
+                </span>
+                <p className="text-[11px] text-[#5C534A]">
+                  Signale ce produit dans le raccourci « Photos en attente » du BV pour planifier et retrouver tes séances photo.
+                </p>
+              </div>
+            </label>
 
             {/* Primary Image */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
               <div className="sm:col-span-3 aspect-square rounded-xl overflow-hidden bg-white border border-[#E5DDD0] flex items-center justify-center">
                 {draft.imageUrl ? (
-                  <img src={draft.imageUrl} alt={draft.imageAlt || draft.name} className="w-full h-full object-cover" />
+                  <img
+                    src={draft.imageUrl}
+                    alt={draft.imageAlt || draft.name}
+                    style={getThumbnailCropStyle(draft.seo?.thumbnailCrop)}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <ImageIcon className="w-8 h-8 text-[#8E8478]" />
                 )}
@@ -493,13 +509,23 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                     <input type="file" accept="image/*" onChange={handleUploadPrimaryImage} className="hidden" />
                   </label>
                   {draft.imageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => updateDraft((p) => ({ ...p, imageUrl: '' }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-[#C83E4D] cursor-pointer"
-                    >
-                      Retirer
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setCropModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-xs font-bold text-[#21463A] cursor-pointer"
+                      >
+                        <Crop className="w-3.5 h-3.5" />
+                        <span>Recadrer miniature</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateDraft((p) => ({ ...p, imageUrl: '' }))}
+                        className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-[#C83E4D] cursor-pointer"
+                      >
+                        Retirer
+                      </button>
+                    </>
                   )}
                 </div>
                 <input
@@ -616,42 +642,131 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
             </div>
           </section>
 
-          {/* SECTION 3: TARIFICATION & PROMOTION PROGRAMMÉE */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+          {/* SECTION 2: INFORMATIONS PRINCIPALES (SUR LA MÊME LIGNE QUE 1. IMAGES) */}
+          <section className="lg:col-span-6 space-y-4">
             <h3 className="font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2">
-              3. Tarification &amp; promotion programmée
+              2. Informations générales
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Prix de vente normal TTC (€) *</span>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-bold">Nom du produit *</span>
                 <input
                   type="text"
                   required
-                  value={priceEuroStr}
-                  onChange={(e) => {
-                    setPriceEuroStr(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  placeholder="4,50"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-bold"
+                  value={draft.name}
+                  onChange={(e) =>
+                    updateDraft((p) => ({
+                      ...p,
+                      name: e.target.value,
+                      slug: p.slug ? p.slug : slugifyProductName(e.target.value),
+                    }))
+                  }
+                  placeholder="Ex : Planche de stickers Automne Cosy"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-semibold"
                 />
               </label>
 
-              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs space-y-1">
-                <p className="font-bold text-[#1E1B18]">Prix de référence 30 jours (Loi Omnibus)</p>
-                <p className="text-[#5C534A]">
-                  Plus bas prix constaté sur 30j :{' '}
-                  <strong className="text-[#1E1B18]">{formatPriceCents(lowest30d, currency)}</strong>
-                </p>
-              </div>
-            </div>
+              <label className="block space-y-1">
+                <span className="text-xs font-bold">Catégorie *</span>
+                <select
+                  value={draft.category}
+                  onChange={(e) =>
+                    updateDraft((p) => ({ ...p, category: e.target.value as ShopCollectionCategory }))
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm cursor-pointer"
+                >
+                  {(Object.keys(SHOP_CATEGORY_LABELS) as ShopCollectionCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {SHOP_CATEGORY_LABELS[cat].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            {newStatusActive && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                <strong>Règle Nouveauté active :</strong> ce produit possède actuellement le statut <strong>NOUVEAUTÉ</strong>. Tant qu’il est actif, aucune promotion individuelle ni vente flash ne sera appliquée sur la boutique.
+              <label className="block space-y-1">
+                <span className="text-xs font-bold">Collection (ex : Automne 2026)</span>
+                <input
+                  type="text"
+                  value={draft.collectionName || ''}
+                  onChange={(e) => updateDraft((p) => ({ ...p, collectionName: e.target.value }))}
+                  placeholder="Nom de la collection"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                />
+              </label>
+
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-bold">Référence produit (SKU)</span>
+                <input
+                  type="text"
+                  value={draft.sku || ''}
+                  onChange={(e) => updateDraft((p) => ({ ...p, sku: e.target.value }))}
+                  placeholder="EX : STK-AUT-01"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-postal-mono"
+                />
+              </label>
+            </div>
+          </section>
+        </div>
+
+        {/* ROW 2: 3. RÉSUMÉ, DESCRIPTION & TARIFICATION + 4. STOCK (GAUCHE) & 5-6 VISIBILITÉ / SEO (DROITE) */}
+        <div className="pt-6 border-t border-[#E5DDD0] grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-8 space-y-6">
+            {/* SECTION 3: RÉSUMÉ, DESCRIPTION COMPLÈTE & TARIFICATION ENSEMBLE */}
+            <section className="space-y-4">
+              <h3 className="font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2">
+                3. Descriptions &amp; tarification
+              </h3>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-bold">Résumé court (affiché sur la fiche produit)</span>
+                <textarea
+                  rows={2}
+                  maxLength={220}
+                  value={draft.shortDescription || ''}
+                  onChange={(e) => updateDraft((p) => ({ ...p, shortDescription: e.target.value }))}
+                  placeholder="Une phrase accrocheuse qui présente rapidement ta création…"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                />
+              </label>
+
+              <RichTextEditor
+                label="Description complète enrichie"
+                value={draft.description || ''}
+                onChange={(html) => updateDraft((p) => ({ ...p, description: html }))}
+                placeholder="Décris les formats, le papier utilisé, les finitions, conseils d'utilisation…"
+              />
+
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold">Prix de vente normal TTC (€) *</span>
+                  <input
+                    type="text"
+                    required
+                    value={priceEuroStr}
+                    onChange={(e) => {
+                      setPriceEuroStr(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="4,50"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-bold"
+                  />
+                </label>
+
+                <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs space-y-1">
+                  <p className="font-bold text-[#1E1B18]">Prix de référence 30 jours (Loi Omnibus)</p>
+                  <p className="text-[#5C534A]">
+                    Plus bas prix constaté sur 30j :{' '}
+                    <strong className="text-[#1E1B18]">{formatPriceCents(lowest30d, currency)}</strong>
+                  </p>
+                </div>
               </div>
-            )}
+
+              {newStatusActive && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                  <strong>Règle Nouveauté active :</strong> ce produit possède actuellement le statut <strong>NOUVEAUTÉ</strong>. Tant qu’il est actif, aucune promotion individuelle ni vente flash ne sera appliquée sur la boutique.
+                </div>
+              )}
 
             <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3">
               <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1E1B18] cursor-pointer">
@@ -741,189 +856,200 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
             </div>
           </section>
 
-          {/* SECTION 4: STOCK, POIDS & DÉCLINAISONS AVANCÉES */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
-            <h3 className="font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2">
-              4. Stock, livraison &amp; déclinaisons avancées
-            </h3>
+          {/* SECTION 4: STOCK, POIDS & DÉCLINAISONS AVANCÉES (COLLAPSIBLE) */}
+          <section className="pt-6 border-t border-[#E5DDD0] space-y-4">
+            <button
+              type="button"
+              onClick={() => setSection4Open((o) => !o)}
+              className="w-full flex items-center justify-between gap-3 text-left font-editorial text-lg font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2 cursor-pointer"
+            >
+              <span>4. Stock, livraison &amp; déclinaisons avancées</span>
+              <span className="text-xs font-sans font-bold text-[#7D746A] inline-flex items-center gap-1">
+                {section4Open ? '▲ Replier' : '▼ Déplier'}
+              </span>
+            </button>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Stock disponible</span>
-                <input
-                  type="number"
-                  min={0}
-                  disabled={(draft.variants?.length || 0) > 0}
-                  value={
-                    (draft.variants?.length || 0) > 0
-                      ? (draft.variants || []).reduce((s, v) => s + Number(v.stock || 0), 0)
-                      : draft.stock
-                  }
-                  onChange={(e) => updateDraft((p) => ({ ...p, stock: Math.max(0, Number(e.target.value || 0)) }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm disabled:opacity-60"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Seuil d’alerte stock faible</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.lowStockThreshold ?? 3}
-                  onChange={(e) =>
-                    updateDraft((p) => ({ ...p, lowStockThreshold: Math.max(0, Number(e.target.value || 0)) }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Poids par défaut (grammes)</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={draft.weightGrams || 35}
-                  onChange={(e) =>
-                    updateDraft((p) => ({ ...p, weightGrams: Math.max(1, Number(e.target.value || 35)) }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-[#E5DDD0]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-[#1E1B18]">Déclinaisons (format, finition, couleur…)</p>
-                  <p className="text-[11px] text-[#7D746A]">
-                    Chaque déclinaison peut avoir son propre prix, stock, poids (g), SKU et image dédiée.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={addVariant}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Ajouter une déclinaison</span>
-                </button>
-              </div>
-
-              {(draft.variants || []).map((v, idx) => (
-                <div
-                  key={v.id}
-                  className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
-                >
-                  <label className="sm:col-span-3 block space-y-1">
-                    <span className="text-[11px] font-bold">Nom déclinaison *</span>
-                    <input
-                      type="text"
-                      value={v.label}
-                      onChange={(e) =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).map((item, i) =>
-                            i === idx ? { ...item, label: e.target.value } : item
-                          ),
-                        }))
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                    />
-                  </label>
-                  <label className="sm:col-span-2 block space-y-1">
-                    <span className="text-[11px] font-bold">Prix (€)</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={((v.priceCents ?? parsedPriceCents) / 100).toFixed(2)}
-                      onChange={(e) =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).map((item, i) =>
-                            i === idx
-                              ? { ...item, priceCents: Math.round(parseFloat(e.target.value || '0') * 100) }
-                              : item
-                          ),
-                        }))
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                    />
-                  </label>
-                  <label className="sm:col-span-2 block space-y-1">
-                    <span className="text-[11px] font-bold">Stock</span>
+            {section4Open && (
+              <div className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-bold">Stock disponible</span>
                     <input
                       type="number"
                       min={0}
-                      value={v.stock}
-                      onChange={(e) =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).map((item, i) =>
-                            i === idx ? { ...item, stock: Math.max(0, Number(e.target.value || 0)) } : item
-                          ),
-                        }))
+                      disabled={(draft.variants?.length || 0) > 0}
+                      value={
+                        (draft.variants?.length || 0) > 0
+                          ? (draft.variants || []).reduce((s, v) => s + Number(v.stock || 0), 0)
+                          : draft.stock
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                      onChange={(e) => updateDraft((p) => ({ ...p, stock: Math.max(0, Number(e.target.value || 0)) }))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm disabled:opacity-60"
                     />
                   </label>
-                  <label className="sm:col-span-2 block space-y-1">
-                    <span className="text-[11px] font-bold">Poids (g)</span>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-bold">Seuil d’alerte stock faible</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={draft.lowStockThreshold ?? 3}
+                      onChange={(e) =>
+                        updateDraft((p) => ({ ...p, lowStockThreshold: Math.max(0, Number(e.target.value || 0)) }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-bold">Poids par défaut (grammes)</span>
                     <input
                       type="number"
                       min={1}
-                      value={v.weightGrams ?? draft.weightGrams ?? 35}
+                      value={draft.weightGrams || 35}
                       onChange={(e) =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).map((item, i) =>
-                            i === idx ? { ...item, weightGrams: Math.max(1, Number(e.target.value || 35)) } : item
-                          ),
-                        }))
+                        updateDraft((p) => ({ ...p, weightGrams: Math.max(1, Number(e.target.value || 35)) }))
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
                     />
                   </label>
-                  <label className="sm:col-span-2 block space-y-1">
-                    <span className="text-[11px] font-bold">SKU</span>
-                    <input
-                      type="text"
-                      value={v.sku || ''}
-                      onChange={(e) =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).map((item, i) =>
-                            i === idx ? { ...item, sku: e.target.value } : item
-                          ),
-                        }))
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-postal-mono"
-                    />
-                  </label>
-                  <div className="sm:col-span-1 flex justify-end">
+                </div>
+
+                <div className="space-y-3 pt-2 border-t border-[#E5DDD0]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-[#1E1B18]">Déclinaisons (format, finition, couleur…)</p>
+                      <p className="text-[11px] text-[#7D746A]">
+                        Chaque déclinaison peut avoir son propre prix, stock, poids (g), SKU et image dédiée.
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateDraft((p) => ({
-                          ...p,
-                          variants: (p.variants || []).filter((_, i) => i !== idx),
-                        }))
-                      }
-                      className="p-2 rounded-lg bg-white border border-rose-200 text-[#C83E4D] cursor-pointer"
+                      onClick={addVariant}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Ajouter une déclinaison</span>
                     </button>
                   </div>
+
+                  {(draft.variants || []).map((v, idx) => (
+                    <div
+                      key={v.id}
+                      className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+                    >
+                      <label className="sm:col-span-3 block space-y-1">
+                        <span className="text-[11px] font-bold">Nom déclinaison *</span>
+                        <input
+                          type="text"
+                          value={v.label}
+                          onChange={(e) =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).map((item, i) =>
+                                i === idx ? { ...item, label: e.target.value } : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                        />
+                      </label>
+                      <label className="sm:col-span-2 block space-y-1">
+                        <span className="text-[11px] font-bold">Prix (€)</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={((v.priceCents ?? parsedPriceCents) / 100).toFixed(2)}
+                          onChange={(e) =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).map((item, i) =>
+                                i === idx
+                                  ? { ...item, priceCents: Math.round(parseFloat(e.target.value || '0') * 100) }
+                                  : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                        />
+                      </label>
+                      <label className="sm:col-span-2 block space-y-1">
+                        <span className="text-[11px] font-bold">Stock</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={v.stock}
+                          onChange={(e) =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).map((item, i) =>
+                                i === idx ? { ...item, stock: Math.max(0, Number(e.target.value || 0)) } : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                        />
+                      </label>
+                      <label className="sm:col-span-2 block space-y-1">
+                        <span className="text-[11px] font-bold">Poids (g)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={v.weightGrams ?? draft.weightGrams ?? 35}
+                          onChange={(e) =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).map((item, i) =>
+                                i === idx ? { ...item, weightGrams: Math.max(1, Number(e.target.value || 35)) } : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
+                        />
+                      </label>
+                      <label className="sm:col-span-2 block space-y-1">
+                        <span className="text-[11px] font-bold">SKU</span>
+                        <input
+                          type="text"
+                          value={v.sku || ''}
+                          onChange={(e) =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).map((item, i) =>
+                                i === idx ? { ...item, sku: e.target.value } : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-postal-mono"
+                        />
+                      </label>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDraft((p) => ({
+                              ...p,
+                              variants: (p.variants || []).filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="p-2 rounded-lg bg-white border border-rose-200 text-[#C83E4D] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </section>
         </div>
 
         {/* RIGHT SIDEBAR (4 cols): VISIBILITY + RETRACTION + LOCAL SEO ASSISTANT */}
-        <div className="xl:col-span-4 space-y-6">
+        <div className="xl:col-span-4 space-y-5">
           {/* SECTION 5: VISIBILITÉ & RÉTRACTATION */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-4">
+          <section className="bg-[#FAF7F2]/60 border border-[#E5DDD0] rounded-2xl p-5 space-y-4">
             <h3 className="font-editorial text-base font-bold text-[#6E3B63] border-b border-[#E5DDD0] pb-2">
               5. Visibilité &amp; Statut
             </h3>
@@ -956,26 +1082,49 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                 <input
                   type="checkbox"
                   checked={Boolean(draft.isNew)}
-                  onChange={(e) => updateDraft((p) => ({ ...p, isNew: e.target.checked }))}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    updateDraft((p) => {
+                      if (!checked) {
+                        return { ...p, isNew: false };
+                      }
+                      const currentUntil = getProductNewUntilMs(p);
+                      const nextUntil =
+                        currentUntil > Date.now()
+                          ? currentUntil
+                          : addWorkingDaysMs(Date.now(), PRODUCT_NEW_WORKING_DAYS);
+                      return {
+                        ...p,
+                        isNew: true,
+                        newUntil: nextUntil,
+                      };
+                    });
+                  }}
                   className="w-4 h-4 accent-[#21463A]"
                 />
-                <span>Statut NOUVEAUTÉ (exclut automatiquement les promos)</span>
+                <span>Statut NOUVEAUTÉ (programmé 7 jours ouvrés)</span>
               </label>
 
               {draft.isNew && (
-                <label className="block space-y-1 pt-1">
-                  <span className="text-[11px] font-bold text-[#5C534A]">
-                    Date de fin éventuelle du statut Nouveauté
-                  </span>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalValue(draft.newUntil)}
-                    onChange={(e) =>
-                      updateDraft((p) => ({ ...p, newUntil: fromDatetimeLocalValue(e.target.value) }))
-                    }
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                  />
-                </label>
+                <div className="text-[11px] text-[#37322D] bg-white border border-[#D4E0DC] rounded-lg px-2.5 py-2 space-y-1 leading-snug">
+                  <p className="font-semibold text-[#21463A]">
+                    {isProductNewActive(draft)
+                      ? `✓ Actif pendant 7 jours ouvrés — fin automatique le ${new Date(
+                          getProductNewUntilMs(draft)
+                        ).toLocaleDateString('fr-FR', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        })}`
+                      : `Délai de 7 jours ouvrés terminé le ${new Date(
+                          getProductNewUntilMs(draft)
+                        ).toLocaleDateString('fr-FR')}`}
+                  </p>
+                  <p className="text-[#5C534A]">
+                    Pendant ces 7 jours ouvrés (hors week-end), le produit porte le badge Nouveauté et est automatiquement protégé des promos/ventes flash.
+                  </p>
+                </div>
               )}
             </div>
 
@@ -983,18 +1132,50 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
               <label className="flex items-center gap-2 text-xs font-bold text-amber-950 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={Boolean(draft.retractionException)}
-                  onChange={(e) => updateDraft((p) => ({ ...p, retractionException: e.target.checked }))}
+                  checked={
+                    typeof draft.retractionException === 'object'
+                      ? Boolean(draft.retractionException?.isExcluded)
+                      : Boolean(draft.retractionException)
+                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    updateDraft((p) => ({
+                      ...p,
+                      retractionException: checked
+                        ? {
+                            isExcluded: true,
+                            reason: 'personalized',
+                            customNotice:
+                              typeof p.retractionException === 'object'
+                                ? p.retractionException?.customNotice || ''
+                                : '',
+                          }
+                        : undefined,
+                    }));
+                  }}
                   className="w-4 h-4 accent-amber-700"
                 />
                 <span>Exception légale au droit de rétractation (personnalisé / numérique)</span>
               </label>
-              {draft.retractionException && (
+              {(typeof draft.retractionException === 'object'
+                ? Boolean(draft.retractionException?.isExcluded)
+                : Boolean(draft.retractionException)) && (
                 <input
                   type="text"
-                  value={draft.retractionExceptionReason || ''}
+                  value={
+                    typeof draft.retractionException === 'object'
+                      ? draft.retractionException?.customNotice || ''
+                      : (draft as any).retractionExceptionReason || ''
+                  }
                   onChange={(e) =>
-                    updateDraft((p) => ({ ...p, retractionExceptionReason: e.target.value }))
+                    updateDraft((p) => ({
+                      ...p,
+                      retractionException: {
+                        isExcluded: true,
+                        reason: 'personalized',
+                        customNotice: e.target.value,
+                      },
+                    }))
                   }
                   placeholder="Motif légal affiché sur la fiche produit…"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
@@ -1004,7 +1185,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
           </section>
 
           {/* SECTION 6: ASSISTANT SEO LOCAL (YOAST / RANK MATH STYLE, 0 COÛT) */}
-          <section className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-4">
+          <section className="bg-[#FAF7F2]/60 border border-[#E5DDD0] rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-2">
               <h3 className="font-editorial text-base font-bold text-[#6E3B63] flex items-center gap-1.5">
                 <Search className="w-4 h-4 text-[#C83E4D]" />
@@ -1028,8 +1209,13 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                 <span className="text-xs font-bold">Mot-clé principal ciblé</span>
                 <input
                   type="text"
-                  value={draft.seoFocusKeyword || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, seoFocusKeyword: e.target.value }))}
+                  value={draft.seo?.primaryKeyword || ''}
+                  onChange={(e) =>
+                    updateDraft((p) => ({
+                      ...p,
+                      seo: { ...(p.seo || {}), primaryKeyword: e.target.value },
+                    }))
+                  }
                   placeholder="Ex : stickers kawaii automne"
                   className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
                 />
@@ -1038,12 +1224,19 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs font-bold">
                   <span>Titre SEO</span>
-                  <span className="text-[#7D746A] tabular-nums">{seoReport.resolvedTitle.length}/60</span>
+                  <span className="text-[#7D746A] tabular-nums">
+                    {(seoReport.resolvedTitle || '').length}/60
+                  </span>
                 </div>
                 <input
                   type="text"
-                  value={draft.seoTitle || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, seoTitle: e.target.value }))}
+                  value={draft.seo?.seoTitle || ''}
+                  onChange={(e) =>
+                    updateDraft((p) => ({
+                      ...p,
+                      seo: { ...(p.seo || {}), seoTitle: e.target.value },
+                    }))
+                  }
                   placeholder={draft.name || 'Titre affiché dans Google'}
                   className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
                 />
@@ -1052,12 +1245,19 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs font-bold">
                   <span>Méta-description</span>
-                  <span className="text-[#7D746A] tabular-nums">{seoReport.resolvedMetaDescription.length}/160</span>
+                  <span className="text-[#7D746A] tabular-nums">
+                    {(seoReport.resolvedMetaDescription || '').length}/160
+                  </span>
                 </div>
                 <textarea
                   rows={3}
-                  value={draft.seoDescription || ''}
-                  onChange={(e) => updateDraft((p) => ({ ...p, seoDescription: e.target.value }))}
+                  value={draft.seo?.metaDescription || ''}
+                  onChange={(e) =>
+                    updateDraft((p) => ({
+                      ...p,
+                      seo: { ...(p.seo || {}), metaDescription: e.target.value },
+                    }))
+                  }
                   placeholder="Résumé attractif incitant au clic dans Google…"
                   className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
                 />
@@ -1067,7 +1267,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                 <span className="text-xs font-bold">Slug URL</span>
                 <input
                   type="text"
-                  value={draft.slug}
+                  value={draft.slug || ''}
                   onChange={(e) => updateDraft((p) => ({ ...p, slug: slugifyProductName(e.target.value) }))}
                   placeholder="mon-produit-kawaii"
                   className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs font-postal-mono"
@@ -1091,27 +1291,47 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
 
             {/* Real-time Checklist */}
             <ul className="space-y-1.5 text-[11px]">
-              {seoReport.checks.map((chk) => (
+              {(seoReport.checks || []).map((chk) => (
                 <li key={chk.id} className="flex items-start gap-2">
                   <span
                     className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${
                       chk.status === 'good'
                         ? 'bg-emerald-500'
-                        : chk.status === 'warning'
+                        : chk.status === 'ok' || chk.status === 'warning'
                         ? 'bg-amber-400'
                         : 'bg-rose-500'
                     }`}
                   />
                   <div>
                     <span className="font-bold text-[#1E1B18]">{chk.label} : </span>
-                    <span className="text-[#5C534A]">{chk.message}</span>
+                    <span className="text-[#5C534A]">{chk.message || chk.detail}</span>
                   </div>
                 </li>
               ))}
             </ul>
           </section>
+          </div>
         </div>
       </form>
+
+      <ThumbnailCropModal
+        isOpen={cropModalOpen}
+        imageUrl={draft.imageUrl || ''}
+        title={draft.name || 'Miniature produit'}
+        aspectClassName="aspect-square"
+        aspectLabel="Miniature carrée 1:1 (Boutique & Nouveautés)"
+        initialCrop={draft.seo?.thumbnailCrop}
+        onClose={() => setCropModalOpen(false)}
+        onSave={(nextCrop) => {
+          updateDraft((p) => ({
+            ...p,
+            seo: {
+              ...(p.seo || {}),
+              thumbnailCrop: nextCrop,
+            },
+          }));
+        }}
+      />
     </div>
   );
 };

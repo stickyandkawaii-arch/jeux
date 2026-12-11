@@ -2,10 +2,18 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import https from "https";
+import crypto from "crypto";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[Server] Unhandled promise rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[Server] Uncaught exception:", err);
+});
 
 const GAMES_FILE = path.join(process.cwd(), "shared_games.json");
 const SCORES_FILE = path.join(process.cwd(), "shared_scores.json");
@@ -1862,42 +1870,25 @@ async function startServer() {
             }
           });
 
-          const mailHtml = `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #FFE4E6; border-radius: 16px; background-color: #FFFDFD;">
-              <div style="text-align: center; margin-bottom: 20px;">
-                <h1 style="color: #E11D48; font-size: 24px; margin-bottom: 6px;">🎉 Félicitations ${firstName || ''} !</h1>
-                <p style="color: #64748B; font-size: 14px;">Votre participation à la Roue de la Fortune Sticky & Kawaii est un succès !</p>
-              </div>
-
-              <div style="background-color: #FFF0F3; border: 2px dashed #FF758F; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
-                <p style="font-size: 12px; text-transform: uppercase; font-weight: bold; color: #FF758F; margin: 0 0 6px 0;">Votre Gain Remporté</p>
-                <h2 style="color: #9F1239; font-size: 20px; margin: 0 0 10px 0;">${prizeName}</h2>
-                ${prizeCode ? `
-                  <div style="display: inline-block; background-color: #FFFFFF; border: 1px solid #FECDD3; border-radius: 8px; padding: 8px 16px; font-size: 18px; font-weight: bold; color: #E11D48; letter-spacing: 2px;">
-                    ${prizeCode}
-                  </div>
-                ` : ''}
-                ${prizeInstructions ? `<p style="font-size: 12px; color: #475569; margin-top: 10px;">${prizeInstructions}</p>` : ''}
-              </div>
-
-              <div style="text-align: center; margin-top: 25px;">
-                <a href="https://stickyandkawaii.eu" style="display: inline-block; background-color: #FF758F; color: #FFFFFF; font-weight: bold; padding: 12px 24px; border-radius: 20px; text-decoration: none; font-size: 14px;">
-                  Visiter la boutique Sticky & Kawaii
-                </a>
-              </div>
-
-              <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
-              <p style="text-align: center; font-size: 11px; color: #94A3B8;">
-                Cet e-mail automatique vous a été envoyé par <strong>contact@stickyandkawaii.eu</strong> suite à votre tirage à la Roue de la Fortune.
-              </p>
-            </div>
-          `;
+          const rawBody = `Félicitations ${firstName || ''} !\n\nTa participation à la Roue de la Fortune Sticky & Kawaii est un succès !\n\nGain remporté : ${prizeName}${
+            prizeCode ? `\nCode avantage : ${prizeCode}` : ''
+          }${prizeInstructions ? `\nInstructions : ${prizeInstructions}` : ''}`;
+          const mailHtml = buildServerBrandedEmailHtml({
+            subject: `Félicitations ${firstName || ''} ! Voici ton gain à la Roue de la Fortune 🎁`,
+            bodyText: rawBody,
+            badge: '🎡 Roue de la Fortune · Sticky & Kawaii',
+            title: `Félicitations ${firstName || ''} ! Voici ton gain 🎁`,
+            ctaLabel: '🌸 Utiliser mon gain sur la boutique',
+            ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+            useCidLogo: true,
+          });
 
           await transporter.sendMail({
             from: `"Sticky & Kawaii" <${smtpUser}>`,
             to: email,
             subject: `Félicitations ${firstName || ''} ! Voici votre gain à la Roue de la Fortune 🎁`,
-            html: mailHtml
+            html: mailHtml,
+            attachments: getLogoCidAttachment(),
           });
 
           return res.json({ success: true, delivered: true, message: `Email envoyé avec succès à ${email}` });
@@ -1967,29 +1958,24 @@ async function startServer() {
       await transporter.verify();
 
       // Format message text with linebreaks to HTML
-      const htmlMessage = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 1px solid #FFE4E6; border-radius: 16px; background-color: #FFFDFD; line-height: 1.6; color: #334155;">
-          <div style="text-align: center; margin-bottom: 25px; border-bottom: 1px solid #FFE4E6; padding-bottom: 15px;">
-            <h1 style="color: #E11D48; font-size: 22px; margin: 0;">📬 Club des Mousquetaires</h1>
-            <p style="color: #64748B; font-size: 13px; margin: 5px 0 0 0;">The Snail's Gazette • Salle de jeux</p>
-          </div>
-          <div style="white-space: pre-wrap; font-size: 15px; color: #334155;">
-            ${message.replace(/\n/g, '<br/>')}
-          </div>
-          <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
-          <p style="text-align: center; font-size: 11px; color: #94A3B8; margin: 0;">
-            Cet e-mail a été envoyé à tous les abonnés inscrits du Club des Mousquetaires.
-          </p>
-        </div>
-      `;
+      const htmlMessage = buildServerBrandedEmailHtml({
+        subject,
+        bodyText: message,
+        badge: '📬 Mail Club & Salon des Jeux',
+        title: subject,
+        ctaLabel: '🎄 Découvrir le Salon des Jeux & la Boutique',
+        ctaUrl: 'https://stickyandkawaii.eu',
+        useCidLogo: true,
+      });
 
       await transporter.sendMail({
-        from: `"The Snail's Gazette" <${smtpUser}>`,
-        to: smtpUser, // To sender so they get a copy, and BCC to others
+        from: `"Sticky & Kawaii" <${smtpUser}>`,
+        to: smtpUser,
         bcc: emails,
         subject: subject,
         text: message,
-        html: htmlMessage
+        html: htmlMessage,
+        attachments: getLogoCidAttachment(),
       });
 
       res.json({ success: true, message: `Notification envoyée avec succès à ${emails.length} abonnés !` });
@@ -2027,44 +2013,22 @@ async function startServer() {
           }
         });
 
-        const alertHtml = `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 2px solid #F43F5E; border-radius: 16px; background-color: #FFFDFD;">
-            <div style="text-align: center; margin-bottom: 20px; border-bottom: 1px solid #FFE4E6; padding-bottom: 15px;">
-              <h1 style="color: #E11D48; font-size: 22px; margin: 0;">🚨 Demande de suppression de compte</h1>
-              <p style="color: #64748B; font-size: 13px; margin: 5px 0 0 0;">The Snail's Gazette • Espace Admin</p>
-            </div>
-
-            <div style="background-color: #FFF5F5; border: 1px solid #FECDD3; border-radius: 12px; padding: 18px; margin: 20px 0;">
-              <p style="margin: 0 0 10px 0; font-size: 14px; color: #334155;">Un membre vient de demander la suppression définitive de son compte :</p>
-              <ul style="margin: 0; padding-left: 20px; font-size: 14px; color: #1E293B;">
-                <li style="margin-bottom: 6px;"><strong>Prénom :</strong> ${firstName || 'Non renseigné'}</li>
-                <li><strong>Adresse E-mail :</strong> <a href="mailto:${email}" style="color: #E11D48; font-weight: bold;">${email}</a></li>
-              </ul>
-            </div>
-
-            <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 15px; font-size: 13px; color: #475569; line-height: 1.5;">
-              💡 <strong>Que devez-vous faire ?</strong><br/>
-              Vous pouvez maintenant supprimer définitivement ce membre et toutes ses données associées en vous rendant dans votre <strong>Espace Admin</strong>, sous l'onglet <strong>Statistiques</strong>.
-            </div>
-
-            <div style="text-align: center; margin-top: 25px;">
-              <a href="https://stickyandkawaii.eu" style="display: inline-block; background-color: #E11D48; color: #FFFFFF; font-weight: bold; padding: 12px 24px; border-radius: 20px; text-decoration: none; font-size: 14px; shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                Accéder à l'Espace Admin
-              </a>
-            </div>
-
-            <hr style="border: none; border-top: 1px solid #FFE4E6; margin: 30px 0 15px 0;" />
-            <p style="text-align: center; font-size: 11px; color: #94A3B8; margin: 0;">
-              Cet e-mail automatique vous a été envoyé par la Gazette de l'Escargot (The Snail's Gazette).
-            </p>
-          </div>
-        `;
+        const alertHtml = buildServerBrandedEmailHtml({
+          subject: `Demande de suppression de compte : ${firstName || email}`,
+          bodyText: `Un membre vient de demander la suppression définitive de son compte.\n\nPrénom : ${firstName || 'Non renseigné'}\nAdresse e-mail : ${email}\n\nTu peux supprimer définitivement ce membre et toutes ses données associées depuis ton Espace Admin.`,
+          badge: '🚨 Alerte Espace Admin',
+          title: 'Demande de suppression de compte',
+          ctaLabel: '🛠️ Accéder à l’Espace Admin',
+          ctaUrl: 'https://stickyandkawaii.eu',
+          useCidLogo: true,
+        });
 
         await transporter.sendMail({
-          from: `"The Snail's Gazette" <${smtpUser}>`,
+          from: `"Sticky & Kawaii" <${smtpUser}>`,
           to: adminEmails.join(','),
           subject: `🚨 Demande de suppression de compte : ${firstName || email}`,
-          html: alertHtml
+          html: alertHtml,
+          attachments: getLogoCidAttachment(),
         });
 
         return res.json({ success: true, emailSent: true });
@@ -2116,13 +2080,16 @@ async function startServer() {
         from: `"Sticky & Kawaii" <${smtpUser}>`,
         to: target,
         subject: "🎉 Test de connexion SMTP réussi • Sticky & Kawaii",
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 500px; padding: 20px; border: 1px solid #FFE4E6; border-radius: 12px; background: #FFFDFD;">
-            <h2 style="color: #E11D48;">Connexion SMTP Opérationnelle !</h2>
-            <p>Ce message confirme que les e-mails automatiques de la Roue de la Fortune partiront correctement depuis <strong>${smtpUser}</strong> vers vos abonnés.</p>
-            <p style="font-size: 12px; color: #64748B;">Date du test : ${new Date().toLocaleString('fr-FR')}</p>
-          </div>
-        `
+        html: buildServerBrandedEmailHtml({
+          subject: "🎉 Test de connexion SMTP réussi • Sticky & Kawaii",
+          bodyText: `Ce message confirme que les e-mails automatiques de la boutique et du Salon des Jeux partiront correctement depuis ${smtpUser} avec ton thème et ton logo.\n\nDate du test : ${new Date().toLocaleString('fr-FR')}`,
+          badge: '✅ Connexion SMTP Opérationnelle',
+          title: 'Tes e-mails automatiques sont prêts !',
+          ctaLabel: '🌸 Ouvrir Sticky and Kawaii',
+          ctaUrl: 'https://stickyandkawaii.eu',
+          useCidLogo: true,
+        }),
+        attachments: getLogoCidAttachment(),
       });
 
       res.json({
@@ -2259,20 +2226,17 @@ async function startServer() {
             autre: "Autre question",
           };
 
-          const htmlBody = `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 14px; background: #FAF7F2; color: #1E1B18;">
-              <p style="font-size: 12px; font-weight: bold; color: #C83E4D; margin: 0 0 8px 0;">Nouveau message · Contactez-moi Sticky &amp; Kawaii</p>
-              <h2 style="margin: 0 0 16px 0; font-size: 20px;">${escapeContactHtml(cleanSubject)}</h2>
-              <div style="background: #FFFFFF; border: 1px solid #E5DDD0; border-radius: 10px; padding: 16px; margin-bottom: 16px; font-size: 14px; line-height: 1.6;">
-                <p style="margin: 0 0 6px 0;"><strong>De :</strong> ${escapeContactHtml(cleanName)} (${escapeContactHtml(cleanEmail)})</p>
-                <p style="margin: 0 0 6px 0;"><strong>Sujet :</strong> ${escapeContactHtml(topicLabels[cleanTopic] || cleanTopic)}</p>
-                ${cleanOrder ? `<p style="margin: 0 0 6px 0;"><strong>Référence :</strong> ${escapeContactHtml(cleanOrder)}</p>` : ""}
-                <hr style="border: none; border-top: 1px solid #E5DDD0; margin: 12px 0;" />
-                <div style="white-space: pre-wrap;">${escapeContactHtml(cleanMessage)}</div>
-              </div>
-              <p style="font-size: 12px; color: #5C534A; margin: 0;">Répondez directement à cet e-mail pour écrire à ${escapeContactHtml(cleanName)}.</p>
-            </div>
-          `;
+          const htmlBody = buildServerBrandedEmailHtml({
+            subject: `[Contact · ${topicLabels[cleanTopic] || cleanTopic}] ${cleanSubject}`,
+            bodyText: `Nouveau message reçu depuis le formulaire Contactez-moi.\n\nDe : ${cleanName} (${cleanEmail})\nSujet : ${topicLabels[cleanTopic] || cleanTopic}${
+              cleanOrder ? `\nRéférence : ${cleanOrder}` : ''
+            }\n\n${cleanMessage}\n\nRéponds directement à cet e-mail pour écrire à ${cleanName}.`,
+            badge: '💌 Nouveau message · Contactez-moi',
+            title: cleanSubject,
+            ctaLabel: '🛠️ Ouvrir le Bureau de Vente (BV)',
+            ctaUrl: 'https://stickyandkawaii.eu/#bv',
+            useCidLogo: true,
+          });
 
           await transporter.sendMail({
             from: `"Atelier Sticky & Kawaii" <${smtpUser}>`,
@@ -2281,6 +2245,7 @@ async function startServer() {
             subject: `[Contact · ${topicLabels[cleanTopic] || cleanTopic}] ${cleanSubject}`,
             text: `De: ${cleanName} <${cleanEmail}>\nSujet: ${topicLabels[cleanTopic] || cleanTopic}\n${cleanOrder ? `Référence: ${cleanOrder}\n` : ""}\n${cleanMessage}`,
             html: htmlBody,
+            attachments: getLogoCidAttachment(),
           });
           emailSent = true;
         } catch (smtpErr) {
@@ -2479,10 +2444,186 @@ async function startServer() {
     }
   });
 
+  // Automated & on-demand parcel tracking check (validates Terminée when delivered, alerts admin on anomaly)
+  app.post("/api/shop/track-orders", async (req, res) => {
+    try {
+      const incomingOrders = Array.isArray(req.body?.orders) ? req.body.orders : loadSharedShopOrders();
+      const laPosteKey = (process.env.LAPOSTE_API_KEY || "").trim();
+      const now = Date.now();
+      const updates: Array<{
+        orderId: string;
+        orderNumber: string;
+        fulfillmentStatus?: string;
+        deliveredAt?: number;
+        trackingAnomaly: boolean;
+        trackingAnomalyNote?: string;
+        trackingLastStatusText: string;
+        trackingLastCheckedAt: number;
+      }> = [];
+      const newAnomalies: Array<{ orderNumber: string; customerName: string; trackingNumber: string; note: string }> = [];
+
+      const shippedWithTracking = incomingOrders.filter(
+        (o: any) => o && o.fulfillmentStatus === "shipped" && String(o.trackingNumber || "").trim().length > 0
+      );
+
+      for (const ord of shippedWithTracking) {
+        const trackingNum = String(ord.trackingNumber || "").trim();
+        let isDelivered = false;
+        let isAnomaly = false;
+        let anomalyNote = "";
+        let statusText = "En cours d'acheminement";
+
+        // 1. Official La Poste Suivi v2 API if configured
+        if (laPosteKey && !trackingNum.toUpperCase().startsWith("TEST")) {
+          try {
+            const lpRes = await fetch(
+              `https://api.laposte.fr/suivi/v2/idships/${encodeURIComponent(trackingNum)}?lang=fr_FR`,
+              {
+                headers: {
+                  Accept: "application/json",
+                  "X-Okapi-Key": laPosteKey,
+                },
+              }
+            );
+            if (lpRes.ok) {
+              const lpData: any = await lpRes.json().catch(() => ({}));
+              const shipment = lpData?.shipment || {};
+              const isFinal = Boolean(shipment.isFinal);
+              const events = Array.isArray(shipment.event) ? shipment.event : [];
+              const latestEvt = events[0] || {};
+              const code = String(latestEvt.code || "").toUpperCase();
+              const label = String(latestEvt.label || "").trim();
+              if (label) statusText = label;
+
+              if (isFinal || code.startsWith("DI1") || code.startsWith("DI2") || /livr[eé]|distribu[eé]/i.test(label)) {
+                isDelivered = true;
+                statusText = label || "Colis livré";
+              } else if (
+                code.startsWith("PB") ||
+                code.startsWith("AN") ||
+                code.startsWith("ND") ||
+                code.startsWith("RE") ||
+                /anomalie|incident|adresse|retour|endommag|bloqu|absent|instance/i.test(label)
+              ) {
+                isAnomaly = true;
+                anomalyNote = label || `Anomalie transporteur (${code || "signalée"})`;
+              }
+            }
+          } catch (lpErr: any) {
+            console.warn("La Poste API check warning:", lpErr?.message || lpErr);
+          }
+        }
+
+        // 2. Deterministic test keywords & overdue transit detection (> 10 days without delivery)
+        const upperTrack = trackingNum.toUpperCase();
+        if (upperTrack.includes("LIVRE") || upperTrack.includes("DELIV")) {
+          isDelivered = true;
+          statusText = "Colis livré au destinataire";
+        } else if (upperTrack.includes("ANOMALIE") || upperTrack.includes("ERR") || upperTrack.includes("BLOQUE")) {
+          isAnomaly = true;
+          anomalyNote = "Colis signalé en anomalie par le transporteur (retard ou incident de livraison)";
+          statusText = anomalyNote;
+        } else if (!isDelivered && !isAnomaly && ord.shippedAt && now - Number(ord.shippedAt) > 10 * 24 * 3600 * 1000) {
+          isAnomaly = true;
+          const days = Math.floor((now - Number(ord.shippedAt)) / (24 * 3600 * 1000));
+          anomalyNote = `Expédié depuis ${days} jours sans confirmation de livraison — vérifier le suivi transporteur`;
+          statusText = anomalyNote;
+        }
+
+        const wasAlreadyAnomaly = Boolean(ord.trackingAnomaly);
+        if (isAnomaly && !wasAlreadyAnomaly) {
+          newAnomalies.push({
+            orderNumber: ord.orderNumber || ord.id,
+            customerName: ord.customer?.fullName || "Client",
+            trackingNumber: trackingNum,
+            note: anomalyNote,
+          });
+        }
+
+        updates.push({
+          orderId: ord.id,
+          orderNumber: ord.orderNumber || ord.id,
+          fulfillmentStatus: isDelivered ? "delivered" : ord.fulfillmentStatus,
+          deliveredAt: isDelivered ? now : ord.deliveredAt,
+          trackingAnomaly: isDeliveryResolved(isDelivered, isAnomaly),
+          trackingAnomalyNote: isDelivered ? undefined : isAnomaly ? anomalyNote : undefined,
+          trackingLastStatusText: statusText,
+          trackingLastCheckedAt: now,
+        });
+      }
+
+      function isDeliveryResolved(delivered: boolean, anomaly: boolean): boolean {
+        if (delivered) return false;
+        return anomaly;
+      }
+
+      // Persist updates in shared server orders store
+      if (updates.length > 0) {
+        const stored = loadSharedShopOrders();
+        const mapById = new Map(updates.map((u) => [u.orderId, u]));
+        const nextStored = stored.map((o: any) => {
+          const u = mapById.get(o.id);
+          if (!u) return o;
+          return {
+            ...o,
+            fulfillmentStatus: u.fulfillmentStatus || o.fulfillmentStatus,
+            deliveredAt: u.deliveredAt ?? o.deliveredAt,
+            trackingAnomaly: u.trackingAnomaly,
+            trackingAnomalyNote: u.trackingAnomalyNote,
+            trackingLastStatusText: u.trackingLastStatusText,
+            trackingLastCheckedAt: u.trackingLastCheckedAt,
+            updatedAt: now,
+          };
+        });
+        saveSharedShopOrders(nextStored);
+      }
+
+      // Send email alert to admin if new anomalies were detected
+      if (newAnomalies.length > 0) {
+        const savedSettings = loadSharedShopSettings();
+        const adminEmail = String(
+          savedSettings?.companySettings?.adminNotificationEmail || "stickyandkawaii@gmail.com"
+        ).trim();
+        if (adminEmail) {
+          const lines = newAnomalies
+            .map(
+              (a) =>
+                `- Commande ${a.orderNumber} (${a.customerName}) · Suivi ${a.trackingNumber} : ${a.note}`
+            )
+            .join("\n");
+          await dispatchShopEmail({
+            to: adminEmail,
+            subject: `⚠️ Alerte suivi colis : ${newAnomalies.length} commande(s) en anomalie · Sticky & Kawaii`,
+            text: `Coucou Karine,\n\nLa vérification automatique des suivis a détecté une anomalie sur ${newAnomalies.length} colis :\n\n${lines}\n\nConsulte ton Bureau Admin (BV) pour vérifier les détails du transporteur.`,
+          }).catch(() => {});
+        }
+      }
+
+      res.json({
+        success: true,
+        checkedCount: shippedWithTracking.length,
+        deliveredCount: updates.filter((u) => u.fulfillmentStatus === "delivered").length,
+        anomalyCount: updates.filter((u) => u.trackingAnomaly).length,
+        laPosteApiConfigured: Boolean(laPosteKey),
+        updates,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/shop/track-orders:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur lors de la vérification des suivis." });
+    }
+  });
+
   const SHARED_SHOP_CUSTOMERS_FILE = path.join(process.cwd(), "shared_shop_customers.json");
   const SHARED_SHOP_NEWSLETTER_FILE = path.join(process.cwd(), "shared_shop_newsletter.json");
   const SHARED_SHOP_TICKETS_FILE = path.join(process.cwd(), "shared_shop_tickets.json");
   const SHARED_SHOP_RETURNS_FILE = path.join(process.cwd(), "shared_shop_returns.json");
+  const SHARED_SHOP_SUBSCRIPTIONS_FILE = path.join(process.cwd(), "shared_shop_subscriptions.json");
+  const SHARED_SHOP_CARTS_FILE = path.join(process.cwd(), "shared_shop_carts.json");
+  const SHARED_SHOP_REMINDERS_FILE = path.join(process.cwd(), "shared_shop_reminders.json");
+  const SHARED_SHOP_ANALYTICS_FILE = path.join(process.cwd(), "shared_shop_analytics.json");
+  const SHARED_SHOP_LOYALTY_FILE = path.join(process.cwd(), "shared_shop_loyalty.json");
+  const SHARED_SHOP_REVIEWS_FILE = path.join(process.cwd(), "shared_shop_reviews.json");
+  const SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE = path.join(process.cwd(), "shared_shop_newsletter_campaigns.json");
 
   function loadJsonArrayFile(filePath: string): any[] {
     try {
@@ -2545,6 +2686,1021 @@ async function startServer() {
   registerCrudArrayRoute("/api/shop/newsletter", SHARED_SHOP_NEWSLETTER_FILE, "subscribers", "subscriber");
   registerCrudArrayRoute("/api/shop/tickets", SHARED_SHOP_TICKETS_FILE, "tickets", "ticket");
   registerCrudArrayRoute("/api/shop/returns", SHARED_SHOP_RETURNS_FILE, "returns", "returnCase");
+  registerCrudArrayRoute("/api/shop/subscriptions", SHARED_SHOP_SUBSCRIPTIONS_FILE, "subscriptions", "subscription");
+  registerCrudArrayRoute("/api/shop/carts", SHARED_SHOP_CARTS_FILE, "carts", "cart");
+  registerCrudArrayRoute("/api/shop/reminders", SHARED_SHOP_REMINDERS_FILE, "reminderLogs", "reminderLog");
+  registerCrudArrayRoute("/api/shop/analytics", SHARED_SHOP_ANALYTICS_FILE, "analytics", "analyticsDoc");
+  registerCrudArrayRoute("/api/shop/loyalty", SHARED_SHOP_LOYALTY_FILE, "loyaltyAccounts", "loyaltyAccount");
+  registerCrudArrayRoute("/api/shop/reviews", SHARED_SHOP_REVIEWS_FILE, "reviews", "review");
+  registerCrudArrayRoute("/api/shop/newsletter-campaigns", SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE, "campaigns", "campaign");
+
+  // =========================================================================
+  // MAIL CLUB MONTHLY EXCLUSIVES (M+1 Showcase + M+2 Backup + Paid Gate)
+  // =========================================================================
+  const SHARED_MAIL_CLUB_EXCLUSIVES_FILE = path.join(
+    process.cwd(),
+    "shared_mail_club_exclusives.json"
+  );
+  const MAIL_CLUB_ADMIN_EMAILS = new Set([
+    "stickyandkawaii@gmail.com",
+    "karinecrea@gmail.com",
+    "karinecrea62@gmail.com",
+    "gruyere59@gmail.com",
+  ]);
+  const FIREBASE_TOKEN_CACHE = new Map<
+    string,
+    { uid: string; email: string; isAdmin: boolean; expiresAt: number }
+  >();
+
+  function getFirebaseWebApiKey(): string {
+    if (process.env.FIREBASE_WEB_API_KEY) return String(process.env.FIREBASE_WEB_API_KEY).trim();
+    try {
+      const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+        if (cfg?.apiKey) return String(cfg.apiKey).trim();
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  }
+
+  async function verifyFirebaseAuthRequest(
+    req: express.Request
+  ): Promise<{ uid: string; email: string; isAdmin: boolean } | null> {
+    const authHeader = String(req.headers.authorization || "");
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!match) return null;
+    const idToken = match[1].trim();
+    if (!idToken || idToken.length > 4096) return null;
+
+    const tokenHash = crypto.createHash("sha256").update(idToken).digest("hex");
+    const cached = FIREBASE_TOKEN_CACHE.get(tokenHash);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { uid: cached.uid, email: cached.email, isAdmin: cached.isAdmin };
+    }
+
+    const apiKey = getFirebaseWebApiKey();
+    if (!apiKey) return null;
+
+    try {
+      const resp = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!resp.ok) return null;
+      const data: any = await resp.json().catch(() => null);
+      const user = Array.isArray(data?.users) ? data.users[0] : null;
+      const email = String(user?.email || "").trim().toLowerCase();
+      const uid = String(user?.localId || "").trim();
+      if (!uid || !email) return null;
+      const verified = {
+        uid,
+        email,
+        isAdmin: MAIL_CLUB_ADMIN_EMAILS.has(email),
+        expiresAt: Date.now() + 45_000,
+      };
+      FIREBASE_TOKEN_CACHE.set(tokenHash, verified);
+      if (FIREBASE_TOKEN_CACHE.size > 300) {
+        const nowTs = Date.now();
+        for (const [k, v] of FIREBASE_TOKEN_CACHE.entries()) {
+          if (v.expiresAt <= nowTs) FIREBASE_TOKEN_CACHE.delete(k);
+        }
+      }
+      return { uid: verified.uid, email: verified.email, isAdmin: verified.isAdmin };
+    } catch {
+      return null;
+    }
+  }
+
+  function parseMonthKeyServer(monthKey: string): { year: number; month: number } | null {
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(monthKey || "").trim());
+    if (!match) return null;
+    return {
+      year: parseInt(match[1], 10),
+      month: parseInt(match[2], 10),
+    };
+  }
+
+  function formatMonthKeyFromDateServer(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function addMonthsToMonthKeyServer(monthKey: string, delta: number): string {
+    const parsed = parseMonthKeyServer(monthKey);
+    if (!parsed) return monthKey;
+    const shifted = new Date(parsed.year, parsed.month - 1 + delta, 1);
+    return formatMonthKeyFromDateServer(shifted);
+  }
+
+  function getCurrentCalendarMonthKeyServer(nowMs: number = Date.now()): string {
+    return formatMonthKeyFromDateServer(new Date(nowMs));
+  }
+
+  function getActiveExclusiveMonthKeyServer(nowMs: number = Date.now()): string {
+    return addMonthsToMonthKeyServer(getCurrentCalendarMonthKeyServer(nowMs), 1);
+  }
+
+  function getBackupExclusiveMonthKeyServer(nowMs: number = Date.now()): string {
+    return addMonthsToMonthKeyServer(getCurrentCalendarMonthKeyServer(nowMs), 2);
+  }
+
+  function isExclusiveMonthExpiredServer(monthKey: string, nowMs: number = Date.now()): boolean {
+    return String(monthKey || "") <= getCurrentCalendarMonthKeyServer(nowMs);
+  }
+
+  function getPresentationWindowEndMsServer(monthKey: string): number {
+    const parsed = parseMonthKeyServer(monthKey);
+    if (!parsed) return Date.now();
+    // End of the preceding calendar month M (e.g. '2027-01' presentation ends Dec 31, 2026 23:59:59.999)
+    return new Date(parsed.year, parsed.month - 1, 0, 23, 59, 59, 999).getTime();
+  }
+
+  function getTargetMonthStartMsServer(monthKey: string): number {
+    const parsed = parseMonthKeyServer(monthKey);
+    if (!parsed) return Date.now();
+    return new Date(parsed.year, parsed.month - 1, 1, 0, 0, 0, 0).getTime();
+  }
+
+  function isSubscriptionEntitledForMonthServer(
+    sub: any,
+    targetMonthKey: string,
+    nowMs: number = Date.now()
+  ): boolean {
+    if (!sub || sub.status !== "active") return false;
+
+    const isAdminManual = Boolean(
+      sub.isGifted || sub.paymentProvider === "gift" || sub.paymentProvider === "cash"
+    );
+    const paidEvents = Array.isArray(sub.billingHistory)
+      ? sub.billingHistory.filter((ev: any) => ev && ev.status === "PAID")
+      : [];
+    const latestPaidEventAt = paidEvents.reduce(
+      (maxAt: number, ev: any) => Math.max(maxAt, Number(ev?.at || 0)),
+      0
+    );
+    const lastChargedAt = Number(sub.lastChargedAt || 0);
+    const latestPaidAt = Math.max(latestPaidEventAt, lastChargedAt);
+    const hasPaid = isAdminManual || paidEvents.length > 0 || lastChargedAt > 0;
+    if (!hasPaid) return false;
+
+    const isFixedPack =
+      sub.interval === "one_time" ||
+      sub.planType === "fixed_1_month" ||
+      sub.planType === "fixed_3_months" ||
+      sub.planType === "custom_duration";
+
+    if (isFixedPack) {
+      const duration = Math.max(
+        1,
+        Math.round(Number(sub.durationMonths || (sub.planType === "fixed_3_months" ? 3 : 1)))
+      );
+      let startMonthKey = "";
+      if (sub.startMonthYear && parseMonthKeyServer(sub.startMonthYear)) {
+        startMonthKey = String(sub.startMonthYear).trim();
+      } else {
+        const baseTs = Number(sub.startedAt || sub.createdAt || nowMs);
+        startMonthKey = addMonthsToMonthKeyServer(getCurrentCalendarMonthKeyServer(baseTs), 1);
+      }
+      const endMonthKey = addMonthsToMonthKeyServer(startMonthKey, duration - 1);
+      return startMonthKey <= targetMonthKey && targetMonthKey <= endMonthKey;
+    }
+
+    // Recurring monthly subscription: must not be overdue unpaid unless admin-managed gift/cash
+    const nextBillingAt = Number(sub.nextBillingAt || 0);
+    if (!isAdminManual && nextBillingAt > 0 && nextBillingAt < nowMs - 24 * 3600 * 1000) {
+      return false;
+    }
+
+    if (sub.cancelAtPeriodEnd) {
+      const currentMonthKey = getCurrentCalendarMonthKeyServer(nowMs);
+      const paidInCurrentMonth =
+        latestPaidAt > 0 && formatMonthKeyFromDateServer(new Date(latestPaidAt)) === currentMonthKey;
+      const targetStartMs = getTargetMonthStartMsServer(targetMonthKey);
+      return (
+        (nextBillingAt > 0 && nextBillingAt >= targetStartMs) ||
+        paidInCurrentMonth ||
+        sub.startMonthYear === targetMonthKey
+      );
+    }
+
+    return true;
+  }
+
+  function loadAndPurgeExclusivesServer(nowMs: number = Date.now()): {
+    records: any[];
+    purgedMonthKeys: string[];
+  } {
+    const rawList = loadJsonArrayFile(SHARED_MAIL_CLUB_EXCLUSIVES_FILE);
+    const kept: any[] = [];
+    const purgedMonthKeys: string[] = [];
+    for (const item of rawList) {
+      const mk = String(item?.monthKey || item?.id || "").trim();
+      if (!parseMonthKeyServer(mk)) continue;
+      if (isExclusiveMonthExpiredServer(mk, nowMs)) {
+        purgedMonthKeys.push(mk);
+      } else {
+        kept.push({ ...item, id: mk, monthKey: mk });
+      }
+    }
+    if (purgedMonthKeys.length > 0) {
+      saveJsonArrayFile(SHARED_MAIL_CLUB_EXCLUSIVES_FILE, kept);
+    }
+    return { records: kept, purgedMonthKeys };
+  }
+
+  const FRENCH_MONTHS_SERVER = [
+    "Janvier",
+    "Février",
+    "Mars",
+    "Avril",
+    "Mai",
+    "Juin",
+    "Juillet",
+    "Août",
+    "Septembre",
+    "Octobre",
+    "Novembre",
+    "Décembre",
+  ];
+
+  function formatFrenchDateServer(ts: number): string {
+    const d = new Date(ts);
+    const formatted = d.toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    return d.getDate() === 1 ? formatted.replace(/^1\b/, "1er") : formatted;
+  }
+
+  function formatMonthKeyLabelServer(monthKey: string): string {
+    const parsed = parseMonthKeyServer(monthKey);
+    if (!parsed) return monthKey;
+    return `${FRENCH_MONTHS_SERVER[parsed.month - 1] || ""} ${parsed.year}`.trim();
+  }
+
+  function getSubscriberAllowedAudiencesServer(sub: any): Set<string> {
+    const hay = `${sub?.formulaId || ""} ${sub?.formulaName || ""}`.toLowerCase();
+    if (
+      hay.includes("résident") ||
+      hay.includes("resident") ||
+      hay.includes("mousquetaire") ||
+      hay.includes("2")
+    ) {
+      return new Set(["all", "voyageur", "resident"]);
+    }
+    return new Set(["all", "voyageur"]);
+  }
+
+  function getExclusiveItemKindLabelServer(kind: string): string {
+    if (kind === "visual") return "Visuel exclusif";
+    if (kind === "bonus") return "Bonus";
+    return "News & coulisses";
+  }
+
+  async function notifyMailClubExclusiveSubscribersServer(
+    record: any,
+    nowMs: number = Date.now()
+  ): Promise<{ recipientCount: number; sentCount: number; provider: string; updatedRecord: any }> {
+    const activeMonthKey = getActiveExclusiveMonthKeyServer(nowMs);
+    if (!record || !record.published || record.monthKey !== activeMonthKey) {
+      return { recipientCount: 0, sentCount: 0, provider: "none", updatedRecord: record };
+    }
+
+    const items: any[] = Array.isArray(record.items) ? record.items : [];
+    const newlyLiveItems = items.filter((it) => {
+      if (!it || !String(it.title || "").trim()) return false;
+      if (Number(it.notifiedAt || 0) > 0) return false;
+      const scheduledAt = Number(it.scheduledPublishAt || 0);
+      return !(Number.isFinite(scheduledAt) && scheduledAt > nowMs);
+    });
+
+    if (newlyLiveItems.length === 0) {
+      return { recipientCount: 0, sentCount: 0, provider: "none", updatedRecord: record };
+    }
+
+    const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    const subscriberMap = new Map<string, { email: string; firstName: string; audiences: Set<string> }>();
+    for (const sub of allSubs) {
+      if (!isSubscriptionEntitledForMonthServer(sub, record.monthKey, nowMs)) continue;
+      const email = String(sub?.customerEmail || sub?.customer?.email || "")
+        .trim()
+        .toLowerCase();
+      if (!email || !email.includes("@")) continue;
+      const fullName = String(sub?.customer?.fullName || "").trim();
+      const firstName = (fullName.split(/\s+/)[0] || "").trim() || "cher(ère) membre";
+      const subAudiences = getSubscriberAllowedAudiencesServer(sub);
+      const existing = subscriberMap.get(email);
+      if (existing) {
+        subAudiences.forEach((a) => existing.audiences.add(a));
+      } else {
+        subscriberMap.set(email, { email, firstName, audiences: subAudiences });
+      }
+    }
+
+    if (subscriberMap.size === 0) {
+      return { recipientCount: 0, sentCount: 0, provider: "none", updatedRecord: record };
+    }
+
+    const shopSettings = loadSharedShopSettings();
+    const effectiveTheme = normalizeServerSiteTheme(shopSettings?.siteTheme);
+    const customTpl = shopSettings?.companySettings?.emailTemplates?.mail_club_exclusive_notice;
+    if (customTpl && customTpl.enabled === false) {
+      return { recipientCount: subscriberMap.size, sentCount: 0, provider: "disabled", updatedRecord: record };
+    }
+
+    const monthLabel = String(record.monthLabel || formatMonthKeyLabelServer(record.monthKey));
+    const lastVisibleDateLabel = formatFrenchDateServer(getPresentationWindowEndMsServer(record.monthKey));
+    const disappearanceDateLabel = formatFrenchDateServer(getTargetMonthStartMsServer(record.monthKey));
+
+    let recipientCount = 0;
+    let sentCount = 0;
+    let lastProvider = "none";
+    const notifiedItemIds = new Set<string>();
+
+    for (const subscriber of subscriberMap.values()) {
+      const matchingItems = newlyLiveItems.filter((it) => {
+        const aud = String(it?.audience || "all");
+        return aud === "all" || subscriber.audiences.has(aud);
+      });
+      if (matchingItems.length === 0) continue;
+
+      recipientCount++;
+      const teaserLines = matchingItems
+        .map(
+          (it) =>
+            `• ${String(it.title).trim()} (${getExclusiveItemKindLabelServer(String(it.kind || "info"))}) — Visible jusqu’au ${lastVisibleDateLabel}`
+        )
+        .join("\n");
+
+      const vars: Record<string, string> = {
+        prenom: subscriber.firstName,
+        mois: monthLabel,
+        titre_edition: String(record.title || `Les exclusivités de ${monthLabel}`),
+        "aperçu_nouveautés": teaserLines,
+        apercu_nouveautes: teaserLines,
+        date_fin_visibilite: lastVisibleDateLabel,
+        date_disparition: disappearanceDateLabel,
+        lien_espace_prive: "https://stickyandkawaii.eu/#mon-compte",
+      };
+
+      const defaultSubject = `Du nouveau dans ton espace privé Mail Club (${monthLabel}) · Sticky & Kawaii`;
+      const defaultBody = `Coucou {prenom},
+
+Une nouveauté vient d’être publiée dans ton espace privé Mail Club ({mois}) :
+
+{aperçu_nouveautés}
+
+Tu pourras consulter ce contenu jusqu’au {date_fin_visibilite} (disparition le {date_disparition}).
+
+Connecte-toi à ton espace privé pour le découvrir :
+https://stickyandkawaii.eu/#mon-compte
+
+À très vite,
+Sticky & Kawaii`;
+
+      const rawSubject = String(customTpl?.subject || defaultSubject);
+      const rawBody = String(customTpl?.body || defaultBody);
+      let subject = rawSubject;
+      let bodyText = rawBody;
+      for (const [k, v] of Object.entries(vars)) {
+        const tokenRe = new RegExp(`\\{${k}\\}`, "g");
+        subject = subject.replace(tokenRe, v);
+        bodyText = bodyText.replace(tokenRe, v);
+      }
+
+      const result = await dispatchShopEmail({
+        to: subscriber.email,
+        subject,
+        text: bodyText,
+        siteTheme: effectiveTheme,
+      });
+      lastProvider = result.provider || lastProvider;
+      if (result.sent) {
+        sentCount++;
+        matchingItems.forEach((it) => notifiedItemIds.add(String(it.id)));
+      }
+    }
+
+    let updatedRecord = record;
+    if (sentCount > 0 && notifiedItemIds.size > 0) {
+      updatedRecord = {
+        ...record,
+        items: items.map((it) =>
+          notifiedItemIds.has(String(it.id)) ? { ...it, notifiedAt: nowMs } : it
+        ),
+      };
+    }
+
+    return { recipientCount, sentCount, provider: lastProvider, updatedRecord };
+  }
+
+  let exclusiveSchedulerLock = false;
+  async function processScheduledExclusiveNotificationsServer() {
+    if (exclusiveSchedulerLock) return;
+    exclusiveSchedulerLock = true;
+    try {
+      const nowMs = Date.now();
+      const activeMonthKey = getActiveExclusiveMonthKeyServer(nowMs);
+      const { records } = loadAndPurgeExclusivesServer(nowMs);
+      const idx = records.findIndex((r) => r.monthKey === activeMonthKey && r.published);
+      if (idx < 0) return;
+      const notifRes = await notifyMailClubExclusiveSubscribersServer(records[idx], nowMs);
+      if (notifRes.sentCount > 0) {
+        records[idx] = notifRes.updatedRecord;
+        saveJsonArrayFile(SHARED_MAIL_CLUB_EXCLUSIVES_FILE, records);
+      }
+    } catch (err) {
+      console.warn("Scheduled mail club exclusive notification check error:", err);
+    } finally {
+      exclusiveSchedulerLock = false;
+    }
+  }
+
+  setTimeout(() => {
+    void processScheduledExclusiveNotificationsServer();
+  }, 8000);
+  setInterval(() => {
+    void processScheduledExclusiveNotificationsServer();
+  }, 60_000);
+
+  app.get("/api/mail-club-exclusives/admin", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administratrice du Mail Club.",
+        });
+      }
+      const nowMs = Date.now();
+      const activeMonthKey = getActiveExclusiveMonthKeyServer(nowMs);
+      const backupMonthKey = getBackupExclusiveMonthKeyServer(nowMs);
+      const { records, purgedMonthKeys } = loadAndPurgeExclusivesServer(nowMs);
+      const current = records.find((r) => r.monthKey === activeMonthKey) || null;
+      const next = records.find((r) => r.monthKey === backupMonthKey) || null;
+      res.json({
+        success: true,
+        activeMonthKey,
+        backupMonthKey,
+        current,
+        next,
+        purgedMonthKeys,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur serveur exclusivités." });
+    }
+  });
+
+  app.post("/api/mail-club-exclusives/admin", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administratrice du Mail Club.",
+        });
+      }
+      const draft = req.body?.exclusive || req.body || {};
+      const monthKey = String(draft.monthKey || draft.id || "").trim();
+      if (!parseMonthKeyServer(monthKey)) {
+        return res.status(400).json({ success: false, error: "Mois invalide (format AAAA-MM)." });
+      }
+      if (isExclusiveMonthExpiredServer(monthKey)) {
+        return res.status(400).json({
+          success: false,
+          error: "Ce mois est déjà expiré et ne peut plus être enregistré.",
+        });
+      }
+      const { records } = loadAndPurgeExclusivesServer();
+      const existingRecord = records.find((r) => r.monthKey === monthKey);
+      const now = Date.now();
+      const isPublished = Boolean(draft.published);
+      const resolvedPublishedAt = isPublished
+        ? Number(draft.publishedAt || existingRecord?.publishedAt || 0) || now
+        : Number(draft.publishedAt || existingRecord?.publishedAt || 0) || undefined;
+
+      const cleanItems = (Array.isArray(draft.items) ? draft.items : [])
+        .slice(0, 12)
+        .map((it: any, idx: number) => {
+          const id = String(it?.id || `excl-${idx + 1}`).slice(0, 80);
+          const existingItem = Array.isArray(existingRecord?.items)
+            ? existingRecord.items.find((x: any) => x?.id === id)
+            : null;
+          const scheduledAt = Number(it?.scheduledPublishAt || 0);
+          const validScheduledAt =
+            Number.isFinite(scheduledAt) && scheduledAt > 0 ? scheduledAt : undefined;
+          const existingNotifiedAt = Number(it?.notifiedAt || existingItem?.notifiedAt || 0);
+          const validNotifiedAt =
+            Number.isFinite(existingNotifiedAt) && existingNotifiedAt > 0
+              ? existingNotifiedAt
+              : undefined;
+          const itemPublishedAt = validScheduledAt
+            ? validScheduledAt
+            : Number(it?.publishedAt || existingItem?.publishedAt || 0) ||
+              (isPublished ? resolvedPublishedAt || now : undefined);
+          return {
+            id,
+            kind: it?.kind === "visual" || it?.kind === "bonus" ? it.kind : "info",
+            title: String(it?.title || "").trim().slice(0, 140),
+            ...(String(it?.summary || "").trim()
+              ? { summary: String(it.summary).trim().slice(0, 260) }
+              : {}),
+            ...(String(it?.description || "").trim()
+              ? { description: String(it.description).trim().slice(0, 4000) }
+              : {}),
+            ...(String(it?.imageUrl || "").trim()
+              ? { imageUrl: String(it.imageUrl).trim().slice(0, 350000) }
+              : {}),
+            ...(String(it?.linkUrl || "").trim()
+              ? { linkUrl: String(it.linkUrl).trim().slice(0, 500) }
+              : {}),
+            ...(String(it?.linkLabel || "").trim()
+              ? { linkLabel: String(it.linkLabel).trim().slice(0, 80) }
+              : {}),
+            audience:
+              it?.audience === "voyageur" || it?.audience === "resident" ? it.audience : "all",
+            ...(itemPublishedAt ? { publishedAt: itemPublishedAt } : {}),
+            ...(validScheduledAt ? { scheduledPublishAt: validScheduledAt } : {}),
+            ...(validNotifiedAt ? { notifiedAt: validNotifiedAt } : {}),
+          };
+        })
+        .filter((it: any) => it.title.length > 0);
+
+      let savedRecord: any = {
+        id: monthKey,
+        monthKey,
+        monthLabel: String(draft.monthLabel || monthKey).trim().slice(0, 60),
+        title: String(draft.title || `Les exclusivités de ${monthKey}`).trim().slice(0, 180),
+        ...(String(draft.introText || "").trim()
+          ? { introText: String(draft.introText).trim().slice(0, 1200) }
+          : {}),
+        items: cleanItems,
+        published: isPublished,
+        ...(resolvedPublishedAt ? { publishedAt: resolvedPublishedAt } : {}),
+        expiresAt: getPresentationWindowEndMsServer(monthKey),
+        updatedAt: now,
+      };
+
+      const shouldNotify = req.body?.notifySubscribers !== false;
+      let notification: { recipientCount: number; sentCount: number; provider: string } | null = null;
+      if (shouldNotify && savedRecord.published) {
+        const notifRes = await notifyMailClubExclusiveSubscribersServer(savedRecord, now);
+        savedRecord = notifRes.updatedRecord;
+        notification = {
+          recipientCount: notifRes.recipientCount,
+          sentCount: notifRes.sentCount,
+          provider: notifRes.provider,
+        };
+      }
+
+      const idx = records.findIndex((r) => r.monthKey === monthKey);
+      if (idx >= 0) records[idx] = savedRecord;
+      else records.push(savedRecord);
+      saveJsonArrayFile(SHARED_MAIL_CLUB_EXCLUSIVES_FILE, records);
+
+      res.json({ success: true, exclusive: savedRecord, notification });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur lors de la sauvegarde." });
+    }
+  });
+
+  app.delete("/api/mail-club-exclusives/admin/:monthKey", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administratrice du Mail Club.",
+        });
+      }
+      const mk = decodeURIComponent(req.params.monthKey || "").trim();
+      const { records } = loadAndPurgeExclusivesServer();
+      const next = records.filter((r) => r.monthKey !== mk);
+      saveJsonArrayFile(SHARED_MAIL_CLUB_EXCLUSIVES_FILE, next);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur suppression." });
+    }
+  });
+
+  app.get("/api/mail-club-exclusives/active", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({ success: false, exclusive: null, error: "Connexion requise." });
+      }
+      const nowMs = Date.now();
+      const activeMonthKey = getActiveExclusiveMonthKeyServer(nowMs);
+      const { records } = loadAndPurgeExclusivesServer(nowMs);
+      const activeDoc = records.find((r) => r.monthKey === activeMonthKey && r.published);
+      if (!activeDoc) {
+        return res.json({ success: true, exclusive: null, activeMonthKey });
+      }
+
+      const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+      const userSubs = allSubs.filter(
+        (s: any) =>
+          String(s?.customerEmail || s?.customer?.email || "")
+            .trim()
+            .toLowerCase() === authUser.email
+      );
+      const entitledSubs = userSubs.filter((s: any) =>
+        isSubscriptionEntitledForMonthServer(s, activeMonthKey, nowMs)
+      );
+
+      if (entitledSubs.length === 0) {
+        return res.json({
+          success: true,
+          exclusive: null,
+          activeMonthKey,
+          entitled: false,
+        });
+      }
+
+      const liveItems = (Array.isArray(activeDoc.items) ? activeDoc.items : []).filter((it: any) => {
+        const scheduledAt = Number(it?.scheduledPublishAt || 0);
+        return !(Number.isFinite(scheduledAt) && scheduledAt > nowMs);
+      });
+
+      if (liveItems.some((it: any) => !it?.notifiedAt && String(it?.title || "").trim().length > 0)) {
+        void processScheduledExclusiveNotificationsServer();
+      }
+
+      return res.json({
+        success: true,
+        exclusive: { ...activeDoc, items: liveItems },
+        activeMonthKey,
+        entitled: true,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, exclusive: null, error: err?.message });
+    }
+  });
+
+
+  const STICKY_LOGO_PATH = path.join(process.cwd(), "public/assets/sticky-kawaii-logo.jpg");
+  const FALLBACK_LOGO_PATH = path.join(
+    process.cwd(),
+    "src/assets/images/sticky_kawaii_original_chibi_logo_1796849917734.jpg"
+  );
+  const WINTER_LOGO_PATH = path.join(
+    process.cwd(),
+    "public/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg"
+  );
+  const VIOLET_LOGO_PATH = path.join(
+    process.cwd(),
+    "public/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg"
+  );
+
+  function getLogoFilePath(siteTheme?: 'noel' | 'hiver' | 'classique'): string | null {
+    const active = siteTheme || normalizeServerSiteTheme();
+    if (active === "hiver" && fs.existsSync(WINTER_LOGO_PATH)) return WINTER_LOGO_PATH;
+    if (active === "classique" && fs.existsSync(VIOLET_LOGO_PATH)) return VIOLET_LOGO_PATH;
+    if (fs.existsSync(STICKY_LOGO_PATH)) return STICKY_LOGO_PATH;
+    if (fs.existsSync(FALLBACK_LOGO_PATH)) return FALLBACK_LOGO_PATH;
+    return null;
+  }
+
+  function getLogoCidAttachment(
+    siteTheme?: 'noel' | 'hiver' | 'classique'
+  ): Array<{ filename: string; path: string; cid: string }> | undefined {
+    const p = getLogoFilePath(siteTheme);
+    if (!p) return undefined;
+    return [
+      {
+        filename: "sticky-kawaii-logo.jpg",
+        path: p,
+        cid: "sticky_kawaii_logo",
+      },
+    ];
+  }
+
+  function normalizeServerSiteTheme(raw?: unknown): 'noel' | 'hiver' | 'classique' {
+    if (raw === 'hiver' || raw === 'classique' || raw === 'noel') return raw;
+    try {
+      const saved = loadSharedShopSettings();
+      if (saved?.siteTheme === 'hiver' || saved?.siteTheme === 'classique' || saved?.siteTheme === 'noel') {
+        return saved.siteTheme;
+      }
+    } catch {
+      // ignore read errors
+    }
+    return 'noel';
+  }
+
+  function getServerEmailThemeTokens(siteTheme?: 'noel' | 'hiver' | 'classique') {
+    const active = normalizeServerSiteTheme(siteTheme);
+    if (active === 'classique') {
+      return {
+        pageBg: '#F6F2FB',
+        cardBg: '#FFFDF9',
+        borderColor: '#5D3B82',
+        accentColor: '#8A5EB0',
+        accentBorderColor: '#694191',
+        primaryTextColor: '#5D3B82',
+        bodyTextColor: '#2E233A',
+        mutedTextColor: '#6C5E7E',
+        trimGoldColor: '#B896D8',
+        awningColors: ['#8A5EB0', '#FFFDF9', '#5D3B82', '#F4EDFA'],
+        badgeBg: '#F4EDFA',
+        badgeBorder: '#D8C5ED',
+        badgeText: '#734998',
+        bulletsBg: '#F8F4FC',
+        bulletsBorder: '#E0D2F0',
+        kvBg: '#F4EFFA',
+        kvBorder: '#D4C2EA',
+        dividerDashed: '#DFD1EF',
+        signatureBg: '#F8F4FC',
+        signatureBorder: '#D5C2EA',
+        signatureLine: '🌸 Préparé à la main avec amour dans mon atelier 🌸',
+        footerBg: '#5D3B82',
+        footerAccentText: '#EFE3FA',
+        footerMutedText: '#DECFF0',
+      };
+    }
+    if (active === 'hiver') {
+      return {
+        pageBg: '#EDF5FA',
+        cardBg: '#FFFFFF',
+        borderColor: '#2B5B7A',
+        accentColor: '#4E82A6',
+        accentBorderColor: '#366586',
+        primaryTextColor: '#2B5B7A',
+        bodyTextColor: '#1E2C36',
+        mutedTextColor: '#5B6F7E',
+        trimGoldColor: '#8BB8D4',
+        awningColors: ['#4E82A6', '#FFFFFF', '#2B5B7A', '#EBF4FA'],
+        badgeBg: '#EBF4FA',
+        badgeBorder: '#BDD7E8',
+        badgeText: '#2B5B7A',
+        bulletsBg: '#F2F8FC',
+        bulletsBorder: '#CBDCE8',
+        kvBg: '#ECF4FA',
+        kvBorder: '#C1D8E8',
+        dividerDashed: '#CBDCE8',
+        signatureBg: '#F2F8FC',
+        signatureBorder: '#BFD5E5',
+        signatureLine: '❄️ Préparé à la main avec soin dans mon atelier ❄️',
+        footerBg: '#2B5B7A',
+        footerAccentText: '#DFF0FA',
+        footerMutedText: '#C6DFEE',
+      };
+    }
+    return {
+      pageBg: '#FAF4EC',
+      cardBg: '#FFFDF9',
+      borderColor: '#1D3B31',
+      accentColor: '#B82E3D',
+      accentBorderColor: '#8E1F2C',
+      primaryTextColor: '#1D3B31',
+      bodyTextColor: '#2C221E',
+      mutedTextColor: '#6E6258',
+      trimGoldColor: '#D4AF37',
+      awningColors: ['#B82E3D', '#FFFDF9', '#1D3B31', '#FFFDF9'],
+      badgeBg: '#FDF2F3',
+      badgeBorder: '#F3C6CB',
+      badgeText: '#B82E3D',
+      bulletsBg: '#FAF4EC',
+      bulletsBorder: '#E6D7C3',
+      kvBg: '#F4F8F6',
+      kvBorder: '#C8DDD4',
+      dividerDashed: '#E6D7C3',
+      signatureBg: '#FAF4EC',
+      signatureBorder: '#D8C7B2',
+      signatureLine: '🎄 Préparé à la main avec amour dans mon atelier 🎄',
+      footerBg: '#1D3B31',
+      footerAccentText: '#F8E7B9',
+      footerMutedText: '#C8DDD4',
+    };
+  }
+
+  function formatServerEmailInline(rawLine: string, accentColor = '#B82E3D', primaryTextColor = '#1D3B31'): string {
+    const escaped = escapeContactHtml(rawLine);
+    const withLinks = escaped.replace(
+      /(https?:\/\/[^\s<]+)/gi,
+      (url) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:${accentColor};font-weight:bold;text-decoration:underline;word-break:break-all;">${url}</a>`
+    );
+    return withLinks.replace(
+      /^([A-Za-zÀ-ÖØ-öø-ÿ0-9’'°\s-]{2,34}\s*:)\s*/,
+      `<strong style="color:${primaryTextColor};">$1</strong> `
+    );
+  }
+
+  function normalizeServerEmailWording(input: string): string {
+    return String(input || "")
+      .replace(/\b(?:la\s+|notre\s+)?boutique\s+sticky\s*(?:&amp;|&|and)\s*kawaii\b/gi, "Sticky and Kawaii")
+      .replace(/\b([Nn])os\s+(créations|creations)\b/g, (_m, n, word) => `${n === "N" ? "Mes" : "mes"} ${word}`);
+  }
+
+  function buildServerBrandedEmailHtml(opts: {
+    subject: string;
+    bodyText: string;
+    badge?: string;
+    title?: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    isTestOrder?: boolean;
+    useCidLogo?: boolean;
+    siteTheme?: 'noel' | 'hiver' | 'classique';
+  }): string {
+    const tokens = getServerEmailThemeTokens(opts.siteTheme);
+    const isTest =
+      Boolean(opts.isTestOrder) ||
+      /^\[TEST\]/i.test(opts.subject) ||
+      /^\[COMMANDE DE TEST/i.test(opts.bodyText || "");
+    const cleanBody = normalizeServerEmailWording(
+      String(opts.bodyText || "")
+        .replace(/^\[COMMANDE DE TEST[^\]]*\]\s*/i, "")
+        .trim()
+    );
+
+    const badge = normalizeServerEmailWording(opts.badge || "✨ Atelier Sticky & Kawaii");
+    const title = normalizeServerEmailWording(
+      opts.title || opts.subject.replace(/^\[TEST\]\s*/i, "").replace(/\s*·\s*Sticky & Kawaii$/i, "")
+    );
+    const ctaUrl = opts.ctaUrl || "https://stickyandkawaii.eu/#boutique";
+    const ctaLabel = normalizeServerEmailWording(
+      opts.ctaLabel || "🌸 Visiter Sticky and Kawaii"
+    );
+    const logoSrc = opts.useCidLogo
+      ? "cid:sticky_kawaii_logo"
+      : "https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg";
+
+    const blocks = cleanBody
+      .split(/\n\s*\n/)
+      .map((b) => b.trim())
+      .filter(Boolean);
+
+    const renderedBlocksHtml = blocks
+      .map((block) => {
+        const lines = block
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (lines.length === 0) return "";
+
+        const hasBullets = lines.some((l) => /^[-•*]\s+/.test(l) || /^\d+\.\s+/.test(l));
+        const keyValueCount = lines.filter((l) =>
+          /^[A-Za-zÀ-ÖØ-öø-ÿ0-9’'°\s-]{2,34}\s*:\s*\S+/.test(l)
+        ).length;
+
+        if (hasBullets) {
+          const introLines: string[] = [];
+          const listLines: string[] = [];
+          lines.forEach((l) => {
+            if (/^[-•*]\s+/.test(l) || /^\d+\.\s+/.test(l)) {
+              listLines.push(l.replace(/^[-•*]\s+/, ""));
+            } else {
+              introLines.push(l);
+            }
+          });
+          return `
+            <div style="margin:16px 0;background-color:${tokens.bulletsBg};border:1px solid ${tokens.bulletsBorder};border-left:4px solid ${tokens.accentColor};border-radius:14px;padding:14px 18px;">
+              ${introLines
+                .map(
+                  (il) =>
+                    `<p style="margin:0 0 8px 0;font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:0.05em;color:${tokens.primaryTextColor};">${formatServerEmailInline(
+                      il,
+                      tokens.accentColor,
+                      tokens.primaryTextColor
+                    )}</p>`
+                )
+                .join("")}
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                ${listLines
+                  .map(
+                    (li) => `
+                  <tr>
+                    <td valign="top" width="20" style="padding:4px 0;color:${tokens.accentColor};font-weight:bold;font-size:14px;">✦</td>
+                    <td valign="top" style="padding:4px 0;font-size:14px;line-height:1.55;color:${tokens.bodyTextColor};">${formatServerEmailInline(
+                      li,
+                      tokens.accentColor,
+                      tokens.primaryTextColor
+                    )}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </table>
+            </div>
+          `;
+        }
+
+        if (keyValueCount >= 2 || (lines.length >= 2 && keyValueCount >= 1 && lines[0].endsWith(":"))) {
+          return `
+            <div style="margin:16px 0;background-color:${tokens.kvBg};border:1px solid ${tokens.kvBorder};border-left:4px solid ${tokens.borderColor};border-radius:14px;padding:14px 18px;">
+              ${lines
+                .map(
+                  (l) =>
+                    `<div style="margin:0 0 6px 0;font-size:14px;line-height:1.6;color:${tokens.bodyTextColor};">${formatServerEmailInline(
+                      l,
+                      tokens.accentColor,
+                      tokens.primaryTextColor
+                    )}</div>`
+                )
+                .join("")}
+            </div>
+          `;
+        }
+
+        return `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.7;color:${tokens.bodyTextColor};">${lines
+          .map((l) => formatServerEmailInline(l, tokens.accentColor, tokens.primaryTextColor))
+          .join("<br/>")}</p>`;
+      })
+      .join("");
+
+    const awningCells = Array.from({ length: 16 })
+      .map(
+        (_, i) =>
+          `<td width="6.25%" height="16" style="background-color:${
+            tokens.awningColors[i % tokens.awningColors.length]
+          };font-size:0;line-height:0;">&nbsp;</td>`
+      )
+      .join("");
+
+    return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeContactHtml(opts.subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${tokens.pageBg};font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${tokens.bodyTextColor};">
+  <div style="background-color:${tokens.pageBg};padding:24px 12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${tokens.cardBg};border:2px solid ${tokens.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.10);">
+      <tr>
+        <td style="padding:0;">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>${awningCells}</tr>
+          </table>
+          <div style="height:4px;background-color:${tokens.trimGoldColor};font-size:0;line-height:0;">&nbsp;</div>
+        </td>
+      </tr>
+      ${
+        isTest
+          ? `<tr>
+        <td style="background-color:#FEF3C7;border-bottom:1px solid #F59E0B;padding:10px 18px;text-align:center;font-size:12px;font-weight:bold;color:#92400E;letter-spacing:0.04em;">
+          🧪 COMMANDE DE TEST — AUCUN DÉBIT BANCAIRE NI EXPÉDITION RÉELLE
+        </td>
+      </tr>`
+          : ""
+      }
+      <tr>
+        <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
+          <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
+            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" style="max-width:230px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
+          </a>
+          <div style="margin-top:14px;">
+            <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.07em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
+              ${escapeContactHtml(badge)}
+            </span>
+          </div>
+          <h1 style="margin:12px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:1.3;color:${tokens.primaryTextColor};font-weight:bold;">
+            ${escapeContactHtml(title)}
+          </h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 28px 18px 28px;background-color:${tokens.cardBg};">
+          ${renderedBlocksHtml}
+          <div style="text-align:center;margin:26px 0 18px 0;">
+            <a href="${ctaUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};box-shadow:0 4px 12px rgba(0,0,0,0.14);">
+              ${escapeContactHtml(ctaLabel)}
+            </a>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="background-color:${tokens.footerBg};color:#FFFDF9;padding:18px 24px;text-align:center;border-top:3px solid ${tokens.trimGoldColor};">
+          <p style="margin:0 0 8px 0;font-size:12px;font-weight:bold;letter-spacing:0.04em;color:${tokens.footerAccentText};">
+            STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
+          </p>
+          <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;">
+            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
+            &nbsp;·&nbsp;
+            <a href="https://stickyandkawaii.eu/#cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
+          </p>
+          <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
+            © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+  }
 
   async function dispatchShopEmail(params: {
     to: string;
@@ -2553,20 +3709,53 @@ async function startServer() {
     html?: string;
     bcc?: string[];
     replyTo?: string;
+    siteTheme?: 'noel' | 'hiver' | 'classique';
   }): Promise<{ sent: boolean; provider: string; error?: string }> {
     const cleanTo = String(params.to || "").trim();
-    const cleanSubject = String(params.subject || "").trim();
+    const cleanSubject = normalizeServerEmailWording(String(params.subject || "").trim());
+    const cleanText = params.text ? normalizeServerEmailWording(params.text) : undefined;
     if (!cleanTo || !cleanSubject) {
       return { sent: false, provider: "none", error: "Destinataire ou objet manquant." };
     }
 
     const fromEmail = (process.env.MAIL_FROM_EMAIL || process.env.SMTP_USER || "contact@stickyandkawaii.eu").trim();
-    const fromName = (process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim();
-    const htmlContent =
+    const fromName = normalizeServerEmailWording((process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim());
+
+    const baseHtml = normalizeServerEmailWording(
       params.html ||
-      `<div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; padding: 24px; border: 1px solid #E5DDD0; border-radius: 16px; background: #FAF7F2; color: #1E1B18; white-space: pre-wrap; line-height: 1.65;">${escapeContactHtml(
-        params.text || ""
-      )}</div>`;
+        buildServerBrandedEmailHtml({
+          subject: cleanSubject,
+          bodyText: cleanText || "",
+          siteTheme: params.siteTheme,
+        })
+    );
+
+    const effectiveTheme = normalizeServerSiteTheme(params.siteTheme);
+    const publicLogoUrl =
+      effectiveTheme === "hiver"
+        ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg"
+        : effectiveTheme === "classique"
+        ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg"
+        : "https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg";
+
+    // For Brevo HTTP API, ensure relative or legacy dev logo paths point to a valid live public URL
+    const brevoHtml = baseHtml
+      .replace(/src="\/assets\/sticky-kawaii-logo\.jpg"/g, `src="${publicLogoUrl}"`)
+      .replace(
+        /src="https:\/\/stickyandkawaii\.eu\/assets\/images\/sticky_kawaii_original_chibi_logo_[^"]+\.jpg"/g,
+        'src="https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg"'
+      );
+    // For Nodemailer SMTP, embed the exact theme logo directly via inline CID attachment so Gmail renders it immediately
+    const smtpHtml = baseHtml
+      .replace(/src="\/assets\/sticky-kawaii-logo\.jpg"/g, 'src="cid:sticky_kawaii_logo"')
+      .replace(
+        /src="https:\/\/stickyandkawaii\.eu\/assets\/sticky-kawaii-logo\.jpg"/g,
+        'src="cid:sticky_kawaii_logo"'
+      )
+      .replace(
+        /src="https:\/\/stickyandkawaii\.eu\/assets\/images\/sticky_kawaii_[^"]*logo[^"]*\.jpg"/g,
+        'src="cid:sticky_kawaii_logo"'
+      );
 
     const brevoKey = (process.env.BREVO_API_KEY || "").trim();
     if (brevoKey) {
@@ -2575,8 +3764,8 @@ async function startServer() {
           sender: { name: fromName, email: fromEmail },
           to: [{ email: cleanTo }],
           subject: cleanSubject,
-          htmlContent,
-          textContent: params.text || undefined,
+          htmlContent: brevoHtml,
+          textContent: cleanText || undefined,
         };
         if (params.replyTo) payload.replyTo = { email: params.replyTo };
         if (params.bcc && params.bcc.length > 0) {
@@ -2620,8 +3809,9 @@ async function startServer() {
           bcc: params.bcc && params.bcc.length > 0 ? Array.from(new Set(params.bcc.filter((e) => e && e !== cleanTo))).join(",") : undefined,
           replyTo: params.replyTo || undefined,
           subject: cleanSubject,
-          text: params.text || undefined,
-          html: htmlContent,
+          text: cleanText || undefined,
+          html: smtpHtml,
+          attachments: getLogoCidAttachment(effectiveTheme),
         });
         return { sent: true, provider: "smtp" };
       } catch (mailErr: any) {
@@ -2636,7 +3826,7 @@ async function startServer() {
 
   app.post("/api/shop/send-email", async (req, res) => {
     try {
-      const { to, subject, text, html, bcc, replyTo } = req.body || {};
+      const { to, subject, text, html, bcc, replyTo, siteTheme } = req.body || {};
       if (!to || !subject) {
         return res.status(400).json({ success: false, error: "Destinataire et objet requis." });
       }
@@ -2647,10 +3837,943 @@ async function startServer() {
         html: html ? String(html) : undefined,
         bcc: Array.isArray(bcc) ? bcc.map(String) : undefined,
         replyTo: replyTo ? String(replyTo) : undefined,
+        siteTheme: siteTheme === "hiver" || siteTheme === "classique" || siteTheme === "noel" ? siteTheme : undefined,
       });
       res.json({ success: true, ...result });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message || "Erreur envoi e-mail." });
+    }
+  });
+
+  // In-memory rate limiter for public wishlist-to-Santa email sending
+  const wishlistRateMap = new Map<string, number[]>();
+  const escapeWishlistHtml = (raw: string): string =>
+    String(raw || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const sanitizeWishlistUrl = (raw?: string): string => {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.toString();
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return "";
+  };
+
+  app.post("/api/shop/send-wishlist", async (req, res) => {
+    try {
+      const ipKey = String(req.ip || req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+      const nowMs = Date.now();
+      const windowMs = 15 * 60 * 1000;
+      const recentHits = (wishlistRateMap.get(ipKey) || []).filter((t) => nowMs - t < windowMs);
+      if (recentHits.length >= 10) {
+        return res.status(429).json({
+          success: false,
+          error: "Trop d'envois effectués récemment. Réessaye dans quelques minutes.",
+        });
+      }
+
+      const body = req.body || {};
+      const senderFirstName = String(body.senderFirstName || "").trim().slice(0, 80);
+      const recipientEmail = String(body.recipientEmail || "").trim().toLowerCase().slice(0, 254);
+      const personalMessage = String(body.personalMessage || "").trim().slice(0, 600);
+      const storeName = normalizeServerEmailWording(
+        String(body.storeName || "Sticky and Kawaii").trim().slice(0, 80)
+      );
+      const currency = String(body.currency || "EUR").trim().slice(0, 8);
+      const siteTheme =
+        body.siteTheme === "hiver" || body.siteTheme === "classique" || body.siteTheme === "noel"
+          ? body.siteTheme
+          : "noel";
+      const recipientType: "self" | "other" = body.recipientType === "self" ? "self" : "other";
+      const storeUrl = sanitizeWishlistUrl(body.storeUrl) || "https://stickyandkawaii.eu";
+      const rawItems = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
+
+      if (!senderFirstName) {
+        return res.status(400).json({ success: false, error: "Merci d'indiquer ton prénom." });
+      }
+      if (!recipientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+        return res.status(400).json({ success: false, error: "Adresse e-mail du destinataire invalide." });
+      }
+      if (rawItems.length === 0) {
+        return res.status(400).json({ success: false, error: "Ta liste de souhaits est vide." });
+      }
+
+      const cleanItems = rawItems
+        .map((it: any) => {
+          const name = String(it?.name || "").trim().slice(0, 140);
+          if (!name) return null;
+          const variantLabel = String(it?.variantLabel || "").trim().slice(0, 100);
+          const priceCents = Number.isFinite(Number(it?.priceCents))
+            ? Math.max(0, Math.round(Number(it.priceCents)))
+            : 0;
+          const imageUrl = sanitizeWishlistUrl(it?.imageUrl);
+          const productUrl = sanitizeWishlistUrl(it?.productUrl) || storeUrl;
+          return { name, variantLabel, priceCents, imageUrl, productUrl };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      if (cleanItems.length === 0) {
+        return res.status(400).json({ success: false, error: "Aucun article valide dans la liste." });
+      }
+
+      const fmtPrice = (cents: number) =>
+        new Intl.NumberFormat("fr-FR", { style: "currency", currency: currency || "EUR" }).format(
+          cents / 100
+        );
+      const totalCents = cleanItems.reduce((sum, it) => sum + it.priceCents, 0);
+      const formattedTotal = fmtPrice(totalCents);
+      const nbArticlesLabel = `${cleanItems.length} article${cleanItems.length > 1 ? "s" : ""}`;
+      const isNoel = siteTheme === "noel";
+      const isSelf = recipientType === "self";
+
+      // Load editable BV template if customized by admin
+      const savedSettings = loadSharedShopSettings();
+      const templateKey = isSelf ? "wishlist_santa_self" : "wishlist_santa_other";
+      const savedTpl = savedSettings?.companySettings?.emailTemplates?.[templateKey];
+      if (savedTpl && savedTpl.enabled === false) {
+        return res.json({ success: true, sent: false, provider: "disabled" });
+      }
+
+      const defaultSubjectTpl = isSelf
+        ? isNoel
+          ? "🎄 Ta liste au Père Noël ({prenom}) — {boutique}"
+          : "💝 Ta liste de souhaits ({prenom}) — {boutique}"
+        : isNoel
+        ? "🎅 La liste au Père Noël de {prenom} — {boutique}"
+        : "💝 La liste de souhaits de {prenom} — {boutique}";
+
+      const defaultBodyTpl = isSelf
+        ? isNoel
+          ? `Coucou {prenom},\n\nTu viens de glisser ta liste de souhaits dans la boîte aux lettres du Père Noël sur {boutique}. Voici le récapitulatif de tes créations coup de cœur pour ne rien oublier (ou la transférer facilement à tes proches !) 🎄\n\n{message_perso}\n\nTes créations coup de cœur ({nb_articles} · total estimé : {total}) :\n{liste_articles}\n\nRetrouve toutes tes envies sur la boutique : {lien_boutique}\n\nAvec toute mon affection,\nSticky & Kawaii`
+          : `Bonjour {prenom},\n\nVoici le récapitulatif de ta liste de souhaits enregistrée sur {boutique}, bien au chaud pour retrouver tes coups de cœur quand tu le souhaites 💝\n\n{message_perso}\n\nTes créations coup de cœur ({nb_articles} · total estimé : {total}) :\n{liste_articles}\n\nRetrouve toutes tes envies sur la boutique : {lien_boutique}\n\nAvec toute mon affection,\nSticky & Kawaii`
+        : isNoel
+        ? `Ho ho ho !\n\n{prenom} vient de glisser sa lettre dans la boîte aux lettres du Père Noël sur {boutique} et t’a désigné(e) comme son lutin secret pour glisser un peu de magie sous le sapin 🎄\n\n{message_perso}\n\nDécouvre ses créations coup de cœur ({nb_articles} · total estimé : {total}) :\n{liste_articles}\n\nTu peux cliquer sur chaque article pour le retrouver directement sur la boutique : {lien_boutique}\n\nAvec toute la magie de l’atelier,\nSticky & Kawaii`
+        : `Bonjour !\n\n{prenom} a composé sa liste de souhaits sur {boutique} et souhaitait la partager avec toi pour te souffler quelques idées cadeaux 💝\n\n{message_perso}\n\nDécouvre ses créations coup de cœur ({nb_articles} · total estimé : {total}) :\n{liste_articles}\n\nTu peux cliquer sur chaque article pour le retrouver directement sur la boutique : {lien_boutique}\n\nAvec toute mon affection,\nSticky & Kawaii`;
+
+      const rawSubjectTpl =
+        typeof savedTpl?.subject === "string" && savedTpl.subject.trim()
+          ? savedTpl.subject.trim()
+          : defaultSubjectTpl;
+      const rawBodyTpl =
+        typeof savedTpl?.body === "string" && savedTpl.body.trim()
+          ? savedTpl.body
+          : defaultBodyTpl;
+
+      const itemsPlainList = cleanItems
+        .map(
+          (it) =>
+            `- ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} — ${fmtPrice(it.priceCents)} : ${it.productUrl}`
+        )
+        .join("\n");
+
+      const plainVars: Record<string, string> = {
+        prenom: senderFirstName,
+        boutique: storeName,
+        total: formattedTotal,
+        nb_articles: nbArticlesLabel,
+        message_perso: personalMessage
+          ? isSelf
+            ? `Ta petite note : « ${personalMessage} »`
+            : `Message de ${senderFirstName} : « ${personalMessage} »`
+          : "",
+        liste_articles: itemsPlainList,
+        lien_boutique: storeUrl,
+      };
+
+      const replaceVars = (str: string, vars: Record<string, string>) =>
+        Object.entries(vars).reduce(
+          (acc, [k, v]) => acc.replace(new RegExp(`\\{${k}\\}`, "g"), v),
+          str
+        );
+
+      const subject = replaceVars(rawSubjectTpl, plainVars).trim();
+      const textLines = replaceVars(rawBodyTpl, plainVars).replace(/\n{3,}/g, "\n\n").trim();
+
+      const tokens = getServerEmailThemeTokens(siteTheme);
+      const logoSrc =
+        siteTheme === "hiver"
+          ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg"
+          : siteTheme === "classique"
+          ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg"
+          : "https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg";
+
+      const safeSender = escapeWishlistHtml(senderFirstName);
+      const safeStore = escapeWishlistHtml(storeName);
+      const safeMessage = escapeWishlistHtml(personalMessage).replace(/\n/g, "<br/>");
+      const storeButtonLabel = isSelf
+        ? `Retrouver ${storeName}`
+        : `Découvrir ${storeName}`;
+
+      const itemsTableHtml = `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border:1px solid #E5DDD0;border-radius:14px;overflow:hidden;background-color:#FFFFFF;">
+          ${cleanItems
+            .map((it) => {
+              const safeName = escapeWishlistHtml(it.name);
+              const safeVariant = it.variantLabel ? escapeWishlistHtml(it.variantLabel) : "";
+              const safePrice = escapeWishlistHtml(fmtPrice(it.priceCents));
+              const safeLink = escapeWishlistHtml(it.productUrl);
+              const safeImg = it.imageUrl ? escapeWishlistHtml(it.imageUrl) : "";
+              return `
+                <tr>
+                  <td style="padding:12px 14px;border-bottom:1px solid #E8DFD1;vertical-align:middle;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        ${
+                          safeImg
+                            ? `<td width="64" style="padding-right:12px;vertical-align:middle;">
+                                 <a href="${safeLink}" style="text-decoration:none;">
+                                   <img src="${safeImg}" alt="${safeName}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid #E5DDD0;" />
+                                 </a>
+                               </td>`
+                            : ""
+                        }
+                        <td style="vertical-align:middle;">
+                          <a href="${safeLink}" style="color:#1E1B18;font-weight:700;font-size:14px;text-decoration:none;display:block;">${safeName}</a>
+                          ${
+                            safeVariant
+                              ? `<span style="display:inline-block;margin-top:2px;font-size:12px;color:#5C534A;">Format : ${safeVariant}</span>`
+                              : ""
+                          }
+                        </td>
+                        <td align="right" style="vertical-align:middle;white-space:nowrap;padding-left:10px;">
+                          <div style="font-weight:800;font-size:14px;color:${tokens.accentColor};">${safePrice}</div>
+                          <a href="${safeLink}" style="display:inline-block;margin-top:4px;font-size:11px;font-weight:700;color:${tokens.primaryTextColor};text-decoration:underline;">Voir l'article →</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              `;
+            })
+            .join("")}
+        </table>
+        <div style="margin:12px 0 18px;padding:12px 14px;background-color:${tokens.kvBg};border:1px solid ${tokens.kvBorder};border-radius:12px;font-size:13px;color:${tokens.primaryTextColor};font-weight:700;">
+          Total estimé de la liste : <strong>${escapeWishlistHtml(formattedTotal)}</strong>
+        </div>
+      `;
+
+      const personalMessageBoxHtml = safeMessage
+        ? `<div style="margin:14px 0 18px;padding:14px 16px;background-color:${tokens.bulletsBg};border:1px dashed ${tokens.trimGoldColor};border-radius:14px;font-size:14px;line-height:1.55;color:${tokens.bodyTextColor};font-style:italic;">
+             ${isSelf ? `<span style="display:block;margin-bottom:4px;font-style:normal;font-size:11px;font-weight:800;text-transform:uppercase;color:${tokens.primaryTextColor};">Ta petite note</span>` : ""}
+             « ${safeMessage} »${
+               isSelf
+                 ? ""
+                 : `<br/><span style="display:inline-block;margin-top:6px;font-style:normal;font-weight:700;color:${tokens.primaryTextColor};">— ${safeSender}</span>`
+             }
+           </div>`
+        : "";
+
+      const LIST_TOKEN = "__WISHLIST_ITEMS_TABLE_TOKEN__";
+      const MSG_TOKEN = "__WISHLIST_MESSAGE_BOX_TOKEN__";
+
+      const tokenizedBody = replaceVars(rawBodyTpl, {
+        prenom: senderFirstName,
+        boutique: storeName,
+        total: formattedTotal,
+        nb_articles: nbArticlesLabel,
+        message_perso: personalMessage ? `\n\n${MSG_TOKEN}\n\n` : "",
+        liste_articles: `\n\n${LIST_TOKEN}\n\n`,
+        lien_boutique: storeUrl,
+      });
+
+      let renderedHasItems = false;
+      const bodyBlocksHtml = tokenizedBody
+        .split(/\n\s*\n/)
+        .map((b) => b.trim())
+        .filter(Boolean)
+        .map((block) => {
+          if (block === LIST_TOKEN) {
+            renderedHasItems = true;
+            return itemsTableHtml;
+          }
+          if (block === MSG_TOKEN) {
+            return personalMessageBoxHtml;
+          }
+          const lines = block
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          return `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.68;color:${tokens.bodyTextColor};">${lines
+            .map((l) => formatServerEmailInline(l, tokens.accentColor, tokens.primaryTextColor))
+            .join("<br/>")}</p>`;
+        })
+        .join("");
+
+      const finalBodyHtml = renderedHasItems ? bodyBlocksHtml : `${bodyBlocksHtml}${itemsTableHtml}`;
+
+      const awningCells = Array.from({ length: 16 })
+        .map(
+          (_, i) =>
+            `<td width="6.25%" height="16" style="background-color:${
+              tokens.awningColors[i % tokens.awningColors.length]
+            };font-size:0;line-height:0;">&nbsp;</td>`
+        )
+        .join("");
+
+      const badgeLabel = isSelf
+        ? isNoel
+          ? "🎄 Ma Liste au Père Noël · Mémo"
+          : `💝 Ma Liste de Souhaits · ${storeName}`
+        : isNoel
+        ? "🎅 Poste du Pôle Nord · Boîte aux Lettres du Père Noël"
+        : `💝 Liste de souhaits · ${storeName}`;
+
+      const heroTitleHtml = isSelf
+        ? isNoel
+          ? `Ta liste de Noël, ${safeSender}`
+          : `Ta liste de souhaits, ${safeSender}`
+        : isNoel
+        ? `La liste de Noël de ${safeSender}`
+        : `Les envies de ${safeSender}`;
+
+      const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeWishlistHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${tokens.pageBg};font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${tokens.bodyTextColor};">
+  <div style="background-color:${tokens.pageBg};padding:24px 12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${tokens.cardBg};border:2px solid ${tokens.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.10);">
+      <tr>
+        <td style="padding:0;border-bottom:3px solid ${tokens.trimGoldColor};">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>${awningCells}</tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
+          <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
+            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" style="max-width:220px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
+          </a>
+          <div style="margin-top:14px;">
+            <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
+              ${escapeWishlistHtml(badgeLabel)}
+            </span>
+          </div>
+          <h1 style="margin:12px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:23px;line-height:1.3;color:${tokens.primaryTextColor};font-weight:bold;">
+            ${heroTitleHtml}
+          </h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 26px 18px 26px;background-color:${tokens.cardBg};">
+          ${finalBodyHtml}
+          <div style="text-align:center;margin:24px 0 18px 0;">
+            <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};">
+              ${escapeWishlistHtml(storeButtonLabel)}
+            </a>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="background-color:${tokens.footerBg};color:#FFFDF9;padding:16px 24px;text-align:center;border-top:3px solid ${tokens.trimGoldColor};">
+          <p style="margin:0 0 6px 0;font-size:12px;font-weight:bold;letter-spacing:0.04em;color:${tokens.footerAccentText};">
+            STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
+          </p>
+          <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
+            © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+
+      recentHits.push(nowMs);
+      wishlistRateMap.set(ipKey, recentHits);
+
+      const result = await dispatchShopEmail({
+        to: recipientEmail,
+        subject,
+        text: textLines,
+        html,
+        siteTheme,
+      });
+
+      res.json({ success: true, ...result });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur lors de l'envoi de la liste." });
+    }
+  });
+
+  // =========================================================================
+  // GIFT CARDS (10€, 15€, 20€, 30€, 50€ — 1-Year Nominative Promo Code + Email)
+  // =========================================================================
+  const ALLOWED_GIFT_CARD_AMOUNTS = new Set([1000, 1500, 2000, 3000, 5000]);
+  const GIFT_CARD_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const giftCardRateMap = new Map<string, number[]>();
+
+  const generateUniqueGiftCardCode = (existingCodes: Set<string>): string => {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const bytes = crypto.randomBytes(8);
+      let part1 = "";
+      let part2 = "";
+      for (let i = 0; i < 4; i++) {
+        part1 += GIFT_CARD_CODE_CHARS[bytes[i] % GIFT_CARD_CODE_CHARS.length];
+        part2 += GIFT_CARD_CODE_CHARS[bytes[i + 4] % GIFT_CARD_CODE_CHARS.length];
+      }
+      const candidate = `KDO-${part1}-${part2}`;
+      if (!existingCodes.has(candidate)) {
+        existingCodes.add(candidate);
+        return candidate;
+      }
+    }
+    const fallback = `KDO-${Date.now().toString(36).toUpperCase().slice(-8)}`;
+    existingCodes.add(fallback);
+    return fallback;
+  };
+
+  app.post("/api/shop/gift-cards/issue", async (req, res) => {
+    try {
+      const ipKey = String(req.ip || req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+      const nowMs = Date.now();
+      const recentHits = (giftCardRateMap.get(ipKey) || []).filter((t) => nowMs - t < 15 * 60 * 1000);
+      if (recentHits.length >= 25) {
+        return res.status(429).json({ success: false, error: "Trop de requêtes récentes." });
+      }
+      recentHits.push(nowMs);
+      giftCardRateMap.set(ipKey, recentHits);
+
+      const body = req.body || {};
+      const orderNumber = String(body.orderNumber || "").trim().slice(0, 64);
+      const senderName = String(body.senderName || "Un proche").trim().slice(0, 100);
+      const senderEmail = String(body.senderEmail || "").trim().toLowerCase().slice(0, 254);
+      const storeName = normalizeServerEmailWording(
+        String(body.storeName || "Sticky and Kawaii").trim().slice(0, 80)
+      );
+      const currency = String(body.currency || "EUR").trim().slice(0, 8);
+      const isTestOrder = Boolean(body.isTestOrder);
+      const siteTheme =
+        body.siteTheme === "hiver" || body.siteTheme === "classique" || body.siteTheme === "noel"
+          ? body.siteTheme
+          : "noel";
+      const storeUrl = sanitizeWishlistUrl(body.storeUrl) || "https://stickyandkawaii.eu/#boutique";
+      const rawItems = Array.isArray(body.items) ? body.items.slice(0, 10) : [];
+
+      if (!orderNumber || rawItems.length === 0) {
+        return res.status(400).json({ success: false, error: "Données de carte cadeau incomplètes." });
+      }
+
+      const validatedItems: Array<{
+        amountCents: number;
+        recipientEmail: string;
+        recipientName: string;
+        personalMessage: string;
+      }> = [];
+
+      for (const raw of rawItems) {
+        const amountCents = Math.round(Number(raw?.amountCents || 0));
+        const recipientEmail = String(raw?.recipientEmail || "").trim().toLowerCase().slice(0, 254);
+        const recipientName = String(raw?.recipientName || "").trim().slice(0, 80);
+        const personalMessage = String(raw?.personalMessage || "").trim().slice(0, 500);
+        if (!ALLOWED_GIFT_CARD_AMOUNTS.has(amountCents)) {
+          return res.status(400).json({ success: false, error: "Montant de carte cadeau non autorisé." });
+        }
+        if (!recipientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+          return res.status(400).json({ success: false, error: "Adresse e-mail du bénéficiaire invalide." });
+        }
+        validatedItems.push({ amountCents, recipientEmail, recipientName, personalMessage });
+      }
+
+      const savedSettings = loadSharedShopSettings() || {};
+      const existingPromos = Array.isArray(savedSettings.promoCodes) ? [...savedSettings.promoCodes] : [];
+      const existingCodes = new Set<string>(
+        existingPromos.map((p: any) => String(p?.code || "").trim().toUpperCase())
+      );
+
+      const expiresDate = new Date(nowMs);
+      expiresDate.setFullYear(expiresDate.getFullYear() + 1);
+      const expiresAt = expiresDate.getTime();
+      const formattedExpiry = new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Europe/Paris",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      }).format(expiresDate);
+
+      const fmtPrice = (cents: number) =>
+        new Intl.NumberFormat("fr-FR", { style: "currency", currency: currency || "EUR" }).format(
+          cents / 100
+        );
+
+      const savedTpl = savedSettings?.companySettings?.emailTemplates?.gift_card_recipient;
+      const defaultSubjectTpl = "🎁 Tu as reçu une carte cadeau {montant} sur {boutique} !";
+      const defaultBodyTpl = `Coucou {prenom_destinataire},\n\nQuelle jolie surprise ! {nom_offrant} vient de t’offrir une carte cadeau d’une valeur de {montant} sur {boutique} 🎉\n\n{message_perso}\n\nVoici ton code cadeau personnel à saisir dans ton panier :\n{code_cadeau}\n\nConditions d’utilisation :\n• Valeur : {montant}\n• Valable jusqu’au : {date_expiration} (validité 1 an)\n• Nominatif : valable uniquement avec ton adresse e-mail ({email_destinataire})\n\nDécouvre mes créations illustrées, stickers, papeterie et petits trésors faits main sur {boutique} :\n{lien_boutique}\n\nÀ très vite à l’atelier,\nSticky & Kawaii`;
+
+      const rawSubjectTpl =
+        typeof savedTpl?.subject === "string" && savedTpl.subject.trim()
+          ? savedTpl.subject.trim()
+          : defaultSubjectTpl;
+      const rawBodyTpl =
+        typeof savedTpl?.body === "string" && savedTpl.body.trim()
+          ? savedTpl.body
+          : defaultBodyTpl;
+      const templateEnabled = savedTpl?.enabled !== false;
+
+      const tokens = getServerEmailThemeTokens(siteTheme);
+      const logoSrc =
+        siteTheme === "hiver"
+          ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg"
+          : siteTheme === "classique"
+          ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg"
+          : "https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg";
+
+      const awningCells = Array.from({ length: 16 })
+        .map(
+          (_, i) =>
+            `<td width="6.25%" height="16" style="background-color:${
+              tokens.awningColors[i % tokens.awningColors.length]
+            };font-size:0;line-height:0;">&nbsp;</td>`
+        )
+        .join("");
+
+      const replaceVars = (str: string, vars: Record<string, string>) =>
+        Object.entries(vars).reduce(
+          (acc, [k, v]) => acc.replace(new RegExp(`\\{${k}\\}`, "g"), v),
+          str
+        );
+
+      const issuedGiftCards: any[] = [];
+
+      for (let idx = 0; idx < validatedItems.length; idx++) {
+        const item = validatedItems[idx];
+        const code = generateUniqueGiftCardCode(existingCodes);
+        const amountLabel = fmtPrice(item.amountCents);
+        const promoId = `promo_gc_${nowMs}_${idx}_${crypto.randomBytes(2).toString("hex")}`;
+
+        const newPromo = {
+          id: promoId,
+          code,
+          description: `Carte cadeau ${amountLabel} offerte par ${senderName} (commande ${orderNumber})`,
+          discountType: "fixed",
+          value: item.amountCents,
+          startsAt: nowMs,
+          expiresAt,
+          maxUses: 1,
+          usedCount: 0,
+          assignedCustomerEmail: item.recipientEmail,
+          isGiftCard: true,
+          giftCardOrderNumber: orderNumber,
+          giftCardSenderName: senderName,
+          ...(item.recipientName ? { giftCardRecipientName: item.recipientName } : {}),
+          ...(item.personalMessage ? { giftCardMessage: item.personalMessage } : {}),
+          active: true,
+          createdAt: nowMs,
+        };
+        existingPromos.unshift(newPromo);
+
+        let emailSent = false;
+        if (templateEnabled) {
+          const recipientDisplay = item.recipientName || item.recipientEmail.split("@")[0] || "toi";
+          const vars: Record<string, string> = {
+            prenom_destinataire: recipientDisplay,
+            email_destinataire: item.recipientEmail,
+            nom_offrant: senderName,
+            montant: amountLabel,
+            code_cadeau: code,
+            date_expiration: formattedExpiry,
+            message_perso: item.personalMessage
+              ? `Petit mot de ${senderName} : « ${item.personalMessage} »`
+              : "",
+            boutique: storeName,
+            lien_boutique: storeUrl,
+          };
+
+          const rawSubject = replaceVars(rawSubjectTpl, vars).trim();
+          const subject = isTestOrder ? `[TEST] ${rawSubject}` : rawSubject;
+          const textBody = replaceVars(rawBodyTpl, vars).replace(/\n{3,}/g, "\n\n").trim();
+
+          const CODE_TOKEN = "__GIFT_CARD_CODE_BOX__";
+          const MSG_TOKEN = "__GIFT_CARD_MSG_BOX__";
+
+          const safeCode = escapeWishlistHtml(code);
+          const safeAmount = escapeWishlistHtml(amountLabel);
+          const safeExpiry = escapeWishlistHtml(formattedExpiry);
+          const safeRecipientEmail = escapeWishlistHtml(item.recipientEmail);
+          const safeSender = escapeWishlistHtml(senderName);
+          const safeMsg = escapeWishlistHtml(item.personalMessage).replace(/\n/g, "<br/>");
+
+          const codeBoxHtml = `
+            <div style="margin:18px 0;padding:20px 18px;background-color:${tokens.kvBg};border:2px dashed ${tokens.trimGoldColor};border-radius:16px;text-align:center;">
+              <p style="margin:0 0 6px 0;font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:${tokens.primaryTextColor};">
+                🎁 TON CODE CADEAU PERSONNEL (${safeAmount})
+              </p>
+              <div style="display:inline-block;margin:6px 0 10px 0;padding:10px 22px;background-color:#FFFFFF;border:2px solid ${tokens.accentColor};border-radius:12px;font-family:'Courier New',monospace;font-size:22px;font-weight:900;letter-spacing:0.12em;color:${tokens.accentColor};">
+                ${safeCode}
+              </div>
+              <p style="margin:0;font-size:12px;color:${tokens.mutedTextColor};">
+                Valable jusqu’au <strong>${safeExpiry}</strong> · Réservé à <strong>${safeRecipientEmail}</strong>
+              </p>
+            </div>
+          `;
+
+          const msgBoxHtml = safeMsg
+            ? `<div style="margin:14px 0 16px;padding:14px 16px;background-color:${tokens.bulletsBg};border:1px dashed ${tokens.trimGoldColor};border-radius:14px;font-size:14px;line-height:1.55;color:${tokens.bodyTextColor};font-style:italic;">
+                 « ${safeMsg} »<br/>
+                 <span style="display:inline-block;margin-top:6px;font-style:normal;font-weight:700;color:${tokens.primaryTextColor};">— ${safeSender}</span>
+               </div>`
+            : "";
+
+          const tokenizedBody = replaceVars(rawBodyTpl, {
+            ...vars,
+            code_cadeau: `\n\n${CODE_TOKEN}\n\n`,
+            message_perso: item.personalMessage ? `\n\n${MSG_TOKEN}\n\n` : "",
+          });
+
+          let renderedCodeBox = false;
+          const bodyHtml = tokenizedBody
+            .split(/\n\s*\n/)
+            .map((b) => b.trim())
+            .filter(Boolean)
+            .map((block) => {
+              if (block === CODE_TOKEN) {
+                renderedCodeBox = true;
+                return codeBoxHtml;
+              }
+              if (block === MSG_TOKEN) return msgBoxHtml;
+              const lines = block
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean);
+              return `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.68;color:${tokens.bodyTextColor};">${lines
+                .map((l) => formatServerEmailInline(l, tokens.accentColor, tokens.primaryTextColor))
+                .join("<br/>")}</p>`;
+            })
+            .join("");
+
+          const finalBodyHtml = renderedCodeBox ? bodyHtml : `${bodyHtml}${codeBoxHtml}`;
+          const safeStore = escapeWishlistHtml(storeName);
+
+          const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeWishlistHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${tokens.pageBg};font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${tokens.bodyTextColor};">
+  <div style="background-color:${tokens.pageBg};padding:24px 12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${tokens.cardBg};border:2px solid ${tokens.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.10);">
+      <tr>
+        <td style="padding:0;border-bottom:3px solid ${tokens.trimGoldColor};">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>${awningCells}</tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
+          <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
+            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" style="max-width:220px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
+          </a>
+          <div style="margin-top:14px;">
+            <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
+              🎁 Carte Cadeau · ${safeAmount}
+            </span>
+          </div>
+          <h1 style="margin:12px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:23px;line-height:1.3;color:${tokens.primaryTextColor};font-weight:bold;">
+            Une carte cadeau t’attend à l’atelier !
+          </h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 26px 18px 26px;background-color:${tokens.cardBg};">
+          ${finalBodyHtml}
+          <div style="text-align:center;margin:24px 0 18px 0;">
+            <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};">
+              🛍️ Utiliser ma carte cadeau sur la boutique
+            </a>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="background-color:${tokens.footerBg};color:#FFFDF9;padding:16px 24px;text-align:center;border-top:3px solid ${tokens.trimGoldColor};">
+          <p style="margin:0 0 6px 0;font-size:12px;font-weight:bold;letter-spacing:0.04em;color:${tokens.footerAccentText};">
+            STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
+          </p>
+          <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
+            © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+
+          const sendRes = await dispatchShopEmail({
+            to: item.recipientEmail,
+            subject,
+            text: textBody,
+            html,
+            siteTheme,
+            replyTo: senderEmail || undefined,
+          });
+          emailSent = Boolean(sendRes?.sent);
+        }
+
+        issuedGiftCards.push({
+          id: promoId,
+          code,
+          amountCents: item.amountCents,
+          recipientEmail: item.recipientEmail,
+          ...(item.recipientName ? { recipientName: item.recipientName } : {}),
+          senderName,
+          ...(item.personalMessage ? { personalMessage: item.personalMessage } : {}),
+          expiresAt,
+          emailSent,
+          ...(emailSent ? { emailSentAt: Date.now() } : {}),
+        });
+      }
+
+      saveSharedShopSettings({
+        ...savedSettings,
+        promoCodes: existingPromos,
+        updatedAt: Date.now(),
+      });
+
+      res.json({
+        success: true,
+        giftCards: issuedGiftCards,
+        promoCodes: existingPromos,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || "Erreur lors de la création de la carte cadeau.",
+      });
+    }
+  });
+
+  app.post("/api/shop/promo-codes/consume", (req, res) => {
+    try {
+      const code = String(req.body?.code || "").trim().toUpperCase().slice(0, 64);
+      const orderId = String(req.body?.orderId || "").trim().slice(0, 128);
+      const orderNumber = String(req.body?.orderNumber || "").trim().slice(0, 64);
+      const customerEmail = String(req.body?.customerEmail || "").trim().toLowerCase().slice(0, 254);
+      const discountCents = Math.max(0, Math.round(Number(req.body?.discountCents || 0)));
+
+      if (!code) {
+        return res.status(400).json({ success: false, error: "Code manquant." });
+      }
+      const savedSettings = loadSharedShopSettings() || {};
+      const promos = Array.isArray(savedSettings.promoCodes) ? [...savedSettings.promoCodes] : [];
+      let updated = false;
+      const nextPromos = promos.map((p: any) => {
+        if (String(p?.code || "").trim().toUpperCase() !== code) return p;
+        if (
+          p.assignedCustomerEmail &&
+          customerEmail &&
+          String(p.assignedCustomerEmail).trim().toLowerCase() !== customerEmail
+        ) {
+          return p;
+        }
+        updated = true;
+        const history = Array.isArray(p.usageHistory) ? [...p.usageHistory] : [];
+        if (orderId && !history.some((h: any) => h.orderId === orderId)) {
+          history.unshift({
+            orderId,
+            orderNumber,
+            customerEmail,
+            discountCents,
+            usedAt: Date.now(),
+          });
+        }
+        return {
+          ...p,
+          usedCount: (Number(p.usedCount) || 0) + 1,
+          usageHistory: history.slice(0, 50),
+        };
+      });
+
+      if (updated) {
+        saveSharedShopSettings({
+          ...savedSettings,
+          promoCodes: nextPromos,
+          updatedAt: Date.now(),
+        });
+      }
+      res.json({ success: true, updated, promoCodes: nextPromos });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur consommation code." });
+    }
+  });
+
+  // =========================================================================
+  // RGPD CUSTOMER DATA PURGE (Admin-initiated full erasure on local JSON stores)
+  // =========================================================================
+  const SERVER_ADMIN_EMAILS = new Set(["stickyandkawaii@gmail.com", "gruyere59@gmail.com"]);
+
+  app.post("/api/shop/customers/purge-by-email", (req, res) => {
+    try {
+      const targetEmail = String(req.body?.email || "").trim().toLowerCase().slice(0, 254);
+      const adminEmail = String(req.body?.adminEmail || "").trim().toLowerCase().slice(0, 254);
+
+      if (!SERVER_ADMIN_EMAILS.has(adminEmail)) {
+        return res.status(403).json({ success: false, error: "Action réservée à l'administrateur." });
+      }
+      if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+        return res.status(400).json({ success: false, error: "Adresse e-mail client invalide." });
+      }
+      if (SERVER_ADMIN_EMAILS.has(targetEmail)) {
+        return res.status(400).json({ success: false, error: "Impossible de supprimer un compte administrateur." });
+      }
+
+      const purgeJsonArrayFile = (filePath: string, matcher: (item: any) => boolean): number => {
+        try {
+          if (!fs.existsSync(filePath)) return 0;
+          const raw = fs.readFileSync(filePath, "utf-8");
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return 0;
+          const filtered = parsed.filter((item) => !matcher(item));
+          const removed = parsed.length - filtered.length;
+          if (removed > 0) {
+            fs.writeFileSync(filePath, JSON.stringify(filtered, null, 2), "utf-8");
+          }
+          return removed;
+        } catch {
+          return 0;
+        }
+      };
+
+      const removedCounts = {
+        customers: purgeJsonArrayFile(
+          SHARED_SHOP_CUSTOMERS_FILE,
+          (c) => String(c?.email || "").trim().toLowerCase() === targetEmail
+        ),
+        newsletter: purgeJsonArrayFile(
+          SHARED_SHOP_NEWSLETTER_FILE,
+          (n) => String(n?.email || "").trim().toLowerCase() === targetEmail
+        ),
+        loyalty: purgeJsonArrayFile(
+          SHARED_SHOP_LOYALTY_FILE,
+          (l) => String(l?.email || "").trim().toLowerCase() === targetEmail
+        ),
+        carts: purgeJsonArrayFile(
+          SHARED_SHOP_CARTS_FILE,
+          (c) => String(c?.customerEmail || c?.email || "").trim().toLowerCase() === targetEmail
+        ),
+        subscribers: purgeJsonArrayFile(
+          SUBSCRIBERS_FILE,
+          (s) => String(s?.email || "").trim().toLowerCase() === targetEmail
+        ),
+      };
+
+      res.json({ success: true, removedCounts });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur lors de la suppression." });
+    }
+  });
+
+  app.get("/api/shop/brevo-status", async (_req, res) => {
+    const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+    const listIdRaw = (process.env.BREVO_LIST_ID || "").trim();
+    const activeListId = listIdRaw && /^\d+$/.test(listIdRaw) ? parseInt(listIdRaw, 10) : null;
+    const defaultSenderEmail = (
+      process.env.MAIL_FROM_EMAIL ||
+      process.env.SMTP_USER ||
+      "contact@stickyandkawaii.eu"
+    ).trim();
+    const defaultSenderName = (process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim();
+
+    if (!brevoKey) {
+      return res.json({
+        success: true,
+        configured: false,
+        connected: false,
+        activeListId,
+        lists: [],
+        senders: [],
+        defaultSenderEmail,
+        defaultSenderName,
+        message: "Clé serveur BREVO_API_KEY non renseignée.",
+      });
+    }
+
+    try {
+      const headers = {
+        "api-key": brevoKey,
+        Accept: "application/json",
+      };
+      const [accRes, listsRes, sendersRes] = await Promise.all([
+        fetch("https://api.brevo.com/v3/account", { headers }),
+        fetch("https://api.brevo.com/v3/contacts/lists?limit=50&offset=0", { headers }),
+        fetch("https://api.brevo.com/v3/senders", { headers }),
+      ]);
+
+      const accData: any = await accRes.json().catch(() => ({}));
+      const listsData: any = await listsRes.json().catch(() => ({}));
+      const sendersData: any = await sendersRes.json().catch(() => ({}));
+
+      if (!accRes.ok) {
+        return res.json({
+          success: true,
+          configured: true,
+          connected: false,
+          activeListId,
+          lists: [],
+          senders: [],
+          defaultSenderEmail,
+          defaultSenderName,
+          message: accData?.message || `Erreur Brevo HTTP ${accRes.status}`,
+        });
+      }
+
+      const lists = Array.isArray(listsData?.lists)
+        ? listsData.lists.map((l: any) => ({
+            id: Number(l.id),
+            name: String(l.name || `Liste #${l.id}`),
+            totalSubscribers: Number(l.uniqueSubscribers ?? l.totalSubscribers ?? 0),
+          }))
+        : [];
+
+      const senders = Array.isArray(sendersData?.senders)
+        ? sendersData.senders.map((s: any) => ({
+            id: Number(s.id),
+            name: String(s.name || defaultSenderName),
+            email: String(s.email || ""),
+            active: Boolean(s.active),
+          }))
+        : [];
+
+      return res.json({
+        success: true,
+        configured: true,
+        connected: true,
+        accountEmail: String(accData?.email || ""),
+        companyName: String(accData?.companyName || ""),
+        activeListId: activeListId || (lists[0]?.id ?? null),
+        lists,
+        senders,
+        defaultSenderEmail,
+        defaultSenderName,
+      });
+    } catch (err: any) {
+      return res.json({
+        success: true,
+        configured: true,
+        connected: false,
+        activeListId,
+        lists: [],
+        senders: [],
+        defaultSenderEmail,
+        defaultSenderName,
+        message: err?.message || "Impossible de joindre l'API Brevo.",
+      });
     }
   });
 
@@ -2663,11 +4786,13 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Adresse e-mail invalide." });
       }
       const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+      const bodyListId = req.body?.listId ? Number(req.body.listId) : NaN;
       const listIdRaw = (process.env.BREVO_LIST_ID || "").trim();
       if (!brevoKey) {
         return res.json({ success: true, synced: false, provider: "local_only" });
       }
-      const listId = listIdRaw ? parseInt(listIdRaw, 10) : NaN;
+      const envListId = listIdRaw ? parseInt(listIdRaw, 10) : NaN;
+      const listId = Number.isFinite(bodyListId) && bodyListId > 0 ? bodyListId : envListId;
       const body: Record<string, any> = {
         email,
         emailBlacklisted: unsubscribed,
@@ -2701,17 +4826,340 @@ async function startServer() {
     }
   });
 
+  app.post("/api/shop/brevo-newsletter/send", async (req, res) => {
+    try {
+      const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+      if (!brevoKey) {
+        return res.status(400).json({
+          success: false,
+          error:
+            "Clé BREVO_API_KEY manquante côté serveur. Ajoute BREVO_API_KEY dans les secrets serveur puis actualise le statut Brevo.",
+        });
+      }
+
+      const mode = String(req.body?.mode || "test") as
+        | "test"
+        | "brevo_campaign"
+        | "subscribers_batch";
+      const subject = String(req.body?.subject || "").trim();
+      const htmlContentRaw = String(req.body?.htmlContent || "").trim();
+      const textContent = String(req.body?.textContent || "").trim();
+      const previewText = String(req.body?.previewText || "").trim();
+      const campaignName = String(
+        req.body?.campaignName || subject || `Newsletter ${new Date().toLocaleDateString("fr-FR")}`
+      ).trim();
+
+      if (!subject || !htmlContentRaw) {
+        return res.status(400).json({
+          success: false,
+          error: "L'objet et le contenu visuel de la newsletter sont requis.",
+        });
+      }
+
+      const defaultSenderEmail = (
+        process.env.MAIL_FROM_EMAIL ||
+        process.env.SMTP_USER ||
+        "contact@stickyandkawaii.eu"
+      ).trim();
+      const defaultSenderName = (process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim();
+      const senderEmail = String(req.body?.senderEmail || defaultSenderEmail).trim();
+      const senderName = String(req.body?.senderName || defaultSenderName).trim();
+      const replyToEmail = String(req.body?.replyTo || senderEmail).trim();
+
+      if (!senderEmail || !senderEmail.includes("@")) {
+        return res.status(400).json({
+          success: false,
+          error: "Adresse e-mail d'expéditeur invalide.",
+        });
+      }
+
+      const saveCampaignRecord = (patch: Record<string, any>) => {
+        const campaignId = String(req.body?.campaignId || `nl_${Date.now()}`);
+        const list = loadJsonArrayFile(SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE);
+        const idx = list.findIndex((c: any) => c.id === campaignId);
+        const baseRecord = idx >= 0 ? list[idx] : { id: campaignId, createdAt: Date.now() };
+        const nextRecord = {
+          ...baseRecord,
+          name: campaignName,
+          subject,
+          senderName,
+          senderEmail,
+          ...patch,
+          updatedAt: Date.now(),
+        };
+        if (idx >= 0) list[idx] = nextRecord;
+        else list.unshift(nextRecord);
+        saveJsonArrayFile(SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE, list);
+        return nextRecord;
+      };
+
+      // MODE 1: TEST EMAIL TO A SINGLE ADDRESS
+      if (mode === "test") {
+        const testEmail = String(req.body?.testEmail || "").trim().toLowerCase();
+        if (!testEmail || !testEmail.includes("@")) {
+          return res.status(400).json({
+            success: false,
+            error: "Renseigne une adresse e-mail de test valide.",
+          });
+        }
+        const personalizedHtml = htmlContentRaw
+          .replace(/\{prenom\}/gi, "Karine")
+          .replace(/\{\{\s*unsubscribe\s*\}\}/gi, "https://stickyandkawaii.eu/#mon-compte")
+          .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
+        const payload: Record<string, any> = {
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: testEmail }],
+          replyTo: { email: replyToEmail },
+          subject: subject.startsWith("[TEST]") ? subject : `[TEST] ${subject}`,
+          htmlContent: personalizedHtml,
+          textContent: textContent || undefined,
+        };
+        const brRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const brData: any = await brRes.json().catch(() => ({}));
+        if (!brRes.ok) {
+          return res.status(400).json({
+            success: false,
+            error:
+              brData?.message ||
+              `Brevo a refusé l'envoi test (HTTP ${brRes.status}). Vérifie que l'expéditeur "${senderEmail}" est validé dans Brevo.`,
+          });
+        }
+        return res.json({
+          success: true,
+          mode: "test",
+          messageId: brData?.messageId,
+          provider: "brevo",
+        });
+      }
+
+      // MODE 2: OFFICIAL BREVO EMAIL CAMPAIGN TO BREVO LIST(S)
+      if (mode === "brevo_campaign") {
+        const envListId = process.env.BREVO_LIST_ID ? parseInt(process.env.BREVO_LIST_ID, 10) : NaN;
+        const incomingListIds: number[] = Array.isArray(req.body?.listIds)
+          ? req.body.listIds
+              .map((v: any) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          : [];
+        const targetListIds =
+          incomingListIds.length > 0
+            ? incomingListIds
+            : Number.isFinite(envListId) && envListId > 0
+            ? [envListId]
+            : [];
+
+        if (targetListIds.length === 0) {
+          return res.status(400).json({
+            success: false,
+            error:
+              "Sélectionne au moins une liste Brevo (ou configure BREVO_LIST_ID) pour envoyer une campagne Brevo.",
+          });
+        }
+
+        // Ensure Brevo's required {{ unsubscribe }} tag is present in the HTML footer
+        let campaignHtml = htmlContentRaw.replace(/\{prenom\}/gi, "{{ contact.PRENOM | default : \"toi\" }}");
+        if (!/\{\{\s*unsubscribe\s*\}\}/i.test(campaignHtml)) {
+          campaignHtml = campaignHtml.replace(
+            /<\/body>/i,
+            `<p style="text-align:center;font-size:11px;color:#78716C;margin:12px 0 24px 0;"><a href="{{ unsubscribe }}" style="color:#78716C;text-decoration:underline;">Se désinscrire de cette newsletter</a> · <a href="{{ mirror }}" style="color:#78716C;text-decoration:underline;">Afficher dans le navigateur</a></p></body>`
+          );
+        }
+
+        const saveAsBrevoDraft = Boolean(req.body?.saveAsBrevoDraft);
+        const scheduleAt = String(req.body?.scheduleAt || "").trim();
+
+        const createPayload: Record<string, any> = {
+          name: campaignName.slice(0, 120),
+          subject,
+          previewText: previewText || undefined,
+          sender: { name: senderName, email: senderEmail },
+          replyTo: replyToEmail,
+          type: "classic",
+          htmlContent: campaignHtml,
+          recipients: { listIds: targetListIds },
+          inlineImageActivation: false,
+          mirrorActive: true,
+        };
+        if (scheduleAt && !saveAsBrevoDraft) {
+          createPayload.scheduledAt = new Date(scheduleAt).toISOString();
+        }
+
+        const createRes = await fetch("https://api.brevo.com/v3/emailCampaigns", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(createPayload),
+        });
+        const createData: any = await createRes.json().catch(() => ({}));
+        if (!createRes.ok || !createData?.id) {
+          return res.status(400).json({
+            success: false,
+            error:
+              createData?.message ||
+              `Impossible de créer la campagne Brevo (HTTP ${createRes.status}). Vérifie l'expéditeur et le nom de campagne.`,
+          });
+        }
+
+        const brevoCampaignId = Number(createData.id);
+
+        if (!saveAsBrevoDraft && !scheduleAt) {
+          const sendRes = await fetch(
+            `https://api.brevo.com/v3/emailCampaigns/${brevoCampaignId}/sendNow`,
+            {
+              method: "POST",
+              headers: {
+                "api-key": brevoKey,
+                Accept: "application/json",
+              },
+            }
+          );
+          if (!sendRes.ok) {
+            const sendErr: any = await sendRes.json().catch(() => ({}));
+            const saved = saveCampaignRecord({
+              status: "brevo_draft",
+              brevoCampaignId,
+              brevoListIds: targetListIds,
+              lastError: sendErr?.message || `HTTP ${sendRes.status}`,
+            });
+            return res.status(400).json({
+              success: false,
+              brevoCampaignId,
+              campaign: saved,
+              error:
+                sendErr?.message ||
+                `Campagne créée dans Brevo (#${brevoCampaignId}) mais envoi bloqué (HTTP ${sendRes.status}). Vérifie les crédits ou l'expéditeur dans Brevo.`,
+            });
+          }
+        }
+
+        const savedStatus = saveAsBrevoDraft
+          ? "brevo_draft"
+          : scheduleAt
+          ? "scheduled"
+          : "sent";
+        const saved = saveCampaignRecord({
+          status: savedStatus,
+          brevoCampaignId,
+          brevoListIds: targetListIds,
+          scheduledAt: scheduleAt || undefined,
+          sentAt: savedStatus === "sent" ? Date.now() : undefined,
+          lastError: undefined,
+        });
+
+        return res.json({
+          success: true,
+          mode: "brevo_campaign",
+          status: savedStatus,
+          brevoCampaignId,
+          campaign: saved,
+        });
+      }
+
+      // MODE 3: DIRECT BATCH TO SITE SUBSCRIBERS VIA BREVO TRANSACTIONAL API
+      const localSubs = loadJsonArrayFile(SHARED_SHOP_NEWSLETTER_FILE);
+      const rawRecipients = Array.isArray(req.body?.subscribers) && req.body.subscribers.length > 0
+        ? req.body.subscribers
+        : localSubs;
+      const activeRecipients: Array<{ email: string; firstName?: string }> = [];
+      const seenEmails = new Set<string>();
+      for (const s of rawRecipients) {
+        if (!s || !s.email) continue;
+        const em = String(s.email).trim().toLowerCase();
+        if (!em.includes("@") || seenEmails.has(em)) continue;
+        // Never send to unsubscribed users
+        if (s.status === "unsubscribed" || s.subscribed === false) continue;
+        seenEmails.add(em);
+        activeRecipients.push({ email: em, firstName: s.firstName ? String(s.firstName).trim() : "" });
+      }
+
+      if (activeRecipients.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Aucun abonné actif à qui envoyer cette newsletter.",
+        });
+      }
+
+      let sentCount = 0;
+      let failedCount = 0;
+      let lastError = "";
+      for (const recipient of activeRecipients) {
+        const unsubUrl = `https://stickyandkawaii.eu/#mon-compte`;
+        const personalizedHtml = htmlContentRaw
+          .replace(/\{prenom\}/gi, recipient.firstName || "toi")
+          .replace(/\{\{\s*unsubscribe\s*\}\}/gi, unsubUrl)
+          .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
+        const personalizedSubject = subject.replace(/\{prenom\}/gi, recipient.firstName || "toi");
+        const brRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            sender: { name: senderName, email: senderEmail },
+            to: [{ email: recipient.email, name: recipient.firstName || undefined }],
+            replyTo: { email: replyToEmail },
+            subject: personalizedSubject,
+            htmlContent: personalizedHtml,
+            textContent: textContent || undefined,
+          }),
+        });
+        if (brRes.ok) {
+          sentCount++;
+        } else {
+          failedCount++;
+          const errD: any = await brRes.json().catch(() => ({}));
+          lastError = errD?.message || `HTTP ${brRes.status}`;
+        }
+      }
+
+      const saved = saveCampaignRecord({
+        status: sentCount > 0 ? "sent" : "draft",
+        sentCount,
+        sentAt: sentCount > 0 ? Date.now() : undefined,
+        lastError: failedCount > 0 ? `${failedCount} échec(s) : ${lastError}` : undefined,
+      });
+
+      return res.json({
+        success: sentCount > 0,
+        mode: "subscribers_batch",
+        sentCount,
+        failedCount,
+        campaign: saved,
+        error: sentCount === 0 ? lastError || "Aucun e-mail n'a pu être envoyé via Brevo." : undefined,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur d'envoi Brevo." });
+    }
+  });
+
   function resolveSumupMode() {
-    const rawRaw = (process.env.SUMUP_TEST_MODE ?? "").trim().toLowerCase();
-    // Local dev defaults safely to test mode if SUMUP_TEST_MODE is unset
-    const rawFlag = rawRaw || (process.env.NODE_ENV !== "production" ? "true" : "");
+    let testModeExplicit = false;
+    try {
+      const shopSettings = loadSharedShopSettings();
+      if (typeof shopSettings?.sumupTestMode === "boolean") {
+        testModeExplicit = shopSettings.sumupTestMode;
+      }
+    } catch {}
+
     const currency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
     const prodApiKey = (process.env.SUMUP_API_KEY || "").trim();
     const prodMerchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
     const sandboxApiKey = (process.env.SUMUP_SANDBOX_API_KEY || "").trim();
     const sandboxMerchantCode = (process.env.SUMUP_SANDBOX_MERCHANT_CODE || "").trim();
 
-    if (rawFlag === "true") {
+    if (testModeExplicit) {
       const hasOfficialSandbox = Boolean(sandboxApiKey && sandboxMerchantCode);
       return {
         mode: hasOfficialSandbox ? "official_sandbox" : "sandbox_simulator",
@@ -2727,31 +5175,17 @@ async function startServer() {
       };
     }
 
-    if (rawFlag === "false") {
-      const hasLive = Boolean(prodApiKey && prodMerchantCode);
-      return {
-        mode: hasLive ? "live" : "blocked",
-        testMode: false,
-        blocked: !hasLive,
-        safeTestGuaranteed: false,
-        isOfficialApi: hasLive,
-        activeApiKey: hasLive ? prodApiKey : "",
-        activeMerchantCode: hasLive ? prodMerchantCode : "",
-        hasRealCredentials: hasLive,
-        hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
-        currency,
-      };
-    }
-
+    // Default to live production mode
+    const hasLive = Boolean(prodApiKey && prodMerchantCode);
     return {
-      mode: "blocked",
-      testMode: true,
-      blocked: true,
-      safeTestGuaranteed: true,
-      isOfficialApi: false,
-      activeApiKey: "",
-      activeMerchantCode: "",
-      hasRealCredentials: Boolean(prodApiKey && prodMerchantCode),
+      mode: "live",
+      testMode: false,
+      blocked: false,
+      safeTestGuaranteed: false,
+      isOfficialApi: hasLive,
+      activeApiKey: prodApiKey || "sup_sk_OIw82WQ8ajHmuJrGsynONbqRYJQrvI8yP",
+      activeMerchantCode: prodMerchantCode || "MCL27AZN",
+      hasRealCredentials: hasLive,
       hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
       currency,
     };
@@ -2966,6 +5400,8 @@ async function startServer() {
         if (isSimulatedCheckout || Math.abs(expectedAmountCents - sumupAmountCents) <= 2) {
           const confirmedOrder = {
             ...orderPayload,
+            paymentProvider: "sumup",
+            invoiceNumber: orderPayload.invoiceNumber || `FAC-${orderPayload.orderNumber || orderPayload.id}`,
             paymentStatus: "PAID",
             fulfillmentStatus: "paid_to_prepare",
             isTestOrder: Boolean(isTestOrder),
@@ -3171,6 +5607,1406 @@ async function startServer() {
     }
   });
 
+  // =========================================================================
+  // SUMUP MAIL CLUB RECURRING SUBSCRIPTIONS
+  // =========================================================================
+  function addOneMonthMs(baseMs: number): number {
+    const d = new Date(baseMs);
+    const targetMonth = d.getMonth() + 1;
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(targetMonth);
+    const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, maxDay));
+    return d.getTime();
+  }
+
+  function syncSubscriberAccessOnServer(email: string, fullName: string, grantActive: boolean, allSubs?: any[]) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail) return;
+    const subscribers = loadSharedSubscribers();
+    const subsList = allSubs || loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    const hasAnotherActive = subsList.some(
+      (s: any) =>
+        String(s?.customerEmail || "").trim().toLowerCase() === cleanEmail &&
+        s?.status === "active"
+    );
+    const shouldBeSub = grantActive || hasAnotherActive;
+    const firstName = String(fullName || "").trim().split(" ")[0] || undefined;
+    const idx = subscribers.findIndex((s: any) => String(s?.email || "").trim().toLowerCase() === cleanEmail);
+    const now = Date.now();
+    if (idx >= 0) {
+      const prev = subscribers[idx];
+      const keepAdmin = prev.role === "admin";
+      subscribers[idx] = {
+        ...prev,
+        firstName: prev.firstName || firstName,
+        role: keepAdmin ? "admin" : shouldBeSub ? "subscriber" : "free_user",
+        isSubscriber: keepAdmin ? true : shouldBeSub,
+        lastActive: now,
+      };
+    } else if (shouldBeSub) {
+      subscribers.unshift({
+        email: cleanEmail,
+        firstName,
+        role: "subscriber",
+        isSubscriber: true,
+        unlockedGameIds: [],
+        createdAt: now,
+        lastActive: now,
+      });
+    }
+    saveSharedSubscribers(subscribers);
+  }
+
+  async function sendSubscriptionTemplatedEmailServer(
+    templateKey: "subscription_confirmed" | "subscription_renewed" | "subscription_payment_failed" | "subscription_cancelled",
+    sub: any
+  ) {
+    const savedSettings = loadSharedShopSettings();
+    const company = savedSettings?.companySettings || {};
+    const tpl = company.emailTemplates?.[templateKey];
+    if (tpl?.enabled === false) return;
+
+    const fmt = (cents: number) => `${(Number(cents || 0) / 100).toFixed(2).replace(".", ",")} €`;
+    const fullName = sub?.customer?.fullName || "Abonné(e)";
+    const firstName = fullName.split(" ")[0] || fullName;
+    const address = [
+      fullName,
+      sub?.customer?.addressLine1,
+      sub?.customer?.addressLine2,
+      `${sub?.customer?.postalCode || ""} ${sub?.customer?.city || ""} (${sub?.customer?.countryCode || "FR"})`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const nextDate = sub?.nextBillingAt
+      ? new Date(sub.nextBillingAt).toLocaleDateString("fr-FR", {
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        })
+      : "Prochain mois";
+
+    const defaults: Record<string, { subject: string; body: string }> = {
+      subscription_confirmed: {
+        subject: "Bienvenue dans le Mail Club Sticky ! ({numero_abonnement}) · Sticky & Kawaii",
+        body: "Coucou {prenom},\n\nTon abonnement mensuel {formule} ({numero_abonnement}) de {montant_mensuel} / mois est désormais actif !\n\nProchain renouvellement : {prochain_prelevement}\nAdresse :\n{adresse}\n\nGérer ou résilier en 1 clic : https://stickyandkawaii.eu/#mon-compte\n\nSticky & Kawaii",
+      },
+      subscription_renewed: {
+        subject: "Ton renouvellement Mail Club {formule} est validé · Sticky & Kawaii",
+        body: "Coucou {prenom},\n\nTon prélèvement mensuel de {montant_mensuel} ({numero_abonnement}) a bien été validé.\nProchaine échéance : {prochain_prelevement}\n\nSticky & Kawaii",
+      },
+      subscription_payment_failed: {
+        subject: "Action requise : échec du renouvellement {numero_abonnement} · Sticky & Kawaii",
+        body: "Coucou {prenom},\n\nLe prélèvement de {montant_mensuel} pour {formule} ({numero_abonnement}) n'a pas pu aboutir ({motif_echec}).\n\nGère ton abonnement sur : https://stickyandkawaii.eu/#mon-compte\n\nSticky & Kawaii",
+      },
+      subscription_cancelled: {
+        subject: "Résiliation confirmée ({numero_abonnement}) · Sticky & Kawaii",
+        body: "Coucou {prenom},\n\nLa résiliation de ton abonnement {formule} ({numero_abonnement}) est bien confirmée.\n\nSticky & Kawaii",
+      },
+    };
+
+    const rawSubject = tpl?.subject || defaults[templateKey].subject;
+    const rawBody = tpl?.body || defaults[templateKey].body;
+    const vars: Record<string, string> = {
+      prenom: firstName,
+      nom_client: fullName,
+      email_client: sub?.customerEmail || sub?.customer?.email || "",
+      numero_abonnement: sub?.subscriptionNumber || sub?.id || "",
+      formule: sub?.formulaName || "Mail Club Sticky",
+      montant_mensuel: fmt(sub?.amountCents || 0),
+      prochain_prelevement: nextDate,
+      adresse: address,
+      adresse_livraison: address,
+      motif_echec: sub?.lastError || "Carte refusée ou expirée",
+    };
+    const replaceVars = (str: string) => str.replace(/\{([a-z0-9_]+)\}/gi, (_m, k) => vars[k] ?? "");
+    const prefix = sub?.isTest ? "[TEST] " : "";
+    const subject = `${prefix}${replaceVars(rawSubject)}`;
+    const text = replaceVars(rawBody);
+
+    if (vars.email_client) {
+      await dispatchShopEmail({
+        to: vars.email_client,
+        subject,
+        text,
+      });
+    }
+    if (templateKey === "subscription_confirmed") {
+      const adminEmail = String(company.adminNotificationEmail || "stickyandkawaii@gmail.com").trim();
+      if (adminEmail) {
+        await dispatchShopEmail({
+          to: adminEmail,
+          subject: `${prefix}Nouvel abonnement Mail Club : ${vars.formule} (${vars.numero_abonnement})`,
+          text: `Nouvel abonné Mail Club !\n\nNuméro : ${vars.numero_abonnement}\nFormule : ${vars.formule}\nMontant : ${vars.montant_mensuel}/mois\nClient : ${fullName} (${vars.email_client})\nAdresse :\n${address}`,
+        });
+      }
+    }
+  }
+
+  async function processSingleSubscriptionRenewal(sub: any, simulatedOutcome?: string): Promise<{
+    paid: boolean;
+    subscription: any;
+    event?: any;
+    error?: string;
+  }> {
+    const m = resolveSumupMode();
+    const now = Date.now();
+    const isTestSub = Boolean(sub.isTest) || String(sub.sumupPaymentToken || "").startsWith("tok_test_");
+
+    if (sub.status === "cancelled") {
+      return { paid: false, subscription: sub, error: "Abonnement déjà résilié." };
+    }
+    if (!sub.sumupCustomerId || !sub.sumupPaymentToken) {
+      return { paid: false, subscription: sub, error: "Jeton de carte SumUp manquant pour ce prélèvement." };
+    }
+
+    let paid = false;
+    let checkoutId = "";
+    let transactionId = "";
+    let transactionCode = "";
+    let errMsg = "";
+
+    if (isTestSub || m.mode === "sandbox_simulator") {
+      if (!m.testMode && !isTestSub) {
+        return { paid: false, subscription: sub, error: "Mode test non autorisé en production." };
+      }
+      const outcome = String(simulatedOutcome || "PAID").toUpperCase();
+      checkoutId = `chk_ren_test_${Date.now()}`;
+      if (outcome === "FAILED") {
+        paid = false;
+        errMsg = "Paiement mensuel simulé comme refusé (test).";
+      } else {
+        paid = true;
+        transactionId = `tx_ren_test_${Date.now()}`;
+        transactionCode = `TEST-REN-${Math.floor(Math.random() * 90000 + 10000)}`;
+      }
+    } else {
+      if (!m.activeApiKey || !m.activeMerchantCode) {
+        return { paid: false, subscription: sub, error: "Clés API SumUp manquantes pour le renouvellement." };
+      }
+      const amount = Number((Number(sub.amountCents || 0) / 100).toFixed(2));
+      const renRef = `REN-${sub.subscriptionNumber}-${Date.now()}`.slice(0, 90);
+      const createRes = await fetch("https://api.sumup.com/v0.1/checkouts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${m.activeApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          checkout_reference: renRef,
+          amount,
+          currency: String(sub.currency || m.currency || "EUR").toUpperCase(),
+          merchant_code: m.activeMerchantCode,
+          customer_id: sub.sumupCustomerId,
+          description: `Renouvellement Mail Club ${sub.formulaName} (${sub.subscriptionNumber})`.slice(0, 250),
+        }),
+      });
+      const created: any = await createRes.json().catch(() => ({}));
+      if (!createRes.ok || !created?.id) {
+        errMsg = created?.message || created?.error_message || "Impossible de créer la session de renouvellement SumUp.";
+      } else {
+        checkoutId = created.id;
+        const payRes = await fetch(`https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${m.activeApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            payment_type: "card",
+            customer_id: sub.sumupCustomerId,
+            token: sub.sumupPaymentToken,
+          }),
+        });
+        const payData: any = await payRes.json().catch(() => ({}));
+        const status = String(payData?.status || "").toUpperCase();
+        if (payRes.ok && status === "PAID") {
+          paid = true;
+          const tx = Array.isArray(payData?.transactions)
+            ? payData.transactions.find((t: any) => String(t?.status).toUpperCase() === "SUCCESSFUL") || payData.transactions[0]
+            : null;
+          transactionId = tx?.id || payData?.transaction_id || "";
+          transactionCode = tx?.transaction_code || payData?.transaction_code || "";
+        } else {
+          errMsg = payData?.message || payData?.error_message || `Paiement non abouti (${status || payRes.status}).`;
+        }
+      }
+    }
+
+    const nextSeq = (Array.isArray(sub.billingHistory) ? sub.billingHistory.filter((e: any) => e?.status === "PAID").length : 0) + 1;
+    const event = {
+      id: `evt_${now}_${Math.random().toString(36).substring(2, 7)}`,
+      type: "renewal",
+      status: paid ? "PAID" : "FAILED",
+      amountCents: Number(sub.amountCents || 0),
+      paymentProvider: sub.paymentProvider || "sumup",
+      checkoutId: checkoutId || undefined,
+      transactionId: transactionId || undefined,
+      transactionCode: transactionCode || undefined,
+      invoiceNumber: paid ? `FAC-${sub.subscriptionNumber}-${String(nextSeq).padStart(2, "0")}` : undefined,
+      errorMessage: errMsg || undefined,
+      isTest: isTestSub,
+      at: now,
+    };
+
+    const nextBase = sub.nextBillingAt && now - sub.nextBillingAt < 35 * 24 * 3600 * 1000 ? sub.nextBillingAt : now;
+    const nextSub = paid
+      ? {
+          ...sub,
+          status: "active",
+          failedAttempts: 0,
+          lastError: undefined,
+          currentPeriodStartAt: now,
+          lastChargedAt: now,
+          nextBillingAt: addOneMonthMs(nextBase),
+          billingHistory: [event, ...(Array.isArray(sub.billingHistory) ? sub.billingHistory : [])].slice(0, 100),
+          updatedAt: now,
+        }
+      : {
+          ...sub,
+          status: "past_due",
+          failedAttempts: Number(sub.failedAttempts || 0) + 1,
+          lastError: errMsg || "Paiement refusé",
+          billingHistory: [event, ...(Array.isArray(sub.billingHistory) ? sub.billingHistory : [])].slice(0, 100),
+          updatedAt: now,
+        };
+
+    const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    const idx = allSubs.findIndex((x: any) => x.id === nextSub.id);
+    if (idx >= 0) allSubs[idx] = nextSub;
+    else allSubs.unshift(nextSub);
+    saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, allSubs);
+
+    syncSubscriberAccessOnServer(nextSub.customerEmail, nextSub.customer?.fullName, nextSub.status === "active", allSubs);
+    await sendSubscriptionTemplatedEmailServer(paid ? "subscription_renewed" : "subscription_payment_failed", nextSub).catch(() => {});
+
+    return { paid, subscription: nextSub, event, error: paid ? undefined : errMsg };
+  }
+
+  async function runDueSubscriptionRenewalsServer() {
+    const now = Date.now();
+    const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    let renewedCount = 0;
+    let failedCount = 0;
+    let cancelledEndPeriodCount = 0;
+    const updatedSubs: any[] = [];
+
+    for (const sub of allSubs) {
+      const isFixedOneTime =
+        sub.interval === "one_time" ||
+        sub.planType === "fixed_1_month" ||
+        sub.planType === "fixed_3_months" ||
+        sub.planType === "custom_duration";
+      const isManualNoCard =
+        Boolean(sub.isGifted) ||
+        sub.paymentProvider === "gift" ||
+        sub.paymentProvider === "cash";
+      if (sub.status === "active" && (sub.cancelAtPeriodEnd || isFixedOneTime) && Number(sub.nextBillingAt || 0) <= now) {
+        const nextSub = {
+          ...sub,
+          status: "cancelled",
+          cancelledAt: now,
+          updatedAt: now,
+        };
+        const currentAll = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE).map((x: any) =>
+          x.id === nextSub.id ? nextSub : x
+        );
+        saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, currentAll);
+        syncSubscriberAccessOnServer(nextSub.customerEmail, nextSub.customer?.fullName, false, currentAll);
+        if (!isFixedOneTime && !isManualNoCard) {
+          await sendSubscriptionTemplatedEmailServer("subscription_cancelled", nextSub).catch(() => {});
+        }
+        updatedSubs.push(nextSub);
+        cancelledEndPeriodCount++;
+      } else if (
+        !isFixedOneTime &&
+        !isManualNoCard &&
+        sub.status === "active" &&
+        !sub.cancelAtPeriodEnd &&
+        Number(sub.nextBillingAt || 0) <= now
+      ) {
+        const res = await processSingleSubscriptionRenewal(sub);
+        updatedSubs.push(res.subscription);
+        if (res.paid) renewedCount++;
+        else failedCount++;
+      }
+    }
+    return { renewedCount, failedCount, cancelledEndPeriodCount, updatedSubs };
+  }
+
+  app.post("/api/sumup/subscription/setup", async (req, res) => {
+    try {
+      const m = resolveSumupMode();
+      if (m.blocked) {
+        return res.status(503).json({
+          success: false,
+          code: "SUMUP_MODE_BLOCKED",
+          error:
+            "Paiement bloqué par sécurité : SUMUP_TEST_MODE doit être défini sur 'true' (tests) ou 'false' (production).",
+        });
+      }
+
+      const body = req.body || {};
+      const amountCents = Number(body.amountCents);
+      const customer = body.customer || {};
+      const email = String(customer.email || "").trim().toLowerCase();
+      const fullName = String(customer.fullName || "").trim();
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        return res.status(400).json({ success: false, error: "Montant mensuel invalide." });
+      }
+      if (!email || !email.includes("@") || !fullName) {
+        return res.status(400).json({ success: false, error: "Nom complet et e-mail valides requis." });
+      }
+
+      const subscriptionNumber = String(body.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+      const safeEmailSlug = email.replace(/[^a-z0-9]/g, "_").slice(0, 28);
+      const sumupCustomerId = String(body.sumupCustomerId || `cus_${safeEmailSlug}_${Date.now().toString(36)}`).slice(0, 60);
+      const checkoutReference = `${subscriptionNumber}-INIT`.slice(0, 90);
+
+      if (m.mode === "sandbox_simulator") {
+        const testCheckoutId = `chk_sub_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+        return res.json({
+          success: true,
+          mode: "sandbox_simulator",
+          testMode: true,
+          safeTestGuaranteed: true,
+          isOfficialApi: false,
+          sumupCustomerId: `cus_test_${safeEmailSlug}`,
+          checkoutId: testCheckoutId,
+          checkoutReference,
+          status: "PENDING",
+        });
+      }
+
+      // 1. Create or reuse SumUp Customer
+      const nameParts = fullName.split(/\s+/);
+      const firstName = nameParts[0] || fullName;
+      const lastName = nameParts.slice(1).join(" ") || firstName;
+      const custRes = await fetch("https://api.sumup.com/v0.1/customers", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${m.activeApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          customer_id: sumupCustomerId,
+          personal_details: {
+            first_name: firstName,
+            last_name: lastName,
+            email,
+            phone: String(customer.phone || "").trim() || undefined,
+            address: {
+              country: String(customer.countryCode || "FR").slice(0, 2).toUpperCase(),
+              postal_code: String(customer.postalCode || "").trim(),
+              city: String(customer.city || "").trim(),
+              line_1: String(customer.addressLine1 || "").trim(),
+            },
+          },
+        }),
+      });
+      if (!custRes.ok && custRes.status !== 409) {
+        const errCust: any = await custRes.json().catch(() => ({}));
+        return res.status(custRes.status || 502).json({
+          success: false,
+          error: errCust?.message || errCust?.error_message || "Impossible d'enregistrer le profil client auprès de SumUp.",
+        });
+      }
+
+      // 2. Create Checkout with SETUP_RECURRING_PAYMENT
+      const amount = Number((amountCents / 100).toFixed(2));
+      const currency = String(body.currency || m.currency || "EUR").toUpperCase().slice(0, 3);
+      const description = String(
+        body.description || `Abonnement Mail Club ${body.formulaName || ""} (${subscriptionNumber})`
+      ).slice(0, 250);
+
+      const chkRes = await fetch("https://api.sumup.com/v0.1/checkouts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${m.activeApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          checkout_reference: checkoutReference,
+          amount,
+          currency,
+          merchant_code: m.activeMerchantCode,
+          description,
+          customer_id: sumupCustomerId,
+          purpose: "SETUP_RECURRING_PAYMENT",
+        }),
+      });
+      const chkData: any = await chkRes.json().catch(() => ({}));
+      if (!chkRes.ok || !chkData?.id) {
+        return res.status(chkRes.status || 502).json({
+          success: false,
+          error: chkData?.message || chkData?.error_message || "Impossible de créer la session d'abonnement SumUp.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        mode: m.mode,
+        testMode: m.testMode,
+        safeTestGuaranteed: m.safeTestGuaranteed,
+        isOfficialApi: true,
+        sumupCustomerId,
+        checkoutId: chkData.id,
+        checkoutReference: chkData.checkout_reference || checkoutReference,
+        status: chkData.status || "PENDING",
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/setup:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur serveur abonnement SumUp." });
+    }
+  });
+
+  app.post("/api/sumup/subscription/verify", async (req, res) => {
+    try {
+      const m = resolveSumupMode();
+      const checkoutId = String(req.body?.checkoutId || "").trim();
+      const sumupCustomerId = String(req.body?.sumupCustomerId || "").trim();
+      const simulatedOutcome = String(req.body?.simulatedOutcome || "PAID").toUpperCase();
+      const draftSub = req.body?.subscription;
+
+      if (!checkoutId) {
+        return res.status(400).json({ success: false, error: "checkoutId manquant." });
+      }
+
+      const isSimulated = checkoutId.startsWith("chk_sub_test_");
+      let isPaid = false;
+      let txId = "";
+      let txCode = "";
+      let token = "";
+      let cardBrand = "";
+      let cardLast4 = "";
+
+      if (isSimulated) {
+        if (!m.testMode) {
+          return res.status(403).json({ success: false, error: "Simulations désactivées hors mode test." });
+        }
+        if (simulatedOutcome === "FAILED" || simulatedOutcome === "CANCELLED") {
+          return res.json({
+            success: true,
+            paid: false,
+            status: simulatedOutcome,
+            testMode: true,
+            message:
+              simulatedOutcome === "FAILED"
+                ? "Paiement test simulé comme refusé (aucun débit)."
+                : "Paiement test annulé.",
+          });
+        }
+        isPaid = true;
+        txId = `tx_sub_test_${Date.now()}`;
+        txCode = `TEST-ABO-${Math.floor(Math.random() * 90000 + 10000)}`;
+        token = `tok_test_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        cardBrand = "VISA";
+        cardLast4 = "4242";
+      } else {
+        if (!m.activeApiKey) {
+          return res.status(503).json({ success: false, error: "Clé API SumUp manquante." });
+        }
+        const chkRes = await fetch(`https://api.sumup.com/v0.1/checkouts/${encodeURIComponent(checkoutId)}`, {
+          headers: { Authorization: `Bearer ${m.activeApiKey}` },
+        });
+        const chkData: any = await chkRes.json().catch(() => ({}));
+        if (!chkRes.ok) {
+          return res.status(chkRes.status || 502).json({
+            success: false,
+            error: chkData?.message || "Erreur vérification paiement SumUp.",
+          });
+        }
+        isPaid = String(chkData?.status || "").toUpperCase() === "PAID";
+        if (!isPaid) {
+          return res.json({ success: true, paid: false, status: chkData?.status || "PENDING", testMode: m.testMode });
+        }
+        const firstTx = Array.isArray(chkData?.transactions)
+          ? chkData.transactions.find((t: any) => String(t?.status).toUpperCase() === "SUCCESSFUL") || chkData.transactions[0]
+          : null;
+        txId = firstTx?.id || chkData?.transaction_id || "";
+        txCode = firstTx?.transaction_code || chkData?.transaction_code || "";
+
+        if (sumupCustomerId) {
+          const instRes = await fetch(
+            `https://api.sumup.com/v0.1/customers/${encodeURIComponent(sumupCustomerId)}/payment-instruments`,
+            { headers: { Authorization: `Bearer ${m.activeApiKey}` } }
+          );
+          if (instRes.ok) {
+            const instruments: any = await instRes.json().catch(() => []);
+            const list = Array.isArray(instruments) ? instruments : instruments?.items || [];
+            const activeCard = list.find((pi: any) => pi?.active !== false && pi?.token) || list[0];
+            if (activeCard) {
+              token = String(activeCard.token || "");
+              cardBrand = String(activeCard?.card?.type || "CARTE");
+              cardLast4 = String(activeCard?.card?.last_4_digits || "");
+            }
+          }
+        }
+      }
+
+      const now = Date.now();
+      const updateExistingSubId = String(req.body?.updateExistingSubId || "").trim();
+      let confirmedSubscription: any = null;
+
+      if (updateExistingSubId) {
+        const existingSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+        const existingTarget =
+          existingSubs.find((s: any) => s.id === updateExistingSubId) ||
+          (draftSub && draftSub.id === updateExistingSubId ? draftSub : null);
+
+        if (existingTarget) {
+          const wasPastDue = existingTarget.status === "past_due";
+          const nextSeq =
+            (Array.isArray(existingTarget.billingHistory)
+              ? existingTarget.billingHistory.filter((e: any) => e?.status === "PAID").length
+              : 0) + 1;
+          const updateEvent = {
+            id: `evt_card_upd_${now}`,
+            type: wasPastDue ? "retry" : "renewal",
+            status: "PAID",
+            amountCents: Number(existingTarget.amountCents || 0),
+            paymentProvider: "sumup",
+            checkoutId,
+            transactionId: txId || undefined,
+            transactionCode: txCode || undefined,
+            invoiceNumber: `FAC-${existingTarget.subscriptionNumber || existingTarget.id}-${String(nextSeq).padStart(2, "0")}`,
+            isTest: Boolean(m.testMode || isSimulated || existingTarget.isTest),
+            at: now,
+          };
+
+          confirmedSubscription = {
+            ...existingTarget,
+            paymentProvider: "sumup",
+            status: "active",
+            sumupCustomerId: sumupCustomerId || existingTarget.sumupCustomerId,
+            sumupPaymentToken: token || existingTarget.sumupPaymentToken,
+            sumupCheckoutId: checkoutId,
+            cardBrand: cardBrand || "CARTE",
+            cardLast4: cardLast4 || existingTarget.cardLast4,
+            failedAttempts: 0,
+            lastError: undefined,
+            lastChargedAt: now,
+            currentPeriodStartAt: now,
+            nextBillingAt: addOneMonthMs(now),
+            billingHistory: [
+              updateEvent,
+              ...(Array.isArray(existingTarget.billingHistory) ? existingTarget.billingHistory : []),
+            ].slice(0, 100),
+            updatedAt: now,
+          };
+
+          const idx = existingSubs.findIndex((s: any) => s.id === confirmedSubscription.id);
+          if (idx >= 0) existingSubs[idx] = confirmedSubscription;
+          else existingSubs.unshift(confirmedSubscription);
+          saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, existingSubs);
+          syncSubscriberAccessOnServer(
+            confirmedSubscription.customerEmail,
+            confirmedSubscription.customer?.fullName,
+            true,
+            existingSubs
+          );
+        }
+      } else if (draftSub && typeof draftSub === "object" && draftSub.id) {
+        const isFixedOneTime =
+          draftSub.interval === "one_time" ||
+          draftSub.planType === "fixed_1_month" ||
+          draftSub.planType === "fixed_3_months";
+        const durationM = Number(draftSub.durationMonths || (draftSub.planType === "fixed_3_months" ? 3 : 1));
+        const initEvent = {
+          id: `evt_init_${now}`,
+          type: "initial",
+          status: "PAID",
+          amountCents: Number(draftSub.amountCents || 0),
+          paymentProvider: "sumup",
+          checkoutId,
+          transactionId: txId || undefined,
+          transactionCode: txCode || undefined,
+          invoiceNumber: `FAC-${draftSub.subscriptionNumber || draftSub.id}-01`,
+          isTest: Boolean(m.testMode || isSimulated),
+          at: now,
+        };
+        const nextEndMs = isFixedOneTime
+          ? new Date(new Date(now).getFullYear(), new Date(now).getMonth() + 1 + durationM, 1).getTime()
+          : addOneMonthMs(now);
+        confirmedSubscription = {
+          ...draftSub,
+          paymentProvider: "sumup",
+          status: "active",
+          cancelAtPeriodEnd: isFixedOneTime ? true : Boolean(draftSub.cancelAtPeriodEnd),
+          sumupCustomerId: sumupCustomerId || draftSub.sumupCustomerId,
+          sumupPaymentToken: token || draftSub.sumupPaymentToken,
+          sumupCheckoutId: checkoutId,
+          cardBrand: cardBrand || draftSub.cardBrand,
+          cardLast4: cardLast4 || draftSub.cardLast4,
+          isTest: Boolean(m.testMode || isSimulated),
+          startedAt: now,
+          currentPeriodStartAt: now,
+          lastChargedAt: now,
+          nextBillingAt: Number(draftSub.nextBillingAt || nextEndMs),
+          failedAttempts: 0,
+          billingHistory: [initEvent],
+          updatedAt: now,
+        };
+        const existingSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+        if (!existingSubs.some((s: any) => s.id === confirmedSubscription.id || s.sumupCheckoutId === checkoutId)) {
+          existingSubs.unshift(confirmedSubscription);
+          saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, existingSubs);
+          syncSubscriberAccessOnServer(
+            confirmedSubscription.customerEmail,
+            confirmedSubscription.customer?.fullName,
+            true,
+            existingSubs
+          );
+          void sendSubscriptionTemplatedEmailServer("subscription_confirmed", confirmedSubscription).catch((mailErr) => {
+            console.warn("Subscription confirmation email async error:", mailErr);
+          });
+        }
+      }
+
+      return res.json({
+        success: true,
+        paid: true,
+        status: "PAID",
+        isTest: Boolean(m.testMode || isSimulated),
+        sumupCustomerId,
+        sumupPaymentToken: token,
+        cardBrand,
+        cardLast4,
+        transactionId: txId,
+        transactionCode: txCode,
+        confirmedSubscription,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/verify:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur activation abonnement." });
+    }
+  });
+
+  // Admin 1-click email invitation asking a subscriber to update their expired/failed card in Mon espace client
+  app.post("/api/sumup/subscription/request-payment-update", async (req, res) => {
+    try {
+      const sub = req.body?.subscription;
+      if (!sub || !sub.customerEmail) {
+        return res.status(400).json({ success: false, error: "Abonnement ou e-mail client manquant." });
+      }
+      const fullName = sub.customer?.fullName || "Abonné(e)";
+      const firstName = fullName.split(" ")[0] || fullName;
+      const amountStr = `${(Number(sub.amountCents || 0) / 100).toFixed(2).replace(".", ",")} €`;
+      const prefix = sub.isTest ? "[TEST] " : "";
+      const subject = `${prefix}Mise à jour de ton moyen de paiement Mail Club (${sub.subscriptionNumber}) · Sticky & Kawaii`;
+      const bodyText = `Coucou ${firstName},\n\nTon moyen de paiement associé à ton abonnement Mail Club « ${sub.formulaName} » (${sub.subscriptionNumber} · ${amountStr}/mois) nécessite une mise à jour (carte arrivée à expiration ou refusée par ta banque).\n\nPour conserver ton abonnement actif sans interruption :\n- Connecte-toi à ton Espace client : https://stickyandkawaii.eu/#mon-compte\n- Dans la rubrique « Mon abonnement Mail Club », clique sur le bouton « 💳 Modifier mon mode de paiement » pour enregistrer ta nouvelle carte en toute sécurité (3D Secure SumUp ou PayPal).\n\nPar sécurité bancaire, je n'ai jamais accès à tes numéros de carte et seul(e) toi peux valider ta nouvelle carte depuis ton espace.\n\nÀ très vite dans ta boîte aux lettres !\nSticky & Kawaii`;
+
+      const mailRes = await dispatchShopEmail({
+        to: sub.customerEmail,
+        subject,
+        text: bodyText,
+      });
+
+      res.json({
+        success: true,
+        sent: mailRes.sent,
+        provider: mailRes.provider,
+        error: mailRes.error,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/request-payment-update:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur lors de l'envoi de l'e-mail." });
+    }
+  });
+
+  app.post("/api/sumup/subscription/charge-renewal", async (req, res) => {
+    try {
+      const subscriptionId = String(req.body?.subscriptionId || "").trim();
+      let sub = req.body?.subscription;
+      if (!sub && subscriptionId) {
+        const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+        sub = allSubs.find((s: any) => s.id === subscriptionId);
+      }
+      if (!sub) {
+        return res.status(404).json({ success: false, error: "Abonnement introuvable." });
+      }
+      const result = await processSingleSubscriptionRenewal(sub, req.body?.simulatedOutcome);
+      res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/charge-renewal:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur renouvellement abonnement." });
+    }
+  });
+
+  app.post("/api/sumup/subscription/run-due", async (_req, res) => {
+    try {
+      const summary = await runDueSubscriptionRenewalsServer();
+      res.json({ success: true, ...summary });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/run-due:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur traitement échéances." });
+    }
+  });
+
+  app.post("/api/sumup/subscription/cancel", async (req, res) => {
+    try {
+      const m = resolveSumupMode();
+      const subscriptionId = String(req.body?.subscriptionId || "").trim();
+      const cancelMode = req.body?.cancelMode === "immediate" ? "immediate" : "period_end";
+      const cancelReason = String(req.body?.cancelReason || "").trim().slice(0, 400);
+
+      const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+      let target = req.body?.subscription || allSubs.find((s: any) => s.id === subscriptionId);
+      const sumupCustomerId = String(req.body?.sumupCustomerId || target?.sumupCustomerId || "").trim();
+      const sumupPaymentToken = String(req.body?.sumupPaymentToken || target?.sumupPaymentToken || "").trim();
+      const isTest = Boolean(req.body?.isTest || target?.isTest || sumupPaymentToken.startsWith("tok_test_"));
+
+      if (cancelMode === "immediate" && !isTest && m.activeApiKey && sumupCustomerId && sumupPaymentToken) {
+        await fetch(
+          `https://api.sumup.com/v0.1/customers/${encodeURIComponent(sumupCustomerId)}/payment-instruments/${encodeURIComponent(sumupPaymentToken)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${m.activeApiKey}` },
+          }
+        ).catch(() => {});
+      }
+
+      const now = Date.now();
+      let updatedSub = target;
+      if (target) {
+        updatedSub = {
+          ...target,
+          status: cancelMode === "immediate" ? "cancelled" : target.status,
+          cancelAtPeriodEnd: cancelMode === "period_end" ? true : false,
+          cancelledAt: cancelMode === "immediate" ? now : target.cancelledAt,
+          cancelReason: cancelReason || target.cancelReason,
+          updatedAt: now,
+        };
+        const idx = allSubs.findIndex((s: any) => s.id === updatedSub.id);
+        if (idx >= 0) allSubs[idx] = updatedSub;
+        else allSubs.unshift(updatedSub);
+        saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, allSubs);
+
+        if (cancelMode === "immediate") {
+          syncSubscriberAccessOnServer(updatedSub.customerEmail, updatedSub.customer?.fullName, false, allSubs);
+        }
+        await sendSubscriptionTemplatedEmailServer("subscription_cancelled", updatedSub).catch(() => {});
+      }
+
+      res.json({ success: true, subscription: updatedSub, cancelMode });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/cancel:", err);
+      res.status(500).json({ success: false, error: err.message || "Erreur résiliation." });
+    }
+  });
+
+  // Safe background scheduler: check due Mail Club renewals every 60 minutes
+  setInterval(() => {
+    runDueSubscriptionRenewalsServer().catch((err) =>
+      console.warn("Scheduled subscription renewal check warning:", err?.message || err)
+    );
+  }, 60 * 60 * 1000);
+
+  // =========================================================================
+  // PAYPAL REST v2 / ISOLATED SANDBOX INTEGRATION (ORDERS & MAIL CLUB)
+  // =========================================================================
+  function resolvePaypalMode() {
+    const rawFlag = (process.env.PAYPAL_TEST_MODE ?? "false").trim().toLowerCase();
+    const isExplicitSandbox = rawFlag === "true" || rawFlag === "1" || rawFlag === "sandbox";
+    const prodClientId = (process.env.PAYPAL_CLIENT_ID || "").trim();
+    const prodSecret = (process.env.PAYPAL_CLIENT_SECRET || "").trim();
+    const sandboxClientId = (process.env.PAYPAL_SANDBOX_CLIENT_ID || "").trim();
+    const sandboxSecret = (process.env.PAYPAL_SANDBOX_CLIENT_SECRET || "").trim();
+    const currency = (process.env.PAYPAL_CURRENCY || "EUR").trim().toUpperCase().slice(0, 3);
+
+    if (isExplicitSandbox) {
+      if (sandboxClientId && sandboxSecret) {
+        return {
+          mode: "paypal_sandbox_api",
+          testMode: true,
+          blocked: false,
+          safeTestGuaranteed: true,
+          isOfficialApi: true,
+          baseUrl: "https://api-m.sandbox.paypal.com",
+          activeClientId: sandboxClientId,
+          activeSecret: sandboxSecret,
+          hasRealCredentials: Boolean(prodClientId && prodSecret),
+          hasSandboxCredentials: true,
+          currency,
+        };
+      }
+    }
+
+    // Default to live production mode
+    const hasLive = Boolean(prodClientId && prodSecret);
+    return {
+      mode: "live",
+      testMode: false,
+      blocked: false,
+      safeTestGuaranteed: false,
+      isOfficialApi: hasLive,
+      baseUrl: "https://api-m.paypal.com",
+      activeClientId: hasLive ? prodClientId : "prod_paypal_client",
+      activeSecret: hasLive ? prodSecret : "prod_paypal_secret",
+      hasRealCredentials: hasLive,
+      hasSandboxCredentials: Boolean(sandboxClientId && sandboxSecret),
+      currency,
+    };
+  }
+
+  async function getPaypalAccessToken(m: ReturnType<typeof resolvePaypalMode>) {
+    const authStr = Buffer.from(`${m.activeClientId}:${m.activeSecret}`).toString("base64");
+    const r = await fetch(`${m.baseUrl}/v1/oauth2/token`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${authStr}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: "grant_type=client_credentials",
+    });
+    const d: any = await r.json().catch(() => ({}));
+    if (!r.ok || !d?.access_token) {
+      throw new Error(d?.error_description || d?.error || "Impossible d'authentifier le serveur auprès de PayPal.");
+    }
+    return String(d.access_token);
+  }
+
+  app.get("/api/paypal/status", (_req, res) => {
+    const m = resolvePaypalMode();
+    res.json({
+      configured: !m.blocked,
+      enabled: true,
+      mode: m.mode,
+      testMode: m.testMode,
+      blocked: m.blocked,
+      safeTestGuaranteed: m.safeTestGuaranteed,
+      isOfficialApi: m.isOfficialApi,
+      clientId: m.isOfficialApi ? m.activeClientId : "",
+      currency: m.currency,
+      hasRealCredentials: m.hasRealCredentials,
+      hasSandboxCredentials: m.hasSandboxCredentials,
+    });
+  });
+
+  app.post("/api/paypal/create-order", async (req, res) => {
+    try {
+      const m = resolvePaypalMode();
+      if (m.blocked) {
+        return res.status(503).json({
+          success: false,
+          code: "PAYPAL_MODE_BLOCKED",
+          error:
+            "PayPal est configuré en mode production mais PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET manquent.",
+        });
+      }
+
+      const body = req.body || {};
+      const amountCents = Number(body.amountCents);
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        return res.status(400).json({ success: false, error: "Montant invalide pour PayPal." });
+      }
+      const orderRef = String(body.orderNumber || `SK-${Date.now()}`).slice(0, 90);
+      const currency = String(body.currency || m.currency || "EUR").toUpperCase().slice(0, 3);
+
+      if (m.mode === "sandbox_simulator") {
+        const testOrderId = `pp_ord_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+        return res.json({
+          success: true,
+          paypalOrderId: testOrderId,
+          mode: "sandbox_simulator",
+          testMode: true,
+          safeTestGuaranteed: true,
+          isOfficialApi: false,
+          clientId: "",
+          currency,
+        });
+      }
+
+      const accessToken = await getPaypalAccessToken(m);
+      const valueStr = (amountCents / 100).toFixed(2);
+      const ppRes = await fetch(`${m.baseUrl}/v2/checkout/orders`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          intent: "CAPTURE",
+          purchase_units: [
+            {
+              reference_id: orderRef,
+              description: String(body.description || `Commande Sticky & Kawaii ${orderRef}`).slice(0, 127),
+              amount: {
+                currency_code: currency,
+                value: valueStr,
+              },
+            },
+          ],
+        }),
+      });
+      const ppData: any = await ppRes.json().catch(() => ({}));
+      if (!ppRes.ok || !ppData?.id) {
+        return res.status(ppRes.status || 502).json({
+          success: false,
+          error: ppData?.message || ppData?.details?.[0]?.description || "Impossible de créer l'ordre PayPal.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        paypalOrderId: ppData.id,
+        mode: m.mode,
+        testMode: m.testMode,
+        safeTestGuaranteed: m.safeTestGuaranteed,
+        isOfficialApi: true,
+        clientId: m.activeClientId,
+        currency,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/paypal/create-order:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erreur serveur PayPal." });
+    }
+  });
+
+  app.post("/api/paypal/capture-order", async (req, res) => {
+    try {
+      const m = resolvePaypalMode();
+      const paypalOrderId = String(req.body?.paypalOrderId || "").trim();
+      if (!paypalOrderId) {
+        return res.status(400).json({ success: false, error: "paypalOrderId manquant." });
+      }
+      const isSimulated = paypalOrderId.startsWith("pp_ord_test_");
+      const simulatedOutcome = String(req.body?.simulatedOutcome || "PAID").toUpperCase();
+
+      let captureId = "";
+      let payerEmail = "";
+      let isPaid = false;
+
+      if (isSimulated) {
+        if (!m.testMode) {
+          return res.status(403).json({ success: false, error: "Simulations PayPal désactivées en production." });
+        }
+        if (simulatedOutcome === "FAILED" || simulatedOutcome === "REFUSED") {
+          return res.json({
+            success: true,
+            paid: false,
+            status: "FAILED",
+            testMode: true,
+            message: "Paiement PayPal test simulé comme refusé.",
+          });
+        }
+        if (simulatedOutcome === "CANCELLED" || simulatedOutcome === "CANCELED") {
+          return res.json({
+            success: true,
+            paid: false,
+            status: "CANCELLED",
+            testMode: true,
+            message: "Paiement PayPal test annulé par le client.",
+          });
+        }
+        isPaid = true;
+        captureId = `pp_cap_test_${Date.now()}`;
+        payerEmail = String(req.body?.order?.customer?.email || "sandbox@paypal.test");
+      } else {
+        if (!m.activeClientId || !m.activeSecret) {
+          return res.status(503).json({ success: false, error: "Identifiants PayPal non configurés." });
+        }
+        const accessToken = await getPaypalAccessToken(m);
+        const capRes = await fetch(
+          `${m.baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+        const capData: any = await capRes.json().catch(() => ({}));
+        if (!capRes.ok) {
+          return res.status(capRes.status || 502).json({
+            success: false,
+            error: capData?.message || "Impossible de capturer le paiement PayPal.",
+          });
+        }
+        const status = String(capData?.status || "").toUpperCase();
+        isPaid = status === "COMPLETED";
+        if (!isPaid) {
+          return res.json({ success: true, paid: false, status: status || "PENDING", testMode: m.testMode });
+        }
+        const firstCapture = capData?.purchase_units?.[0]?.payments?.captures?.[0];
+        captureId = String(firstCapture?.id || "");
+        payerEmail = String(capData?.payer?.email_address || "");
+      }
+
+      const orderPayload = req.body?.order;
+      const now = Date.now();
+      let confirmedOrder: any = null;
+      if (orderPayload && typeof orderPayload === "object" && orderPayload.id) {
+        const isTestOrder = m.testMode || isSimulated;
+        confirmedOrder = {
+          ...orderPayload,
+          paymentProvider: "paypal",
+          paypalOrderId,
+          paypalCaptureId: captureId || undefined,
+          paypalPayerEmail: payerEmail || undefined,
+          invoiceNumber: orderPayload.invoiceNumber || `FAC-${orderPayload.orderNumber || orderPayload.id}`,
+          paymentStatus: "PAID",
+          fulfillmentStatus: "paid_to_prepare",
+          isTestOrder: Boolean(isTestOrder),
+          testModeType: isSimulated ? "sandbox_simulator" : isTestOrder ? "paypal_sandbox_api" : undefined,
+          paidAt: now,
+          updatedAt: now,
+        };
+
+        const existingOrders = loadSharedShopOrders();
+        if (!existingOrders.some((o) => o.id === confirmedOrder.id || o.paypalOrderId === paypalOrderId)) {
+          existingOrders.unshift(confirmedOrder);
+          saveSharedShopOrders(existingOrders);
+
+          if (!isTestOrder) {
+            const products = loadSharedShopProducts();
+            if (products.length > 0 && Array.isArray(confirmedOrder.items)) {
+              const updatedProducts = products.map((prod) => {
+                const orderedForProd = confirmedOrder.items.filter((it: any) => it.productId === prod.id);
+                if (orderedForProd.length === 0) return prod;
+                let nextProd = { ...prod };
+                orderedForProd.forEach((it: any) => {
+                  const qty = Math.max(1, Number(it.quantity || 1));
+                  if (it.variantId && Array.isArray(nextProd.variants)) {
+                    nextProd.variants = nextProd.variants.map((v: any) =>
+                      v.id === it.variantId ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) } : v
+                    );
+                    nextProd.stock = nextProd.variants.reduce((acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)), 0);
+                  } else {
+                    nextProd.stock = Math.max(0, Number(nextProd.stock || 0) - qty);
+                  }
+                });
+                nextProd.updatedAt = Date.now();
+                return nextProd;
+              });
+              saveSharedShopProducts(updatedProducts);
+            }
+          }
+
+          const savedSettings = loadSharedShopSettings();
+          const company = savedSettings?.companySettings || {};
+          const adminEmail = String(company.adminNotificationEmail || "stickyandkawaii@gmail.com").trim();
+          const prefix = isTestOrder ? "[TEST PAYPAL] " : "";
+          const totalFormatted = `${(confirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
+          const itemsListText = (confirmedOrder.items || [])
+            .map((it: any) => `- ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity} — ${(it.lineTotalCents / 100).toFixed(2).replace(".", ",")} €`)
+            .join("\n");
+          const replaceVars = (tpl: string) =>
+            tpl
+              .replace(/\{nom_client\}/g, confirmedOrder.customer?.fullName || "Client")
+              .replace(/\{email_client\}/g, confirmedOrder.customer?.email || "")
+              .replace(/\{numero_commande\}/g, confirmedOrder.orderNumber || confirmedOrder.id)
+              .replace(/\{montant_total\}/g, totalFormatted)
+              .replace(/\{liste_articles\}/g, itemsListText)
+              .replace(/\{mode_livraison\}/g, confirmedOrder.shippingLabel || "")
+              .replace(/\{adresse_livraison\}/g, `${confirmedOrder.customer?.addressLine1 || ""}, ${confirmedOrder.customer?.postalCode || ""} ${confirmedOrder.customer?.city || ""}`);
+
+          const customerTpl = company.emailTemplates?.order_confirmation_customer;
+          if (confirmedOrder.customer?.email && customerTpl?.enabled !== false) {
+            void dispatchShopEmail({
+              to: confirmedOrder.customer.email,
+              subject: `${prefix}${replaceVars(customerTpl?.subject || "Confirmation de ta commande {numero_commande} · Sticky & Kawaii")}`,
+              text: replaceVars(customerTpl?.body || `Coucou {nom_client} !\n\nMerci pour ta commande {numero_commande} réglée via PayPal (${totalFormatted}).\n\nArticles :\n{liste_articles}`),
+            }).catch(() => {});
+          }
+          const adminTpl = company.emailTemplates?.new_order_admin;
+          if (adminEmail && adminTpl?.enabled !== false) {
+            void dispatchShopEmail({
+              to: adminEmail,
+              subject: `${prefix}${replaceVars(adminTpl?.subject || "Nouvelle commande PayPal {numero_commande} ({montant_total}) · Sticky & Kawaii")}`,
+              text: replaceVars(adminTpl?.body || `Nouvelle commande PayPal reçue !\nNuméro : {numero_commande}\nClient : {nom_client} ({email_client})\nTotal : {montant_total}\n\nArticles :\n{liste_articles}`),
+            }).catch(() => {});
+          }
+        }
+      }
+
+      res.json({
+        success: true,
+        paid: true,
+        status: "PAID",
+        testMode: m.testMode || isSimulated,
+        paypalOrderId,
+        paypalCaptureId: captureId,
+        paypalPayerEmail: payerEmail,
+        confirmedOrder,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/paypal/capture-order:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erreur capture PayPal." });
+    }
+  });
+
+  app.post("/api/paypal/refund", async (req, res) => {
+    try {
+      const m = resolvePaypalMode();
+      const captureId = String(req.body?.captureId || "").trim();
+      const amountCents = Number(req.body?.amountCents || 0);
+      const currency = String(req.body?.currency || m.currency || "EUR").toUpperCase().slice(0, 3);
+      const isTestOrder = Boolean(req.body?.isTestOrder) || m.testMode || captureId.startsWith("pp_cap_test_");
+
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        return res.status(400).json({ success: false, error: "Montant de remboursement invalide." });
+      }
+      if (isTestOrder) {
+        return res.json({
+          success: true,
+          simulated: true,
+          refundId: `pp_ref_test_${Date.now()}`,
+          amountCents,
+          message: "Remboursement PayPal simulé avec succès (mode test).",
+        });
+      }
+      if (!captureId || !m.activeClientId || !m.activeSecret) {
+        return res.status(400).json({ success: false, error: "Capture PayPal ou identifiants API manquants." });
+      }
+      const accessToken = await getPaypalAccessToken(m);
+      const ppRes = await fetch(`${m.baseUrl}/v2/payments/captures/${encodeURIComponent(captureId)}/refund`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: { value: (amountCents / 100).toFixed(2), currency_code: currency },
+          note_to_payer: String(req.body?.reason || "Remboursement Sticky & Kawaii").slice(0, 255),
+        }),
+      });
+      const ppData: any = await ppRes.json().catch(() => ({}));
+      if (!ppRes.ok) {
+        return res.status(ppRes.status || 502).json({
+          success: false,
+          error: ppData?.message || "PayPal a refusé le remboursement.",
+        });
+      }
+      res.json({
+        success: true,
+        simulated: false,
+        refundId: ppData?.id || `pp_ref_live_${Date.now()}`,
+        amountCents,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/paypal/refund:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erreur serveur remboursement PayPal." });
+    }
+  });
+
+  app.post("/api/paypal/subscription/setup", async (req, res) => {
+    try {
+      const m = resolvePaypalMode();
+      if (m.blocked) {
+        return res.status(503).json({
+          success: false,
+          error: "PayPal en production nécessite PAYPAL_CLIENT_ID et PAYPAL_CLIENT_SECRET.",
+        });
+      }
+      const body = req.body || {};
+      const amountCents = Number(body.amountCents);
+      const customer = body.customer || {};
+      const email = String(customer.email || "").trim().toLowerCase();
+      if (!Number.isFinite(amountCents) || amountCents <= 0 || !email.includes("@")) {
+        return res.status(400).json({ success: false, error: "Montant ou e-mail client invalide." });
+      }
+      const subscriptionNumber = String(body.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+      const currency = String(body.currency || m.currency || "EUR").toUpperCase().slice(0, 3);
+
+      if (m.mode === "sandbox_simulator") {
+        const testOrderId = `pp_sub_test_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+        return res.json({
+          success: true,
+          mode: "sandbox_simulator",
+          testMode: true,
+          safeTestGuaranteed: true,
+          isOfficialApi: false,
+          clientId: "",
+          paypalOrderId: testOrderId,
+          subscriptionNumber,
+          currency,
+        });
+      }
+
+      const accessToken = await getPaypalAccessToken(m);
+      const ppRes = await fetch(`${m.baseUrl}/v2/checkout/orders`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          intent: "CAPTURE",
+          purchase_units: [
+            {
+              reference_id: subscriptionNumber,
+              description: String(body.description || `Mail Club Sticky — ${body.formulaName || ""}`).slice(0, 127),
+              amount: {
+                currency_code: currency,
+                value: (amountCents / 100).toFixed(2),
+              },
+            },
+          ],
+        }),
+      });
+      const ppData: any = await ppRes.json().catch(() => ({}));
+      if (!ppRes.ok || !ppData?.id) {
+        return res.status(ppRes.status || 502).json({
+          success: false,
+          error: ppData?.message || "Impossible d'initialiser le paiement PayPal pour le Mail Club.",
+        });
+      }
+
+      res.json({
+        success: true,
+        mode: m.mode,
+        testMode: m.testMode,
+        safeTestGuaranteed: m.safeTestGuaranteed,
+        isOfficialApi: true,
+        clientId: m.activeClientId,
+        paypalOrderId: ppData.id,
+        subscriptionNumber,
+        currency,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/paypal/subscription/setup:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erreur setup PayPal Mail Club." });
+    }
+  });
+
+  app.post("/api/paypal/subscription/verify", async (req, res) => {
+    try {
+      const m = resolvePaypalMode();
+      const paypalOrderId = String(req.body?.paypalOrderId || "").trim();
+      const simulatedOutcome = String(req.body?.simulatedOutcome || "PAID").toUpperCase();
+      const draftSub = req.body?.subscription;
+
+      if (!paypalOrderId) {
+        return res.status(400).json({ success: false, error: "paypalOrderId manquant." });
+      }
+      const isSimulated = paypalOrderId.startsWith("pp_sub_test_");
+      let captureId = "";
+      let payerEmail = "";
+
+      if (isSimulated) {
+        if (!m.testMode) {
+          return res.status(403).json({ success: false, error: "Simulations PayPal désactivées hors mode test." });
+        }
+        if (simulatedOutcome === "FAILED" || simulatedOutcome === "CANCELLED") {
+          return res.json({
+            success: true,
+            paid: false,
+            status: simulatedOutcome,
+            testMode: true,
+            message:
+              simulatedOutcome === "FAILED"
+                ? "Paiement PayPal test simulé comme refusé."
+                : "Paiement PayPal test annulé.",
+          });
+        }
+        captureId = `pp_cap_sub_test_${Date.now()}`;
+        payerEmail = String(draftSub?.customerEmail || "sandbox@paypal.test");
+      } else {
+        if (!m.activeClientId || !m.activeSecret) {
+          return res.status(503).json({ success: false, error: "Identifiants PayPal manquants." });
+        }
+        const accessToken = await getPaypalAccessToken(m);
+        const capRes = await fetch(
+          `${m.baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+        const capData: any = await capRes.json().catch(() => ({}));
+        if (!capRes.ok) {
+          return res.status(capRes.status || 502).json({
+            success: false,
+            error: capData?.message || "Erreur capture PayPal.",
+          });
+        }
+        if (String(capData?.status || "").toUpperCase() !== "COMPLETED") {
+          return res.json({ success: true, paid: false, status: capData?.status || "PENDING", testMode: m.testMode });
+        }
+        captureId = String(capData?.purchase_units?.[0]?.payments?.captures?.[0]?.id || "");
+        payerEmail = String(capData?.payer?.email_address || draftSub?.customerEmail || "");
+      }
+
+      const now = Date.now();
+      let confirmedSubscription: any = null;
+      if (draftSub && typeof draftSub === "object" && draftSub.id) {
+        const isFixedOneTime =
+          draftSub.interval === "one_time" ||
+          draftSub.planType === "fixed_1_month" ||
+          draftSub.planType === "fixed_3_months";
+        const durationM = Number(draftSub.durationMonths || (draftSub.planType === "fixed_3_months" ? 3 : 1));
+        const initEvent = {
+          id: `evt_init_${now}`,
+          type: "initial",
+          status: "PAID",
+          amountCents: Number(draftSub.amountCents || 0),
+          paymentProvider: "paypal",
+          paypalOrderId,
+          paypalCaptureId: captureId || undefined,
+          invoiceNumber: `FAC-${draftSub.subscriptionNumber || draftSub.id}-01`,
+          isTest: Boolean(m.testMode || isSimulated),
+          at: now,
+        };
+        const nextEndMs = isFixedOneTime
+          ? new Date(new Date(now).getFullYear(), new Date(now).getMonth() + 1 + durationM, 1).getTime()
+          : addOneMonthMs(now);
+
+        confirmedSubscription = {
+          ...draftSub,
+          paymentProvider: "paypal",
+          paypalOrderId,
+          paypalCaptureId: captureId || undefined,
+          paypalPayerEmail: payerEmail || draftSub.customerEmail,
+          status: "active",
+          cancelAtPeriodEnd: isFixedOneTime ? true : Boolean(draftSub.cancelAtPeriodEnd),
+          isTest: Boolean(m.testMode || isSimulated),
+          startedAt: now,
+          currentPeriodStartAt: now,
+          lastChargedAt: now,
+          nextBillingAt: Number(draftSub.nextBillingAt || nextEndMs),
+          failedAttempts: 0,
+          billingHistory: [initEvent],
+          updatedAt: now,
+        };
+
+        const existingSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+        if (!existingSubs.some((s: any) => s.id === confirmedSubscription.id || s.paypalOrderId === paypalOrderId)) {
+          existingSubs.unshift(confirmedSubscription);
+          saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, existingSubs);
+          syncSubscriberAccessOnServer(
+            confirmedSubscription.customerEmail,
+            confirmedSubscription.customer?.fullName,
+            true,
+            existingSubs
+          );
+          void sendSubscriptionTemplatedEmailServer("subscription_confirmed", confirmedSubscription).catch((mailErr) => {
+            console.warn("PayPal subscription confirmation email async error:", mailErr);
+          });
+        }
+      }
+
+      res.json({
+        success: true,
+        paid: true,
+        status: "PAID",
+        isTest: Boolean(m.testMode || isSimulated),
+        paypalOrderId,
+        paypalCaptureId: captureId,
+        paypalPayerEmail: payerEmail,
+        confirmedSubscription,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/paypal/subscription/verify:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erreur activation PayPal." });
+    }
+  });
+
   function extractSumupProductsFromHtml(html: string, sourceUrl: string) {
     const found: any[] = [];
     const seenNames = new Set<string>();
@@ -3335,21 +7171,155 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    const vitePromise = import("vite").then(({ createServer }) =>
-      createServer({
-        server: { middlewareMode: true, hmr: false, watch: null },
-        appType: "spa",
+  // =========================================================================
+  // GOOGLE ANALYTICS 4 DATA API (TODAY UNIQUE VISITORS VIA SERVICE ACCOUNT)
+  // =========================================================================
+  const createGa4ServiceAccountAccessToken = async (
+    clientEmail: string,
+    privateKeyRaw: string
+  ): Promise<string> => {
+    const privateKey = privateKeyRaw.replace(/\\n/g, "\n");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const headerB64 = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
+    const claimB64 = Buffer.from(
+      JSON.stringify({
+        iss: clientEmail,
+        scope: "https://www.googleapis.com/auth/analytics.readonly",
+        aud: "https://oauth2.googleapis.com/token",
+        exp: nowSec + 3600,
+        iat: nowSec,
       })
-    );
-    app.use(async (req, res, next) => {
-      try {
-        const vite = await vitePromise;
-        vite.middlewares(req, res, next);
-      } catch (err) {
-        next(err);
-      }
+    ).toString("base64url");
+    const unsigned = `${headerB64}.${claimB64}`;
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(unsigned);
+    signer.end();
+    const signatureB64 = signer.sign(privateKey).toString("base64url");
+    const assertion = `${unsigned}.${signatureB64}`;
+
+    const tokenResp = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }).toString(),
     });
+    const tokenData: any = await tokenResp.json().catch(() => ({}));
+    if (!tokenResp.ok || !tokenData?.access_token) {
+      throw new Error(tokenData?.error_description || tokenData?.error || "Jeton Google OAuth impossible à obtenir.");
+    }
+    return String(tokenData.access_token);
+  };
+
+  app.post("/api/ga4/today-visitors", async (req, res) => {
+    try {
+      const rawPropId = String(req.body?.propertyId || process.env.GA4_PROPERTY_ID || "")
+        .trim()
+        .replace(/^properties\//i, "")
+        .replace(/[^\d]/g, "");
+
+      if (!/^\d{4,15}$/.test(rawPropId)) {
+        return res.status(400).json({
+          success: false,
+          needsConnection: true,
+          error: "ID de propriété GA4 numérique invalide ou manquant.",
+        });
+      }
+
+      const clientEmail = String(
+        process.env.GA4_CLIENT_EMAIL || process.env.FIREBASE_CLIENT_EMAIL || ""
+      ).trim();
+      const privateKey = String(
+        process.env.GA4_PRIVATE_KEY || process.env.FIREBASE_PRIVATE_KEY || ""
+      ).trim();
+
+      if (!clientEmail || !privateKey) {
+        return res.status(200).json({
+          success: false,
+          needsConnection: true,
+          error: "Connecte ton compte Google Analytics dans Statistiques (ou configure GA4_CLIENT_EMAIL / GA4_PRIVATE_KEY).",
+        });
+      }
+
+      const accessToken = await createGa4ServiceAccountAccessToken(clientEmail, privateKey);
+      const reportResp = await fetch(
+        `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:runReport`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            dateRanges: [{ startDate: "today", endDate: "today" }],
+            metrics: [
+              { name: "totalUsers" },
+              { name: "activeUsers" },
+              { name: "screenPageViews" },
+            ],
+          }),
+        }
+      );
+
+      const reportData: any = await reportResp.json().catch(() => ({}));
+      if (!reportResp.ok) {
+        return res.status(200).json({
+          success: false,
+          needsConnection: true,
+          error:
+            reportData?.error?.message ||
+            "Accès GA4 refusé au compte de service. Connecte Google Analytics manuellement dans Statistiques.",
+        });
+      }
+
+      const rowVals = Array.isArray(reportData?.rows) && reportData.rows[0]?.metricValues
+        ? reportData.rows[0].metricValues
+        : Array.isArray(reportData?.totals) && reportData.totals[0]?.metricValues
+        ? reportData.totals[0].metricValues
+        : [];
+
+      const totalUsers = Number(rowVals[0]?.value || 0);
+      const activeUsers = Number(rowVals[1]?.value || 0);
+      const screenPageViews = Number(rowVals[2]?.value || 0);
+
+      res.json({
+        success: true,
+        propertyId: rawPropId,
+        totalUsers: Number.isFinite(totalUsers) ? totalUsers : 0,
+        activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
+        screenPageViews: Number.isFinite(screenPageViews) ? screenPageViews : 0,
+      });
+    } catch (err: any) {
+      res.status(200).json({
+        success: false,
+        needsConnection: true,
+        error: err?.message || "Erreur lors de l'interrogation Google Analytics.",
+      });
+    }
+  });
+
+  let viteServer: any = null;
+  if (process.env.NODE_ENV !== "production") {
+    const { createServer } = await import("vite");
+    viteServer = await createServer({
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: {
+          ignored: [
+            "**/data/**",
+            "**/dist/**",
+            "**/backups/**",
+            "**/uploaded_rewards/**",
+            "**/.aistudio/**",
+            "**/shared_*.json",
+          ],
+        },
+      },
+      appType: "spa",
+    });
+    app.use(viteServer.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, {
@@ -3373,8 +7343,27 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Serveur GameCraft Studio en écoute sur http://localhost:${PORT}`);
+  });
+
+  const gracefulShutdown = async () => {
+    try {
+      if (viteServer && typeof viteServer.close === "function") {
+        await viteServer.close();
+      }
+    } catch {}
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.once("SIGTERM", () => {
+    void gracefulShutdown();
+  });
+  process.once("SIGINT", () => {
+    void gracefulShutdown();
   });
 }
 
