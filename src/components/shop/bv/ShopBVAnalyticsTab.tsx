@@ -29,8 +29,10 @@ import { getParisDateKey } from '../../../utils/shopAnalytics';
 import { getEffectiveProductStock } from '../../../data/defaultShopSettings';
 import { isValidGaMeasurementId, normalizeGaMeasurementId } from '../../../utils/googleAnalyticsTag';
 import {
+  Ga4PeriodStatsResult,
   Ga4TodayVisitorsResult,
   connectGoogleAnalyticsOAuthPopup,
+  fetchGa4PeriodStats,
   fetchGa4TodayVisitors,
   isValidGaPropertyId,
   normalizeGaPropertyId,
@@ -168,13 +170,20 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
   );
   const [savingGa, setSavingGa] = useState(false);
   const [ga4Report, setGa4Report] = useState<Ga4TodayVisitorsResult | null>(null);
+  const [ga4PeriodStats, setGa4PeriodStats] = useState<Ga4PeriodStatsResult | null>(null);
   const [ga4Busy, setGa4Busy] = useState(false);
 
   const normalizedSavedGaId = normalizeGaMeasurementId(savedGa?.measurementId);
   const normalizedSavedPropId = normalizeGaPropertyId(savedGa?.propertyId);
   const hasActiveGa = isValidGaMeasurementId(normalizedSavedGaId);
   const hasValidPropId = isValidGaPropertyId(normalizedSavedPropId);
-  const gaHandlesVisitors = hasActiveGa && (savedGa?.disableLocalTracking ?? true);
+
+  const range = useMemo(
+    () => resolvePeriodRange(preset, customStart, customEnd),
+    [preset, customStart, customEnd]
+  );
+  const startDateKey = useMemo(() => getParisDateKey(range.startMs), [range.startMs]);
+  const endDateKey = useMemo(() => getParisDateKey(range.endMs), [range.endMs]);
 
   useEffect(() => {
     setGaIdDraft(savedGa?.measurementId || '');
@@ -186,18 +195,24 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
   useEffect(() => {
     if (!hasValidPropId) {
       setGa4Report(null);
+      setGa4PeriodStats(null);
       return;
     }
     let cancelled = false;
-    fetchGa4TodayVisitors(normalizedSavedPropId)
+    fetchGa4TodayVisitors(normalizedSavedPropId, false, normalizedSavedGaId)
       .then((res) => {
         if (!cancelled) setGa4Report(res);
+      })
+      .catch(() => {});
+    fetchGa4PeriodStats(normalizedSavedPropId, startDateKey, endDateKey, false, normalizedSavedGaId)
+      .then((res) => {
+        if (!cancelled) setGa4PeriodStats(res);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [hasValidPropId, normalizedSavedPropId]);
+  }, [hasValidPropId, normalizedSavedPropId, normalizedSavedGaId, startDateKey, endDateKey]);
 
   const handleSaveGoogleAnalytics = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,8 +241,12 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
         updatedAt: Date.now(),
       });
       if (cleanedProp && isValidGaPropertyId(cleanedProp)) {
-        const rep = await fetchGa4TodayVisitors(cleanedProp, true);
+        const [rep, periodRep] = await Promise.all([
+          fetchGa4TodayVisitors(cleanedProp, true, cleaned),
+          fetchGa4PeriodStats(cleanedProp, startDateKey, endDateKey, true, cleaned),
+        ]);
         setGa4Report(rep);
+        setGa4PeriodStats(periodRep);
         notifyGa4MetricsUpdated();
       }
       showToast?.(
@@ -242,6 +261,7 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
 
   const handleConnectGoogleAnalytics = async () => {
     const targetPropId = normalizeGaPropertyId(gaPropertyIdDraft || normalizedSavedPropId);
+    const targetMeasId = normalizeGaMeasurementId(gaIdDraft || normalizedSavedGaId);
     if (!isValidGaPropertyId(targetPropId)) {
       showToast?.('Renseigne d’abord ton ID de propriété GA4 (chiffres, ex : 412345678 dans GA4 > Admin > Paramètres de la propriété).');
       return;
@@ -253,26 +273,45 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
         if (authRes.error) showToast?.(authRes.error);
         return;
       }
-      if (settings && onSaveSettings && targetPropId !== normalizedSavedPropId) {
+      const [rep, periodRep] = await Promise.all([
+        fetchGa4TodayVisitors(targetPropId, true, targetMeasId),
+        fetchGa4PeriodStats(targetPropId, startDateKey, endDateKey, true, targetMeasId),
+      ]);
+      const effectivePropId =
+        periodRep.discoveredPropertyId || rep.discoveredPropertyId || targetPropId;
+
+      if (settings && onSaveSettings && effectivePropId !== normalizedSavedPropId) {
+        setGaPropertyIdDraft(effectivePropId);
         await onSaveSettings({
           ...settings,
           googleAnalytics: {
             ...settings.googleAnalytics,
-            measurementId: normalizeGaMeasurementId(gaIdDraft) || settings.googleAnalytics?.measurementId,
-            propertyId: targetPropId,
-            propertyLabel: gaLabelDraft.trim().slice(0, 80) || settings.googleAnalytics?.propertyLabel,
+            measurementId: targetMeasId || settings.googleAnalytics?.measurementId,
+            propertyId: effectivePropId,
+            propertyLabel:
+              gaLabelDraft.trim().slice(0, 80) ||
+              periodRep.discoveredPropertyName ||
+              rep.discoveredPropertyName ||
+              settings.googleAnalytics?.propertyLabel,
             updatedAt: Date.now(),
           },
           updatedAt: Date.now(),
         });
       }
-      const rep = await fetchGa4TodayVisitors(targetPropId, true);
       setGa4Report(rep);
+      setGa4PeriodStats(periodRep);
       notifyGa4MetricsUpdated();
-      if (rep.ok) {
-        showToast?.(`Google Analytics connecté : ${rep.totalUsers} visiteur(s) unique(s) aujourd’hui !`);
+      if (periodRep.ok || rep.ok) {
+        const discoveredId = periodRep.discoveredPropertyId || rep.discoveredPropertyId;
+        showToast?.(
+          discoveredId
+            ? `Propriété GA4 n°${discoveredId} détectée : statistiques chargées en direct !`
+            : `Google Analytics connecté : ${periodRep.ok ? periodRep.visitors : rep.totalUsers} visiteur(s) sur la période !`
+        );
       } else {
-        showToast?.(rep.error || 'Impossible de lire cette propriété GA4 avec ce compte Google.');
+        showToast?.(
+          periodRep.error || rep.error || 'Impossible de lire cette propriété GA4 avec ce compte Google.'
+        );
       }
     } finally {
       setGa4Busy(false);
@@ -281,26 +320,26 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
 
   const handleRefreshGa4Now = async () => {
     const targetPropId = normalizeGaPropertyId(gaPropertyIdDraft || normalizedSavedPropId);
+    const targetMeasId = normalizeGaMeasurementId(gaIdDraft || normalizedSavedGaId);
     if (!isValidGaPropertyId(targetPropId)) return;
     setGa4Busy(true);
     try {
-      const rep = await fetchGa4TodayVisitors(targetPropId, true);
+      const [rep, periodRep] = await Promise.all([
+        fetchGa4TodayVisitors(targetPropId, true, targetMeasId),
+        fetchGa4PeriodStats(targetPropId, startDateKey, endDateKey, true, targetMeasId),
+      ]);
       setGa4Report(rep);
+      setGa4PeriodStats(periodRep);
       notifyGa4MetricsUpdated();
-      if (rep.ok) {
-        showToast?.(`GA4 actualisé : ${rep.totalUsers} visiteur(s) unique(s) aujourd’hui.`);
-      } else if (rep.error) {
-        showToast?.(rep.error);
+      if (periodRep.ok || rep.ok) {
+        showToast?.(`Statistiques GA4 actualisées (${range.label}).`);
+      } else if (periodRep.error || rep.error) {
+        showToast?.(periodRep.error || rep.error || 'Erreur GA4');
       }
     } finally {
       setGa4Busy(false);
     }
   };
-
-  const range = useMemo(
-    () => resolvePeriodRange(preset, customStart, customEnd),
-    [preset, customStart, customEnd]
-  );
 
   const inRange = (ts: number, start: number, end: number) => ts >= start && ts <= end;
 
@@ -425,6 +464,30 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
     };
   }, [analyticsDaily, orders, carts, range]);
 
+  const ga4Live = Boolean(ga4PeriodStats?.ok);
+  const displayMetrics = useMemo(() => {
+    if (!ga4PeriodStats?.ok) return currentMetrics;
+    const visitors = ga4PeriodStats.visitors;
+    const conversionRate = visitors > 0 ? (currentMetrics.ordersCount / visitors) * 100 : 0;
+    return {
+      ...currentMetrics,
+      visitors,
+      sessions: ga4PeriodStats.sessions,
+      pageViews: ga4PeriodStats.pageViews,
+      avgDurationSec: ga4PeriodStats.avgDurationSec,
+      bounceRate: ga4PeriodStats.bounceRate,
+      engagedRate: ga4PeriodStats.engagedRate,
+      conversionRate,
+      byDate: ga4PeriodStats.byDate,
+      sources: ga4PeriodStats.sources,
+      devices: ga4PeriodStats.devices,
+      browserMap: ga4PeriodStats.browserMap,
+      pageCounts: ga4PeriodStats.pageCounts,
+    };
+  }, [currentMetrics, ga4PeriodStats]);
+
+  const activeGa4Error = ga4PeriodStats && !ga4PeriodStats.ok ? ga4PeriodStats : ga4Report && !ga4Report.ok ? ga4Report : null;
+
   const deltaBadge = (cur: number, prev: number) => {
     if (!comparePrev || prev <= 0) return null;
     const pct = Math.round(((cur - prev) / prev) * 100);
@@ -451,7 +514,7 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
         cur.cents += o.totalCents || 0;
         dayRev.set(k, cur);
       });
-    const rows = currentMetrics.byDate.map((d) => {
+    const rows = displayMetrics.byDate.map((d) => {
       const dr = dayRev.get(d.date) || { count: 0, cents: 0 };
       return [
         d.date,
@@ -499,7 +562,7 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
     );
   };
 
-  const maxDailyVisitors = Math.max(1, ...currentMetrics.byDate.map((d) => d.uniqueVisitors || 0));
+  const maxDailyVisitors = Math.max(1, ...displayMetrics.byDate.map((d) => d.uniqueVisitors || 0));
 
   return (
     <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 space-y-5 shadow-2xs">
@@ -753,142 +816,277 @@ export const ShopBVAnalyticsTab: React.FC<ShopBVAnalyticsTabProps> = ({
             </div>
           </div>
 
-          {hasValidPropId && ga4Report && !ga4Report.ok && ga4Report.error && (
-            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-              {ga4Report.error}
-            </p>
+          {hasValidPropId && activeGa4Error && activeGa4Error.error && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs border space-y-2 ${
+                activeGa4Error.errorCode === 'NOT_CONFIGURED'
+                  ? 'bg-[#FAF7F2] border-[#E5DDD0] text-[#37322D]'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="leading-relaxed flex-1 min-w-[220px]">{activeGa4Error.error}</p>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {activeGa4Error.activationUrl && (
+                    <a
+                      href={activeGa4Error.activationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17352B] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <span>Activer Google Analytics Data API</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={ga4Busy}
+                    onClick={() => void handleConnectGoogleAnalytics()}
+                    className="px-3 py-1.5 rounded-lg border border-[#21463A] bg-white hover:bg-[#EEF6F3] text-[#21463A] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>{ga4Busy ? 'Connexion…' : 'Connecter Google GA4'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <details className="text-[11px] text-[#5C534A] pt-1 border-t border-[#E5DDD0]/80">
+                <summary className="cursor-pointer font-semibold text-[#37322D] hover:text-[#21463A]">
+                  Mode automatique permanent (optionnel · sans cliquer sur « Connecter »)
+                </summary>
+                <p className="mt-1.5 leading-relaxed">
+                  La connexion 1 clic ci-dessus affiche toutes tes stats Google Analytics ici pour ta session. Pour un chargement 100 % automatique à chaque ouverture (y compris sur stickyandkawaii.eu), ajoute un compte de service Google Cloud en lecteur sur ta propriété GA4 n°{normalizedSavedPropId} puis renseigne les secrets{' '}
+                  <code className="px-1 py-0.5 rounded bg-white border border-[#E5DDD0] text-[#1E1B18]">GA4_PROPERTY_ID</code>,{' '}
+                  <code className="px-1 py-0.5 rounded bg-white border border-[#E5DDD0] text-[#1E1B18]">GA4_CLIENT_EMAIL</code> et{' '}
+                  <code className="px-1 py-0.5 rounded bg-white border border-[#E5DDD0] text-[#1E1B18]">GA4_PRIVATE_KEY</code> dans Cloudflare Workers / <code className="px-1 py-0.5 rounded bg-white border border-[#E5DDD0] text-[#1E1B18]">.env</code>.
+                </p>
+              </details>
+            </div>
           )}
         </form>
       )}
 
       {/* SUBVIEW: OVERVIEW */}
       {subView === 'overview' && (
-        <div className="pt-5 border-t border-[#E5DDD0] space-y-4">
-          {gaHandlesVisitors ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4">
-              <div className="space-y-1">
-                <h3 className="font-editorial text-base font-bold text-[#1E1B18]">
-                  Fréquentation gérée par Google Analytics 4 ({normalizedSavedGaId})
-                </h3>
-                <p className="text-xs text-[#5C534A] leading-relaxed">
-                  {savedGa?.propertyLabel ? `Compte repère : ${savedGa.propertyLabel} · ` : ''}
-                  {ga4Report?.ok
-                    ? `${ga4Report.totalUsers} visiteur(s) unique(s) relevé(s) aujourd’hui (${ga4Report.activeUsers} actif(s), ${ga4Report.screenPageViews} pages vues).`
-                    : 'Les visites, sources et pages vues sont envoyées directement à Google Analytics pour garder ton site rapide et léger.'}
+        <div className="pt-5 border-t border-[#E5DDD0] space-y-5">
+          {/* Primary KPI Row (GA4 Traffic + Real Store Sales) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[#5C534A]">Visiteurs uniques</span>
+                {ga4Live ? (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#EEF6F3] text-[#21463A]">
+                    GA4
+                  </span>
+                ) : (
+                  deltaBadge(displayMetrics.visitors, displayMetrics.prevVisitors)
+                )}
+              </div>
+              <strong className="text-xl font-bold text-[#1E1B18] tabular-nums mt-1 block">
+                {displayMetrics.visitors}
+              </strong>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[#5C534A]">Sessions</span>
+                {ga4Live && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#EEF6F3] text-[#21463A]">
+                    GA4
+                  </span>
+                )}
+              </div>
+              <strong className="text-xl font-bold text-[#1E1B18] tabular-nums mt-1 block">
+                {displayMetrics.sessions}
+              </strong>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[#5C534A]">Pages vues</span>
+                {ga4Live && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#EEF6F3] text-[#21463A]">
+                    GA4
+                  </span>
+                )}
+              </div>
+              <strong className="text-xl font-bold text-[#1E1B18] tabular-nums mt-1 block">
+                {displayMetrics.pageViews}
+              </strong>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[#5C534A]">Commandes</span>
+                {deltaBadge(displayMetrics.ordersCount, displayMetrics.prevOrdersCount)}
+              </div>
+              <strong className="text-xl font-bold text-[#1E1B18] tabular-nums mt-1 block">
+                {displayMetrics.ordersCount}
+              </strong>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[#5C534A]">CA réel</span>
+                {deltaBadge(displayMetrics.revenueCents, displayMetrics.prevRevenueCents)}
+              </div>
+              <strong className="text-xl font-bold text-[#C83E4D] tabular-nums mt-1 block">
+                {formatPriceCents(displayMetrics.revenueCents, currency)}
+              </strong>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-3.5">
+              <span className="text-[#5C534A] block">Conversion</span>
+              <strong className="text-xl font-bold text-[#21463A] tabular-nums mt-1 block">
+                {displayMetrics.conversionRate.toFixed(1)}%
+              </strong>
+            </div>
+          </div>
+
+          {/* Daily Evolution Chart (powered live by Google Analytics 4 when connected) */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-editorial text-base font-bold text-[#1E1B18]">
+                Évolution quotidienne (Visiteurs &amp; Pages vues)
+              </h3>
+              {ga4Live ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF6F3] border border-[#C5DDD4] text-[11px] font-semibold text-[#21463A]">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Données Google Analytics 4 en direct ({range.label})</span>
+                </span>
+              ) : hasValidPropId ? (
+                <button
+                  type="button"
+                  disabled={ga4Busy}
+                  onClick={() => void handleConnectGoogleAnalytics()}
+                  className="px-3 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17352B] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{ga4Busy ? 'Connexion…' : 'Charger mes courbes Google Analytics ici'}</span>
+                </button>
+              ) : null}
+            </div>
+
+            {displayMetrics.byDate.length === 0 ? (
+              <div className="text-xs text-[#5C534A] py-6 px-4 text-center bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] space-y-2">
+                <p>
+                  {ga4Live
+                    ? 'Aucune visite relevée par Google Analytics sur cette période.'
+                    : hasValidPropId
+                    ? 'Connecte ton compte Google GA4 pour afficher ici la courbe quotidienne de tes visiteurs.'
+                    : 'Aucune visite consentante enregistrée sur cette période.'}
                 </p>
               </div>
-              <a
-                href="https://analytics.google.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#17352B] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-              >
-                <span>Consulter mes rapports GA4</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <h3 className="font-editorial text-base font-bold text-[#1E1B18]">
-                Évolution quotidienne (Visiteurs &amp; Sessions)
-              </h3>
-              {currentMetrics.byDate.length === 0 ? (
-                <p className="text-xs text-[#5C534A] py-4 text-center bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0]">
-                  Aucune visite consentante enregistrée sur cette période.
-                </p>
-              ) : (
-                <div className="flex items-end gap-1.5 h-44 pt-4 overflow-x-auto">
-                  {currentMetrics.byDate.map((d) => {
-                    const hPct = Math.max(4, Math.round(((d.uniqueVisitors || 0) / maxDailyVisitors) * 100));
-                    return (
+            ) : (
+              <div className="flex items-end gap-1.5 h-48 pt-4 px-2 pb-1 bg-[#FAF7F2]/60 rounded-2xl border border-[#E5DDD0] overflow-x-auto">
+                {displayMetrics.byDate.map((d) => {
+                  const hPct = Math.max(5, Math.round(((d.uniqueVisitors || 0) / maxDailyVisitors) * 100));
+                  return (
+                    <div
+                      key={d.date}
+                      title={`${d.date} : ${d.uniqueVisitors || 0} visiteur(s), ${d.sessions || 0} session(s), ${d.pageViews || 0} page(s) vue(s)`}
+                      className="flex-1 min-w-[22px] flex flex-col items-center gap-1 h-full justify-end"
+                    >
+                      <span className="text-[10px] font-bold text-[#1E1B18] tabular-nums">
+                        {d.uniqueVisitors || 0}
+                      </span>
                       <div
-                        key={d.date}
-                        title={`${d.date} : ${d.uniqueVisitors || 0} visiteur(s), ${d.pageViews || 0} pages vues`}
-                        className="flex-1 min-w-[18px] flex flex-col items-center gap-1 h-full justify-end"
-                      >
-                        <span className="text-[10px] font-bold text-[#1E1B18] tabular-nums">
-                          {d.uniqueVisitors || 0}
-                        </span>
-                        <div
-                          className="w-full max-w-[28px] bg-[#C83E4D] rounded-t-md transition-all"
-                          style={{ height: `${hPct}%` }}
-                        />
-                        <span className="text-[9px] text-[#8E8478] font-postal-mono">{d.date.slice(5)}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+                        className="w-full max-w-[30px] bg-[#C83E4D] rounded-t-md transition-all"
+                        style={{ height: `${hPct}%` }}
+                      />
+                      <span className="text-[9px] text-[#8E8478] font-postal-mono">{d.date.slice(5)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* SUBVIEW: TRAFFIC */}
       {subView === 'traffic' && (
         <div className="pt-5 border-t border-[#E5DDD0] space-y-5">
-          {gaHandlesVisitors && (
-            <div className="bg-[#EEF6F3] border border-[#C5DDD4] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-[#21463A] leading-relaxed">
-                Les statistiques visiteurs sont collectées directement sur <strong>Google Analytics ({normalizedSavedGaId})</strong> afin d’éviter toute écriture locale sur la boutique.
-              </p>
-              <a
-                href="https://analytics.google.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-[#21463A] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+          {ga4Live ? (
+            <div className="bg-[#EEF6F3] border border-[#C5DDD4] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#21463A]">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  Données Google Analytics 4 en direct ({normalizedSavedGaId}) · {displayMetrics.visitors} visiteur(s) unique(s) sur la période ({range.label})
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={ga4Busy}
+                onClick={() => void handleRefreshGa4Now()}
+                className="px-2.5 py-1 rounded-lg bg-white border border-[#C5DDD4] text-[#21463A] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FAF7F2]"
               >
-                <span>Ouvrir Google Analytics</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+                <RefreshCw className={`w-3 h-3 ${ga4Busy ? 'animate-spin' : ''}`} />
+                <span>Actualiser</span>
+              </button>
             </div>
-          )}
+          ) : hasValidPropId ? (
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-[#37322D] leading-relaxed">
+                Connecte Google Analytics pour afficher directement ici tes <strong>sources de trafic, appareils, navigateurs et pages les plus vues</strong> ({range.label}).
+              </p>
+              <button
+                type="button"
+                disabled={ga4Busy}
+                onClick={() => void handleConnectGoogleAnalytics()}
+                className="px-3.5 py-2 rounded-xl bg-[#21463A] hover:bg-[#17352B] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>{ga4Busy ? 'Connexion…' : 'Connecter Google GA4'}</span>
+              </button>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
               <span className="text-[#5C534A] block">Sessions totales</span>
-              <strong className="text-xl font-bold tabular-nums">{currentMetrics.sessions}</strong>
+              <strong className="text-xl font-bold tabular-nums">{displayMetrics.sessions}</strong>
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
               <span className="text-[#5C534A] block">Pages vues</span>
-              <strong className="text-xl font-bold tabular-nums">{currentMetrics.pageViews}</strong>
+              <strong className="text-xl font-bold tabular-nums">{displayMetrics.pageViews}</strong>
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
               <span className="text-[#5C534A] block">Temps moyen session</span>
-              <strong className="text-xl font-bold tabular-nums">{currentMetrics.avgDurationSec}s</strong>
+              <strong className="text-xl font-bold tabular-nums">{displayMetrics.avgDurationSec}s</strong>
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4">
               <span className="text-[#5C534A] block">Taux de rebond</span>
-              <strong className="text-xl font-bold tabular-nums">{currentMetrics.bounceRate.toFixed(1)}%</strong>
+              <strong className="text-xl font-bold tabular-nums">{displayMetrics.bounceRate.toFixed(1)}%</strong>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
               <h3 className="font-editorial text-base font-bold">Sources de trafic</h3>
-              {renderTopEntries(currentMetrics.sources)}
+              {renderTopEntries(displayMetrics.sources)}
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
               <h3 className="font-editorial text-base font-bold">Appareils &amp; Navigateurs</h3>
-              {renderTopEntries(currentMetrics.devices)}
+              {renderTopEntries(displayMetrics.devices)}
               <div className="pt-2 border-t border-[#E5DDD0]">
-                {renderTopEntries(currentMetrics.browserMap)}
+                {renderTopEntries(displayMetrics.browserMap)}
               </div>
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
               <h3 className="font-editorial text-base font-bold">Pages les plus consultées</h3>
-              {renderTopEntries(currentMetrics.pageCounts)}
+              {renderTopEntries(displayMetrics.pageCounts)}
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
               <h3 className="font-editorial text-base font-bold">Recherches boutique</h3>
-              {renderTopEntries(currentMetrics.searchTerms)}
+              {renderTopEntries(displayMetrics.searchTerms)}
             </div>
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3">
               <h3 className="font-editorial text-base font-bold">Recherches sans résultat</h3>
-              {renderTopEntries(currentMetrics.zeroSearchTerms)}
+              {renderTopEntries(displayMetrics.zeroSearchTerms)}
             </div>
           </div>
         </div>

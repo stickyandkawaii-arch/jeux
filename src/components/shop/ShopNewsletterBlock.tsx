@@ -6,7 +6,11 @@ import {
   ShopNewsletterSubscriber,
   ShopStoreSettings,
 } from '../../types';
-import { HollySprigCorner } from '../common/ChristmasThemeDecor';
+import {
+  CandyCaneRibbonTrim,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
 import { useSiteTheme } from '../../utils/siteTheme';
 import {
   DEFAULT_LEGAL_PAGES,
@@ -232,23 +236,97 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
       aria-label="Inscription à la newsletter"
       className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 pt-2 pb-10"
     >
-      <div className="relative overflow-hidden rounded-3xl bg-white border border-[#E5DDD0] shadow-sm">
-        {/* Crisp thin festive top trim */}
-        <div
-          className={`h-1.5 w-full ${
-            isNoel
-              ? 'bg-[#B82E3D]'
-              : siteTheme === 'hiver'
-                ? 'bg-[#2B6E9E]'
-                : 'bg-[#6B3FA0]'
-          }`}
-          aria-hidden="true"
-        />
+      <div
+        className={`relative overflow-hidden rounded-3xl shadow-md ${
+          isNoel
+            ? 'border-2 border-[#C99A3B]/65 bg-gradient-to-br from-[#FFFDF9] via-[#FDF5E7] to-[#F9ECE2]'
+            : siteTheme === 'hiver'
+              ? 'border border-[#BDD5E6] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFD] to-[#EAF3F9]'
+              : 'border border-[#DDD1EE] bg-gradient-to-br from-[#FFFFFF] via-[#FAF7FE] to-[#F3ECFB]'
+        }`}
+      >
+        {/* Festive top trim + crisp twinkling pine garland */}
+        <CandyCaneRibbonTrim className="h-2.5" />
+        {(isNoel || siteTheme === 'hiver') && (
+          <div className="-mt-1.5 pointer-events-none select-none" aria-hidden="true">
+            <FestivePineGarland className="h-10 sm:h-12" />
+          </div>
+        )}
 
-        {isNoel && <HollySprigCorner className="top-3 right-3 opacity-85" />}
+        {/* Subtle Christmas snowflakes & golden stars motif tucked along outer margins */}
+        {isNoel && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1200 220"
+            preserveAspectRatio="xMidYMid slice"
+            className="absolute inset-0 w-full h-full pointer-events-none select-none opacity-65"
+          >
+            {/* Soft warm glow accents */}
+            <defs>
+              <radialGradient id="nlXmasGlowL" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#F5D37A" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#F5D37A" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="nlXmasGlowR" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#D62839" stopOpacity="0.11" />
+                <stop offset="100%" stopColor="#D62839" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="80" cy="180" r="110" fill="url(#nlXmasGlowL)" />
+            <circle cx="1130" cy="175" r="120" fill="url(#nlXmasGlowR)" />
+
+            {/* Delicate golden snowflakes */}
+            {[
+              { x: 42, y: 156, s: 1.05 },
+              { x: 565, y: 58, s: 0.8 },
+              { x: 1152, y: 158, s: 1.1 },
+              { x: 1095, y: 74, s: 0.72 },
+            ].map((sf, idx) => (
+              <g
+                key={`sf-${idx}`}
+                transform={`translate(${sf.x}, ${sf.y}) scale(${sf.s})`}
+                stroke="#C99A3B"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                opacity="0.45"
+              >
+                <line x1="0" y1="-12" x2="0" y2="12" />
+                <line x1="-12" y1="0" x2="12" y2="0" />
+                <line x1="-8.5" y1="-8.5" x2="8.5" y2="8.5" />
+                <line x1="8.5" y1="-8.5" x2="-8.5" y2="8.5" />
+                <circle cx="0" cy="0" r="2.2" fill="#FFF8E6" />
+              </g>
+            ))}
+
+            {/* Four-point festive sparkle stars */}
+            {[
+              { x: 96, y: 82, s: 0.9, fill: '#D9A744' },
+              { x: 520, y: 186, s: 0.75, fill: '#C83E4D' },
+              { x: 618, y: 162, s: 0.85, fill: '#D9A744' },
+              { x: 1122, y: 118, s: 0.75, fill: '#1F6B48' },
+              { x: 160, y: 196, s: 0.7, fill: '#D9A744' },
+            ].map((st, idx) => (
+              <path
+                key={`st-${idx}`}
+                d="M0,-9 L2.2,-2.2 L9,0 L2.2,2.2 L0,9 L-2.2,2.2 L-9,0 L-2.2,-2.2 Z"
+                transform={`translate(${st.x}, ${st.y}) scale(${st.s})`}
+                fill={st.fill}
+                opacity="0.4"
+              />
+            ))}
+          </svg>
+        )}
+
+        {/* Symmetrical holly corner accents */}
+        {isNoel && (
+          <>
+            <HollySprigCorner className="hidden sm:block bottom-2 left-2.5 opacity-90 -scale-x-100" />
+            <HollySprigCorner className="top-12 sm:top-14 right-2.5 sm:right-3 opacity-90" />
+          </>
+        )}
 
         {copyFeedback && (
-          <div className="mx-6 mt-5 px-3.5 py-2 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A] flex items-center gap-2">
+          <div className="relative z-10 mx-6 mt-4 px-3.5 py-2 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{copyFeedback}</span>
           </div>
@@ -351,12 +429,30 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
             </div>
           </form>
         ) : (
-          <div className="px-5 sm:px-7 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center bg-white">
+          <div className="relative z-10 px-5 sm:px-8 lg:px-10 pt-2.5 sm:pt-3.5 pb-6 sm:pb-7 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
             {/* Left editorial column */}
-            <div className="lg:col-span-6 space-y-1.5 pr-8 lg:pr-0">
+            <div className="lg:col-span-6 space-y-2 pr-8 lg:pr-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#B82E3D]">
-                  <Mail className="w-4 h-4 shrink-0" />
+                <span
+                  className={`inline-flex items-center gap-2 text-[13px] font-bold ${
+                    isNoel
+                      ? 'text-[#B82E3D]'
+                      : siteTheme === 'hiver'
+                        ? 'text-[#1D5B8A]'
+                        : 'text-[#6B3FA0]'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 border ${
+                      isNoel
+                        ? 'bg-[#FFF9EE] border-[#D8B25D]/70 text-[#B82E3D] shadow-2xs'
+                        : siteTheme === 'hiver'
+                          ? 'bg-[#EAF4FB] border-[#A7CCE6] text-[#1D5B8A]'
+                          : 'bg-[#F3ECFB] border-[#CEB6EA] text-[#6B3FA0]'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                  </span>
                   <span>{copy.eyebrow}</span>
                 </span>
 
@@ -375,18 +471,25 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
                 )}
               </div>
 
-              <h2 className="font-editorial text-lg sm:text-xl lg:text-[22px] font-bold text-[#1D3B31] leading-snug">
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#1D3B31] leading-snug">
                 {copy.title}
               </h2>
 
-              <p className="text-xs sm:text-[13px] text-[#5C534A] leading-relaxed whitespace-pre-line">
+              <p className="text-xs sm:text-[13px] text-[#574E45] leading-relaxed whitespace-pre-line">
                 {copy.description}
               </p>
             </div>
 
-            {/* Right compact form column on pure white */}
-            <div className="lg:col-span-6 lg:pr-5">
-              <form onSubmit={handleSubmit} className="space-y-2.5">
+            {/* Right crisp frosted-white chalet form card */}
+            <div className="lg:col-span-6 lg:pr-4">
+              <form
+                onSubmit={handleSubmit}
+                className={`space-y-3 rounded-2xl p-3.5 sm:p-4 ${
+                  isNoel
+                    ? 'bg-white/95 border border-[#E4CFA8] shadow-xs'
+                    : 'bg-white/95 border border-[#E5DDD0] shadow-2xs'
+                }`}
+              >
                 {error && (
                   <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
                     {error}
@@ -411,7 +514,7 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       placeholder="Prénom (facultatif)"
-                      className="w-full h-10 px-3 rounded-xl border border-[#DDD4C6] bg-[#FCFCFB] focus:bg-white focus:border-[#B82E3D] focus:outline-none text-sm text-[#1E1B18] placeholder:text-[#968D83] transition-colors select-text"
+                      className="w-full h-10 px-3 rounded-xl border border-[#DDD1BC] bg-white focus:border-[#B82E3D] focus:outline-none text-sm text-[#1E1B18] placeholder:text-[#968D83] transition-colors select-text"
                     />
                   </div>
 
@@ -426,21 +529,27 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Ton adresse e-mail *"
-                      className="w-full h-10 px-3 rounded-xl border border-[#DDD4C6] bg-[#FCFCFB] focus:bg-white focus:border-[#B82E3D] focus:outline-none text-sm text-[#1E1B18] placeholder:text-[#968D83] transition-colors select-text"
+                      className="w-full h-10 px-3 rounded-xl border border-[#DDD1BC] bg-white focus:border-[#B82E3D] focus:outline-none text-sm text-[#1E1B18] placeholder:text-[#968D83] transition-colors select-text"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={saving}
-                    className="h-10 px-4 rounded-xl bg-[#B82E3D] hover:bg-[#992431] disabled:opacity-60 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                    className={`h-10 px-4 rounded-xl disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 border ${
+                      isNoel
+                        ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/75'
+                        : siteTheme === 'hiver'
+                          ? 'bg-[#1D5B8A] hover:bg-[#16486D] border-[#8CC0E3]/60'
+                          : 'bg-[#6B3FA0] hover:bg-[#573184] border-[#C5A5EA]/60'
+                    }`}
                   >
                     <Send className="w-3.5 h-3.5 shrink-0" />
                     <span>{saving ? 'Envoi…' : copy.buttonLabel}</span>
                   </button>
                 </div>
 
-                <label className="flex items-start gap-2 text-xs text-[#6E655C] cursor-pointer select-none">
+                <label className="flex items-start gap-2 text-xs text-[#61584F] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={consent}
@@ -465,6 +574,14 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
               </form>
             </div>
           </div>
+        )}
+
+        {/* Bottom festive gold/pine/crimson accent line */}
+        {isNoel && (
+          <div
+            aria-hidden="true"
+            className="h-1 w-full bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D] opacity-85"
+          />
         )}
       </div>
 

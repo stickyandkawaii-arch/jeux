@@ -1591,6 +1591,298 @@ export default {
       }
     }
 
+    if (
+      (url.pathname === '/api/ga4/today-visitors' || url.pathname === '/api/ga4/report') &&
+      request.method === 'POST'
+    ) {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const rawPropId = String(body?.propertyId || env.GA4_PROPERTY_ID || '')
+          .trim()
+          .replace(/^properties\//i, '')
+          .replace(/[^\d]/g, '');
+
+        if (!/^\d{4,15}$/.test(rawPropId)) {
+          return jsonResponse(
+            {
+              success: false,
+              needsConnection: true,
+              error: 'ID de propriété GA4 numérique invalide ou manquant.',
+            },
+            400
+          );
+        }
+
+        const clientEmail = String(env.GA4_CLIENT_EMAIL || env.FIREBASE_CLIENT_EMAIL || '').trim();
+        const privateKeyRaw = String(env.GA4_PRIVATE_KEY || env.FIREBASE_PRIVATE_KEY || '').trim();
+        if (!clientEmail || !privateKeyRaw) {
+          return jsonResponse({
+            success: false,
+            needsConnection: true,
+            code: 'GA4_SERVER_NOT_CONFIGURED',
+            error: 'Clique sur « Connecter Google GA4 » pour afficher directement ici tes statistiques Google Analytics.',
+          });
+        }
+
+        const pemBody = privateKeyRaw
+          .replace(/\\n/g, '\n')
+          .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+          .replace(/-----END PRIVATE KEY-----/g, '')
+          .replace(/\s+/g, '');
+        const keyBytes = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
+        const cryptoKey = await crypto.subtle.importKey(
+          'pkcs8',
+          keyBytes.buffer,
+          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+          false,
+          ['sign']
+        );
+
+        const toBase64Url = (input) => {
+          const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+          return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+        };
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        const headerB64 = toBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+        const claimB64 = toBase64Url(
+          JSON.stringify({
+            iss: clientEmail,
+            scope: 'https://www.googleapis.com/auth/analytics.readonly',
+            aud: 'https://oauth2.googleapis.com/token',
+            exp: nowSec + 3600,
+            iat: nowSec,
+          })
+        );
+        const unsigned = `${headerB64}.${claimB64}`;
+        const sigBuf = await crypto.subtle.sign(
+          'RSASSA-PKCS1-v1_5',
+          cryptoKey,
+          new TextEncoder().encode(unsigned)
+        );
+        const assertion = `${unsigned}.${toBase64Url(sigBuf)}`;
+
+        const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            assertion,
+          }).toString(),
+        });
+        const tokenData = await tokenResp.json().catch(() => ({}));
+        if (!tokenResp.ok || !tokenData?.access_token) {
+          return jsonResponse({
+            success: false,
+            needsConnection: true,
+            error: tokenData?.error_description || tokenData?.error || 'Jeton Google OAuth impossible à obtenir.',
+          });
+        }
+
+        if (url.pathname === '/api/ga4/today-visitors') {
+          const reportResp = await fetch(
+            `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:runReport`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${tokenData.access_token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                dateRanges: [{ startDate: 'today', endDate: 'today' }],
+                metrics: [
+                  { name: 'totalUsers' },
+                  { name: 'activeUsers' },
+                  { name: 'screenPageViews' },
+                ],
+              }),
+            }
+          );
+          const reportData = await reportResp.json().catch(() => ({}));
+          if (!reportResp.ok) {
+            return jsonResponse({
+              success: false,
+              needsConnection: true,
+              error:
+                reportData?.error?.message ||
+                'Accès GA4 refusé au compte de service. Connecte Google Analytics dans Statistiques.',
+            });
+          }
+
+          const rowVals = Array.isArray(reportData?.rows) && reportData.rows[0]?.metricValues
+            ? reportData.rows[0].metricValues
+            : Array.isArray(reportData?.totals) && reportData.totals[0]?.metricValues
+            ? reportData.totals[0].metricValues
+            : [];
+
+          const totalUsers = Number(rowVals[0]?.value || 0);
+          const activeUsers = Number(rowVals[1]?.value || 0);
+          const screenPageViews = Number(rowVals[2]?.value || 0);
+
+          return jsonResponse({
+            success: true,
+            propertyId: rawPropId,
+            totalUsers: Number.isFinite(totalUsers) ? totalUsers : 0,
+            activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
+            screenPageViews: Number.isFinite(screenPageViews) ? screenPageViews : 0,
+          });
+        }
+
+        // Full period report (/api/ga4/report)
+        const startDate = String(body?.startDate || '30daysAgo').trim();
+        const endDate = String(body?.endDate || 'today').trim();
+        const dateRanges = [{ startDate, endDate }];
+        const batchResp = await fetch(
+          `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:batchRunReports`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${tokenData.access_token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              requests: [
+                {
+                  dateRanges,
+                  dimensions: [{ name: 'date' }],
+                  metrics: [
+                    { name: 'totalUsers' },
+                    { name: 'activeUsers' },
+                    { name: 'sessions' },
+                    { name: 'screenPageViews' },
+                    { name: 'averageSessionDuration' },
+                    { name: 'bounceRate' },
+                    { name: 'engagementRate' },
+                  ],
+                  metricAggregations: ['TOTAL'],
+                  orderBys: [{ dimension: { dimensionName: 'date' } }],
+                  limit: 400,
+                },
+                {
+                  dateRanges,
+                  dimensions: [{ name: 'sessionSourceMedium' }],
+                  metrics: [{ name: 'sessions' }],
+                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+                  limit: 10,
+                },
+                {
+                  dateRanges,
+                  dimensions: [{ name: 'deviceCategory' }],
+                  metrics: [{ name: 'sessions' }],
+                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+                  limit: 6,
+                },
+                {
+                  dateRanges,
+                  dimensions: [{ name: 'browser' }],
+                  metrics: [{ name: 'sessions' }],
+                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+                  limit: 8,
+                },
+                {
+                  dateRanges,
+                  dimensions: [{ name: 'pagePath' }],
+                  metrics: [{ name: 'screenPageViews' }],
+                  orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+                  limit: 12,
+                },
+              ],
+            }),
+          }
+        );
+        const batchData = await batchResp.json().catch(() => ({}));
+        if (!batchResp.ok) {
+          return jsonResponse({
+            success: false,
+            needsConnection: true,
+            error:
+              batchData?.error?.message ||
+              'Accès GA4 refusé au compte de service. Connecte Google Analytics dans Statistiques.',
+          });
+        }
+
+        const reports = Array.isArray(batchData?.reports) ? batchData.reports : [];
+        const mainRep = reports[0] || {};
+        const fmtDate = (raw) =>
+          /^\d{8}$/.test(raw) ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw;
+        const byDate = (Array.isArray(mainRep?.rows) ? mainRep.rows : [])
+          .map((r) => ({
+            date: fmtDate(String(r?.dimensionValues?.[0]?.value || '')),
+            uniqueVisitors: Number(r?.metricValues?.[0]?.value || 0) || 0,
+            sessions: Number(r?.metricValues?.[2]?.value || 0) || 0,
+            pageViews: Number(r?.metricValues?.[3]?.value || 0) || 0,
+          }))
+          .filter((d) => Boolean(d.date))
+          .sort((a, b) => a.date.localeCompare(b.date));
+
+        const totalsVals =
+          Array.isArray(mainRep?.totals) && mainRep.totals[0]?.metricValues
+            ? mainRep.totals[0].metricValues
+            : null;
+        const visitors = totalsVals
+          ? Number(totalsVals[0]?.value || 0)
+          : byDate.reduce((s, d) => s + d.uniqueVisitors, 0);
+        const activeUsers = totalsVals ? Number(totalsVals[1]?.value || 0) : visitors;
+        const sessions = totalsVals
+          ? Number(totalsVals[2]?.value || 0)
+          : byDate.reduce((s, d) => s + d.sessions, 0);
+        const pageViews = totalsVals
+          ? Number(totalsVals[3]?.value || 0)
+          : byDate.reduce((s, d) => s + d.pageViews, 0);
+        const avgDurationSec = totalsVals ? Math.round(Number(totalsVals[4]?.value || 0)) : 0;
+        const rawBounce = totalsVals ? Number(totalsVals[5]?.value || 0) : 0;
+        const rawEngaged = totalsVals ? Number(totalsVals[6]?.value || 0) : 0;
+
+        const parseMap = (rep, fn) => {
+          const out = {};
+          for (const r of Array.isArray(rep?.rows) ? rep.rows : []) {
+            const rawKey = String(r?.dimensionValues?.[0]?.value || '').trim();
+            const key = fn ? fn(rawKey) : rawKey || 'Autre';
+            const val = Number(r?.metricValues?.[0]?.value || 0);
+            if (Number.isFinite(val) && val > 0) out[key] = (out[key] || 0) + val;
+          }
+          return out;
+        };
+
+        return jsonResponse({
+          success: true,
+          propertyId: rawPropId,
+          report: {
+            startDate,
+            endDate,
+            visitors: Number.isFinite(visitors) ? visitors : 0,
+            activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
+            sessions: Number.isFinite(sessions) ? sessions : 0,
+            pageViews: Number.isFinite(pageViews) ? pageViews : 0,
+            avgDurationSec: Number.isFinite(avgDurationSec) ? avgDurationSec : 0,
+            bounceRate: Number.isFinite(rawBounce) ? (rawBounce <= 1 ? rawBounce * 100 : rawBounce) : 0,
+            engagedRate: Number.isFinite(rawEngaged) ? (rawEngaged <= 1 ? rawEngaged * 100 : rawEngaged) : 0,
+            byDate,
+            sources: parseMap(reports[1], (s) =>
+              !s || s === '(direct) / (none)' ? 'Accès direct' : s === '(not set)' ? 'Non renseigné' : s
+            ),
+            devices: parseMap(reports[2], (d) => {
+              const l = d.toLowerCase();
+              if (l === 'mobile') return 'Mobile';
+              if (l === 'desktop') return 'Ordinateur';
+              if (l === 'tablet') return 'Tablette';
+              return d || 'Autre';
+            }),
+            browserMap: parseMap(reports[3]),
+            pageCounts: parseMap(reports[4]),
+          },
+        });
+      } catch (err) {
+        return jsonResponse({
+          success: false,
+          needsConnection: true,
+          error: err?.message || 'Erreur lors de l’interrogation Google Analytics.',
+        });
+      }
+    }
+
     if (url.pathname.startsWith('/api/')) {
       return jsonResponse({ ok: false, staticHost: true }, 404);
     }

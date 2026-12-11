@@ -617,6 +617,37 @@ export interface HomeCustomBlock {
   sectionSchedules?: Record<string, number>;
 }
 
+export interface HomeGiftFinderProfile {
+  id: string;
+  name: string;
+  tagline: string;
+  recommendationPitch: string;
+  productId?: string;
+  fallbackAction?: 'shop' | 'giftcard' | 'mailclub';
+}
+
+export interface HomeGiftFinderOption {
+  id: string;
+  label: string;
+  profileId: string;
+}
+
+export interface HomeGiftFinderQuestion {
+  id: string;
+  question: string;
+  options: HomeGiftFinderOption[];
+}
+
+export interface HomeGiftFinderConfig {
+  enabled: boolean;
+  badge: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  profiles: HomeGiftFinderProfile[];
+  questions: HomeGiftFinderQuestion[];
+}
+
 export interface HomePageSettings {
   seasonalTheme?: HomeSeasonalTheme;
   showSnowfall?: boolean;
@@ -651,6 +682,7 @@ export interface HomePageSettings {
   adventBlockTitle?: string;
   adventBlockCtaLabel?: string;
   adventDoorSequence?: 'sequential' | 'scrambled';
+  giftFinderByTheme?: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>>;
   pillarsTitle?: string;
   pillars?: HomeReassuranceItem[];
   spacesTitle?: string;
@@ -1037,6 +1069,30 @@ export interface ShopGoogleAnalyticsSettings {
   updatedAt?: number;
 }
 
+export interface ShopFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface ShopFaqCategory {
+  id: string;
+  title: string;
+  description?: string;
+  items: ShopFaqItem[];
+}
+
+export interface ShopFaqSettings {
+  enabled: boolean;
+  showInMenu: boolean;
+  menuLabel?: string;
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
+  categories: ShopFaqCategory[];
+  updatedAt?: number;
+}
+
 export interface ShopStoreSettings {
   storeName: string;
   currency: string;
@@ -1062,6 +1118,7 @@ export interface ShopStoreSettings {
   loyaltySettings?: ShopLoyaltySettings;
   reviewSettings?: ShopReviewAutomationSettings;
   googleAnalytics?: ShopGoogleAnalyticsSettings;
+  faqSettings?: ShopFaqSettings;
   updatedAt?: number;
 }
 
@@ -1118,7 +1175,7 @@ export interface ShopNewsletterSubscriber {
   email: string;
   firstName?: string;
   status: 'subscribed' | 'unsubscribed';
-  source: 'footer' | 'signup' | 'newsletter_page' | 'admin';
+  source: 'footer' | 'signup' | 'newsletter_page' | 'checkout' | 'admin';
   consentText: string;
   consentedAt: number;
   unsubscribedAt?: number;
@@ -1133,7 +1190,7 @@ export type NewsletterCampaignType =
   | 'mail_club'
   | 'seasonal';
 
-export type NewsletterVisualTheme = 'noel' | 'matcha' | 'classique' | 'hiver';
+export type NewsletterVisualTheme = SiteThemeMode;
 
 export interface NewsletterHighlightCard {
   id: string;
@@ -1343,6 +1400,8 @@ export interface ShopOrder {
   totalCents: number;
   currency: string;
   customer: ShopCustomerAddress;
+  customerUid?: string;
+  isGuest?: boolean;
   paymentProvider: 'sumup' | 'paypal';
   sumupCheckoutId?: string;
   sumupCheckoutReference?: string;

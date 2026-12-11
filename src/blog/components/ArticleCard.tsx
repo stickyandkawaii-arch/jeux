@@ -123,7 +123,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </h3>
 
           {/* Summary */}
-          <p className="text-xs sm:text-sm text-[#5C534A] line-clamp-2 leading-relaxed mb-4">
+          <p className="text-xs sm:text-sm text-[#5C534A] line-clamp-1 sm:line-clamp-2 leading-relaxed mb-4">
             {article.summary}
           </p>
         </div>

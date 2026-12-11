@@ -404,13 +404,30 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     const categoryMeta = SHOP_CATEGORY_LABELS[selectedProduct.category];
     const flashCountdown = pricing.flashSaleEndAt ? formatCountdown(pricing.flashSaleEndAt, nowMs) : null;
 
+    const currentCollectionKey = (selectedProduct.collectionName || '').trim().toLowerCase();
+    const sameCollectionAndCategory = currentCollectionKey
+      ? visibleCatalogProducts.filter(
+          (p) =>
+            p.id !== selectedProduct.id &&
+            p.category === selectedProduct.category &&
+            (p.collectionName || '').trim().toLowerCase() === currentCollectionKey
+        )
+      : [];
+    const sameCollectionIds = new Set(sameCollectionAndCategory.map((p) => p.id));
     const sameCategoryRelated = visibleCatalogProducts.filter(
-      (p) => p.id !== selectedProduct.id && p.category === selectedProduct.category
+      (p) =>
+        p.id !== selectedProduct.id &&
+        p.category === selectedProduct.category &&
+        !sameCollectionIds.has(p.id)
     );
     const otherCategoryRelated = visibleCatalogProducts.filter(
       (p) => p.id !== selectedProduct.id && p.category !== selectedProduct.category
     );
-    const relatedProducts = [...sameCategoryRelated, ...otherCategoryRelated].slice(0, 5);
+    const relatedProducts = [
+      ...sameCollectionAndCategory,
+      ...sameCategoryRelated,
+      ...otherCategoryRelated,
+    ].slice(0, 6);
 
     const sanitizedDescription = sanitizeRichHtml(
       selectedProduct.description && /<[a-z][\s\S]*>/i.test(selectedProduct.description)
@@ -1258,13 +1275,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           );
         })()}
 
-        {/* Related Products (5 compact smaller cards on a single row on desktop) */}
+        {/* Related Products (6 cards: 2x3 on mobile, 3x2 on tablet, 6x1 on desktop) */}
         {relatedProducts.length > 0 && (
           <section className="space-y-3">
             <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
               Tu aimerais peut-être aussi
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3">
               {relatedProducts.map((rel) => {
                 const { pricing: relPrice, hasVariablePrices: relVariable } =
                   resolveProductCardPricing(rel, { flashSales, nowMs });
@@ -1451,8 +1468,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         <div className="relative w-full select-none rounded-t-[14px] sm:rounded-t-[24px] overflow-hidden" aria-hidden="true">
           <ChaletAwningStrip />
           {isWinterTheme && (
-            <div className="-mt-1.5">
-              <FestivePineGarland className="h-7 sm:h-9" />
+            <div className="-mt-2">
+              <FestivePineGarland className="h-12 sm:h-[60px]" />
             </div>
           )}
         </div>
@@ -1460,13 +1477,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         {/* Holly sprigs tucked cleanly in top corners without overlapping text */}
         {isWinterTheme && (
           <>
-            <HollySprigCorner className="hidden sm:block top-14 left-3 opacity-90 -scale-x-100" />
-            <HollySprigCorner className="top-12 sm:top-14 right-2.5 sm:right-3 opacity-90" />
+            <HollySprigCorner className="hidden sm:block top-[88px] left-3 opacity-90 -scale-x-100" />
+            <HollySprigCorner className="top-[74px] sm:top-[88px] right-2.5 sm:right-3 opacity-90" />
           </>
         )}
 
         <div className="relative px-4 sm:px-10 pt-2 sm:pt-3 pb-4 sm:pb-5 space-y-3.5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 pr-8 sm:pr-10 lg:pr-12">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pr-8 sm:pr-10 lg:pr-12">
             <div className="space-y-1 flex-1 min-w-0">
               <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
                 {isNoelTheme ? (
@@ -1492,24 +1509,46 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">{heroDescription}</p>
             </div>
 
-            {isAdmin && onOpenBV && (
-              <div className="hidden sm:flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onOpenBV('import')}
-                  className="px-3.5 py-2 bg-white hover:bg-[#EEF6F3] border border-[#C99A3B]/50 text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
-                  <span>Importer SumUp</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenBV('products')}
-                  className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/45 text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#F3D27A]" />
-                  <span>Gérer les produits</span>
-                </button>
+            {(onOpenGiftCard || (isAdmin && onOpenBV)) && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenGiftCard && (
+                  <button
+                    type="button"
+                    onClick={onOpenGiftCard}
+                    className={`px-4 py-2.5 text-white text-xs sm:text-[13px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-all shadow-sm hover:shadow whitespace-nowrap border ${
+                      isNoelTheme
+                        ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/80'
+                        : siteTheme === 'hiver'
+                          ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] hover:from-[#174C75] hover:to-[#113958] border-[#9CC5E3]/70'
+                          : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] hover:from-[#5D368C] hover:to-[#48276E] border-[#C9AEE6]/70'
+                    }`}
+                    title="Offrir une carte cadeau Sticky & Kawaii (10 €, 15 €, 20 €, 30 € ou 50 €)"
+                  >
+                    <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
+                    <span>Commander une carte cadeau</span>
+                  </button>
+                )}
+
+                {isAdmin && onOpenBV && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onOpenBV('import')}
+                      className="hidden sm:inline-flex px-3.5 py-2.5 bg-white hover:bg-[#EEF6F3] border border-[#C99A3B]/50 text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer items-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
+                      <span>Importer SumUp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenBV('products')}
+                      className="hidden sm:inline-flex px-3.5 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/45 text-xs font-semibold rounded-xl cursor-pointer items-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#F3D27A]" />
+                      <span>Gérer les produits</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>

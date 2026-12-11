@@ -7238,7 +7238,8 @@ Sticky & Kawaii`;
         return res.status(200).json({
           success: false,
           needsConnection: true,
-          error: "Connecte ton compte Google Analytics dans Statistiques (ou configure GA4_CLIENT_EMAIL / GA4_PRIVATE_KEY).",
+          code: "GA4_SERVER_NOT_CONFIGURED",
+          error: "Clique sur « Connecter Google GA4 (visiteurs/jour) » pour lire les visiteurs en direct.",
         });
       }
 
@@ -7295,6 +7296,191 @@ Sticky & Kawaii`;
         success: false,
         needsConnection: true,
         error: err?.message || "Erreur lors de l'interrogation Google Analytics.",
+      });
+    }
+  });
+
+  app.post("/api/ga4/report", async (req, res) => {
+    try {
+      const rawPropId = String(req.body?.propertyId || process.env.GA4_PROPERTY_ID || "")
+        .trim()
+        .replace(/^properties\//i, "")
+        .replace(/[^\d]/g, "");
+      const startDate = String(req.body?.startDate || "30daysAgo").trim();
+      const endDate = String(req.body?.endDate || "today").trim();
+
+      if (!/^\d{4,15}$/.test(rawPropId)) {
+        return res.status(400).json({
+          success: false,
+          needsConnection: true,
+          error: "ID de propriété GA4 numérique invalide ou manquant.",
+        });
+      }
+
+      const clientEmail = String(
+        process.env.GA4_CLIENT_EMAIL || process.env.FIREBASE_CLIENT_EMAIL || ""
+      ).trim();
+      const privateKey = String(
+        process.env.GA4_PRIVATE_KEY || process.env.FIREBASE_PRIVATE_KEY || ""
+      ).trim();
+
+      if (!clientEmail || !privateKey) {
+        return res.status(200).json({
+          success: false,
+          needsConnection: true,
+          code: "GA4_SERVER_NOT_CONFIGURED",
+          error: "Clique sur « Connecter Google GA4 » pour afficher directement ici tes statistiques Google Analytics.",
+        });
+      }
+
+      const accessToken = await createGa4ServiceAccountAccessToken(clientEmail, privateKey);
+      const dateRanges = [{ startDate, endDate }];
+      const batchResp = await fetch(
+        `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:batchRunReports`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requests: [
+              {
+                dateRanges,
+                dimensions: [{ name: "date" }],
+                metrics: [
+                  { name: "totalUsers" },
+                  { name: "activeUsers" },
+                  { name: "sessions" },
+                  { name: "screenPageViews" },
+                  { name: "averageSessionDuration" },
+                  { name: "bounceRate" },
+                  { name: "engagementRate" },
+                ],
+                metricAggregations: ["TOTAL"],
+                orderBys: [{ dimension: { dimensionName: "date" } }],
+                limit: 400,
+              },
+              {
+                dateRanges,
+                dimensions: [{ name: "sessionSourceMedium" }],
+                metrics: [{ name: "sessions" }],
+                orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+                limit: 10,
+              },
+              {
+                dateRanges,
+                dimensions: [{ name: "deviceCategory" }],
+                metrics: [{ name: "sessions" }],
+                orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+                limit: 6,
+              },
+              {
+                dateRanges,
+                dimensions: [{ name: "browser" }],
+                metrics: [{ name: "sessions" }],
+                orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+                limit: 8,
+              },
+              {
+                dateRanges,
+                dimensions: [{ name: "pagePath" }],
+                metrics: [{ name: "screenPageViews" }],
+                orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+                limit: 12,
+              },
+            ],
+          }),
+        }
+      );
+
+      const batchData: any = await batchResp.json().catch(() => ({}));
+      if (!batchResp.ok) {
+        return res.status(200).json({
+          success: false,
+          needsConnection: true,
+          error:
+            batchData?.error?.message ||
+            "Accès GA4 refusé au compte de service. Connecte Google Analytics manuellement.",
+        });
+      }
+
+      const reports = Array.isArray(batchData?.reports) ? batchData.reports : [];
+      const mainRep = reports[0] || {};
+      const fmtDate = (raw: string) =>
+        /^\d{8}$/.test(raw) ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw;
+      const byDate = (Array.isArray(mainRep?.rows) ? mainRep.rows : [])
+        .map((r: any) => ({
+          date: fmtDate(String(r?.dimensionValues?.[0]?.value || "")),
+          uniqueVisitors: Number(r?.metricValues?.[0]?.value || 0) || 0,
+          sessions: Number(r?.metricValues?.[2]?.value || 0) || 0,
+          pageViews: Number(r?.metricValues?.[3]?.value || 0) || 0,
+        }))
+        .filter((d: any) => Boolean(d.date))
+        .sort((a: any, b: any) => a.date.localeCompare(b.date));
+
+      const totalsVals =
+        Array.isArray(mainRep?.totals) && mainRep.totals[0]?.metricValues
+          ? mainRep.totals[0].metricValues
+          : null;
+      const visitors = totalsVals
+        ? Number(totalsVals[0]?.value || 0)
+        : byDate.reduce((s: number, d: any) => s + d.uniqueVisitors, 0);
+      const activeUsers = totalsVals ? Number(totalsVals[1]?.value || 0) : visitors;
+      const sessions = totalsVals
+        ? Number(totalsVals[2]?.value || 0)
+        : byDate.reduce((s: number, d: any) => s + d.sessions, 0);
+      const pageViews = totalsVals
+        ? Number(totalsVals[3]?.value || 0)
+        : byDate.reduce((s: number, d: any) => s + d.pageViews, 0);
+      const avgDurationSec = totalsVals ? Math.round(Number(totalsVals[4]?.value || 0)) : 0;
+      const rawBounce = totalsVals ? Number(totalsVals[5]?.value || 0) : 0;
+      const rawEngaged = totalsVals ? Number(totalsVals[6]?.value || 0) : 0;
+
+      const parseMap = (rep: any, fn?: (k: string) => string) => {
+        const out: Record<string, number> = {};
+        for (const r of Array.isArray(rep?.rows) ? rep.rows : []) {
+          const rawKey = String(r?.dimensionValues?.[0]?.value || "").trim();
+          const key = fn ? fn(rawKey) : rawKey || "Autre";
+          const val = Number(r?.metricValues?.[0]?.value || 0);
+          if (Number.isFinite(val) && val > 0) out[key] = (out[key] || 0) + val;
+        }
+        return out;
+      };
+
+      res.json({
+        success: true,
+        propertyId: rawPropId,
+        report: {
+          startDate,
+          endDate,
+          visitors: Number.isFinite(visitors) ? visitors : 0,
+          activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
+          sessions: Number.isFinite(sessions) ? sessions : 0,
+          pageViews: Number.isFinite(pageViews) ? pageViews : 0,
+          avgDurationSec: Number.isFinite(avgDurationSec) ? avgDurationSec : 0,
+          bounceRate: Number.isFinite(rawBounce) ? (rawBounce <= 1 ? rawBounce * 100 : rawBounce) : 0,
+          engagedRate: Number.isFinite(rawEngaged) ? (rawEngaged <= 1 ? rawEngaged * 100 : rawEngaged) : 0,
+          byDate,
+          sources: parseMap(reports[1], (s) =>
+            !s || s === "(direct) / (none)" ? "Accès direct" : s === "(not set)" ? "Non renseigné" : s
+          ),
+          devices: parseMap(reports[2], (d) => {
+            const l = d.toLowerCase();
+            if (l === "mobile") return "Mobile";
+            if (l === "desktop") return "Ordinateur";
+            if (l === "tablet") return "Tablette";
+            return d || "Autre";
+          }),
+          browserMap: parseMap(reports[3]),
+          pageCounts: parseMap(reports[4]),
+        },
+      });
+    } catch (err: any) {
+      res.status(200).json({
+        success: false,
+        needsConnection: true,
+        error: err?.message || "Erreur lors de la lecture du rapport Google Analytics.",
       });
     }
   });

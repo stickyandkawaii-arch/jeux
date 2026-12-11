@@ -23,18 +23,19 @@ import {
 import {
   NewsletterCampaignType,
   NewsletterHighlightCard,
-  NewsletterVisualTheme,
   ShopNewsletterCampaign,
   ShopNewsletterSubscriber,
   ShopProduct,
   ShopStoreSettings,
 } from '../../../types';
 import {
+  NEWSLETTER_SHOP_THEME_ORDER,
   NEWSLETTER_THEME_PALETTES,
   NEWSLETTER_TYPE_META,
   buildNewsletterCampaignHtml,
   createNewsletterPresetCampaign,
 } from '../../../utils/newsletterHtmlBuilder';
+import { normalizeSiteThemeMode } from '../../../utils/siteTheme';
 import { formatPriceCents } from '../../../data/defaultShopSettings';
 
 export interface BrevoStatusSnapshot {
@@ -603,44 +604,48 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
               </button>
             </div>
 
-            {/* Visual Theme Picker */}
+            {/* Visual Theme Picker — synced with official shop themes */}
             <div className="space-y-1.5">
-              <span className="text-xs font-bold text-[#1E1B18]">Ambiance visuelle de l’e-mail</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(Object.keys(NEWSLETTER_THEME_PALETTES) as NewsletterVisualTheme[]).map(
-                  (themeKey) => {
-                    const pal = NEWSLETTER_THEME_PALETTES[themeKey];
-                    const active = draft.visualTheme === themeKey;
-                    return (
-                      <button
-                        key={themeKey}
-                        type="button"
-                        onClick={() => setDraft((p) => ({ ...p, visualTheme: themeKey }))}
-                        className={`p-2.5 rounded-xl border text-left text-xs cursor-pointer transition-colors ${
-                          active
-                            ? 'border-[#1E1B18] bg-[#FAF7F2] font-bold text-[#1E1B18]'
-                            : 'border-[#E5DDD0] bg-white text-[#5C534A] hover:bg-[#FAF7F2]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <span
-                            className="w-3.5 h-3.5 rounded-sm border border-black/10"
-                            style={{ backgroundColor: pal.accentColor }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-sm border border-black/10"
-                            style={{ backgroundColor: pal.pageBg }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-sm border border-black/10"
-                            style={{ backgroundColor: pal.goldTrim }}
-                          />
+              <span className="text-xs font-bold text-[#1E1B18]">
+                Ambiance visuelle (thèmes de la boutique)
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {NEWSLETTER_SHOP_THEME_ORDER.map((themeKey) => {
+                  const pal = NEWSLETTER_THEME_PALETTES[themeKey];
+                  const active = normalizeSiteThemeMode(draft.visualTheme) === themeKey;
+                  const isCurrentShopTheme =
+                    normalizeSiteThemeMode(settings?.siteTheme) === themeKey;
+                  return (
+                    <button
+                      key={themeKey}
+                      type="button"
+                      onClick={() => setDraft((p) => ({ ...p, visualTheme: themeKey }))}
+                      className={`p-3 rounded-xl border text-left text-xs cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[#1E1B18] bg-[#FAF7F2] font-bold text-[#1E1B18]'
+                          : 'border-[#E5DDD0] bg-white text-[#5C534A] hover:bg-[#FAF7F2]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5">
+                          {pal.previewSwatches.map((hex, i) => (
+                            <span
+                              key={i}
+                              className="w-3.5 h-3.5 rounded-sm border border-black/10"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
                         </div>
-                        <span className="block truncate">{pal.label.split('(')[0].trim()}</span>
-                      </button>
-                    );
-                  }
-                )}
+                        {isCurrentShopTheme && (
+                          <span className="text-[10px] font-semibold text-[#21463A]">
+                            Actif boutique
+                          </span>
+                        )}
+                      </div>
+                      <span className="block font-bold text-[#1E1B18] truncate">{pal.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

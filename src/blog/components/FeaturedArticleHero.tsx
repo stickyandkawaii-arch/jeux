@@ -94,7 +94,7 @@ export const FeaturedArticleHero: React.FC<FeaturedArticleHeroProps> = ({
             </h2>
 
             {/* Summary */}
-            <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed line-clamp-3 mb-5">
+            <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed line-clamp-2 sm:line-clamp-3 mb-5">
               {article.summary}
             </p>
 

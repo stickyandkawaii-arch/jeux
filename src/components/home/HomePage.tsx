@@ -102,6 +102,7 @@ import {
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
 import { ProductQuickEditModal } from '../shop/ProductQuickEditModal';
+import { HomeGiftFinderCard } from './HomeGiftFinderCard';
 
 interface HomePageProps {
   settings: HomePageSettings;
@@ -2746,13 +2747,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       sortedAdventDays[23];
     const ornamentDays = doorsList.filter((d) => d.day !== 24);
     const ornamentRows: AdventDay[][] = [
-      ornamentDays.slice(0, 2),
-      ornamentDays.slice(2, 5),
-      ornamentDays.slice(5, 10),
-      ornamentDays.slice(10, 16),
-      ornamentDays.slice(16, 23),
+      ornamentDays.slice(0, 3),
+      ornamentDays.slice(3, 7),
+      ornamentDays.slice(7, 12),
+      ornamentDays.slice(12, 17),
+      ornamentDays.slice(17, 23),
     ];
-    const ornamentRowOffsets = [0, 2, 5, 10, 16];
+    const ornamentRowOffsets = [0, 3, 7, 12, 17];
 
     const starAvail = getAdventDayAvailability(starDay);
     const isStarShaking = shakingAdventDay === starDay.day;
@@ -2761,154 +2762,181 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     return (
       <section className="scroll-mt-8 py-1">
-        <div
-          className={`relative rounded-[26px] border shadow-sm overflow-hidden ${
-            isNoelTheme
-              ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-2 border-[#EAC8CB]'
-              : isWinter
-              ? 'bg-gradient-to-br from-[#F3F8FA] via-[#FFFFFF] to-[#EEF5F1] border-[#D4E0DC]'
-              : 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-[#E5DDD0]'
-          }`}
-        >
-          <CandyCaneRibbonTrim className="shrink-0" />
-
-          {/* Subtle background winter sparkles */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* LEFT SIBLING BLOCK: CALENDRIER DE L'AVENT & SAPIN */}
           <div
-            className="absolute inset-0 pointer-events-none opacity-35"
-            style={{
-              backgroundImage:
-                'radial-gradient(rgba(33,88,71,0.16) 1.2px, transparent 1.2px)',
-              backgroundSize: '24px 24px',
-            }}
-            aria-hidden="true"
-          />
+            className={`lg:col-span-7 relative rounded-[26px] border shadow-sm overflow-hidden flex flex-col ${
+              isNoelTheme
+                ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-2 border-[#EAC8CB]'
+                : isWinter
+                ? 'bg-gradient-to-br from-[#F3F8FA] via-[#FFFFFF] to-[#EEF5F1] border-[#D4E0DC]'
+                : 'bg-gradient-to-br from-[#FFFDF9] via-[#FFF9F4] to-[#F7F1EB] border-[#E5DDD0]'
+            }`}
+          >
+            <CandyCaneRibbonTrim className="shrink-0" />
 
-          <div className="relative z-10 p-4 sm:p-6 lg:px-7 lg:py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
-            {/* LEFT PANEL: Title, description, progress & daily action (prevents giant desktop void) */}
-            <div className="lg:col-span-5 space-y-3.5 text-left">
-              {badgeText && (
-                <p
-                  className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
-                    isWinter ? 'text-[#215847]' : 'text-[#B5354B]'
-                  }`}
-                >
-                  {badgeText}
-                </p>
-              )}
+            {/* Subtle background winter sparkles */}
+            <div
+              className="absolute inset-0 pointer-events-none opacity-35"
+              style={{
+                backgroundImage:
+                  'radial-gradient(rgba(33,88,71,0.16) 1.2px, transparent 1.2px)',
+                backgroundSize: '24px 24px',
+              }}
+              aria-hidden="true"
+            />
 
-              <h2
-                className={`font-editorial text-xl sm:text-2xl lg:text-[26px] font-bold leading-snug ${
-                  isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
-                }`}
-              >
-                {titleText}
-              </h2>
+            <div className="relative z-10 flex-1 p-4 sm:p-6 flex flex-col justify-between gap-4">
+              {/* Compact Top Header + Progress Strip */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="space-y-1 text-left flex-1 min-w-0">
+                  {badgeText && (
+                    <p
+                      className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
+                        isWinter ? 'text-[#215847]' : 'text-[#B5354B]'
+                      }`}
+                    >
+                      {badgeText}
+                    </p>
+                  )}
 
-              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                Chaque boule numérotée cache une attention de l’atelier (fond d’écran, jeu, bonus ou surprise du jour). Cherche et clique directement sur la boule du jour sur le sapin !
-              </p>
-
-              <div
-                className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                  isWinter
-                    ? 'bg-white/85 border-[#D4E0DC]'
-                    : 'bg-white/85 border-[#E5DDD0]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold tabular-nums text-[#37322D]">
-                  <span>Ta progression</span>
-                  <span>
-                    <strong className="text-[#B5354B]">{openedAdventCount}</strong> / 24 cases ouvertes
-                  </span>
+                  <h2
+                    className={`font-editorial text-lg sm:text-xl font-bold leading-snug ${
+                      isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                    }`}
+                  >
+                    {titleText}
+                  </h2>
                 </div>
+
                 <div
-                  className={`w-full h-2 rounded-full overflow-hidden ${
-                    isWinter ? 'bg-[#DCE8E4]' : 'bg-[#EAE2D6]'
+                  className={`rounded-xl border px-3 py-2 space-y-1.5 shrink-0 sm:w-44 ${
+                    isWinter
+                      ? 'bg-white/90 border-[#D4E0DC]'
+                      : 'bg-white/90 border-[#E5DDD0]'
                   }`}
                 >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold tabular-nums text-[#37322D]">
+                    <span>Progression</span>
+                    <span>
+                      <strong className="text-[#B5354B]">{openedAdventCount}</strong>/24
+                    </span>
+                  </div>
                   <div
-                    className="h-full bg-[#215847] rounded-full transition-all duration-300"
-                    style={{ width: `${progressPct}%` }}
-                  />
+                    className={`w-full h-1.5 rounded-full overflow-hidden ${
+                      isWinter ? 'bg-[#DCE8E4]' : 'bg-[#EAE2D6]'
+                    }`}
+                  >
+                    <div
+                      className="h-full bg-[#215847] rounded-full transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* RIGHT PANEL: Compact Interactive Christmas Tree */}
-            <div className="lg:col-span-7 w-full flex flex-col items-center justify-center">
-              {/* Tree Wrapper */}
-              <div className="relative z-10 w-full max-w-[490px] mx-auto flex flex-col items-center">
-                {/* SVG Layered Evergreen Tree Silhouette Behind Baubles */}
+              {/* Interactive Christmas Tree Centered */}
+              <div className="w-full flex flex-col items-center justify-center my-auto">
+                {/* Tree Wrapper */}
+                <div className="relative z-10 w-full max-w-[485px] mx-auto flex flex-col items-center">
+                {/* SVG Layered Evergreen Tree Silhouette Behind Baubles (Star 24 crowns the very top) */}
                 <svg
-                  viewBox="0 0 640 460"
+                  viewBox="0 0 640 500"
                   preserveAspectRatio="none"
-                  className="absolute inset-x-0 top-5 bottom-0 w-full h-[calc(100%-1.25rem)] pointer-events-none select-none drop-shadow-sm"
+                  className="absolute inset-x-0 top-0 bottom-0 w-full h-full pointer-events-none select-none drop-shadow-sm"
                   aria-hidden="true"
                 >
-                {/* Snowy Ground Base */}
-                <ellipse cx="320" cy="442" rx="235" ry="15" fill="#DCEAE3" opacity="0.8" />
-                {/* Wooden Tree Trunk */}
-                <rect x="292" y="388" width="56" height="52" rx="8" fill="#7D5338" />
-                <rect x="300" y="392" width="12" height="44" rx="4" fill="#926447" opacity="0.5" />
+                  <defs>
+                    <linearGradient id="tree-trunk-grad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#5D3A1F" />
+                      <stop offset="35%" stopColor="#7D512E" />
+                      <stop offset="100%" stopColor="#4A2D16" />
+                    </linearGradient>
+                  </defs>
 
-                {/* Tier 4 (Bottom Widest Bough) */}
-                <path
-                  d="M320 205 L595 398 Q560 412 520 404 Q465 418 415 406 Q365 418 320 408 Q275 418 225 406 Q175 418 120 404 Q80 412 45 398 Z"
-                  fill="#1C4D3E"
-                />
-                {/* Tier 3 */}
-                <path
-                  d="M320 135 L535 316 Q495 328 455 320 Q400 332 355 322 Q320 330 285 322 Q240 332 185 320 Q145 328 105 316 Z"
-                  fill="#215847"
-                />
-                {/* Tier 2 */}
-                <path
-                  d="M320 70 L465 224 Q425 236 385 228 Q350 236 320 229 Q290 236 255 228 Q215 236 175 224 Z"
-                  fill="#266450"
-                />
-                {/* Tier 1 (Top Bough) */}
-                <path
-                  d="M320 12 L405 130 Q365 140 320 133 Q275 140 235 130 Z"
-                  fill="#2C705A"
-                />
+                  {/* Snowy Ground Base */}
+                  <ellipse cx="320" cy="482" rx="275" ry="15" fill="#D6E7E0" opacity="0.9" />
+                  <ellipse cx="320" cy="484" rx="215" ry="9" fill="#C2D9D0" opacity="0.65" />
 
-                {/* Warm Golden Garland Ribbons Across Tree */}
-                <path
-                  d="M250 112 Q320 142 390 112"
-                  fill="none"
-                  stroke="#DFB342"
-                  strokeWidth="2.2"
-                  strokeDasharray="5 6"
-                  opacity="0.7"
-                />
-                <path
-                  d="M195 206 Q320 245 445 206"
-                  fill="none"
-                  stroke="#DFB342"
-                  strokeWidth="2.2"
-                  strokeDasharray="5 6"
-                  opacity="0.7"
-                />
-                <path
-                  d="M135 298 Q320 344 505 298"
-                  fill="none"
-                  stroke="#DFB342"
-                  strokeWidth="2.2"
-                  strokeDasharray="5 6"
-                  opacity="0.7"
-                />
-                <path
-                  d="M78 386 Q320 426 562 386"
-                  fill="none"
-                  stroke="#DFB342"
-                  strokeWidth="2.2"
-                  strokeDasharray="5 6"
-                  opacity="0.65"
-                />
-              </svg>
+                  {/* Wooden Tree Trunk */}
+                  <rect x="292" y="430" width="56" height="52" rx="8" fill="url(#tree-trunk-grad)" />
+                  <rect x="300" y="436" width="10" height="42" rx="3" fill="#92623B" opacity="0.5" />
 
-              {/* DAY 24: GOLDEN TREE TOPPER STAR */}
-              <div className="relative z-20 mb-2 sm:mb-3 flex justify-center w-full">
+                  {/* Tier 5 (Bottom-most Widest Bough - Frames 6 baubles cleanly) */}
+                  <path
+                    d="M320 250 L445 322 L430 327 L535 384 L518 390 L628 442 Q585 458 540 448 Q490 462 435 450 Q380 462 320 452 Q260 462 205 450 Q150 462 100 448 Q55 458 12 442 L122 390 L105 384 L210 327 L195 322 Z"
+                    fill="#153F32"
+                  />
+
+                  {/* Tier 4 (Frames 5 baubles cleanly) */}
+                  <path
+                    d="M320 186 L425 252 L410 258 L508 312 L492 318 L590 368 Q546 382 496 372 Q440 386 380 374 Q320 384 260 374 Q200 386 144 372 Q94 382 50 368 L148 318 L132 312 L230 258 L215 252 Z"
+                    fill="#1C4E3F"
+                  />
+
+                  {/* Tier 3 (Frames 5 baubles cleanly) */}
+                  <path
+                    d="M320 128 L412 190 L398 196 L486 244 L472 250 L552 296 Q508 308 458 298 Q400 310 320 300 Q240 310 182 298 Q132 308 88 296 L168 250 L154 244 L242 196 L228 190 Z"
+                    fill="#225A48"
+                  />
+
+                  {/* Tier 2 (Broadened to comfortably frame 4 baubles) */}
+                  <path
+                    d="M320 78 L402 134 L388 139 L460 182 L446 187 L512 226 Q468 238 418 228 Q366 238 320 230 Q274 238 222 228 Q172 238 128 226 L194 187 L180 182 L252 139 L238 134 Z"
+                    fill="#286753"
+                  />
+
+                  {/* Tier 1 (Top Bough starts right under Star 24 peak and spreads smoothly to embrace 3 baubles) */}
+                  <path
+                    d="M320 46 L376 86 L364 90 L424 126 L412 130 L466 164 Q422 176 374 166 Q344 174 320 168 Q296 174 266 166 Q218 176 174 164 L228 130 L216 126 L276 90 L264 86 Z"
+                    fill="#2F755E"
+                  />
+
+                  {/* Warm Golden Garland Ribbons Across Tree (5 swags behind rows) */}
+                  <path
+                    d="M206 146 Q320 176 434 146"
+                    fill="none"
+                    stroke="#DFB342"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M158 210 Q320 246 482 210"
+                    fill="none"
+                    stroke="#DFB342"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M116 280 Q320 320 524 280"
+                    fill="none"
+                    stroke="#DFB342"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M78 352 Q320 398 562 352"
+                    fill="none"
+                    stroke="#DFB342"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M38 424 Q320 472 602 424"
+                    fill="none"
+                    stroke="#DFB342"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 6"
+                    opacity="0.75"
+                  />
+                </svg>
+
+              {/* DAY 24: GOLDEN TREE TOPPER STAR (Crowning the very top of the tree) */}
+              <div className="relative z-20 -mt-1 mb-2 sm:mb-2.5 flex justify-center w-full">
                 <button
                   type="button"
                   onClick={() => handleAdventDoorClick(starDay)}
@@ -2973,12 +3001,22 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </button>
               </div>
 
-              {/* DAYS 1-23: 5 WIDENING ROWS OF HANGING BAUBLES */}
-              <div className="relative z-20 w-full flex flex-col items-center gap-2.5 sm:gap-3.5 md:gap-4 pb-6 sm:pb-8">
+              {/* DAYS 1-23: 5 BALANCED ROWS OF HANGING BAUBLES (3, 4, 5, 5, 6) */}
+              <div className="relative z-20 w-full flex flex-col items-center gap-2 sm:gap-2.5 md:gap-3 pb-5 sm:pb-7">
                 {ornamentRows.map((row, rowIdx) => (
                   <div
                     key={rowIdx}
-                    className="flex items-center justify-center gap-1.5 min-[380px]:gap-2 sm:gap-3.5 md:gap-4 max-w-full"
+                    className={`flex items-center justify-center max-w-full ${
+                      rowIdx === 0
+                        ? 'gap-1.5 min-[380px]:gap-2 sm:gap-3'
+                        : rowIdx === 1
+                        ? 'gap-1.5 min-[380px]:gap-2 sm:gap-3'
+                        : rowIdx === 2
+                        ? 'gap-1 min-[360px]:gap-1.5 min-[400px]:gap-2 sm:gap-3'
+                        : rowIdx === 3
+                        ? 'gap-2 min-[380px]:gap-3 sm:gap-4 md:gap-5'
+                        : 'gap-1 min-[360px]:gap-1.5 min-[400px]:gap-2 sm:gap-3 md:gap-4'
+                    }`}
                   >
                     {row.map((dayItem, colIdx) => {
                       const avail = getAdventDayAvailability(dayItem);
@@ -2999,7 +3037,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                               ? `Ouvrir la boule n° ${dayItem.day}`
                               : `Patience jusqu’au ${dayItem.day} ${adventMonthLabel}`
                           }
-                          className={`group relative w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE192] rounded-full transition-transform duration-150 ${
+                          className={`group relative w-7.5 h-7.5 min-[360px]:w-8 min-[360px]:h-8 min-[390px]:w-8.5 min-[390px]:h-8.5 sm:w-10 sm:h-10 md:w-11 md:h-11 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE192] rounded-full transition-transform duration-150 ${
                             avail.canClick
                               ? 'hover:-translate-y-1 hover:scale-105 active:scale-95'
                               : 'hover:scale-105'
@@ -3071,6 +3109,21 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
           </div>
+          </div>
+          </div>
+
+          {/* RIGHT SIBLING BLOCK: PAS D'IDÉE DE CADEAU ? (QUIZ DE PERSONNALITÉ) */}
+          <div className="lg:col-span-5">
+            <HomeGiftFinderCard
+              homeSettings={settings}
+              shopProducts={shopProducts || []}
+              currency={storeSettings?.currency || 'EUR'}
+              isAdmin={isAdmin}
+              onSaveHomeSettings={onSaveSettings}
+              onOpenShopProduct={onOpenShopProduct}
+              onSwitchToShop={onSwitchToShop}
+              onSwitchToMailClub={onSwitchToMailClub}
+            />
           </div>
         </div>
       </section>
@@ -3200,13 +3253,29 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
-            {/* SUBTITLE: RICH PARAGRAPHS, BOLD, UNDERLINE, LISTS */}
+            {/* SUBTITLE: ON SMARTPHONE STOPS AT FIRST PARAGRAPH, ON TABLET/PC FULL TEXT */}
             {blockData.heroSubtitle && (
-              <RichTextRenderer
-                content={tutoieLegacyHomeText(blockData.heroSubtitle)}
-                paragraphClassName="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed"
-                className="w-full"
-              />
+              <>
+                {/* Mobile: Stop at the first paragraph */}
+                <div className="md:hidden w-full">
+                  <RichTextRenderer
+                    content={tutoieLegacyHomeText(
+                      blockData.heroSubtitle.split(/\r?\n\s*\r?\n/).filter((p: string) => p.trim())[0] || blockData.heroSubtitle
+                    )}
+                    paragraphClassName="text-sm text-[#5C534A] leading-relaxed"
+                    className="w-full"
+                  />
+                </div>
+
+                {/* Tablet & Desktop: Full text */}
+                <div className="hidden md:block w-full">
+                  <RichTextRenderer
+                    content={tutoieLegacyHomeText(blockData.heroSubtitle)}
+                    paragraphClassName="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed"
+                    className="w-full"
+                  />
+                </div>
+              </>
             )}
 
             {/* BUTTONS: COMPACT ON SMARTPHONE, NICELY PROPORTIONED ON TABLET/PC WITH CRISP WHITE TEXT */}
@@ -3287,25 +3356,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </p>
             )}
           </div>
-
-          {blockData.noveltiesCtaLabel && (
-            <div className="shrink-0">
-              <a
-                {...getShopLinkProps(
-                  blockData.noveltiesCtaUrl,
-                  '#boutique/collections-actuelles'
-                )}
-                className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] ${
-                  isWinter
-                    ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
-                    : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
-                }`}
-              >
-                <span>{blockData.noveltiesCtaLabel}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          )}
         </div>
 
         {novelties.length === 0 ? (
@@ -3481,9 +3531,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                       )}
 
                       <div className={!showPhoto ? 'pt-3 sm:pt-8 pb-2' : 'pb-2'}>
-                        <div className="flex items-baseline justify-between gap-1.5 sm:block">
+                        <div className="flex flex-col items-start gap-1 sm:block">
+                          {item.priceLabel && (
+                            <span
+                              className={`sm:hidden inline-block bg-white border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
+                            >
+                              {item.priceLabel}
+                            </span>
+                          )}
                           <h3
-                            className={`font-editorial text-[13px] sm:text-[17px] font-bold transition-colors leading-snug line-clamp-2 min-w-0 ${
+                            className={`w-full font-editorial text-[13px] sm:text-[17px] font-bold transition-colors leading-snug line-clamp-2 min-w-0 ${
                               isWinter
                                 ? 'text-[#21463A] group-hover:text-[#B82E3D]'
                                 : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
@@ -3491,13 +3548,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                           >
                             {item.name}
                           </h3>
-                          {item.priceLabel && (
-                            <span
-                              className={`sm:hidden shrink-0 bg-white border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
-                            >
-                              {item.priceLabel}
-                            </span>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -3529,6 +3579,25 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </a>
               );
             })}
+          </div>
+        )}
+
+        {blockData.noveltiesCtaLabel && (
+          <div className="flex justify-end pt-1">
+            <a
+              {...getShopLinkProps(
+                blockData.noveltiesCtaUrl,
+                '#boutique/collections-actuelles'
+              )}
+              className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] ${
+                isWinter
+                  ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                  : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+              }`}
+            >
+              <span>{blockData.noveltiesCtaLabel}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </a>
           </div>
         )}
       </section>

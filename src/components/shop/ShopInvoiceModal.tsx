@@ -13,6 +13,8 @@ import {
   downloadInvoiceHtmlFile,
   formatInvoiceDateFr,
 } from '../../utils/shopInvoiceGenerator';
+import { CandyCaneRibbonTrim, HollySprigCorner } from '../common/ChristmasThemeDecor';
+import { useSiteTheme } from '../../utils/siteTheme';
 
 interface ShopInvoiceModalProps {
   invoice: ShopInvoiceData | null;
@@ -23,6 +25,9 @@ export const ShopInvoiceModal: React.FC<ShopInvoiceModalProps> = ({
   invoice,
   onClose,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
+
   if (!invoice) return null;
 
   const handlePrintPdf = () => {
@@ -45,7 +50,13 @@ export const ShopInvoiceModal: React.FC<ShopInvoiceModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl bg-[#FAF7F2] border border-[#E5DDD0] rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[93vh] flex flex-col">
+      <div className="w-full max-w-3xl bg-[#FAF7F2] border-2 border-[#E6C5C8] rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[93vh] flex flex-col relative">
+        {isNoel && (
+          <>
+            <CandyCaneRibbonTrim className="shrink-0" />
+            <HollySprigCorner className="top-2.5 right-2.5 z-20" />
+          </>
+        )}
         {/* TOP ACTION BAR */}
         <div className="px-5 py-3.5 bg-white border-b border-[#E5DDD0] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">

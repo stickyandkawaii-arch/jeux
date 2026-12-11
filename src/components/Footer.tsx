@@ -88,15 +88,15 @@ export const Footer: React.FC<FooterProps> = () => {
   };
 
   const linkCls =
-    'text-xs sm:text-sm text-[#E9F1ED] hover:text-[#FBE192] hover:underline transition-colors leading-snug cursor-pointer';
+    'text-xs sm:text-sm text-white hover:text-[#FBE192] hover:underline transition-colors leading-snug cursor-pointer';
 
   return (
     <footer className="w-full bg-[#1D3B31] text-[#F5EFE6] border-t-2 border-[#C99A3B]/45 mt-auto select-none relative overflow-hidden">
-      <div className="w-full opacity-90 -mt-1">
-        <FestivePineGarland className="h-6 sm:h-8" />
+      <div className="w-full opacity-95 -mt-1">
+        <FestivePineGarland className="h-9 sm:h-11" />
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-3 pb-9 space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-6 md:gap-7 text-left items-start">
           {/* Colonne 1 : Informations */}
           <div className="space-y-2">
@@ -139,11 +139,11 @@ export const Footer: React.FC<FooterProps> = () => {
             <ul className="space-y-1.5">
               <li>
                 <a
-                  href={footerHref('#paiement-securite')}
-                  onClick={(e) => openLegal(e, 'paiement-securite')}
+                  href={footerHref('#boutique')}
+                  onClick={(e) => openRoute(e, '__onOpenGiftCard', '#boutique')}
                   className={linkCls}
                 >
-                  Paiement et sécurité
+                  Commander une carte cadeau
                 </a>
               </li>
               <li>
@@ -190,6 +190,15 @@ export const Footer: React.FC<FooterProps> = () => {
                   className={linkCls}
                 >
                   Mon espace client
+                </a>
+              </li>
+              <li>
+                <a
+                  href={footerHref('#paiement-securite')}
+                  onClick={(e) => openLegal(e, 'paiement-securite')}
+                  className={linkCls}
+                >
+                  Paiement et sécurité
                 </a>
               </li>
               <li>

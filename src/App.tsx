@@ -92,6 +92,8 @@ import {
   DEFAULT_SHOP_SETTINGS,
   upgradeLegacyDefaultShippingIfNeeded,
 } from './data/defaultShopSettings';
+import { ShopFaqPage } from './components/shop/ShopFaqPage';
+import { broadcastFaqSettingsUpdate, resolveFaqSettings } from './data/defaultFaqContent';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
 import {
@@ -1075,6 +1077,11 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem('sticky_shop_cart', JSON.stringify(shopCart));
+      const count = shopCart.reduce(
+        (sum, item) => sum + Math.max(0, Number(item?.quantity) || 0),
+        0
+      );
+      window.dispatchEvent(new CustomEvent('sk-cart-updated', { detail: { count } }));
     } catch (e) {}
   }, [shopCart]);
 
@@ -1140,40 +1147,48 @@ export default function App() {
   }, [postInteractions]);
 
   useEffect(() => {
-    let nextTitle = 'Jeux Sticky and Kawaii';
+    if (shopSettings?.faqSettings) {
+      broadcastFaqSettingsUpdate(resolveFaqSettings(shopSettings));
+    }
+  }, [shopSettings?.faqSettings]);
+
+  useEffect(() => {
+    let nextTitle = 'Sticky & Kawaii — Papeterie illustrée, stickers & Mail Club';
     if (subApp === 'poste') {
       nextTitle = activePostInteraction?.title
-        ? `${activePostInteraction.title} · Bureau de Poste - Sticky and Kawaii`
-        : 'Bureau de Poste - Sticky and Kawaii';
+        ? `${activePostInteraction.title} · Bureau de Poste - Sticky & Kawaii`
+        : 'Bureau de Poste - Sticky & Kawaii';
     } else if (subApp === 'avent') {
       nextTitle = activeAdventDayNum
-        ? `Jour ${activeAdventDayNum} · Calendrier de l’Avent - Sticky and Kawaii`
-        : 'Calendrier de l’Avent - Sticky and Kawaii';
+        ? `Jour ${activeAdventDayNum} · Calendrier de l’Avent - Sticky & Kawaii`
+        : 'Calendrier de l’Avent - Sticky & Kawaii';
     } else if (subApp === 'mailclub') {
-      nextTitle = 'Le Mail Club - Sticky and Kawaii';
+      nextTitle = 'Le Mail Club - Sticky & Kawaii';
     } else if (subApp === 'home') {
-      nextTitle = 'Boutique & Accueil - Sticky and Kawaii';
+      nextTitle = 'Boutique & Accueil - Sticky & Kawaii';
     } else if (subApp === 'contact') {
-      nextTitle = 'Contactez-moi - Sticky and Kawaii';
+      nextTitle = 'Contactez-moi - Sticky & Kawaii';
     } else if (subApp === 'blog') {
-      nextTitle = 'Le Blog - Sticky and Kawaii';
+      nextTitle = 'Le Blog - Sticky & Kawaii';
+    } else if (subApp === 'faq') {
+      nextTitle = 'FAQ · Questions fréquentes - Sticky & Kawaii';
     } else if (subApp === 'legal') {
-      nextTitle = 'Informations légales - Sticky and Kawaii';
+      nextTitle = 'Informations légales - Sticky & Kawaii';
     } else if (subApp === 'retraction') {
-      nextTitle = 'Exercer mon droit de rétractation - Sticky and Kawaii';
+      nextTitle = 'Exercer mon droit de rétractation - Sticky & Kawaii';
     } else if (subApp === 'tracking') {
-      nextTitle = 'Suivre ma commande - Sticky and Kawaii';
+      nextTitle = 'Suivre ma commande - Sticky & Kawaii';
     } else if (subApp === 'newsletter') {
-      nextTitle = 'Newsletter - Sticky and Kawaii';
+      nextTitle = 'Newsletter - Sticky & Kawaii';
     } else if (subApp === 'account') {
-      nextTitle = 'Mon espace client - Sticky and Kawaii';
+      nextTitle = 'Mon espace client - Sticky & Kawaii';
     } else if (subApp === 'shop') {
-      if (shopTab === 'bv') nextTitle = 'Bureau Admin (BV) · Boutique - Sticky and Kawaii';
-      else if (shopTab === 'cart') nextTitle = 'Mon Panier · Boutique - Sticky and Kawaii';
-      else if (shopTab === 'checkout') nextTitle = 'Validation de commande · Boutique - Sticky and Kawaii';
-      else nextTitle = 'Boutique - Sticky and Kawaii';
+      if (shopTab === 'bv') nextTitle = 'Bureau Admin (BV) · Boutique - Sticky & Kawaii';
+      else if (shopTab === 'cart') nextTitle = 'Mon Panier · Boutique - Sticky & Kawaii';
+      else if (shopTab === 'checkout') nextTitle = 'Validation de commande · Boutique - Sticky & Kawaii';
+      else nextTitle = 'Boutique - Sticky & Kawaii';
     } else if (playingGame?.title) {
-      nextTitle = `${playingGame.title} · Jeux Sticky and Kawaii`;
+      nextTitle = `${playingGame.title} · Sticky & Kawaii`;
     }
     document.title = nextTitle;
 
@@ -2517,6 +2532,16 @@ export default function App() {
         return;
       }
 
+      // 0e3. Handle FAQ Page URLs (#faq, /faq)
+      if (resolved.subApp === 'faq') {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setSubApp('faq');
+        return;
+      }
+
       if (
         resolved.subApp === 'legal' ||
         resolved.subApp === 'retraction' ||
@@ -3368,6 +3393,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
+  const handleOpenFaq = () => {
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('faq');
+    window.location.hash = '#faq';
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
   const handleChangeShopTab = (nextTab: ShopTabRoute, productSlug: string | null = null) => {
     setPlayingGame(null);
     setSharedImageViewing(null);
@@ -3390,8 +3425,8 @@ export default function App() {
   };
 
   const handleOpenShop = (tab: ShopTabRoute = 'all') => handleChangeShopTab(tab, null);
-  const handleOpenShopBV = () => {
-    setBvOpenRequest({ tab: 'orders', productId: null, nonce: Date.now() });
+  const handleOpenShopBV = (tab: ShopBVTab = 'orders') => {
+    setBvOpenRequest({ tab, productId: null, nonce: Date.now() });
     handleChangeShopTab('bv', null);
   };
   const handleOpenShopProductInBV = (productId: string) => {
@@ -4106,6 +4141,12 @@ export default function App() {
     (window as any).__onOpenNewsletter = handleOpenNewsletter;
     (window as any).__onOpenAccount = handleOpenAccount;
     (window as any).__onOpenBlog = () => handleOpenBlog(null);
+    (window as any).__onOpenFaq = handleOpenFaq;
+    (window as any).__onOpenGiftCard = () => {
+      (window as any).__pendingOpenGiftCard = true;
+      handleOpenShop('all');
+      window.dispatchEvent(new Event('sk-open-gift-card'));
+    };
   }
 
   const stripUndefinedFields = <T extends Record<string, any>>(obj: T): T => {
@@ -4516,6 +4557,26 @@ export default function App() {
         onSwitchToGames={handleOpenGames}
         onSwitchToAdvent={handleOpenAdvent}
         onSwitchToContact={handleOpenContact}
+      />
+    );
+  }
+
+  if (subApp === 'faq') {
+    return (
+      <ShopFaqPage
+        settings={shopSettings}
+        currentUserEmail={currentUserEmail}
+        isSubscriber={isUserSubscriber(currentUserEmail)}
+        onSwitchToHome={handleOpenHome}
+        onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
+        onSwitchToMailClub={handleOpenMailClub}
+        onSwitchToPostOffice={handleOpenPostOffice}
+        onSwitchToGames={handleOpenGames}
+        onSwitchToAdvent={handleOpenAdvent}
+        onSwitchToContact={handleOpenContact}
+        onSwitchToBlog={() => handleOpenBlog(null)}
+        onSwitchToAccount={handleOpenAccount}
+        onOpenAdminFaq={() => handleOpenShopBV('faq')}
       />
     );
   }

@@ -3,49 +3,60 @@ import { useSiteTheme } from '../../utils/siteTheme';
 
 export const FestivePineGarland: React.FC<{ className?: string }> = ({ className = '' }) => {
   const siteTheme = useSiteTheme();
+  const uid = React.useId().replace(/:/g, '');
+  const swagCount = 12;
+  const swagW = 240;
+  const totalW = swagCount * swagW; // 2880px wide, 74px tall — stays 1:1 undistorted via xMidYMin slice
+  const swagIndices = Array.from({ length: swagCount }, (_, idx) => idx);
 
   if (siteTheme === 'classique') {
     return (
       <svg
-        viewBox="0 0 1200 54"
-        preserveAspectRatio="none"
-        className={`w-full h-6 sm:h-8 block pointer-events-none select-none ${className}`}
+        viewBox={`0 0 ${totalW} 64`}
+        preserveAspectRatio="xMidYMin slice"
+        className={`w-full h-10 sm:h-12 block pointer-events-none select-none ${className}`}
         aria-hidden="true"
       >
-        <path
-          d="M 0 10 Q 150 38 300 12 Q 450 38 600 12 Q 750 38 900 12 Q 1050 38 1200 10"
-          fill="none"
-          stroke="#D8C5ED"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M 0 12 Q 150 42 300 14 Q 450 42 600 14 Q 750 42 900 14 Q 1050 42 1200 12"
-          fill="none"
-          stroke="#8A5EB0"
-          strokeWidth="1.6"
-          strokeDasharray="4 7"
-          strokeLinecap="round"
-          opacity="0.7"
-        />
-        {[75, 150, 225, 375, 450, 525, 675, 750, 825, 975, 1050, 1125].map((cx, i) => {
-          const cy = i % 3 === 1 ? 30 : 23;
+        {swagIndices.map((idx) => {
+          const x = idx * swagW;
           return (
-            <g key={cx}>
-              <circle cx={cx} cy={cy} r="6.5" fill="#E8D8F8" opacity="0.55" />
-              <circle cx={cx} cy={cy} r="3.2" fill={i % 2 === 0 ? '#8A5EB0' : '#B896D8'} />
+            <g key={`parme-${idx}`} transform={`translate(${x}, 0)`}>
+              <path
+                d="M 0 10 Q 120 46 240 10"
+                fill="none"
+                stroke="#C9B2E3"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 0 12 Q 120 49 240 12"
+                fill="none"
+                stroke="#8A5EB0"
+                strokeWidth="1.5"
+                strokeDasharray="5 7"
+                strokeLinecap="round"
+                opacity="0.75"
+              />
+              {[
+                { cx: 58, cy: 25, r: 3.4, c: '#8A5EB0' },
+                { cx: 120, cy: 33, r: 4, c: '#B896D8' },
+                { cx: 182, cy: 25, r: 3.4, c: '#8A5EB0' },
+              ].map((dot, di) => (
+                <g key={di}>
+                  <circle cx={dot.cx} cy={dot.cy} r={dot.r + 3} fill="#EFE3FA" opacity="0.75" />
+                  <circle cx={dot.cx} cy={dot.cy} r={dot.r} fill={dot.c} />
+                </g>
+              ))}
+              {/* 4-point lilas star pendant at swag crest */}
+              <line x1="240" y1="12" x2="240" y2="30" stroke="#A67EC9" strokeWidth="1.3" />
+              <path
+                d="M 240 27 L 243 34 L 250 36.5 L 243 39 L 240 46 L 237 39 L 230 36.5 L 237 34 Z"
+                fill="#734998"
+              />
+              <circle cx="240" cy="36.5" r="1.8" fill="#FAF6FE" />
             </g>
           );
         })}
-        {[300, 600, 900].map((cx) => (
-          <g key={`parme-star-${cx}`}>
-            <path
-              d={`M ${cx} 14 L ${cx + 3} 21 L ${cx + 10} 23 L ${cx + 3} 25 L ${cx} 32 L ${cx - 3} 25 L ${cx - 10} 23 L ${cx - 3} 21 Z`}
-              fill="#734998"
-              opacity="0.85"
-            />
-          </g>
-        ))}
       </svg>
     );
   }
@@ -53,106 +64,235 @@ export const FestivePineGarland: React.FC<{ className?: string }> = ({ className
   if (siteTheme === 'hiver') {
     return (
       <svg
-        viewBox="0 0 1200 60"
-        preserveAspectRatio="none"
-        className={`w-full h-7 sm:h-9 block pointer-events-none select-none ${className}`}
+        viewBox={`0 0 ${totalW} 68`}
+        preserveAspectRatio="xMidYMin slice"
+        className={`w-full h-11 sm:h-14 block pointer-events-none select-none ${className}`}
         aria-hidden="true"
       >
-        <path
-          d="M 0 10 Q 150 44 300 14 Q 450 44 600 14 Q 750 44 900 14 Q 1050 44 1200 10"
-          fill="none"
-          stroke="#B5D3E7"
-          strokeWidth="6.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M 0 12 Q 150 46 300 16 Q 450 46 600 16 Q 750 46 900 16 Q 1050 46 1200 12"
-          fill="none"
-          stroke="#4E82A6"
-          strokeWidth="2.5"
-          strokeDasharray="5 8"
-          strokeLinecap="round"
-          opacity="0.7"
-        />
-        {[75, 150, 225, 375, 450, 525, 675, 750, 825, 975, 1050, 1125].map((cx, i) => {
-          const cy = i % 3 === 1 ? 35 : 27;
+        {swagIndices.map((idx) => {
+          const x = idx * swagW;
           return (
-            <g
-              key={cx}
-              className="animate-festive-twinkle"
-              style={{ animationDelay: `${(i % 4) * 0.6}s` }}
-            >
-              <circle cx={cx} cy={cy} r="7.5" fill="#DFF0FA" opacity="0.75" />
-              <circle cx={cx} cy={cy} r="3.4" fill="#6AA5CD" />
+            <g key={`hiver-${idx}`} transform={`translate(${x}, 0)`}>
+              {/* Frosted silver-blue evergreen swag */}
+              <path
+                d="M 0 9 Q 120 46 240 9"
+                fill="none"
+                stroke="#3A6E94"
+                strokeWidth="7.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 0 9 Q 120 46 240 9"
+                fill="none"
+                stroke="#A8CFE8"
+                strokeWidth="4"
+                strokeDasharray="3 6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 0 11 Q 120 50 240 11"
+                fill="none"
+                stroke="#E4F2FB"
+                strokeWidth="1.4"
+              />
+              {/* Crisp ice lights */}
+              {[
+                { cx: 56, cy: 25 },
+                { cx: 120, cy: 34 },
+                { cx: 184, cy: 25 },
+              ].map((pt, i) => (
+                <g
+                  key={i}
+                  className="animate-festive-twinkle"
+                  style={{ animationDelay: `${((idx + i) % 4) * 0.55}s` }}
+                >
+                  <circle cx={pt.cx} cy={pt.cy} r="6" fill="#D5ECFA" opacity="0.65" />
+                  <circle cx={pt.cx} cy={pt.cy} r="2.8" fill="#FFFFFF" stroke="#5390B8" strokeWidth="0.9" />
+                </g>
+              ))}
+              {/* Hanging snowflake crystal at crest */}
+              <line x1="240" y1="12" x2="240" y2="33" stroke="#6AA5CD" strokeWidth="1.4" />
+              <g stroke="#2B5B7A" strokeWidth="1.6" strokeLinecap="round">
+                <line x1="240" y1="31" x2="240" y2="49" />
+                <line x1="231" y1="40" x2="249" y2="40" />
+                <line x1="234" y1="34" x2="246" y2="46" />
+                <line x1="246" y1="34" x2="234" y2="46" />
+              </g>
+              <circle cx="240" cy="40" r="2.8" fill="#FFFFFF" stroke="#2B5B7A" strokeWidth="1.2" />
             </g>
           );
         })}
-        {[300, 600, 900].map((cx) => (
-          <g key={`snow-${cx}`}>
-            <line x1={cx} y1="18" x2={cx} y2="38" stroke="#4E82A6" strokeWidth="1.6" />
-            <line x1={cx - 8} y1="28" x2={cx + 8} y2="28" stroke="#4E82A6" strokeWidth="1.6" />
-            <circle cx={cx} cy="28" r="3" fill="#FFFFFF" stroke="#4E82A6" strokeWidth="1.4" />
-          </g>
-        ))}
       </svg>
     );
   }
 
+  // Rich crisp Christmas pine garland (Noël)
   return (
     <svg
-      viewBox="0 0 1200 68"
-      preserveAspectRatio="none"
-      className={`w-full h-8 sm:h-10 block pointer-events-none select-none ${className}`}
+      viewBox={`0 0 ${totalW} 74`}
+      preserveAspectRatio="xMidYMin slice"
+      className={`w-full h-12 sm:h-[60px] block pointer-events-none select-none ${className}`}
       aria-hidden="true"
     >
-      {/* Deep evergreen pine swags */}
-      <path
-        d="M 0 10 Q 150 48 300 14 Q 450 48 600 14 Q 750 48 900 14 Q 1050 48 1200 10"
-        fill="none"
-        stroke="#234F3E"
-        strokeWidth="9"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 0 10 Q 150 48 300 14 Q 450 48 600 14 Q 750 48 900 14 Q 1050 48 1200 10"
-        fill="none"
-        stroke="#3A755E"
-        strokeWidth="4.5"
-        strokeDasharray="6 8"
-        strokeLinecap="round"
-      />
-      {/* Warm fairy-light wire */}
-      <path
-        d="M 10 14 Q 150 56 300 18 Q 450 56 600 18 Q 750 56 900 18 Q 1050 56 1190 14"
-        fill="none"
-        stroke="#C99A3B"
-        strokeWidth="1.4"
-        opacity="0.75"
-      />
-      {/* Twinkling golden fairy lights */}
-      {[75, 150, 225, 375, 450, 525, 675, 750, 825, 975, 1050, 1125].map((cx, i) => {
-        const cy = i % 3 === 1 ? 39 : 30;
+      <defs>
+        <radialGradient id={`bauble-red-${uid}`} cx="34%" cy="30%" r="68%">
+          <stop offset="0%" stopColor="#F26373" />
+          <stop offset="48%" stopColor="#C8283A" />
+          <stop offset="100%" stopColor="#7C1320" />
+        </radialGradient>
+        <radialGradient id={`bauble-gold-${uid}`} cx="34%" cy="30%" r="68%">
+          <stop offset="0%" stopColor="#FFF2B8" />
+          <stop offset="50%" stopColor="#E4B244" />
+          <stop offset="100%" stopColor="#9A6C19" />
+        </radialGradient>
+        <radialGradient id={`bulb-glow-${uid}`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FFF7D4" stopOpacity="0.95" />
+          <stop offset="45%" stopColor="#F9CF5E" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#F9CF5E" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {swagIndices.map((idx) => {
+        const x = idx * swagW;
+        const isEven = idx % 2 === 0;
+        // Pine needle tuft anchor points along the quadratic curve M 0 11 Q 120 48 240 11
+        const needleAnchors = [
+          { px: 18, py: 16, ang: 16 },
+          { px: 38, py: 21, ang: 13 },
+          { px: 58, py: 25, ang: 10 },
+          { px: 78, py: 28, ang: 6 },
+          { px: 98, py: 30, ang: 3 },
+          { px: 120, py: 31, ang: 0 },
+          { px: 142, py: 30, ang: -3 },
+          { px: 162, py: 28, ang: -6 },
+          { px: 182, py: 25, ang: -10 },
+          { px: 202, py: 21, ang: -13 },
+          { px: 222, py: 16, ang: -16 },
+        ];
         return (
-          <g
-            key={cx}
-            className="animate-festive-twinkle"
-            style={{ animationDelay: `${(i % 4) * 0.6}s` }}
-          >
-            <circle cx={cx} cy={cy} r="8" fill="#FBE192" opacity="0.35" />
-            <circle cx={cx} cy={cy} r="3.8" fill="#F7C95C" />
+          <g key={`noel-swag-${idx}`} transform={`translate(${x}, 0)`}>
+            {/* Core dark spruce branch */}
+            <path
+              d="M 0 11 Q 120 48 240 11"
+              fill="none"
+              stroke="#143B2C"
+              strokeWidth="10"
+              strokeLinecap="round"
+            />
+            {/* Lush layered evergreen pine needles fanning above & below */}
+            {needleAnchors.map((n, ni) => (
+              <g key={ni} transform={`translate(${n.px}, ${n.py}) rotate(${n.ang})`}>
+                <path
+                  d="M -7 -1 L 0 -9 L 7 -1 M -8 1 L 0 9 L 8 1"
+                  fill="none"
+                  stroke={ni % 2 === 0 ? '#1F5A42' : '#2C7556'}
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M -4 -1 L 0 -6 L 4 -1 M -4 1 L 0 6 L 4 1"
+                  fill="none"
+                  stroke="#499873"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  opacity="0.85"
+                />
+              </g>
+            ))}
+
+            {/* Delicate crimson velvet ribbon weaving through the pine */}
+            <path
+              d="M 0 13 C 42 29, 76 18, 120 33 C 164 46, 198 20, 240 13"
+              fill="none"
+              stroke="#C42537"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              opacity="0.92"
+            />
+            {/* Thin golden garland wire */}
+            <path
+              d="M 4 14 Q 120 53 236 14"
+              fill="none"
+              stroke="#DFB34C"
+              strokeWidth="1.2"
+              opacity="0.85"
+            />
+
+            {/* Crisp twinkling golden fairy lights */}
+            {[
+              { cx: 44, cy: 24 },
+              { cx: 84, cy: 32 },
+              { cx: 156, cy: 32 },
+              { cx: 196, cy: 24 },
+            ].map((pt, li) => (
+              <g
+                key={li}
+                className="animate-festive-twinkle"
+                style={{ animationDelay: `${((idx + li) % 4) * 0.5}s` }}
+              >
+                <circle cx={pt.cx} cy={pt.cy} r="7.5" fill={`url(#bulb-glow-${uid})`} />
+                <circle cx={pt.cx} cy={pt.cy} r="2.7" fill="#FFF8DC" stroke="#D99F2B" strokeWidth="0.9" />
+              </g>
+            ))}
+
+            {/* Center swag hanging glossy Christmas bauble (alternating crimson & champagne gold) */}
+            <line x1="120" y1="33" x2="120" y2="44" stroke="#D9A842" strokeWidth="1.4" />
+            <rect x="117.5" y="42.5" width="5" height="3.2" rx="1" fill="#E6BE5C" stroke="#9A6D1C" strokeWidth="0.6" />
+            <circle
+              cx="120"
+              cy="53.5"
+              r="8.5"
+              fill={isEven ? `url(#bauble-red-${uid})` : `url(#bauble-gold-${uid})`}
+              stroke={isEven ? '#7B1522' : '#966A17'}
+              strokeWidth="0.8"
+            />
+            <path
+              d="M 115.8 50.5 A 5.2 5.2 0 0 1 119.5 47.4"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              opacity="0.82"
+            />
+
+            {/* Crest holly cluster + red bow + hanging golden star at x = 240 */}
+            <g transform="translate(240, 12)">
+              {/* Holly leaves */}
+              <path
+                d="M -2 0 C -8 -7, -17 -7, -20 -1 C -15 3, -10 7, -2 2 Z"
+                fill="#1D6445"
+                stroke="#113D29"
+                strokeWidth="0.9"
+              />
+              <path
+                d="M 2 0 C 8 -7, 17 -7, 20 -1 C 15 3, 10 7, 2 2 Z"
+                fill="#247852"
+                stroke="#113D29"
+                strokeWidth="0.9"
+              />
+              {/* 3 glossy holly berries */}
+              <circle cx="-4" cy="1.5" r="3.4" fill="#D42638" stroke="#7E1420" strokeWidth="0.7" />
+              <circle cx="4" cy="1.5" r="3.4" fill="#C41E30" stroke="#7E1420" strokeWidth="0.7" />
+              <circle cx="0" cy="5.5" r="3.6" fill="#E33243" stroke="#7E1420" strokeWidth="0.7" />
+              <circle cx="-5" cy="0.3" r="1" fill="#FFFFFF" opacity="0.9" />
+              <circle cx="3" cy="0.3" r="1" fill="#FFFFFF" opacity="0.9" />
+              <circle cx="-1" cy="4.3" r="1" fill="#FFFFFF" opacity="0.9" />
+
+              {/* Hanging crisp golden star ornament */}
+              <line x1="0" y1="9" x2="0" y2="27" stroke="#DFB149" strokeWidth="1.4" />
+              <polygon
+                points="0,25 2.8,31 9.2,31.6 4.2,35.6 5.8,42 0,38.4 -5.8,42 -4.2,35.6 -9.2,31.6 -2.8,31"
+                fill="#FFE184"
+                stroke="#B88322"
+                strokeWidth="0.9"
+                strokeLinejoin="round"
+              />
+              <circle cx="0" cy="34" r="1.5" fill="#FFFDF5" opacity="0.9" />
+            </g>
           </g>
         );
       })}
-      {/* Crimson holly berries & ornaments at swag crests */}
-      {[300, 600, 900].map((cx) => (
-        <g key={`crest-${cx}`}>
-          <circle cx={cx - 5} cy="16" r="4" fill="#C83E4D" />
-          <circle cx={cx + 5} cy="16" r="4" fill="#C83E4D" />
-          <circle cx={cx} cy="21" r="4.2" fill="#A92E3C" />
-          <line x1={cx} y1="24" x2={cx} y2="42" stroke="#D1A64D" strokeWidth="1.5" />
-          <circle cx={cx} cy="45" r="4.5" fill="#FBF2DE" stroke="#C83E4D" strokeWidth="1.5" />
-        </g>
-      ))}
     </svg>
   );
 };

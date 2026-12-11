@@ -13,7 +13,8 @@ export type SubAppRoute =
   | 'tracking'
   | 'newsletter'
   | 'account'
-  | 'blog';
+  | 'blog'
+  | 'faq';
 
 export type ShopTabRoute =
   | 'all'
@@ -110,6 +111,9 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'blog',
   'le-blog',
   'articles',
+  'faq',
+  'foire-aux-questions',
+  'questions-frequentes',
 ]);
 
 const GAMES_TAB_HASHES = new Set([
@@ -410,6 +414,37 @@ export function parseBlogRoute(loc?: LocationInput): { isBlog: boolean; slug: st
   return { isBlog: false, slug: null };
 }
 
+export function parseFaqRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  if (
+    cleanHash === 'faq' ||
+    cleanHash === 'foire-aux-questions' ||
+    cleanHash === 'questions-frequentes'
+  ) {
+    return true;
+  }
+
+  if (
+    !cleanHash &&
+    (lowPath === 'faq' || lowPath === 'foire-aux-questions' || lowPath === 'questions-frequentes')
+  ) {
+    return true;
+  }
+
+  if (!cleanHash && search) {
+    const s = new URLSearchParams(search);
+    if (s.has('faq')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function parseLegalOrServiceRoute(loc?: LocationInput): {
   matched: boolean;
   subApp?: 'legal' | 'retraction' | 'tracking' | 'newsletter' | 'account';
@@ -652,6 +687,16 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
       gameCode: null,
       isImageHash: false,
       blogSlug: blogRoute.slug,
+    };
+  }
+
+  if (parseFaqRoute(current)) {
+    return {
+      subApp: 'faq',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
     };
   }
 

@@ -1,12 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Gift,
-  Heart,
   Package,
   ShieldCheck,
-  ShoppingCart,
-  User,
 } from 'lucide-react';
 import {
   MailClubPageSettings,
@@ -255,6 +251,18 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   }, [activeTab, isAdmin, onChangeTab]);
 
   useEffect(() => {
+    const openGiftCard = () => {
+      (window as any).__pendingOpenGiftCard = false;
+      setIsGiftCardModalOpen(true);
+    };
+    if ((window as any).__pendingOpenGiftCard) {
+      openGiftCard();
+    }
+    window.addEventListener('sk-open-gift-card', openGiftCard);
+    return () => window.removeEventListener('sk-open-gift-card', openGiftCard);
+  }, []);
+
+  useEffect(() => {
     if (!bvOpenRequest) return;
     setBvInitialTab(bvOpenRequest.tab || (bvOpenRequest.productId ? 'products' : 'orders'));
     setBvInitialProductId(bvOpenRequest.productId || null);
@@ -295,118 +303,59 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         onOpenPostOffice={onSwitchToPostOffice}
         onOpenAdvent={onSwitchToAdvent}
         onOpenContact={onSwitchToContact}
+        onOpenAccount={onOpenAccount}
+        cartCount={cartItemsCount}
         onOpenShop={(tab) => onChangeTab(tab || 'all', null)}
       />
 
-      {/* SLIM SINGLE-ROW UTILITY BAR */}
-      <div className="bg-white/95 backdrop-blur-sm border-b border-[#E5DDD0] sticky top-0 z-30 w-full">
-        <div className="max-w-[1440px] mx-auto px-2 sm:px-8 lg:px-10 h-11 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
-          {/* Left quiet utility links */}
-          <div className="flex items-center gap-2 sm:gap-5 overflow-x-auto no-scrollbar min-w-0 py-1">
-            {!isCatalogGrid && (
-              <button
-                type="button"
-                onClick={() => onChangeTab('all', null)}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#21463A] hover:text-[#B82E3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                <span>Boutique</span>
-              </button>
-            )}
-
-            {onOpenTracking && (
-              <button
-                type="button"
-                onClick={onOpenTracking}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-medium text-[#5C534A] hover:text-[#1E1B18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                title="Suivre ma commande"
-              >
-                <Package className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                <span>Suivi</span>
-              </button>
-            )}
-
-            {onOpenAccount && (
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-medium text-[#5C534A] hover:text-[#1E1B18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <User className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
-                <span>{currentUserEmail ? 'Compte' : 'Connexion'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsGiftCardModalOpen(true)}
-              className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#B82E3D] hover:text-[#8F202C] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title="Offrir une carte cadeau (10 €, 15 €, 20 €, 30 € ou 50 €)"
-            >
-              <Gift className="w-3.5 h-3.5 shrink-0" />
-              <span>Carte cadeau</span>
-            </button>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => openBVTab('orders')}
-                className={`inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTab === 'bv'
-                    ? 'text-[#B82E3D] underline underline-offset-4'
-                    : 'text-[#21463A] hover:text-[#B82E3D]'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">BV</span>
-                <span className="hidden sm:inline">Bureau Admin (BV)</span>
-              </button>
-            )}
-          </div>
-
-          {/* Right pinned Panier + Heart (to the right of Panier) */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0 pl-1.5 sm:pl-2.5 border-l border-[#EFE8DC]">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === 'cart' || activeTab === 'checkout') {
-                  onChangeTab('cart', null);
-                } else {
-                  setIsCartDrawerOpen(true);
-                }
-              }}
-              className={`inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                activeTab === 'cart' || activeTab === 'checkout' || isCartDrawerOpen
-                  ? 'bg-[#B82E3D] text-white'
-                  : 'text-[#21463A] hover:bg-[#FAF6EE]'
-              }`}
-            >
-              <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="hidden sm:inline">Panier</span>
-              <span>({cartItemsCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openSantaMailbox('other')}
-              aria-label={`Ma liste de souhaits (${wishlist.length})`}
-              title="Ma liste de souhaits · Boîte au Père Noël"
-              className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg hover:bg-[#FFF5F5] text-[#C83E4D] transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
-            >
-              <Heart
-                className={`w-4 h-4 ${
-                  wishlist.length > 0 ? 'fill-[#C83E4D] text-[#C83E4D]' : 'text-[#C83E4D]'
-                }`}
-              />
-              {wishlist.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#B82E3D] text-white text-[9px] font-extrabold leading-none flex items-center justify-center tabular-nums">
-                  {wishlist.length}
-                </span>
+      {/* SLIM SINGLE-ROW UTILITY BAR (hidden on checkout/confirmation; no duplicate Account/Cart/Heart) */}
+      {activeTab !== 'checkout' && (!isCatalogGrid || Boolean(onOpenTracking) || isAdmin) && (
+        <div className="bg-white/95 backdrop-blur-sm border-b border-[#E5DDD0] sticky top-0 z-30 w-full">
+          <div className="max-w-[1440px] mx-auto px-2 sm:px-8 lg:px-10 h-11 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
+            {/* Left quiet utility links */}
+            <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar min-w-0 py-1">
+              {!isCatalogGrid && (
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('all', null)}
+                  className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#21463A] hover:text-[#B82E3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span>Boutique</span>
+                </button>
               )}
-            </button>
+
+              {onOpenTracking && (
+                <button
+                  type="button"
+                  onClick={onOpenTracking}
+                  className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-medium text-[#5C534A] hover:text-[#1E1B18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Suivre ma commande"
+                >
+                  <Package className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                  <span>Suivi</span>
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openBVTab('orders')}
+                  className={`inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeTab === 'bv'
+                      ? 'text-[#B82E3D] underline underline-offset-4'
+                      : 'text-[#21463A] hover:text-[#B82E3D]'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">BV</span>
+                  <span className="hidden sm:inline">Bureau Admin (BV)</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Show garland only on pages without their own chalet header card */}
       {!isCatalogGrid && <FestivePineGarland />}
@@ -474,6 +423,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             onOrderConfirmed={onOrderConfirmed}
             onGiftCardCodesIssued={onGiftCardCodesIssued}
             onSaveCustomerProfile={onSaveCustomer}
+            onSaveNewsletterSubscriber={onSaveNewsletterSubscriber}
             onOpenAccount={onOpenAccount}
             onOpenBV={(t) => openBVTab(t || 'orders')}
             onOpenLegalPage={onOpenLegalPage}
@@ -509,7 +459,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         )}
       </main>
 
-      {activeTab !== 'bv' && (
+      {activeTab !== 'bv' && activeTab !== 'checkout' && (
         <ShopNewsletterBlock
           subscribers={newsletterSubscribers}
           currentUserEmail={currentUserEmail}

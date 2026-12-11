@@ -30,7 +30,7 @@ Adresse : {adresse}
 
 Tu peux suivre ta commande ou exercer ton droit de rétractation (14 jours après réception) directement sur :
 - Suivi de commande : https://stickyandkawaii.eu/#suivi-commande
-- Exercer mon droit de rétractation : https://stickyandkawaii.eu/#retractation
+- Exercer mon droit de rétractation : https://stickyandkawaii.eu/#retractation{proposition_creation_compte}
 
 À très vite,
 Sticky & Kawaii`,
@@ -820,6 +820,28 @@ export function buildThemedShopEmailHtml(params: {
       <tr>
         <td style="padding:24px 28px 18px 28px;background-color:${tokens.cardBg};">
           ${renderedBlocksHtml}
+
+          ${
+            params.templateKey === 'order_confirmation_customer' && params.vars?.is_guest === 'true'
+              ? `
+          <!-- Proposition de création de compte pour commande invité -->
+          <div style="margin:22px 0 16px 0;background-color:#FAF8F3;border:2px dashed #21463A;border-radius:16px;padding:18px 20px;text-align:center;">
+            <div style="display:inline-block;padding:3px 12px;background-color:#21463A;color:#FFFFFF;font-size:10px;font-weight:bold;letter-spacing:0.07em;text-transform:uppercase;border-radius:999px;margin-bottom:8px;">
+              ✨ Crée ton compte client (Optionnel)
+            </div>
+            <p style="margin:0 0 6px 0;font-size:14px;font-weight:bold;color:#21463A;">
+              Retrouve tes commandes &amp; cumule des points fidélité
+            </p>
+            <p style="margin:0 0 14px 0;font-size:13px;color:#5C534A;line-height:1.5;">
+              Tu as commandé en mode invité sans mot de passe. Tu peux créer ton compte dès maintenant pour sauvegarder tes adresses, retrouver ton historique et suivre tes livraisons en 1 clic :
+            </p>
+            <a href="https://stickyandkawaii.eu/#compte-client" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#21463A;color:#FFFFFF;font-size:13px;font-weight:bold;text-decoration:none;padding:10px 22px;border-radius:10px;box-shadow:0 3px 8px rgba(33,70,58,0.18);">
+              Créer mon compte client en 1 clic
+            </a>
+          </div>
+          `
+              : ''
+          }
 
           <!-- Primary CTA Button -->
           <div style="text-align:center;margin:26px 0 18px 0;">

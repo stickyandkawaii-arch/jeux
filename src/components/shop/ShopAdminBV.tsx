@@ -17,6 +17,7 @@ import {
   Flame,
   Gift,
   Globe,
+  HelpCircle,
   Layers,
   Mail,
   MessageSquare,
@@ -123,6 +124,7 @@ import {
   BVReturnsTab,
   BVSupportTicketsTab,
 } from './ShopAdminOperationsTabs';
+import { BVFaqTab } from './BVFaqTab';
 
 export type ShopBVTab =
   | 'orders'
@@ -142,7 +144,8 @@ export type ShopBVTab =
   | 'abandoned_carts'
   | 'loyalty'
   | 'legal_emails'
-  | 'import';
+  | 'import'
+  | 'faq';
 
 interface ShopAdminBVProps {
   products: ShopProduct[];
@@ -297,19 +300,20 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
 
   useEffect(() => {
     const propId = normalizeGaPropertyId(settings.googleAnalytics?.propertyId);
+    const measId = settings.googleAnalytics?.measurementId;
     const refreshGa4 = () => {
       if (!isValidGaPropertyId(propId)) {
         setGa4TodayReport(null);
         return;
       }
-      fetchGa4TodayVisitors(propId)
+      fetchGa4TodayVisitors(propId, false, measId)
         .then((res) => setGa4TodayReport(res))
         .catch(() => {});
     };
     refreshGa4();
     window.addEventListener('sk-ga4-refreshed', refreshGa4);
     return () => window.removeEventListener('sk-ga4-refreshed', refreshGa4);
-  }, [settings.googleAnalytics?.propertyId, settings.googleAnalytics?.updatedAt]);
+  }, [settings.googleAnalytics?.propertyId, settings.googleAnalytics?.measurementId, settings.googleAnalytics?.updatedAt]);
 
   const handleSaveReminderLog = async (log: ShopReminderLog) => {
     try {
@@ -1102,7 +1106,7 @@ L'Atelier Sticky & Kawaii`;
         await onSaveProduct(prod);
       }
       setBulkJsonOpen(false);
-      showToast(`${mergedProducts.length} produit(s) mis à jour via JSON (formats, stocks et descriptions enregistrés) !`);
+      showToast(`${mergedProducts.length} produit(s) mis à jour via JSON (tous les champs hors images enregistrés) !`);
     } catch (err: any) {
       setBulkJsonError(err?.message || 'Erreur de syntaxe JSON : vérifiez les virgules et guillemets.');
     } finally {
@@ -1494,7 +1498,7 @@ L'Atelier Sticky & Kawaii`;
         {
           id: 'legal_emails',
           label: 'Configuration',
-          shortDesc: 'E-mails & Légal, SumUp · PayPal · JSON',
+          shortDesc: 'E-mails & Légal, SumUp · PayPal · JSON, FAQ',
           icon: <Settings className="w-4 h-4" />,
           badge: missingLegalCount > 0 ? missingLegalCount : undefined,
           alert: missingLegalCount > 0,
@@ -1567,14 +1571,9 @@ L'Atelier Sticky & Kawaii`;
               title={todayUniqueVisitorsKpi.tooltip}
               className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#532989]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
-                  Visiteurs uniques
-                </span>
-                <span className="text-[9px] font-bold text-[#532989] whitespace-nowrap">
-                  {todayUniqueVisitorsKpi.sub}
-                </span>
-              </div>
+              <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
+                Visiteurs uniques
+              </span>
               <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#532989] tabular-nums whitespace-nowrap">
                 {todayUniqueVisitorsKpi.value}
               </span>
@@ -1696,7 +1695,8 @@ L'Atelier Sticky & Kawaii`;
           className="pt-3 border-t border-[#E5DDD0] grid grid-cols-1 lg:grid-cols-2 gap-2.5"
         >
           {navCategories.map((category) => {
-            const isConfigActive = activeTab === 'legal_emails' || activeTab === 'import';
+            const isConfigActive =
+              activeTab === 'legal_emails' || activeTab === 'import' || activeTab === 'faq';
             const isItemActive = (itemId: ShopBVTab) =>
               itemId === 'legal_emails' ? isConfigActive : activeTab === itemId;
             const catActive = category.items.some((i) => isItemActive(i.id));
@@ -2908,7 +2908,7 @@ L'Atelier Sticky & Kawaii`;
                   Catalogue produits ({products.length})
                 </h2>
                 <p className="text-xs text-[#5C534A]">
-                  Cliquez sur « Modifier » pour ouvrir la fiche produit complète, ou utilisez l’éditeur JSON pour ajouter des formats, mettre à jour les stocks et modifier les descriptions en lot.
+                  Cliquez sur « Modifier » pour ouvrir la fiche produit complète, ou utilisez l’éditeur JSON pour modifier en lot tous les champs des produits (hors images).
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2918,7 +2918,7 @@ L'Atelier Sticky & Kawaii`;
                   className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Code2 className="w-4 h-4 text-[#C83E4D]" />
-                  <span>{bulkJsonOpen ? 'Fermer l’éditeur JSON' : 'Modifier via JSON (Formats / Stocks / Descriptions)'}</span>
+                  <span>{bulkJsonOpen ? 'Fermer l’éditeur JSON' : 'Modifier via JSON (tout hors images)'}</span>
                 </button>
                 <button
                   type="button"
@@ -2941,10 +2941,10 @@ L'Atelier Sticky & Kawaii`;
                   <div>
                     <h3 className="font-editorial text-base sm:text-lg font-bold text-[#21463A] flex items-center gap-2">
                       <Code2 className="w-5 h-5 text-[#C83E4D]" />
-                      <span>Éditeur JSON des produits (Formats, Stocks, Descriptions, Catégories)</span>
+                      <span>Éditeur JSON complet des produits (tout modifiable hors images)</span>
                     </h3>
                     <p className="text-xs text-[#5C534A]">
-                      Modifiez directement le JSON ci-dessous ou importez un fichier <code>.json</code>. Vous pouvez ajouter des formats dans <code>"variants"</code> (ex: <code>{`{"label": "A5", "price": 6.5, "stock": 10}`}</code>), ajuster <code>"stock"</code> ou éditer <code>"description"</code>.
+                      Modifiez n’importe quel champ produit (nom, slug, SKU, collection, descriptions, catégorie, statut, prix, promos, nouveauté, poids, stocks, variantes, SEO, rétractation…) ou importez un fichier <code>.json</code>. Les images existantes des produits et variantes sont automatiquement préservées et jamais écrasées.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -4121,9 +4121,9 @@ L'Atelier Sticky & Kawaii`;
       )}
 
       {/* =================================================================== */}
-      {/* CONFIGURATION SUB-TABS BAR (E-MAILS & LÉGAL | SUMUP · PAYPAL · JSON)*/}
+      {/* CONFIGURATION SUB-TABS BAR (E-MAILS & LÉGAL | SUMUP · PAYPAL | FAQ) */}
       {/* =================================================================== */}
-      {(activeTab === 'legal_emails' || activeTab === 'import') && (
+      {(activeTab === 'legal_emails' || activeTab === 'import' || activeTab === 'faq') && (
         <div className="bg-white border border-[#E5DDD0] rounded-2xl p-2 shadow-2xs flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -4160,6 +4160,30 @@ L'Atelier Sticky & Kawaii`;
           >
             <Sparkles className="w-4 h-4" />
             <span>SumUp · PayPal · JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('faq')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'faq'
+                ? 'bg-[#21463A] text-white shadow-2xs'
+                : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#E5DDD0]'
+            }`}
+          >
+            <HelpCircle className="w-4 h-4" />
+            <span>FAQ</span>
+            {settings.faqSettings?.enabled && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  activeTab === 'faq'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                Active
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -4809,6 +4833,14 @@ npx wrangler secret put SUMUP_CURRENCY`}
       {/* =================================================================== */}
       {activeTab === 'legal_emails' && (
         <BVLegalAndEmailsTab
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          showToast={showToast}
+        />
+      )}
+
+      {activeTab === 'faq' && (
+        <BVFaqTab
           settings={settings}
           onSaveSettings={onSaveSettings}
           showToast={showToast}

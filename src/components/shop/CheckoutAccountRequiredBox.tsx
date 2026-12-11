@@ -9,6 +9,7 @@ import {
   Lock,
   Mail,
   ShieldCheck,
+  UserCheck,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -21,6 +22,8 @@ import {
 } from '../../firebase';
 import { ShopCustomerAddress, ShopCustomerProfile } from '../../types';
 import { getOrCreateLoyaltyAccount } from '../../utils/loyaltyService';
+import { useSiteTheme } from '../../utils/siteTheme';
+import { CandyCaneRibbonTrim, HollySprigCorner } from '../common/ChristmasThemeDecor';
 
 export interface SecurePasswordCheckResult {
   valid: boolean;
@@ -187,8 +190,9 @@ export async function authenticateOrRegisterCheckoutAccount(params: {
 interface CheckoutAccountRequiredBoxProps {
   isLoggedIn: boolean;
   loggedInEmail?: string;
-  mode: 'signup' | 'login';
-  onChangeMode: (m: 'signup' | 'login') => void;
+  allowGuest?: boolean;
+  mode: 'guest' | 'signup' | 'login';
+  onChangeMode: (m: 'guest' | 'signup' | 'login') => void;
   email: string;
   onChangeEmail: (value: string) => void;
   password: string;
@@ -203,6 +207,7 @@ interface CheckoutAccountRequiredBoxProps {
 export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProps> = ({
   isLoggedIn,
   loggedInEmail,
+  allowGuest = false,
   mode,
   onChangeMode,
   email,
@@ -215,10 +220,14 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
   onGoogleSuccess,
   reasonText,
 }) => {
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
   const [showPwd, setShowPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
+
+  const effectiveMode = !allowGuest && mode === 'guest' ? 'signup' : mode;
 
   const pwdCheck = validateSecurePassword(password);
   const passwordsMatch = Boolean(confirmPassword) && password === confirmPassword;
@@ -248,18 +257,31 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
 
   if (isLoggedIn && loggedInEmail) {
     return (
-      <section className="rounded-[22px] border-2 border-[#21463A]/40 bg-[#EEF6F3] p-4 sm:p-5 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-[#21463A] text-white flex items-center justify-center shrink-0">
-          <CheckCircle2 className="w-5 h-5" />
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#21463A]">
-            Compte client connecté · Gestion d’abonnement activée
-          </p>
-          <p className="text-sm font-bold text-[#1E1B18] break-all">{loggedInEmail}</p>
-          <p className="text-xs text-[#425B51] leading-relaxed">
-            Ton abonnement sera automatiquement rattaché à ton espace client pour le suivre, changer ta carte ou le résilier en 1 clic.
-          </p>
+      <section className="relative overflow-hidden rounded-[22px] border-2 border-[#21463A]/40 bg-[#EEF6F3] shadow-2xs">
+        {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+        {isNoel && <HollySprigCorner className="top-1 right-1 opacity-70 scale-90 pointer-events-none" />}
+        <div className="p-4 sm:p-5 flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-[#21463A] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <CheckCircle2 className="w-5 h-5 text-[#FBE192]" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#21463A] text-white text-[10px] font-extrabold uppercase tracking-wider">
+                Compte client connecté
+              </span>
+              <button
+                type="button"
+                onClick={() => auth.signOut()}
+                className="text-[11px] font-bold text-[#B82E3D] hover:underline cursor-pointer"
+              >
+                Changer / Déconnexion
+              </button>
+            </div>
+            <p className="text-sm sm:text-base font-bold text-[#1E1B18] break-all">{loggedInEmail}</p>
+            <p className="text-xs text-[#425B51] leading-relaxed">
+              Ta commande sera automatiquement rattachée à ton compte pour suivre son expédition et cumuler tes points fidélité.
+            </p>
+          </div>
         </div>
       </section>
     );
@@ -267,51 +289,85 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
 
   return (
     <section
-      aria-label="Création de compte obligatoire pour l'abonnement"
-      className="rounded-[22px] border-2 border-[#21463A] bg-gradient-to-br from-[#F2F8F5] via-[#FFFFFF] to-[#FAF6EE] p-5 sm:p-6 shadow-sm space-y-4"
+      aria-label="Options de commande : Invité ou Compte client"
+      className="relative overflow-hidden rounded-[24px] border-2 border-[#21463A] bg-gradient-to-br from-[#F2F8F5] via-[#FFFFFF] to-[#FAF6EE] shadow-sm"
     >
+      {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+      {isNoel && <HollySprigCorner className="top-1 right-1 opacity-75 scale-90 pointer-events-none" />}
+
+      <div className="p-5 sm:p-6 space-y-4">
+
       {/* Distinct Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#D4E0DC]">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-2xl bg-[#21463A] text-[#FBE192] flex items-center justify-center shrink-0 shadow-xs">
-            <UserPlus className="w-5 h-5" />
+            {effectiveMode === 'guest' ? <UserCheck className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
           </div>
           <div className="space-y-1">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#B82E3D] text-white text-[10px] font-extrabold uppercase tracking-wider">
-              Compte obligatoire · Abonnement
+            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#21463A] text-white text-[10px] font-extrabold uppercase tracking-wider">
+              {allowGuest
+                ? effectiveMode === 'guest'
+                  ? 'Mode Invité · Commande rapide'
+                  : 'Compte client · Optionnel'
+                : 'Compte obligatoire · Abonnement'}
             </span>
             <h3 className="font-editorial text-lg font-bold text-[#21463A] leading-snug">
-              Création de ton compte client
+              {effectiveMode === 'guest'
+                ? 'Commander en tant qu’invité (Sans compte)'
+                : effectiveMode === 'signup'
+                ? 'Création de ton compte client'
+                : 'Connexion à ton compte client'}
             </h3>
             <p className="text-xs text-[#4B5550] leading-relaxed">
-              {reasonText ||
-                'La commande en tant qu’invité est possible pour la boutique, mais la création d’un compte client est obligatoire pour un abonnement afin que tu puisses le gérer en toute autonomie (suivi, changement de carte, pause ou résiliation en 1 clic).'}
+              {allowGuest
+                ? effectiveMode === 'guest'
+                  ? 'Aucun mot de passe ni création de compte requis. Renseigne simplement tes coordonnées ci-dessous pour recevoir ta confirmation et le suivi de commande.'
+                  : effectiveMode === 'signup'
+                  ? 'Définis un mot de passe sécurisé pour créer ton compte client, retrouver ton historique d’achats et cumuler tes points fidélité (optionnel).'
+                  : 'Connecte-toi pour charger automatiquement tes coordonnées enregistrées.'
+                : reasonText ||
+                  'La commande en tant qu’invité est disponible sur les articles de la boutique, mais la création d’un compte client est obligatoire pour ton abonnement au Club Papeterie afin de pouvoir gérer tes expéditions mensuelles, mettre en pause ou résilier en toute autonomie.'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Mode Switch: Créer un compte / J'ai déjà un compte */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EAF2EE] border border-[#CFE0D8]">
+      {/* Mode Switch: Invité / Créer un compte / J'ai déjà un compte */}
+      <div className={`grid grid-cols-1 ${allowGuest ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2 p-1.5 rounded-xl bg-[#EAF2EE] border border-[#CFE0D8]`}>
+        {allowGuest && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onChangeMode('guest')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+              effectiveMode === 'guest'
+                ? 'bg-[#21463A] text-white shadow-xs'
+                : 'text-[#21463A] hover:bg-white/60'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Mode Invité</span>
+          </button>
+        )}
         <button
           type="button"
           disabled={disabled}
           onClick={() => onChangeMode('signup')}
           className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-            mode === 'signup'
+            effectiveMode === 'signup'
               ? 'bg-[#21463A] text-white shadow-xs'
               : 'text-[#21463A] hover:bg-white/60'
           }`}
         >
           <UserPlus className="w-3.5 h-3.5" />
-          <span>Créer mon compte</span>
+          <span>Créer mon compte {allowGuest ? '(Optionnel)' : ''}</span>
         </button>
         <button
           type="button"
           disabled={disabled}
           onClick={() => onChangeMode('login')}
           className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-            mode === 'login'
+            effectiveMode === 'login'
               ? 'bg-[#21463A] text-white shadow-xs'
               : 'text-[#21463A] hover:bg-white/60'
           }`}
@@ -321,176 +377,221 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
         </button>
       </div>
 
-      {/* Email + Secure Password Fields */}
-      <div className="space-y-3">
-        <label className="block space-y-1">
-          <span className="text-xs font-bold text-[#1E1B18] inline-flex items-center gap-1.5">
-            <Mail className="w-3.5 h-3.5 text-[#21463A]" />
-            <span>Adresse e-mail de ton compte *</span>
-          </span>
-          <input
-            type="email"
-            required
-            disabled={disabled}
-            autoComplete="email"
-            value={email}
-            onChange={(e) => onChangeEmail(e.target.value)}
-            placeholder="toi@exemple.fr"
-            className="w-full px-3.5 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
-          />
-        </label>
+      {/* Mode Guest Content */}
+      {effectiveMode === 'guest' && (
+        <div className="p-4 rounded-2xl bg-white border border-[#D5E3DC] space-y-2.5 text-xs text-[#21463A] shadow-2xs">
+          <div className="flex items-start gap-2.5">
+            <Check className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-[#21463A]">
+                Mode Invité sélectionné · Aucun mot de passe requis
+              </p>
+              <p className="text-[#455F55] leading-relaxed text-[11.5px]">
+                Tu peux commander immédiatement. Indique simplement ton adresse e-mail dans la section 1 ci-dessous pour recevoir le suivi de colis et ta facture.
+              </p>
+            </div>
+          </div>
+          <div className="pt-2 border-t border-[#EAEFEA] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-[#687B73]">Envie de conserver tes informations et cumuler des points ?</span>
+            <button
+              type="button"
+              onClick={() => onChangeMode('signup')}
+              className="font-bold text-[#B82E3D] hover:underline cursor-pointer inline-flex items-center gap-1"
+            >
+              Créer un compte client (Optionnel) →
+            </button>
+          </div>
+        </div>
+      )}
 
-        <div className={`grid grid-cols-1 ${mode === 'signup' ? 'sm:grid-cols-2' : ''} gap-3`}>
+      {/* Email + Secure Password Fields (for Signup or Login) */}
+      {effectiveMode !== 'guest' && (
+        <div className="space-y-3">
           <label className="block space-y-1">
             <span className="text-xs font-bold text-[#1E1B18] inline-flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#21463A]" />
-              <span>{mode === 'signup' ? 'Mot de passe sécurisé *' : 'Ton mot de passe *'}</span>
+              <Mail className="w-3.5 h-3.5 text-[#21463A]" />
+              <span>Adresse e-mail de ton compte *</span>
             </span>
-            <div className="relative">
-              <input
-                type={showPwd ? 'text' : 'password'}
-                required
-                disabled={disabled}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => onChangePassword(e.target.value)}
-                placeholder={mode === 'signup' ? '8+ car., Maj, chiffre, symbole' : '••••••••'}
-                className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPwd((v) => !v)}
-                aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5C534A] hover:text-[#21463A] cursor-pointer"
-              >
-                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <input
+              type="email"
+              required
+              disabled={disabled}
+              autoComplete="email"
+              value={email}
+              onChange={(e) => onChangeEmail(e.target.value)}
+              placeholder="toi@exemple.fr"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
+            />
           </label>
 
-          {mode === 'signup' && (
+          <div className={`grid grid-cols-1 ${effectiveMode === 'signup' ? 'sm:grid-cols-2' : ''} gap-3`}>
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">Confirmer le mot de passe *</span>
+              <span className="text-xs font-bold text-[#1E1B18] inline-flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>{effectiveMode === 'signup' ? 'Mot de passe sécurisé *' : 'Ton mot de passe *'}</span>
+              </span>
               <div className="relative">
                 <input
-                  type={showConfirmPwd ? 'text' : 'password'}
+                  type={showPwd ? 'text' : 'password'}
                   required
                   disabled={disabled}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => onChangeConfirmPassword(e.target.value)}
-                  placeholder="Répète ton mot de passe"
+                  autoComplete={effectiveMode === 'signup' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => onChangePassword(e.target.value)}
+                  placeholder={effectiveMode === 'signup' ? '8+ car., Maj, chiffre, symbole' : '••••••••'}
                   className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowConfirmPwd((v) => !v)}
-                  aria-label={showConfirmPwd ? 'Masquer la confirmation' : 'Afficher la confirmation'}
+                  onClick={() => setShowPwd((v) => !v)}
+                  aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5C534A] hover:text-[#21463A] cursor-pointer"
                 >
-                  {showConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              {confirmPassword.length > 0 && (
-                <p
-                  className={`text-[11px] font-semibold ${
-                    passwordsMatch ? 'text-emerald-700' : 'text-[#B82E3D]'
+            </label>
+
+            {effectiveMode === 'signup' && (
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-[#1E1B18]">Confirmer le mot de passe *</span>
+                <div className="relative">
+                  <input
+                    type={showConfirmPwd ? 'text' : 'password'}
+                    required
+                    disabled={disabled}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => onChangeConfirmPassword(e.target.value)}
+                    placeholder="Répète ton mot de passe"
+                    className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPwd((v) => !v)}
+                    aria-label={showConfirmPwd ? 'Masquer la confirmation' : 'Afficher la confirmation'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5C534A] hover:text-[#21463A] cursor-pointer"
+                  >
+                    {showConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {confirmPassword.length > 0 && (
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      passwordsMatch ? 'text-emerald-700' : 'text-[#B82E3D]'
+                    }`}
+                  >
+                    {passwordsMatch
+                      ? '✓ Les mots de passe correspondent'
+                      : 'Les deux mots de passe ne sont pas identiques'}
+                  </p>
+                )}
+              </label>
+            )}
+          </div>
+
+          {/* Live Password Security Meter (Signup mode) */}
+          {effectiveMode === 'signup' && (
+            <div className="p-3 rounded-xl bg-white/90 border border-[#DCE6E1] space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[#5C534A] inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#21463A]" />
+                  <span>Sécurité du mot de passe</span>
+                </span>
+                <span
+                  className={`font-bold ${
+                    pwdCheck.score >= 5
+                      ? 'text-emerald-700'
+                      : pwdCheck.score >= 3
+                      ? 'text-amber-700'
+                      : 'text-[#B82E3D]'
                   }`}
                 >
-                  {passwordsMatch
-                    ? '✓ Les mots de passe correspondent'
-                    : 'Les deux mots de passe ne sont pas identiques'}
-                </p>
-              )}
-            </label>
+                  {password ? pwdCheck.strengthLabel : 'À définir'}
+                </span>
+              </div>
+
+              <div className="h-1.5 rounded-full bg-[#ECE7DE] overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    pwdCheck.score >= 5
+                      ? 'bg-emerald-600'
+                      : pwdCheck.score >= 3
+                      ? 'bg-amber-500'
+                      : 'bg-[#B82E3D]'
+                  }`}
+                  style={{ width: `${(pwdCheck.score / 5) * 100}%` }}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {[
+                  { ok: pwdCheck.checks.minLength, label: '8+ caractères' },
+                  { ok: pwdCheck.checks.hasUpper, label: '1 majuscule' },
+                  { ok: pwdCheck.checks.hasLower, label: '1 minuscule' },
+                  { ok: pwdCheck.checks.hasNumber, label: '1 chiffre' },
+                  { ok: pwdCheck.checks.hasSpecial, label: '1 symbole (!@#?)' },
+                ].map((rule) => (
+                  <span
+                    key={rule.label}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                      rule.ok
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-[#FAF7F2] text-[#6E655B] border-[#E5DDD0]'
+                    }`}
+                  >
+                    {rule.ok && <Check className="w-2.5 h-2.5" />}
+                    <span>{rule.label}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Allow switching back to Guest mode */}
+          {allowGuest && (
+            <div className="pt-1 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => onChangeMode('guest')}
+                className="text-xs font-bold text-[#5C534A] hover:text-[#21463A] hover:underline cursor-pointer"
+              >
+                ← Préférer commander sans compte (Mode Invité)
+              </button>
+            </div>
           )}
         </div>
-
-        {/* Live Password Security Meter (Signup mode) */}
-        {mode === 'signup' && (
-          <div className="p-3 rounded-xl bg-white/90 border border-[#DCE6E1] space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-[#5C534A] inline-flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#21463A]" />
-                <span>Sécurité du mot de passe</span>
-              </span>
-              <span
-                className={`font-bold ${
-                  pwdCheck.score >= 5
-                    ? 'text-emerald-700'
-                    : pwdCheck.score >= 3
-                    ? 'text-amber-700'
-                    : 'text-[#B82E3D]'
-                }`}
-              >
-                {password ? pwdCheck.strengthLabel : 'À définir'}
-              </span>
-            </div>
-
-            <div className="h-1.5 rounded-full bg-[#ECE7DE] overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  pwdCheck.score >= 5
-                    ? 'bg-emerald-600'
-                    : pwdCheck.score >= 3
-                    ? 'bg-amber-500'
-                    : 'bg-[#B82E3D]'
-                }`}
-                style={{ width: `${(pwdCheck.score / 5) * 100}%` }}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {[
-                { ok: pwdCheck.checks.minLength, label: '8+ caractères' },
-                { ok: pwdCheck.checks.hasUpper, label: '1 majuscule' },
-                { ok: pwdCheck.checks.hasLower, label: '1 minuscule' },
-                { ok: pwdCheck.checks.hasNumber, label: '1 chiffre' },
-                { ok: pwdCheck.checks.hasSpecial, label: '1 symbole (!@#?)' },
-              ].map((rule) => (
-                <span
-                  key={rule.label}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                    rule.ok
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-[#FAF7F2] text-[#6E655B] border-[#E5DDD0]'
-                  }`}
-                >
-                  {rule.ok && <Check className="w-2.5 h-2.5" />}
-                  <span>{rule.label}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Quick Google Auth Alternative */}
-      <div className="pt-1 space-y-2">
-        <div className="flex items-center gap-2.5 text-[11px] text-[#6E655B]">
-          <span className="h-px flex-1 bg-[#D4E0DC]" />
-          <span>ou connexion instantanée</span>
-          <span className="h-px flex-1 bg-[#D4E0DC]" />
+      {effectiveMode !== 'guest' && (
+        <div className="pt-1 space-y-2">
+          <div className="flex items-center gap-2.5 text-[11px] text-[#6E655B]">
+            <span className="h-px flex-1 bg-[#D4E0DC]" />
+            <span>ou connexion instantanée</span>
+            <span className="h-px flex-1 bg-[#D4E0DC]" />
+          </div>
+
+          <button
+            type="button"
+            disabled={disabled || googleBusy}
+            onClick={handleGoogleQuickSignIn}
+            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#C6D6CF] text-xs font-bold text-[#1E1B18] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <span className="w-4 h-4 rounded-full bg-[#1A73E8] text-white text-[10px] font-black inline-flex items-center justify-center">
+              G
+            </span>
+            <span>{googleBusy ? 'Connexion Google…' : 'Continuer avec mon compte Google'}</span>
+          </button>
+
+          {googleError && (
+            <p className="text-[11px] font-semibold text-[#B82E3D] flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{googleError}</span>
+            </p>
+          )}
         </div>
-
-        <button
-          type="button"
-          disabled={disabled || googleBusy}
-          onClick={handleGoogleQuickSignIn}
-          className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#C6D6CF] text-xs font-bold text-[#1E1B18] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          <span className="w-4 h-4 rounded-full bg-[#1A73E8] text-white text-[10px] font-black inline-flex items-center justify-center">
-            G
-          </span>
-          <span>{googleBusy ? 'Connexion Google…' : 'Continuer avec mon compte Google'}</span>
-        </button>
-
-        {googleError && (
-          <p className="text-[11px] font-semibold text-[#B82E3D] flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>{googleError}</span>
-          </p>
-        )}
+      )}
       </div>
     </section>
   );

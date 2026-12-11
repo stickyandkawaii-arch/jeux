@@ -22,6 +22,7 @@ import {
   Gift,
   UserCheck,
   Star,
+  X,
 } from 'lucide-react';
 import {
   ShopCartItem,
@@ -29,6 +30,7 @@ import {
   ShopCustomerAddress,
   ShopCustomerProfile,
   ShopLegalPageSlug,
+  ShopNewsletterSubscriber,
   ShopOrder,
   ShopOrderGiftCard,
   ShopOrderItem,
@@ -43,6 +45,7 @@ import {
   CheckoutAccountRequiredBox,
 } from './CheckoutAccountRequiredBox';
 import {
+  CandyCaneRibbonTrim,
   ChaletAwningStrip,
   FestivePineGarland,
   HollySprigCorner,
@@ -69,6 +72,11 @@ import {
 import { buildOrderInvoiceData } from '../../utils/shopInvoiceGenerator';
 import { ShopInvoiceModal } from './ShopInvoiceModal';
 import { useSiteTheme } from '../../utils/siteTheme';
+import {
+  DEFAULT_LEGAL_PAGES,
+  renderLegalPlaceholders,
+} from '../../data/defaultLegalContent';
+import { sanitizeRichHtml } from '../../utils/htmlSanitizer';
 
 declare global {
   interface Window {
@@ -120,6 +128,7 @@ interface ShopCartAndCheckoutProps {
   onOrderConfirmed: (order: ShopOrder) => Promise<void> | void;
   onGiftCardCodesIssued?: (promoCodes: ShopPromoCode[]) => void;
   onSaveCustomerProfile?: (profile: ShopCustomerProfile) => Promise<void> | void;
+  onSaveNewsletterSubscriber?: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
   onOpenAccount?: () => void;
   onOpenBV?: (tab?: 'orders' | 'shipping' | 'import') => void;
   onOpenLegalPage?: (slug: ShopLegalPageSlug) => void;
@@ -216,6 +225,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   onOrderConfirmed,
   onGiftCardCodesIssued,
   onSaveCustomerProfile,
+  onSaveNewsletterSubscriber,
   onOpenAccount,
   onOpenBV,
   onOpenLegalPage,
@@ -231,9 +241,57 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       ? { uid: auth.currentUser.uid, email: (auth.currentUser.email || '').trim().toLowerCase() }
       : null
   );
-  const [accountMode, setAccountMode] = useState<'signup' | 'login'>('signup');
+  const [accountMode, setAccountMode] = useState<'guest' | 'signup' | 'login'>('guest');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [newsletterOptIn, setNewsletterOptIn] = useState(false);
+  const [legalModalSlug, setLegalModalSlug] = useState<ShopLegalPageSlug | null>(null);
+
+  const persistCheckoutNewsletterOptIn = async (emailRaw?: string, fullNameRaw?: string) => {
+    if (!newsletterOptIn || !onSaveNewsletterSubscriber) return;
+    const cleanEmail = (emailRaw || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return;
+    const firstName = (fullNameRaw || '').trim().split(/\s+/)[0] || undefined;
+    const now = Date.now();
+    try {
+      await onSaveNewsletterSubscriber({
+        id: `nl_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+        email: cleanEmail,
+        firstName,
+        status: 'subscribed',
+        source: 'checkout',
+        consentedAt: now,
+        consentText:
+          'Case explicite non précochée cochée lors de la commande (1 e-mail par semaine maximum, désinscription en un clic).',
+        updatedAt: now,
+      });
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const legalModalContent = useMemo(() => {
+    if (!legalModalSlug) return null;
+    const company = getEffectiveCompanySettings(settings);
+    const page = settings.legalPages?.[legalModalSlug] || DEFAULT_LEGAL_PAGES[legalModalSlug];
+    if (!page) return null;
+    const rawHtml =
+      page.status === 'published' && page.publishedHtml
+        ? page.publishedHtml
+        : page.draftHtml || page.publishedHtml || '';
+    const html = sanitizeRichHtml(
+      renderLegalPlaceholders(
+        rawHtml,
+        company,
+        settings.shippingRules || [],
+        settings.freeShippingGlobalThresholdCents
+      )
+    );
+    return {
+      title: page.title || (legalModalSlug === 'cgv' ? 'Conditions Générales de Vente (CGV)' : 'Politique de confidentialité'),
+      html,
+    };
+  }, [legalModalSlug, settings]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -727,6 +785,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
         const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
         await onOrderConfirmed(finalOrder);
+        void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
         markCartRecovered(finalOrder.customer?.email, finalOrder.customer?.fullName);
 
         // Dispatch customizable confirmation email to customer AND new-order alert to admin (works on Cloudflare Workers too)
@@ -830,6 +889,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
         const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
         await onOrderConfirmed(finalOrder);
+        void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
 
         const company = getEffectiveCompanySettings(settings);
         const vars = buildOrderEmailVariables(finalOrder);
@@ -1052,14 +1112,17 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       let resolvedCustomerUid = liveAuthUser?.uid || auth.currentUser?.uid;
       let resolvedCustomerEmail = customer.email.trim().toLowerCase();
 
+      const effectiveMode: 'guest' | 'signup' | 'login' =
+        hasSubscriptionInCart && accountMode === 'guest' ? 'signup' : accountMode;
+
       // Mandatory account creation/sign-in ONLY if order includes a subscription
       if (hasSubscriptionInCart && !resolvedCustomerUid) {
         try {
           const authRes = await authenticateOrRegisterCheckoutAccount({
-            mode: accountMode,
+            mode: effectiveMode === 'login' ? 'login' : 'signup',
             email: resolvedCustomerEmail,
             password: accountPassword,
-            confirmPassword: accountMode === 'signup' ? accountConfirmPassword : undefined,
+            confirmPassword: effectiveMode === 'login' ? undefined : accountConfirmPassword,
             customer: {
               ...customer,
               email: resolvedCustomerEmail,
@@ -1076,6 +1139,30 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             authErr?.message ||
               'La création ou la connexion à un compte client est obligatoire pour un abonnement.'
           );
+          setCreatingCheckout(false);
+          return;
+        }
+      } else if (!hasSubscriptionInCart && !resolvedCustomerUid && effectiveMode !== 'guest' && accountPassword) {
+        // Optional account creation or login for standard cart
+        try {
+          const authRes = await authenticateOrRegisterCheckoutAccount({
+            mode: effectiveMode === 'login' ? 'login' : 'signup',
+            email: resolvedCustomerEmail,
+            password: accountPassword,
+            confirmPassword: effectiveMode === 'signup' ? accountConfirmPassword || accountPassword : undefined,
+            customer: {
+              ...customer,
+              email: resolvedCustomerEmail,
+            },
+            onSaveCustomerProfile,
+          });
+          resolvedCustomerUid = authRes.uid;
+          resolvedCustomerEmail = authRes.email;
+          setLiveAuthUser({ uid: authRes.uid, email: authRes.email });
+          setAccountPassword('');
+          setAccountConfirmPassword('');
+        } catch (authErr: any) {
+          setCheckoutError(authErr?.message || 'Erreur lors de la création ou connexion à ton compte.');
           setCreatingCheckout(false);
           return;
         }
@@ -1115,7 +1202,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         shippingCents,
         totalCents,
         currency: currency || 'EUR',
-        ...(resolvedCustomerUid ? { customerUid: resolvedCustomerUid } : {}),
+        ...(resolvedCustomerUid ? { customerUid: resolvedCustomerUid } : { isGuest: true }),
         customer: {
           fullName: customer.fullName.trim(),
           email: resolvedCustomerEmail,
@@ -1176,6 +1263,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         };
         const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
         await onOrderConfirmed(finalOrder);
+        void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
         const company = getEffectiveCompanySettings(settings);
         const vars = buildOrderEmailVariables(finalOrder);
         if (finalOrder.customer.email) {
@@ -1657,27 +1745,65 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={mode === 'checkout' ? onBackToCart : onContinueShopping}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#C83E4D] hover:underline cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{mode === 'checkout' ? 'Revenir au panier' : 'Continuer mes achats'}</span>
-        </button>
+      {mode === 'checkout' && isNoel ? (
+        <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-r from-[#FFFDF9] via-[#FDF5EB] to-[#F2F8F5] border-2 border-[#EAC8CB] shadow-xs">
+          <CandyCaneRibbonTrim className="shrink-0" />
+          <HollySprigCorner className="top-2.5 right-2.5 opacity-90" />
+          <div className="px-4 py-3.5 sm:px-7 sm:py-5 flex flex-wrap items-center justify-between gap-3 pr-11 sm:pr-16">
+            <div className="space-y-0.5 sm:space-y-1 min-w-0">
+              <button
+                type="button"
+                onClick={onBackToCart}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#C83E4D] hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Revenir au panier</span>
+              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#B82E3D]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
+                  <span>Atelier de Noël · Paiement sécurisé</span>
+                </span>
+              </div>
+              <h1 className="font-editorial text-lg sm:text-2xl lg:text-3xl font-bold text-[#21463A] leading-snug">
+                Validation de commande &amp; Paiement
+              </h1>
+            </div>
+            <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/85 border border-[#E5D3B3] text-xs font-semibold text-[#21463A] shadow-2xs">
+              <Gift className="w-4 h-4 text-[#C83E4D] shrink-0" />
+              <span>Préparé avec soin dans l’atelier</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={mode === 'checkout' ? onBackToCart : onContinueShopping}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#C83E4D] hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{mode === 'checkout' ? 'Revenir au panier' : 'Continuer mes achats'}</span>
+          </button>
 
-        <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-          {mode === 'checkout' ? 'Validation de commande & Paiement' : 'Mon Panier'}
-        </h1>
-      </div>
+          <h1 className="font-editorial text-lg sm:text-2xl lg:text-3xl font-bold text-[#21463A] leading-snug">
+            {mode === 'checkout' ? 'Validation de commande & Paiement' : 'Mon Panier'}
+          </h1>
+        </div>
+      )}
 
       {/* Free Shipping Progress Banner */}
       {freeThreshold > 0 && customer.countryCode === 'FR' && (
-        <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-2 shadow-2xs">
+        <div
+          className={`rounded-2xl p-4 space-y-2 shadow-2xs ${
+            isNoel
+              ? 'bg-gradient-to-r from-[#FFFDF9] to-[#F3F8F5] border border-[#D8B88A]/80'
+              : 'bg-white border border-[#E5DDD0]'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-[#1E1B18]">
             <span className="inline-flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[#21463A]" />
+              <Truck className={`w-4 h-4 ${isNoel ? 'text-[#C83E4D]' : 'text-[#21463A]'}`} />
               {remainingForFree === 0 ? (
                 <span className="text-[#21463A]">Livraison suivie offerte en France débloquée !</span>
               ) : (
@@ -1693,13 +1819,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <span className="text-xs text-[#5C534A] tabular-nums">{freeProgressPct}%</span>
           </div>
           <div className="h-2 bg-[#FAF7F2] rounded-full overflow-hidden border border-[#E5DDD0]">
-            <div className="h-full bg-[#21463A] transition-all duration-300" style={{ width: `${freeProgressPct}%` }} />
+            <div
+              className={`h-full transition-all duration-300 ${
+                isNoel
+                  ? 'bg-gradient-to-r from-[#21463A] via-[#2B6652] to-[#C83E4D]'
+                  : 'bg-[#21463A]'
+              }`}
+              style={{ width: `${freeProgressPct}%` }}
+            />
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        <div className={`lg:col-span-7 space-y-6 ${mode === 'checkout' ? 'order-2 lg:order-1' : ''}`}>
           {mode === 'cart' ? (
             <div className="space-y-6">
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
@@ -1946,41 +2079,68 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           </div>
           ) : (
             <form onSubmit={handleStartPayment} className="space-y-6">
-              {/* Guest Checkout Reassurance Banner (when not logged in & no subscription in cart) */}
-              {!liveAuthUser?.uid && !hasSubscriptionInCart && (
-                <div className="p-4 sm:p-5 rounded-[22px] bg-[#EEF6F3] border border-[#CBE0D8] flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="w-9 h-9 rounded-xl bg-white border border-[#CBE0D8] text-[#21463A] flex items-center justify-center shrink-0">
-                      <UserCheck className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-0.5 text-xs">
-                      <p className="font-extrabold text-[#21463A]">
-                        Commande en tant qu’invité · Aucun compte obligatoire
-                      </p>
-                      <p className="text-[#455F55] leading-relaxed">
-                        Tu peux finaliser ta commande directement sans créer de compte. (La création de compte n’est obligatoire que pour les abonnements afin de pouvoir les gérer.)
-                      </p>
-                    </div>
-                  </div>
-                  {onOpenAccount && (
-                    <button
-                      type="button"
-                      onClick={onOpenAccount}
-                      className="px-3.5 py-2 rounded-full bg-white hover:bg-[#FAF7F2] border border-[#CBE0D8] text-xs font-bold text-[#21463A] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Déjà client ? Me connecter
-                    </button>
-                  )}
-                </div>
-              )}
+              {/* CHECKOUT ACCOUNT & GUEST MODE ENCART (AT THE VERY TOP) */}
+              <CheckoutAccountRequiredBox
+                isLoggedIn={Boolean(liveAuthUser?.uid)}
+                loggedInEmail={liveAuthUser?.email}
+                allowGuest={!hasSubscriptionInCart}
+                mode={accountMode}
+                onChangeMode={setAccountMode}
+                email={customer.email}
+                onChangeEmail={(val) => setCustomer((p) => ({ ...p, email: val }))}
+                password={accountPassword}
+                onChangePassword={setAccountPassword}
+                confirmPassword={accountConfirmPassword}
+                onChangeConfirmPassword={setAccountConfirmPassword}
+                disabled={Boolean(activeCheckoutId) || creatingCheckout}
+                reasonText={
+                  hasSubscriptionInCart
+                    ? 'La commande en tant qu’invité est disponible sur les articles de la boutique, mais la création d’un compte client est obligatoire pour ton abonnement au Club Papeterie afin de pouvoir gérer tes expéditions mensuelles, mettre en pause ou résilier en toute autonomie.'
+                    : undefined
+                }
+                onGoogleSuccess={(u) => {
+                  setLiveAuthUser({ uid: u.uid, email: u.email });
+                  setCustomer((p) => ({
+                    ...p,
+                    email: u.email || p.email,
+                    fullName: p.fullName || u.displayName || '',
+                  }));
+                }}
+              />
 
               {/* Customer Coordinates */}
-              <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
-                <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
-                  {isDigitalOnlyCart
-                    ? '1. Tes coordonnées (offrant / facturation)'
-                    : '1. Tes coordonnées de livraison'}
-                </h2>
+              <section
+                className={`relative overflow-hidden rounded-[24px] shadow-2xs ${
+                  isNoel
+                    ? 'bg-gradient-to-b from-[#FFFDFB] to-[#FFF8F3] border-2 border-[#EAC8CB]'
+                    : 'bg-white border border-[#E5DDD0]'
+                }`}
+              >
+                {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+                {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
+                <div className="p-5 sm:p-7 space-y-4">
+                  <h2
+                    className={`font-editorial text-lg sm:text-xl font-bold flex items-center gap-2.5 pr-8 ${
+                      isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                    }`}
+                  >
+                    {isNoel ? (
+                      <>
+                        <span className="w-7 h-7 rounded-full bg-[#C83E4D] text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0 shadow-2xs">
+                          1
+                        </span>
+                        <span>
+                          {isDigitalOnlyCart
+                            ? 'Tes coordonnées (offrant / facturation)'
+                            : 'Tes coordonnées de livraison'}
+                        </span>
+                      </>
+                    ) : isDigitalOnlyCart ? (
+                      '1. Tes coordonnées (offrant / facturation)'
+                    ) : (
+                      '1. Tes coordonnées de livraison'
+                    )}
+                  </h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1">
@@ -2109,32 +2269,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
                   />
                 </label>
+                </div>
               </section>
 
-              {/* MANDATORY ACCOUNT CREATION ENCART (ONLY IF SUBSCRIPTION IN CART) */}
-              {hasSubscriptionInCart && (
-                <CheckoutAccountRequiredBox
-                  isLoggedIn={Boolean(liveAuthUser?.uid)}
-                  loggedInEmail={liveAuthUser?.email}
-                  mode={accountMode}
-                  onChangeMode={setAccountMode}
-                  email={customer.email}
-                  onChangeEmail={(val) => setCustomer((p) => ({ ...p, email: val }))}
-                  password={accountPassword}
-                  onChangePassword={setAccountPassword}
-                  confirmPassword={accountConfirmPassword}
-                  onChangeConfirmPassword={setAccountConfirmPassword}
-                  disabled={Boolean(activeCheckoutId) || creatingCheckout}
-                  onGoogleSuccess={(u) => {
-                    setLiveAuthUser({ uid: u.uid, email: u.email });
-                    setCustomer((p) => ({
-                      ...p,
-                      email: u.email || p.email,
-                      fullName: p.fullName || u.displayName || '',
-                    }));
-                  }}
-                />
-              )}
+
 
               {/* GIFT CARD RECIPIENT(S) SECTION */}
               {giftCardUnits.length > 0 && (
@@ -2234,18 +2372,39 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
               )}
 
               {/* Shipping Methods */}
-              <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18]">
-                    2. Mode d’expédition
-                  </h2>
-                  {!isDigitalOnlyCart && (
-                    <span className="text-xs text-[#7D746A] tabular-nums">
-                      Poids estimé : {totalWeightGrams} g
-                      {packagingWeightGrams > 0 ? ` (dont ${packagingWeightGrams} g d’enveloppe)` : ''}
-                    </span>
-                  )}
-                </div>
+              <section
+                className={`relative overflow-hidden rounded-[24px] shadow-2xs ${
+                  isNoel
+                    ? 'bg-gradient-to-b from-[#FFFDFB] to-[#F4FAF7] border-2 border-[#C8DED5]'
+                    : 'bg-white border border-[#E5DDD0]'
+                }`}
+              >
+                {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+                {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
+                <div className="p-5 sm:p-7 space-y-4">
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-9' : ''}`}>
+                    <h2
+                      className={`font-editorial text-lg sm:text-xl font-bold flex items-center gap-2.5 ${
+                        isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                      }`}
+                    >
+                      {isNoel ? (
+                        <>
+                          <span className="w-7 h-7 rounded-full bg-[#21463A] text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0 shadow-2xs">
+                            2
+                          </span>
+                          <span>Mode d’expédition</span>
+                        </>
+                      ) : (
+                        '2. Mode d’expédition'
+                      )}
+                    </h2>
+                    {!isDigitalOnlyCart && (
+                      <span className="text-xs text-[#7D746A] tabular-nums">
+                        Poids estimé : {totalWeightGrams} g
+                      </span>
+                    )}
+                  </div>
                 {isDigitalOnlyCart ? (
                   <div className="p-4 rounded-2xl bg-[#EEF6F3] border border-[#CBE0D8] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -2300,7 +2459,11 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                                 )}
                               </p>
                               {rule.description && (
-                                <p className="text-xs text-[#5C534A] mt-0.5 leading-relaxed">{rule.description}</p>
+                                <p className="text-xs text-[#5C534A] mt-0.5 leading-relaxed">
+                                  {/tarif pro la poste|monaco,\s*andorre/i.test(rule.description)
+                                    ? 'France métropolitaine.'
+                                    : rule.description}
+                                </p>
                               )}
                             </div>
                           </div>
@@ -2312,24 +2475,38 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     })}
                   </div>
                 )}
+                </div>
               </section>
 
               {/* Legal Consent + Payment Method (SumUp or PayPal) */}
-              <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18] inline-flex items-center gap-2">
-                    <CreditCard className="w-5 h-5 text-[#C83E4D]" />
-                    <span>3. Moyen de paiement sécurisé</span>
-                  </h2>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#21463A]">
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>
-                      {(paymentMethod === 'paypal' ? paypalStatus.testMode : sumupStatus.testMode)
-                        ? 'Environnement Test sécurisé'
-                        : 'Chiffrement SSL SumUp & PayPal'}
-                    </span>
-                  </span>
-                </div>
+              <section
+                className={`relative overflow-hidden rounded-[24px] shadow-2xs ${
+                  isNoel
+                    ? 'bg-gradient-to-b from-[#FFFDFB] to-[#FFF8F6] border-2 border-[#EAC8CB]'
+                    : 'bg-white border border-[#E5DDD0]'
+                }`}
+              >
+                {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+                {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
+                <div className="p-5 sm:p-7 space-y-4">
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-9' : ''}`}>
+                    <h2
+                      className={`font-editorial text-lg sm:text-xl font-bold inline-flex items-center gap-2.5 ${
+                        isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
+                      }`}
+                    >
+                      {isNoel ? (
+                        <>
+                          <span className="w-7 h-7 rounded-full bg-[#C83E4D] text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0 shadow-2xs">
+                            3
+                          </span>
+                          <span>Moyen de paiement sécurisé</span>
+                        </>
+                      ) : (
+                        <span>3. Moyen de paiement sécurisé</span>
+                      )}
+                    </h2>
+                  </div>
 
                 {/* Security Guarantee Banner */}
                 <div className="p-3.5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-[#5C534A]">
@@ -2464,6 +2641,23 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                   </div>
                 )}
 
+                {/* Optional Newsletter Opt-In (Unchecked by default - RGPD) */}
+                {!activeCheckoutId && !activePayPalOrderId && (
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#FDFBF7] border border-[#E5DDD0] text-xs text-[#1E1B18] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newsletterOptIn}
+                      onChange={(e) => setNewsletterOptIn(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#21463A] shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      <span className="font-semibold text-[#21463A]">Newsletter de l’atelier (optionnel) :</span>{' '}
+                      Oui, j’accepte de recevoir les nouveautés et actualités Sticky &amp; Kawaii par e-mail (
+                      <strong>1 e-mail par semaine maximum</strong>, désinscription possible à tout moment).
+                    </span>
+                  </label>
+                )}
+
                 {/* Mandatory Unchecked CGV Checkbox */}
                 {!activeCheckoutId && !activePayPalOrderId && (
                   <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs text-[#1E1B18] cursor-pointer">
@@ -2475,27 +2669,29 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     />
                     <span className="leading-relaxed">
                       J’ai lu et j’accepte les{' '}
-                      <a
-                        href="#cgv"
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.preventDefault();
-                          onOpenLegalPage?.('cgv');
+                          e.stopPropagation();
+                          setLegalModalSlug('cgv');
                         }}
-                        className="font-bold text-[#C83E4D] underline"
+                        className="font-bold text-[#C83E4D] underline hover:text-[#9E2232] cursor-pointer"
                       >
                         Conditions Générales de Vente (CGV)
-                      </a>{' '}
+                      </button>{' '}
                       ainsi que la{' '}
-                      <a
-                        href="#politique-confidentialite"
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.preventDefault();
-                          onOpenLegalPage?.('politique-confidentialite');
+                          e.stopPropagation();
+                          setLegalModalSlug('politique-confidentialite');
                         }}
-                        className="font-bold text-[#C83E4D] underline"
+                        className="font-bold text-[#C83E4D] underline hover:text-[#9E2232] cursor-pointer"
                       >
                         Politique de confidentialité
-                      </a>
+                      </button>
                       . Je reconnais que cette commande comporte une obligation de paiement.
                     </span>
                   </label>
@@ -2517,22 +2713,30 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       (paymentMethod === 'sumup' && (!sumupStatus.configured || sumupStatus.blocked)) ||
                       (paymentMethod === 'paypal' && paypalStatus.blocked)
                     }
-                    className={`w-full py-3.5 px-6 text-white text-sm sm:text-base font-bold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 min-h-[48px] disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none ${
+                    className={`w-full py-3.5 px-5 text-white rounded-2xl transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 min-h-[56px] active:translate-y-[1px] disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none ${
                       paymentMethod === 'paypal'
-                        ? 'bg-[#0070BA] hover:bg-[#005EA6] shadow-[0_3px_0_#00477A]'
-                        : 'bg-[#C83E4D] hover:bg-[#A9313F] shadow-[0_3px_0_#8B2235]'
+                        ? 'bg-gradient-to-r from-[#0070BA] to-[#005894] hover:from-[#005EA6] hover:to-[#004A7D] shadow-[0_6px_18px_rgba(0,112,186,0.28)]'
+                        : 'bg-gradient-to-r from-[#C83E4D] to-[#A62938] hover:from-[#B53140] hover:to-[#8E1F2D] shadow-[0_6px_18px_rgba(200,62,77,0.3)] border border-[#E6B8BE]/40'
                     }`}
                   >
                     {creatingCheckout ? (
-                      <>
+                      <span className="inline-flex items-center gap-2 text-sm sm:text-base font-bold">
                         <RefreshCw className="w-4 h-4 animate-spin" />
                         <span>Préparation du paiement sécurisé…</span>
-                      </>
+                      </span>
                     ) : (
                       <>
-                        <ShieldCheck className="w-5 h-5" />
-                        <span>
-                          {paymentMethod === 'paypal' ? 'Payer avec PayPal' : 'Confirmer et payer (obligation de paiement)'} · {formatPriceCents(totalCents, currency)}
+                        <span className="inline-flex items-center justify-center gap-2 text-sm sm:text-base font-extrabold tracking-tight">
+                          <ShieldCheck className="w-5 h-5 shrink-0 text-[#FBE192]" />
+                          <span>
+                            {paymentMethod === 'paypal' ? 'Payer avec PayPal' : 'Confirmer et payer'}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-lg bg-white/18 text-white font-editorial font-bold tabular-nums text-sm sm:text-base">
+                            {formatPriceCents(totalCents, currency)}
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-medium text-white/85">
+                          Commande avec obligation de paiement
                         </span>
                       </>
                     )}
@@ -2742,16 +2946,33 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     )}
                   </div>
                 ) : null}
+                </div>
               </section>
             </form>
           )}
         </div>
 
-        {/* RIGHT COLUMN: STICKY SUMMARY & PROMO CODE */}
-        <aside className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-5 shadow-2xs lg:sticky lg:top-20">
-          <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
-            Récapitulatif de la commande
-          </h2>
+        {/* RIGHT COLUMN: STICKY SUMMARY & PROMO CODE (FIRST ON MOBILE IN CHECKOUT) */}
+        <aside
+          className={`lg:col-span-5 relative overflow-hidden rounded-[24px] shadow-2xs lg:sticky lg:top-20 ${
+            mode === 'checkout' ? 'order-1 lg:order-2' : ''
+          } ${
+            isNoel
+              ? 'bg-gradient-to-b from-[#FFFDF9] via-[#FFFBF4] to-[#FAF2E8] border-2 border-[#D9B675]/80'
+              : 'bg-white border border-[#E5DDD0]'
+          }`}
+        >
+          {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+          {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
+          <div className="p-5 sm:p-7 space-y-5">
+            <h2
+              className={`font-editorial text-xl font-bold flex items-center gap-2 pr-8 ${
+                isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
+              }`}
+            >
+              {isNoel && <Gift className="w-5 h-5 text-[#C83E4D] shrink-0" />}
+              <span>Récapitulatif de la commande</span>
+            </h2>
 
           <form onSubmit={handleApplyPromo} className="space-y-2">
             <label className="block text-xs font-semibold text-[#5C534A]">Code promo boutique</label>
@@ -2875,8 +3096,95 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           <p className="text-[11px] text-[#5C534A] text-center leading-relaxed">
             Paiement 100% sécurisé via SumUp, PayPal, Google Pay ou Apple Pay · Facture disponible après paiement · Droit de rétractation légal de 14 jours.
           </p>
+          </div>
         </aside>
       </div>
+
+      {/* IN-PAGE LEGAL POPUP MODAL (CGV & POLITIQUE DE CONFIDENTIALITÉ) */}
+      {legalModalSlug && legalModalContent && (
+        <div
+          className="fixed inset-0 z-[140] bg-[#1E1B18]/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 select-text"
+          role="dialog"
+          aria-modal="true"
+          aria-label={legalModalContent.title}
+          onClick={() => setLegalModalSlug(null)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[86dvh] bg-white rounded-[24px] border border-[#E5DDD0] shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
+            <div className="px-5 py-4 bg-[#21463A] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-editorial text-base sm:text-lg font-bold truncate">
+                  {legalModalContent.title}
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLegalModalSlug('cgv')}
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      legalModalSlug === 'cgv'
+                        ? 'bg-white text-[#21463A]'
+                        : 'bg-white/15 text-white/90 hover:bg-white/25'
+                    }`}
+                  >
+                    CGV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLegalModalSlug('politique-confidentialite')}
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      legalModalSlug === 'politique-confidentialite'
+                        ? 'bg-white text-[#21463A]'
+                        : 'bg-white/15 text-white/90 hover:bg-white/25'
+                    }`}
+                  >
+                    Confidentialité
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLegalModalSlug(null)}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 sm:p-7">
+              <div
+                className="prose prose-sm max-w-none text-[#2B2622] leading-relaxed [&_h2]:font-editorial [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-[#21463A] [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:font-editorial [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#1E1B18] [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:mb-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_li]:mb-1"
+                dangerouslySetInnerHTML={{ __html: legalModalContent.html }}
+              />
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#FAF7F2] border-t border-[#E5DDD0] flex flex-wrap items-center justify-end gap-2 shrink-0">
+              {!cgvAccepted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCgvAccepted(true);
+                    setLegalModalSlug(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  J’accepte et je ferme
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLegalModalSlug(null)}
+                className="px-4 py-2 rounded-xl border border-[#DFD2BE] bg-white hover:bg-[#EFEAE1] text-xs font-bold text-[#1E1B18] cursor-pointer transition-colors"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

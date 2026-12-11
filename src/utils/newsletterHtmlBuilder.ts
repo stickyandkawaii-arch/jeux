@@ -4,8 +4,14 @@ import {
   ShopNewsletterCampaign,
   ShopProduct,
   ShopStoreSettings,
+  SiteThemeMode,
 } from '../types';
 import { formatPriceCents } from '../data/defaultShopSettings';
+import {
+  SITE_THEMES_META,
+  getEmailThemeTokens,
+  normalizeSiteThemeMode,
+} from './siteTheme';
 
 export const NEWSLETTER_TYPE_META: Record<
   NewsletterCampaignType,
@@ -54,104 +60,50 @@ export const NEWSLETTER_TYPE_META: Record<
   },
 };
 
+export const NEWSLETTER_SHOP_THEME_ORDER: SiteThemeMode[] = ['noel', 'hiver', 'classique'];
+
+const THEME_LOGO_URLS: Record<SiteThemeMode, string> = {
+  noel: 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg',
+  hiver: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg',
+  classique: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg',
+};
+
+export function getNewsletterThemePalette(theme?: unknown) {
+  const mode = normalizeSiteThemeMode(theme);
+  const tokens = getEmailThemeTokens(mode);
+  const meta = SITE_THEMES_META[mode];
+  return {
+    id: mode,
+    label: meta.label,
+    shortLabel: meta.shortLabel,
+    description: meta.description,
+    previewSwatches: meta.previewSwatches,
+    pageBg: tokens.pageBg,
+    cardBg: tokens.cardBg,
+    softBoxBg: tokens.bulletsBg,
+    softBoxBorder: tokens.bulletsBorder,
+    primaryText: tokens.primaryTextColor,
+    bodyText: tokens.bodyTextColor,
+    mutedText: tokens.mutedTextColor,
+    accentColor: tokens.accentColor,
+    accentDark: tokens.accentBorderColor,
+    goldTrim: tokens.trimGoldColor,
+    borderColor: tokens.borderColor,
+    awningColors: tokens.awningColors,
+    footerBg: tokens.footerBg,
+    footerAccent: tokens.footerAccentText,
+    footerMuted: tokens.footerMutedText,
+    logoUrl: THEME_LOGO_URLS[mode],
+  };
+}
+
 export const NEWSLETTER_THEME_PALETTES: Record<
   NewsletterVisualTheme,
-  {
-    id: NewsletterVisualTheme;
-    label: string;
-    pageBg: string;
-    cardBg: string;
-    softBoxBg: string;
-    softBoxBorder: string;
-    primaryText: string;
-    bodyText: string;
-    mutedText: string;
-    accentColor: string;
-    accentDark: string;
-    goldTrim: string;
-    borderColor: string;
-    awningColors: [string, string];
-    footerBg: string;
-    footerAccent: string;
-    logoUrl: string;
-  }
+  ReturnType<typeof getNewsletterThemePalette>
 > = {
-  noel: {
-    id: 'noel',
-    label: 'Noël & Fêtes (Crème, Houx & Or)',
-    pageBg: '#FDF6F0',
-    cardBg: '#FFFDFB',
-    softBoxBg: '#FFF4F4',
-    softBoxBorder: '#EAC8CB',
-    primaryText: '#7D1926',
-    bodyText: '#3B282A',
-    mutedText: '#7D6466',
-    accentColor: '#B82E3D',
-    accentDark: '#8F1E2B',
-    goldTrim: '#C99A3B',
-    borderColor: '#D9A8AE',
-    awningColors: ['#C42B3B', '#FAF3EB'],
-    footerBg: '#4A181F',
-    footerAccent: '#F5D06B',
-    logoUrl: 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg',
-  },
-  matcha: {
-    id: 'matcha',
-    label: 'Atelier Matcha & Parchemin',
-    pageBg: '#F6F2EA',
-    cardBg: '#FFFDF9',
-    softBoxBg: '#EEF6F3',
-    softBoxBorder: '#C7DCD3',
-    primaryText: '#1A3B30',
-    bodyText: '#2A2520',
-    mutedText: '#6B6258',
-    accentColor: '#21463A',
-    accentDark: '#163028',
-    goldTrim: '#C59A38',
-    borderColor: '#D6CEC2',
-    awningColors: ['#21463A', '#FAF5EC'],
-    footerBg: '#1B382F',
-    footerAccent: '#F3D67B',
-    logoUrl: 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg',
-  },
-  classique: {
-    id: 'classique',
-    label: 'Classique Kawaii (Lilas & Fraise)',
-    pageBg: '#F8F2FB',
-    cardBg: '#FFFFFF',
-    softBoxBg: '#FDF2F7',
-    softBoxBorder: '#F2C9DC',
-    primaryText: '#53255E',
-    bodyText: '#33243B',
-    mutedText: '#756280',
-    accentColor: '#D9467A',
-    accentDark: '#B02E5C',
-    goldTrim: '#E2A83C',
-    borderColor: '#E3CCE9',
-    awningColors: ['#D9467A', '#FDF8FF'],
-    footerBg: '#3D1E47',
-    footerAccent: '#F9C6D9',
-    logoUrl: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg',
-  },
-  hiver: {
-    id: 'hiver',
-    label: 'Hiver Givre (Bleu Nuit & Neige)',
-    pageBg: '#EFF5FA',
-    cardBg: '#FFFFFF',
-    softBoxBg: '#EDF5FC',
-    softBoxBorder: '#C7DDF0',
-    primaryText: '#1A365D',
-    bodyText: '#1E293B',
-    mutedText: '#64748B',
-    accentColor: '#2563EB',
-    accentDark: '#1D4ED8',
-    goldTrim: '#93C5FD',
-    borderColor: '#CBDDF2',
-    awningColors: ['#1E40AF', '#F8FBFF'],
-    footerBg: '#172554',
-    footerAccent: '#BFDBFE',
-    logoUrl: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg',
-  },
+  noel: getNewsletterThemePalette('noel'),
+  hiver: getNewsletterThemePalette('hiver'),
+  classique: getNewsletterThemePalette('classique'),
 };
 
 function escHtml(str: string): string {
@@ -180,9 +132,7 @@ export function resolvePublicEmailAssetUrl(
 }
 
 export function resolveVisualThemeFromSettings(settings?: ShopStoreSettings): NewsletterVisualTheme {
-  const t = settings?.siteTheme;
-  if (t === 'noel' || t === 'hiver' || t === 'classique') return t;
-  return 'matcha';
+  return normalizeSiteThemeMode(settings?.siteTheme);
 }
 
 export function createNewsletterPresetCampaign(
@@ -470,7 +420,7 @@ export function buildNewsletterCampaignHtml(
   products: ShopProduct[] = [],
   options?: { isPreview?: boolean; recipientFirstName?: string }
 ): string {
-  const palette = NEWSLETTER_THEME_PALETTES[campaign.visualTheme || 'matcha'];
+  const palette = getNewsletterThemePalette(campaign.visualTheme);
   const isPreview = Boolean(options?.isPreview);
   const logoSrc = resolvePublicEmailAssetUrl(palette.logoUrl, { isPreview }) || palette.logoUrl;
   const heroImg = resolvePublicEmailAssetUrl(campaign.heroImageUrl, { isPreview });
@@ -781,7 +731,7 @@ export function buildNewsletterCampaignHtml(
             &nbsp;·&nbsp;
             <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact</a>
           </p>
-          <p style="margin:0;font-size:11px;color:#E5DDD0;line-height:1.5;">
+          <p style="margin:0;font-size:11px;color:${palette.footerMuted};line-height:1.5;">
             Tu reçois cette newsletter car tu t’es inscrit(e) sur stickyandkawaii.eu.<br/>
             <a href="${unsubHref}" target="_blank" rel="noopener noreferrer" style="color:${palette.footerAccent};text-decoration:underline;">Se désinscrire en un clic</a>
             &nbsp;·&nbsp;

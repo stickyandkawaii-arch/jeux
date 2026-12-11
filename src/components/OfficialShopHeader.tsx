@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { Search, ShoppingCart, ChevronDown, Menu, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Search, ShoppingCart, User, ChevronDown, Menu, X, Mail, ArrowRight } from 'lucide-react';
 import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute } from '../utils/appRouter';
 import { ThemeBrandLogo } from './ThemeBrandLogo';
+import { useSiteTheme } from '../utils/siteTheme';
+import { resolveFaqSettings } from '../data/defaultFaqContent';
 
 export interface OfficialShopHeaderProps {
   currentUserEmail?: string | null;
@@ -14,11 +16,43 @@ export interface OfficialShopHeaderProps {
   onOpenContact?: () => void;
   onOpenShop?: (tab?: ShopTabRoute) => void;
   onOpenBlog?: () => void;
+  onOpenFaq?: () => void;
+  onOpenAccount?: () => void;
+  cartCount?: number;
+}
+
+function readStoredCartCount(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem('sticky_shop_cart');
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return 0;
+    return parsed.reduce((sum, item) => sum + Math.max(0, Number(item?.quantity) || 0), 0);
+  } catch {
+    return 0;
+  }
 }
 
 export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
-  const monthIndex = date.getMonth(); // 0 to 11
-  const year = date.getFullYear();
+  let monthIndex = date.getMonth(); // 0 to 11
+  let year = date.getFullYear();
+
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Paris',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(date);
+    const yPart = parts.find((p) => p.type === 'year')?.value;
+    const mPart = parts.find((p) => p.type === 'month')?.value;
+    if (yPart && mPart) {
+      year = Number(yPart);
+      monthIndex = Number(mPart) - 1;
+    }
+  } catch {
+    // Fallback to local browser date
+  }
 
   const monthPrefixes = [
     'de Janvier',
@@ -65,11 +99,84 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   onOpenContact,
   onOpenShop,
   onOpenBlog,
+  onOpenFaq,
+  onOpenAccount,
+  cartCount,
 }) => {
+  const siteTheme = useSiteTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileBoutiqueOpen, setMobileBoutiqueOpen] = useState(false);
-  const isMemberConnected = Boolean(currentUserEmail) || Boolean(isSubscriber);
-  const bannerText = getMonthlyGazetteBannerText();
+  const [bannerText, setBannerText] = useState(() => getMonthlyGazetteBannerText());
+  const [storedCartCount, setStoredCartCount] = useState<number>(() => readStoredCartCount());
+  const [faqMenuState, setFaqMenuState] = useState<{ visible: boolean; label: string }>(() => {
+    const f = resolveFaqSettings();
+    return { visible: Boolean(f.enabled && f.showInMenu), label: f.menuLabel || 'FAQ' };
+  });
+
+  useEffect(() => {
+    const refreshBanner = () => {
+      const next = getMonthlyGazetteBannerText(new Date());
+      setBannerText((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(refreshBanner, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const syncFaqMenu = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ enabled?: boolean; showInMenu?: boolean; menuLabel?: string }> | undefined)
+        ?.detail;
+      if (detail && typeof detail === 'object') {
+        setFaqMenuState({
+          visible: Boolean(detail.enabled && detail.showInMenu),
+          label: (detail.menuLabel || 'FAQ').trim() || 'FAQ',
+        });
+      } else {
+        const f = resolveFaqSettings();
+        setFaqMenuState({
+          visible: Boolean(f.enabled && f.showInMenu),
+          label: (f.menuLabel || 'FAQ').trim() || 'FAQ',
+        });
+      }
+    };
+    syncFaqMenu();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === 'sk_shop_faq_settings_v1') {
+        syncFaqMenu();
+      }
+    };
+    window.addEventListener('sk-faq-settings-updated', syncFaqMenu);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sk-faq-settings-updated', syncFaqMenu);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncCartCount = (ev?: Event) => {
+      const detailCount = (ev as CustomEvent<{ count?: number }> | undefined)?.detail?.count;
+      if (typeof detailCount === 'number' && Number.isFinite(detailCount)) {
+        setStoredCartCount(Math.max(0, detailCount));
+      } else {
+        setStoredCartCount(readStoredCartCount());
+      }
+    };
+    syncCartCount();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === 'sticky_shop_cart') {
+        syncCartCount();
+      }
+    };
+    window.addEventListener('sk-cart-updated', syncCartCount);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sk-cart-updated', syncCartCount);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const displayCartCount = typeof cartCount === 'number' ? Math.max(0, cartCount) : storedCartCount;
 
   const handleGoShop = (
     e: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>,
@@ -124,6 +231,34 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleGoFaq = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    if (onOpenFaq) {
+      onOpenFaq();
+    } else if (typeof (window as any).__onOpenFaq === 'function') {
+      (window as any).__onOpenFaq();
+    } else {
+      window.location.hash = '#faq';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleGoAccount = (e: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    if (onOpenAccount) {
+      onOpenAccount();
+    } else if (typeof (window as any).__onOpenAccount === 'function') {
+      (window as any).__onOpenAccount();
+    } else if (onOpenShop) {
+      onOpenShop('account');
+    } else {
+      window.location.hash = '#mon-compte';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleGoHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
     setMobileMenuOpen(false);
     const host =
@@ -169,23 +304,58 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
   return (
     <header className="w-full bg-white border-b border-[#D4E0DC] font-sans shrink-0 z-40 select-none">
-      {/* 1. TOP ANNOUNCEMENT BANNER (Non-connected visitors only) */}
-      {!isMemberConnected && (
-        <a
-          href="https://www.patreon.com/c/Stickyandkawaii62"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block w-full bg-[#21463A] hover:bg-[#1A382E] text-[#FAF6EE] py-2 px-4 text-center text-xs sm:text-sm font-medium tracking-wide transition-colors cursor-pointer border-b border-[#C99A3B]/35"
+      {/* 1. TOP ANNOUNCEMENT BANNER — Refined festive bar, auto-updates on the 1st of every month & opens Mail Club */}
+      <a
+        href="#mailclub"
+        onClick={(e) => {
+          e.preventDefault();
+          handleGoMailClub();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        className={`group relative block w-full overflow-hidden py-2.5 px-4 text-white transition-all cursor-pointer border-b ${
+          siteTheme === 'noel'
+            ? 'bg-gradient-to-r from-[#142D24] via-[#1F4A3C] to-[#142D24] hover:via-[#255747] border-[#D8B25D]/60'
+            : siteTheme === 'hiver'
+              ? 'bg-gradient-to-r from-[#153956] via-[#215982] to-[#153956] hover:via-[#276796] border-[#9EC8E6]/50'
+              : 'bg-gradient-to-r from-[#4B2675] via-[#6B3FA0] to-[#4B2675] hover:via-[#7A4BB3] border-[#D5BFF0]/50'
+        }`}
+      >
+        {/* Subtle festive gold shimmer hairline + decorative twinkling stars */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#F6D782]/60 to-transparent"
+        />
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 40"
+          preserveAspectRatio="xMidYMid slice"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-55"
         >
-          {bannerText}
-        </a>
-      )}
+          <path d="M90,11 L92,17 L98,19 L92,21 L90,27 L88,21 L82,19 L88,17 Z" fill="#FBE192" opacity="0.65" />
+          <path d="M220,16 L221.4,19.8 L225.2,21.2 L221.4,22.6 L220,26.4 L218.6,22.6 L214.8,21.2 L218.6,19.8 Z" fill="#FBE192" opacity="0.45" />
+          <circle cx="155" cy="28" r="1.4" fill="#FFF4CF" opacity="0.55" />
+          <circle cx="290" cy="11" r="1.2" fill="#FFF4CF" opacity="0.45" />
+          <path d="M1110,12 L1112,18 L1118,20 L1112,22 L1110,28 L1108,22 L1102,20 L1108,18 Z" fill="#FBE192" opacity="0.65" />
+          <path d="M980,15 L981.4,18.8 L985.2,20.2 L981.4,21.6 L980,25.4 L978.6,21.6 L974.8,20.2 L978.6,18.8 Z" fill="#FBE192" opacity="0.45" />
+          <circle cx="1045" cy="27" r="1.4" fill="#FFF4CF" opacity="0.55" />
+          <circle cx="910" cy="12" r="1.2" fill="#FFF4CF" opacity="0.45" />
+        </svg>
+
+        <div className="relative z-10 max-w-6xl mx-auto flex items-center justify-center gap-2 sm:gap-2.5 text-center text-xs sm:text-[13px] font-semibold tracking-wide">
+          <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE192] shrink-0" />
+          <span className="leading-snug text-[#FFFDF8]">{bannerText}</span>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#FBE192] pl-1.5 border-l border-white/20 shrink-0">
+            <span>Découvrir</span>
+            <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+          </span>
+        </div>
+      </a>
 
       {/* 2. MAIN HEADER BAR (CENTERED LOGO & RIGHT ACTION ICONS) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-12 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between relative">
+      <div className="max-w-7xl mx-auto px-3 sm:px-12 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between gap-2 relative">
         
         {/* MOBILE MENU TOGGLE / LEFT SPACER */}
-        <div className="flex items-center w-20 sm:w-32">
+        <div className="flex-1 flex items-center justify-start min-w-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden p-1.5 text-[#21463A] hover:text-[#B82E3D] rounded-lg hover:bg-[#EEF6F3] transition-colors cursor-pointer"
@@ -199,29 +369,56 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <a
           href={MAIN_HOME_URL}
           onClick={handleGoHome}
-          className="flex flex-col items-center group transition-transform hover:scale-105 my-0.5 sm:my-1 relative"
+          className="shrink-0 flex flex-col items-center group transition-transform hover:scale-105 my-0.5 sm:my-1 relative"
           title="Sticky & Kawaii"
         >
           <ThemeBrandLogo className="h-20 sm:h-36 lg:h-40 w-auto object-contain transition-transform duration-200 group-hover:scale-105" />
         </a>
 
-        {/* RIGHT ICONS (SEARCH & SHOPPING CART) */}
-        <div className="flex items-center justify-end gap-4 sm:gap-6 w-20 sm:w-32 text-[#21463A]">
+        {/* RIGHT ICONS (SEARCH, ACCOUNT & SHOPPING CART) */}
+        <div className="flex-1 flex items-center justify-end gap-0.5 sm:gap-5 min-w-0 text-[#21463A]">
           <a
             href="#boutique"
             onClick={(e) => handleGoShop(e, 'all')}
-            className="p-1 hover:text-[#B82E3D] transition-colors cursor-pointer"
+            className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
             title="Rechercher dans la boutique"
+            aria-label="Rechercher dans la boutique"
           >
             <Search className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
           </a>
           <a
+            href="#mon-compte"
+            onClick={handleGoAccount}
+            className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
+            title={currentUserEmail ? 'Mon espace client' : 'Connexion / Mon espace client'}
+            aria-label="Mon espace client"
+          >
+            <User className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
+          </a>
+          <a
             href="#panier"
             onClick={(e) => handleGoShop(e, 'cart')}
-            className="p-1 hover:text-[#B82E3D] transition-colors relative cursor-pointer"
-            title="Mon Panier"
+            className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors relative cursor-pointer"
+            title={
+              displayCartCount > 0
+                ? `Mon Panier (${displayCartCount} ${displayCartCount > 1 ? 'articles' : 'article'})`
+                : 'Mon Panier (vide)'
+            }
+            aria-label={
+              displayCartCount > 0
+                ? `Mon Panier, ${displayCartCount} ${displayCartCount > 1 ? 'articles' : 'article'}`
+                : 'Mon Panier'
+            }
           >
             <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
+            {displayCartCount > 0 && (
+              <span
+                className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-[20px] px-1 rounded-full bg-[#B82E3D] text-white ring-2 ring-white text-[10px] sm:text-[11px] font-extrabold leading-none flex items-center justify-center tabular-nums shadow-xs pointer-events-none"
+                aria-hidden="true"
+              >
+                {displayCartCount > 99 ? '99+' : displayCartCount}
+              </span>
+            )}
           </a>
         </div>
       </div>
@@ -294,6 +491,16 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         >
           BLOG
         </a>
+
+        {faqMenuState.visible && (
+          <a
+            href="#faq"
+            onClick={handleGoFaq}
+            className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap cursor-pointer uppercase"
+          >
+            {faqMenuState.label}
+          </a>
+        )}
 
         <a
           href="#contact"
@@ -391,6 +598,15 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           >
             BLOG
           </a>
+          {faqMenuState.visible && (
+            <a
+              href="#faq"
+              onClick={handleGoFaq}
+              className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30] uppercase"
+            >
+              {faqMenuState.label}
+            </a>
+          )}
           <a
             href="#contact"
             onClick={handleGoContact}

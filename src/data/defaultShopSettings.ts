@@ -96,8 +96,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-20g',
     name: 'Lettre Verte Suivie · jusqu’à 20 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 180,
@@ -109,8 +108,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-50g',
     name: 'Lettre Verte Suivie · jusqu’à 50 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 266,
@@ -122,8 +120,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-100g',
     name: 'Lettre Verte Suivie · jusqu’à 100 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 364,
@@ -135,8 +132,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-250g',
     name: 'Lettre Verte Suivie · jusqu’à 250 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 565,
@@ -148,8 +144,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-500g',
     name: 'Lettre Verte Suivie · jusqu’à 500 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 765,
@@ -161,8 +156,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-1000g',
     name: 'Lettre Verte Suivie · jusqu’à 1 000 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 959,
@@ -174,8 +168,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   {
     id: 'ship-fr-lvs-2000g',
     name: 'Lettre Verte Suivie · jusqu’à 2 000 g',
-    description:
-      'Tarif Pro La Poste (Égrenée) · pli suivi ≤ 3 cm (France métropolitaine, Monaco, Andorre & OM1).',
+    description: 'France métropolitaine.',
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 1151,
@@ -240,6 +233,13 @@ export const DEFAULT_SHOP_SETTINGS: ShopStoreSettings = {
   mailClubThreeMonthsShippingMultiplier: 1,
   promoCodes: [],
   flashSales: [],
+  googleAnalytics: {
+    measurementId: 'G-2JGSBP1L2X',
+    propertyId: '16528895342',
+    propertyLabel: 'Sticky & Kawaii',
+    disableLocalTracking: true,
+    updatedAt: 0,
+  },
   loyaltySettings: {
     enabled: true,
     pointsPerEur: 10,
@@ -411,7 +411,22 @@ export function getEligibleShippingRules(
     }
     return true;
   });
-  return selectOptimalShippingBrackets(matching);
+
+  const optimal = selectOptimalShippingBrackets(matching);
+
+  // Pas de Colissimo pour les petits colis de moins de 50 g (s'il existe un autre mode éligible)
+  if (totalWeightGrams < 50) {
+    const withoutColissimo = optimal.filter(
+      (rule) =>
+        rule.id !== 'ship-fr-colissimo' &&
+        !/colissimo/i.test(`${rule.carrier || ''} ${rule.name || ''}`)
+    );
+    if (withoutColissimo.length > 0) {
+      return withoutColissimo;
+    }
+  }
+
+  return optimal;
 }
 
 export function mergeWithLaPosteProShippingRules(

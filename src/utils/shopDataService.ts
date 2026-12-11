@@ -283,6 +283,10 @@ export function buildOrderEmailVariables(order: ShopOrder, extra?: Record<string
     .join('\n');
   const fullName = order.customer.fullName || 'Client';
   const firstName = fullName.split(' ')[0] || fullName;
+  const isGuest = !order.customerUid;
+  const guestSignupText = isGuest
+    ? `\n\n✦ Tu as passé commande en mode invité (sans mot de passe). Pour retrouver l’historique de tes créations, sauvegarder tes adresses et cumuler tes points fidélité, tu peux créer ton compte client en 1 clic : https://stickyandkawaii.eu/#compte-client`
+    : '';
 
   return {
     prenom: firstName,
@@ -299,6 +303,8 @@ export function buildOrderEmailVariables(order: ShopOrder, extra?: Record<string
     transporteur: order.shippingCarrier || 'La Poste / Transporteur',
     numero_suivi: order.trackingNumber || 'En cours de mise à jour',
     lien_suivi: order.trackingUrl || 'https://stickyandkawaii.eu/#suivi-commande',
+    is_guest: isGuest ? 'true' : 'false',
+    proposition_creation_compte: guestSignupText,
     ...(extra || {}),
   };
 }

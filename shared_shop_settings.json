@@ -440,5 +440,12 @@
     },
     "updatedAt": 1796986559400
   },
-  "packagingWeightGrams": 11
+  "packagingWeightGrams": 11,
+  "googleAnalytics": {
+    "measurementId": "G-2JGSBP1L2X",
+    "propertyId": "16528895342",
+    "propertyLabel": "Sticky & Kawaii",
+    "disableLocalTracking": true,
+    "updatedAt": 1796987300000
+  }
 }

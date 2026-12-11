@@ -90,7 +90,7 @@ function downloadCsvFile(filename: string, content: string) {
 }
 
 const TEMPLATE_VARIABLES_HINT: Record<ShopEmailTemplateKey, string[]> = {
-  order_confirmation_customer: ['{prenom}', '{numero_commande}', '{total}', '{articles}', '{mode_livraison}', '{adresse}'],
+  order_confirmation_customer: ['{prenom}', '{numero_commande}', '{total}', '{articles}', '{mode_livraison}', '{adresse}', '{proposition_creation_compte}'],
   new_order_admin: ['{numero_commande}', '{prenom}', '{email_client}', '{total}', '{mode_livraison}', '{adresse}', '{articles}'],
   order_shipped_customer: ['{prenom}', '{numero_commande}', '{transporteur}', '{numero_suivi}', '{lien_suivi}', '{articles}'],
   contact_confirmation: ['{prenom}', '{reference}', '{motif}'],

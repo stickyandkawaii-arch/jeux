@@ -533,7 +533,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                         }`}
                       >
                         <span className="text-xs font-bold leading-snug">
-                          Contenu du courrier chaque mois ({formula.contents.length})
+                          Découvrir le contenu
                         </span>
                         <ChevronDown
                           className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
