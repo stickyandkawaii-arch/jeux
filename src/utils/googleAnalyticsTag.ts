@@ -45,15 +45,22 @@ function ensureGtagQueue() {
   }
 }
 
+const STATIC_GA4_FALLBACK_ID = 'G-2JGSBP1L2X';
+
+function hasStaticGoogleTag(): boolean {
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.querySelector('script[src*="googletagmanager.com/gtag/js"]') ||
+      document.querySelector('script[src*="googletagmanager.com/gtm.js"]')
+  );
+}
+
 export function canRunGoogleAnalytics(
   gaSettings?: ShopGoogleAnalyticsSettings,
   currentUserEmail?: string
 ): boolean {
   if (typeof window === 'undefined') return false;
-  const hasGtmScript = Boolean(
-    document.querySelector('script[src*="googletagmanager.com/gtm.js?id=GTM-"]')
-  );
-  if (!isValidGaMeasurementId(gaSettings?.measurementId) && !hasGtmScript) return false;
+  if (!isValidGaMeasurementId(gaSettings?.measurementId) && !hasStaticGoogleTag()) return false;
   if (isLikelyAutomatedBot()) return false;
   if (currentUserEmail && isAdminEmail(currentUserEmail)) return false;
   return hasAnalyticsCookieConsent();
@@ -64,14 +71,16 @@ export function syncGoogleAnalyticsTag(
   currentUserEmail?: string
 ): boolean {
   if (typeof window === 'undefined') return false;
-  const measurementId = normalizeGaMeasurementId(gaSettings?.measurementId);
+  const configuredId = normalizeGaMeasurementId(gaSettings?.measurementId);
+  const measurementId = isValidGaMeasurementId(configuredId)
+    ? configuredId
+    : hasStaticGoogleTag()
+    ? STATIC_GA4_FALLBACK_ID
+    : '';
   const hasValidGa4 = isValidGaMeasurementId(measurementId);
-  const hasGtmScript = Boolean(
-    document.querySelector('script[src*="googletagmanager.com/gtm.js?id=GTM-"]')
-  );
   const w = window as any;
 
-  if (!hasValidGa4 && !hasGtmScript) {
+  if (!hasValidGa4) {
     return false;
   }
 
@@ -92,30 +101,32 @@ export function syncGoogleAnalyticsTag(
 
   ensureGtagQueue();
 
-  if (hasValidGa4) {
-    if (!document.querySelector(`script[${GA_SCRIPT_ATTR}="${measurementId}"]`)) {
-      const script = document.createElement('script');
-      script.async = true;
-      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
-      script.setAttribute(GA_SCRIPT_ATTR, measurementId);
-      document.head.appendChild(script);
-    }
+  const alreadyHasScript = Boolean(
+    document.querySelector(`script[${GA_SCRIPT_ATTR}="${measurementId}"]`) ||
+      document.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${measurementId}"]`)
+  );
+  if (!alreadyHasScript) {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+    script.setAttribute(GA_SCRIPT_ATTR, measurementId);
+    document.head.appendChild(script);
+  }
 
-    if (loadedMeasurementId !== measurementId) {
-      w.gtag('js', new Date());
-      w.gtag('consent', 'default', {
-        analytics_storage: 'granted',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-      });
-      w.gtag('config', measurementId, {
-        anonymize_ip: true,
-        send_page_view: false,
-      });
-      loadedMeasurementId = measurementId;
-      lastTrackedSignature = '';
-    }
+  if (loadedMeasurementId !== measurementId) {
+    w.gtag('js', new Date());
+    w.gtag('consent', 'default', {
+      analytics_storage: 'granted',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+    });
+    w.gtag('config', measurementId, {
+      anonymize_ip: true,
+      send_page_view: false,
+    });
+    loadedMeasurementId = measurementId;
+    lastTrackedSignature = '';
   }
 
   return true;
@@ -128,17 +139,19 @@ export function trackGaPageView(
   currentUserEmail?: string
 ): void {
   if (!syncGoogleAnalyticsTag(gaSettings, currentUserEmail)) return;
-  const measurementId = normalizeGaMeasurementId(gaSettings?.measurementId);
-  const targetKey = measurementId || 'GTM-57L39W74';
+  const configuredId = normalizeGaMeasurementId(gaSettings?.measurementId);
+  const measurementId = isValidGaMeasurementId(configuredId)
+    ? configuredId
+    : STATIC_GA4_FALLBACK_ID;
 
-  const signature = `${targetKey}|${pagePath}|${pageTitle}`;
+  const signature = `${measurementId}|${pagePath}|${pageTitle}`;
   if (signature === lastTrackedSignature) return;
   lastTrackedSignature = signature;
 
   const w = window as any;
   if (typeof w.gtag === 'function') {
     w.gtag('event', 'page_view', {
-      ...(measurementId ? { send_to: measurementId } : {}),
+      send_to: measurementId,
       page_path: pagePath,
       page_title: pageTitle,
       page_location: window.location.href,
