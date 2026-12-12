@@ -40,6 +40,7 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
   const [targetMode, setTargetMode] = useState<'products' | 'categories'>('products');
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<ShopCollectionCategory[]>([]);
+  const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
   const [startsLocal, setStartsLocal] = useState(() => timestampToParisDatetimeLocal(Date.now()));
   const [endsLocal, setEndsLocal] = useState(() =>
     timestampToParisDatetimeLocal(Date.now() + 24 * 3600 * 1000)
@@ -50,14 +51,38 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
 
   const now = Date.now();
 
+  const availableCollections = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.collectionName && p.collectionName.trim()) set.add(p.collectionName.trim());
+      if (p.subCategory && p.subCategory.trim()) set.add(p.subCategory.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [products]);
+
   const conflictingNewProducts = useMemo(() => {
     const startTs = parisDatetimeLocalToTimestamp(startsLocal) || now;
     return products.filter((p) => {
       if (!isProductNewActive(p, startTs)) return false;
       if (targetMode === 'products') return selectedProductIds.includes(p.id);
-      return selectedCategories.includes(p.category);
+      const catMatch = selectedCategories.includes(p.category);
+      const colStr = (p.collectionName || p.subCategory || '').trim().toLowerCase();
+      const colMatch =
+        Boolean(colStr) &&
+        selectedCollections.some(
+          (c) => c.trim().toLowerCase() === colStr
+        );
+      return catMatch || colMatch;
     });
-  }, [products, targetMode, selectedProductIds, selectedCategories, startsLocal, now]);
+  }, [
+    products,
+    targetMode,
+    selectedProductIds,
+    selectedCategories,
+    selectedCollections,
+    startsLocal,
+    now,
+  ]);
 
   const startEdit = (sale?: ShopFlashSale) => {
     setErrorMsg(null);
@@ -70,6 +95,7 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
       setTargetMode('products');
       setSelectedProductIds([]);
       setSelectedCategories([]);
+      setSelectedCollections([]);
       setStartsLocal(timestampToParisDatetimeLocal(Date.now()));
       setEndsLocal(timestampToParisDatetimeLocal(Date.now() + 24 * 3600 * 1000));
       return;
@@ -83,9 +109,12 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
         ? String(rawVal)
         : (rawVal / 100).toFixed(2).replace('.', ',')
     );
-    setTargetMode(sale.targetMode || sale.targetType || 'products');
+    setTargetMode((sale.targetMode || sale.targetType) === 'categories' ? 'categories' : 'products');
     setSelectedProductIds(sale.productIds || []);
     setSelectedCategories(sale.categories || []);
+    setSelectedCollections(
+      Array.from(new Set([...(sale.customCategories || []), ...(sale.subCategories || [])]))
+    );
     setStartsLocal(timestampToParisDatetimeLocal(sale.startsAt));
     setEndsLocal(timestampToParisDatetimeLocal(sale.endsAt));
   };
@@ -109,8 +138,12 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
       setErrorMsg('Sélectionnez au moins un produit.');
       return;
     }
-    if (targetMode === 'categories' && selectedCategories.length === 0) {
-      setErrorMsg('Sélectionnez au moins une catégorie.');
+    if (
+      targetMode === 'categories' &&
+      selectedCategories.length === 0 &&
+      selectedCollections.length === 0
+    ) {
+      setErrorMsg('Sélectionnez au moins une catégorie ou une collection.');
       return;
     }
 
@@ -144,6 +177,11 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
       targetMode,
       productIds: cleanProductIds,
       categories: targetMode === 'categories' ? selectedCategories : [],
+      customCategories:
+        targetMode === 'categories' && selectedCollections.length > 0
+          ? selectedCollections
+          : undefined,
+      subCategories: undefined,
       startAt: startsAt,
       endAt: endsAt,
       startsAt,
@@ -368,29 +406,63 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
                 })}
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(SHOP_CATEGORY_LABELS).map(([catKey, meta]) => {
-                  const cat = catKey as ShopCollectionCategory;
-                  const checked = selectedCategories.includes(cat);
-                  return (
-                    <label
-                      key={cat}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
-                        checked ? 'bg-rose-50 border-[#C83E4D] text-[#C83E4D]' : 'bg-[#FAF7F2] border-[#D6CEC2]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          if (e.target.checked) setSelectedCategories((prev) => [...prev, cat]);
-                          else setSelectedCategories((prev) => prev.filter((c) => c !== cat));
-                        }}
-                      />
-                      <span>{meta.label}</span>
-                    </label>
-                  );
-                })}
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(SHOP_CATEGORY_LABELS).map(([catKey, meta]) => {
+                    const cat = catKey as ShopCollectionCategory;
+                    const checked = selectedCategories.includes(cat);
+                    return (
+                      <label
+                        key={cat}
+                        className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+                          checked ? 'bg-rose-50 border-[#C83E4D] text-[#C83E4D]' : 'bg-[#FAF7F2] border-[#D6CEC2]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedCategories((prev) => [...prev, cat]);
+                            else setSelectedCategories((prev) => prev.filter((c) => c !== cat));
+                          }}
+                        />
+                        <span>{meta.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {availableCollections.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-[#B82E3D]">
+                      Collections (boutique, fil d’Ariane &amp; SEO)
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {availableCollections.map((col) => {
+                        const checked = selectedCollections.includes(col);
+                        return (
+                          <label
+                            key={col}
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                              checked
+                                ? 'bg-rose-50 border-[#C83E4D] text-[#C83E4D]'
+                                : 'bg-[#FAF7F2] border-[#D6CEC2]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) setSelectedCollections((prev) => [...prev, col]);
+                                else setSelectedCollections((prev) => prev.filter((c) => c !== col));
+                              }}
+                            />
+                            <span>{col}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -528,7 +600,13 @@ export const ShopBVFlashSalesTab: React.FC<ShopBVFlashSalesTabProps> = ({
                   Cible :{' '}
                   {fs.targetMode === 'products'
                     ? `${(fs.productIds || []).length} produit(s)`
-                    : (fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c).join(', ')}
+                    : Array.from(
+                        new Set([
+                          ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c),
+                          ...(fs.customCategories || []).map((col) => `Collection ${col}`),
+                          ...(fs.subCategories || []).map((col) => `Collection ${col}`),
+                        ])
+                      ).join(', ')}
                 </p>
               </div>
             </div>

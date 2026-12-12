@@ -43,6 +43,7 @@ import {
 } from '../components/common/ChristmasThemeDecor';
 import { useSiteTheme } from '../utils/siteTheme';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
+import { MAIN_HOME_URL } from '../utils/appRouter';
 import { ShopTabRoute } from '../utils/appRouter';
 
 const STORAGE_KEYS = {
@@ -861,6 +862,13 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
         isSubscriber={isSubscriber}
         onOpenHome={onSwitchToHome}
         onOpenShop={onSwitchToShop}
+        onOpenShopBV={() => {
+          if (onSwitchToShop) {
+            onSwitchToShop('bv');
+          } else {
+            window.location.href = `${MAIN_HOME_URL}#bv`;
+          }
+        }}
         onOpenMailClub={onSwitchToMailClub}
         onOpenPostOffice={onSwitchToPostOffice}
         onOpenGames={onSwitchToGames}
@@ -911,17 +919,26 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
             )}
           </div>
 
-          {isAdminLoggedIn && (
-            <div className="flex items-center gap-2 shrink-0">
-              {onSwitchToShop && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchToShop('bv')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF6F3] text-[#21463A] border border-[#D4E0DC] text-xs font-bold transition-colors cursor-pointer shrink-0"
-                >
-                  <span>Bureau Admin (BV)</span>
-                </button>
-              )}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (onSwitchToShop) {
+                  onSwitchToShop('bv');
+                } else if (typeof (window as any).__onOpenShopBV === 'function') {
+                  (window as any).__onOpenShopBV();
+                } else {
+                  window.location.hash = '#bv';
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+              title="Bureau Admin (BV)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span>Bureau Admin (BV)</span>
+            </button>
+            {isAdminLoggedIn && (
               <button
                 type="button"
                 onClick={() => setIsAdminModalOpen(true)}
@@ -930,8 +947,8 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5 text-[#B82E3D]" />
                 <span>Studio Auteur (Blog)</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 

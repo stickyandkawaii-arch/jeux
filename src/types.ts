@@ -851,6 +851,8 @@ export interface ShopProduct {
   sku?: string;
   name: string;
   collectionName?: string;
+  /** Sous-catégorie interne (BV, promotions, fil d'Ariane JSON-LD & SEO — non affichée sur le site public) */
+  subCategory?: string;
   shortDescription?: string;
   description: string;
   category: ShopCollectionCategory;
@@ -858,7 +860,8 @@ export interface ShopProduct {
   newUntil?: number;
   newUntilAt?: number;
   featured?: boolean;
-  status: 'active' | 'draft' | 'archived';
+  status: 'active' | 'draft' | 'archived' | 'scheduled';
+  scheduledPublishAt?: number;
   priceCents: number;
   compareAtPriceCents?: number;
   promotion?: ShopProductPromotion;
@@ -903,6 +906,7 @@ export interface ShopFlashSale {
   variantKeywords?: string[];
   categories?: ShopCollectionCategory[];
   customCategories?: string[];
+  subCategories?: string[];
   discountType: 'percent' | 'fixed_cents';
   discountValue: number;
   value?: number;
@@ -968,6 +972,10 @@ export interface ShopPromoCode {
   /** Optional customer email restriction for personalized codes */
   assignedCustomerEmail?: string;
   assignedCustomerEmails?: string[];
+  /** Ciblage optionnel par collections, catégories ou sous-catégories */
+  targetCategories?: ShopCollectionCategory[];
+  targetCustomCategories?: string[];
+  targetSubCategories?: string[];
   usageHistory?: ShopPromoUsageRecord[];
   isGiftCard?: boolean;
   giftCardOrderNumber?: string;
@@ -1199,6 +1207,7 @@ export interface ShopStoreSettings {
   paypalMode?: 'sandbox' | 'live';
   shippingRules: ShopShippingRule[];
   packagingWeightGrams?: number;
+  formatWeights?: Record<string, number>;
   mailClubFormula1WeightGrams?: number;
   mailClubFormula2WeightGrams?: number;
   mailClubMonthlyWeights?: Record<string, ShopMailClubMonthlyWeight>;
@@ -1206,6 +1215,8 @@ export interface ShopStoreSettings {
   promoCodes: ShopPromoCode[];
   flashSales?: ShopFlashSale[];
   customCategories?: string[];
+  customSubCategories?: string[];
+  subCategoriesMigratedToCollectionsAt?: number;
   companySettings?: ShopCompanySettings;
   legalPages?: Record<ShopLegalPageSlug, ShopLegalPageDoc>;
   newsletterBlock?: ShopNewsletterBlockSettings;

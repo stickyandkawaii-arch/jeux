@@ -8,6 +8,7 @@ import {
   Settings,
   ShoppingBag,
   Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 import { ShopStoreSettings } from '../../types';
 import { ShopTabRoute } from '../../utils/appRouter';
@@ -123,6 +124,36 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
         onOpenBlog={onSwitchToBlog}
         onOpenAccount={onSwitchToAccount}
       />
+
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (FAQ & BV) */}
+      <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            {faq.menuLabel || 'Foire Aux Questions'}
+          </span>
+
+          <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof (window as any).__onOpenShopBV === 'function') {
+                  (window as any).__onOpenShopBV();
+                } else if (typeof (window as any).__onOpenShop === 'function') {
+                  (window as any).__onOpenShop('bv');
+                } else {
+                  window.location.hash = '#bv';
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+              title="Bureau Admin (BV)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span>Bureau Admin (BV)</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-5 sm:py-8 space-y-6">
         {/* Admin draft preview banner when FAQ is still inactive */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2, Calendar } from 'lucide-react';
+import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2, Calendar, ShieldCheck } from 'lucide-react';
 import {
   MailClubFormula,
   MailClubPageSettings,
@@ -76,35 +76,56 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
 
       {/* Navigation Sub-Header */}
       <div className="bg-white/95 border-b border-[#D4E0DC]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A]">
             Le Mail Club
           </span>
 
-          <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#5C534A]">
-            <span className="text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D] pb-0.5">
-              Présentation & Formules
-            </span>
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onSwitchToPostOffice}
-              className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Mail className="w-3.5 h-3.5 text-[#B82E3D]" />
-              <span>Bureau de Poste</span>
-            </button>
-            <a
-              href="https://stickyandkawaii.eu/#jeux"
-              onClick={(e) => {
-                e.preventDefault();
-                onSwitchToGames();
+              onClick={() => {
+                if (typeof (window as any).__onOpenShopBV === 'function') {
+                  (window as any).__onOpenShopBV();
+                } else if (typeof (window as any).__onOpenShop === 'function') {
+                  (window as any).__onOpenShop('bv');
+                } else {
+                  window.location.hash = '#bv';
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
               }}
-              className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+              title="Bureau Admin (BV)"
             >
-              <Gamepad2 className="w-3.5 h-3.5 text-[#21463A]" />
-              <span>Salon des Jeux</span>
-            </a>
-          </nav>
+              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span>Bureau Admin (BV)</span>
+            </button>
+
+            <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#5C534A]">
+              <span className="text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D] pb-0.5">
+                Présentation & Formules
+              </span>
+              <button
+                type="button"
+                onClick={onSwitchToPostOffice}
+                className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#B82E3D]" />
+                <span>Bureau de Poste</span>
+              </button>
+              <a
+                href="https://stickyandkawaii.eu/#jeux"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSwitchToGames();
+                }}
+                className="hover:text-[#1E1B18] flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Salon des Jeux</span>
+              </a>
+            </nav>
+          </div>
         </div>
       </div>
 

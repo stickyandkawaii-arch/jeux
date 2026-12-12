@@ -9,12 +9,16 @@ import {
   Globe,
   Sparkles,
 } from 'lucide-react';
-import { ShopProduct, ShopProductSeo } from '../../../types';
+import { ShopCollectionCategory, ShopProduct, ShopProductSeo } from '../../../types';
+import { SHOP_CATEGORY_LABELS } from '../../../data/defaultShopSettings';
 import { analyzeProductSeo, SeoCheckResult } from '../../../utils/shopSeo';
 
 interface ShopBVSeoPanelProps {
   productName: string;
   slug: string;
+  category?: ShopCollectionCategory;
+  collectionName?: string;
+  subCategory?: string;
   previousSlugs?: string[];
   shortDescription: string;
   descriptionHtml: string;
@@ -31,6 +35,9 @@ interface ShopBVSeoPanelProps {
 export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
   productName,
   slug,
+  category = 'collections_actuelles' as ShopCollectionCategory,
+  collectionName = '',
+  subCategory = '',
   previousSlugs = [],
   shortDescription,
   descriptionHtml,
@@ -52,7 +59,8 @@ export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
       name: productName,
       shortDescription,
       description: descriptionHtml,
-      category: 'collections_actuelles',
+      category,
+      collectionName: (collectionName || subCategory).trim(),
       status: 'active',
       priceCents,
       imageUrl: 'https://stickyandkawaii.eu/assets/logo.png',
@@ -65,7 +73,7 @@ export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
       updatedAt: 0,
     };
     return analyzeProductSeo(tempProduct);
-  }, [productName, slug, shortDescription, descriptionHtml, mainImageAlt, galleryUrlsCount, galleryAlts, seo, priceCents, inStock]);
+  }, [productName, slug, category, collectionName, subCategory, shortDescription, descriptionHtml, mainImageAlt, galleryUrlsCount, galleryAlts, seo, priceCents, inStock]);
 
   const titleValue = seo.seoTitle || '';
   const metaValue = seo.metaDescription || '';
@@ -297,6 +305,16 @@ export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
         </div>
 
         <div className={serpPreviewMode === 'mobile' ? 'max-w-[340px]' : 'max-w-[620px]'}>
+          <p className="text-[11px] text-[#532989] font-medium truncate">
+            {[
+              'Boutique',
+              SHOP_CATEGORY_LABELS[category]?.shortLabel || category,
+              (collectionName || subCategory).trim(),
+              productName.trim() || 'Produit',
+            ]
+              .filter(Boolean)
+              .join(' › ')}
+          </p>
           <p className="text-[11px] text-[#202124] truncate">{effectiveCanonical}</p>
           <p className="text-[#1A0DAB] text-base sm:text-lg font-medium leading-snug line-clamp-1">
             {effectiveTitle}
@@ -308,7 +326,7 @@ export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
 
         <p className="text-[11px] text-[#21463A] inline-flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span>Données structurées JSON-LD Schema.org « Product » générées automatiquement pour ce produit.</span>
+          <span>Données structurées JSON-LD Schema.org « Product » &amp; « BreadcrumbList » générées automatiquement pour ce produit.</span>
         </p>
       </div>
 

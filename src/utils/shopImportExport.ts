@@ -703,7 +703,7 @@ export function exportProductsToJson(products: ShopProduct[]): string {
       slug: p.slug,
       sku: p.sku || '',
       name: p.name,
-      collectionName: p.collectionName || '',
+      collectionName: p.collectionName || p.subCategory || '',
       shortDescription: p.shortDescription || '',
       description: p.description || '',
       category: p.category,
@@ -1107,7 +1107,9 @@ export function parseAndMergeProductsJson(
       collectionName:
         'collectionName' in item
           ? String(item.collectionName ?? '').trim()
-          : existing?.collectionName || '',
+          : 'subCategory' in item
+          ? String(item.subCategory ?? '').trim()
+          : existing?.collectionName || existing?.subCategory || '',
       shortDescription:
         'shortDescription' in item
           ? String(item.shortDescription ?? '').trim()

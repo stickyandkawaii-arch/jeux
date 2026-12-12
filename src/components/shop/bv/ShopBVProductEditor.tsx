@@ -70,6 +70,9 @@ export const ShopBVProductEditor: React.FC<ShopBVProductEditorProps> = ({
   const [category, setCategory] = useState<ShopCollectionCategory>(
     initialProduct?.category || 'collections_actuelles'
   );
+  const [collectionName, setCollectionName] = useState(
+    (initialProduct?.collectionName || initialProduct?.subCategory || '').trim()
+  );
   const [badgeLabel, setBadgeLabel] = useState(initialProduct?.badgeLabel || '');
   const [shortDescription, setShortDescription] = useState(initialProduct?.shortDescription || '');
   const [descriptionHtml, setDescriptionHtml] = useState(initialProduct?.description || '');
@@ -280,6 +283,8 @@ export const ShopBVProductEditor: React.FC<ShopBVProductEditorProps> = ({
       ...(shortDescription.trim() ? { shortDescription: shortDescription.trim() } : {}),
       description: sanitizeRichHtml(descriptionHtml),
       category,
+      ...(collectionName.trim() ? { collectionName: collectionName.trim() } : {}),
+      subCategory: undefined,
       isNew: isCurrentlyNew && !promoActive,
       ...(isNew && newUntilTs ? { newUntilAt: newUntilTs } : {}),
       featured,
@@ -465,7 +470,7 @@ export const ShopBVProductEditor: React.FC<ShopBVProductEditorProps> = ({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#1E1B18]">Sous-libellé / Collection</span>
+              <span className="text-xs font-semibold text-[#1E1B18]">Sous-libellé / Badge</span>
               <input
                 type="text"
                 value={badgeLabel}
@@ -492,6 +497,24 @@ export const ShopBVProductEditor: React.FC<ShopBVProductEditorProps> = ({
                 <option value="teal">Turquoise Doux</option>
                 <option value="amber">Doré Kraft</option>
               </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">
+                Collection (boutique, promos, fil d’Ariane &amp; SEO)
+              </span>
+              <input
+                type="text"
+                value={collectionName}
+                onChange={(e) => {
+                  markDirty();
+                  setCollectionName(e.target.value);
+                }}
+                placeholder="Ex : Automne 2026"
+                className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+              />
             </label>
           </div>
 
@@ -1123,6 +1146,8 @@ export const ShopBVProductEditor: React.FC<ShopBVProductEditorProps> = ({
         <ShopBVSeoPanel
           productName={name}
           slug={slug}
+          category={category}
+          collectionName={collectionName}
           previousSlugs={initialProduct?.previousSlugs}
           shortDescription={shortDescription}
           descriptionHtml={descriptionHtml}

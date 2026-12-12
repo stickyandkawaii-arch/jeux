@@ -1008,6 +1008,18 @@ L'Atelier Sticky & Kawaii`;
   // =========================================================================
   const [prodSearch, setProdSearch] = useState('');
   const [prodCatFilter, setProdCatFilter] = useState<'all' | ShopCollectionCategory | string>('all');
+  const [prodCollectionFilter, setProdCollectionFilter] = useState<'all' | '__none__' | string>('all');
+  const [prodSortBy, setProdSortBy] = useState<
+    | 'newest'
+    | 'oldest'
+    | 'name_asc'
+    | 'collection_asc'
+    | 'cat_asc'
+    | 'price_asc'
+    | 'price_desc'
+    | 'stock_asc'
+    | 'stock_desc'
+  >('newest');
   const [prodPhotoFilter, setProdPhotoFilter] = useState<'all' | 'needs_photo'>('all');
   const [productEditorMode, setProductEditorMode] = useState<'list' | 'create' | 'edit'>(
     initialProductId ? 'edit' : 'list'
@@ -1019,6 +1031,7 @@ L'Atelier Sticky & Kawaii`;
   const [bulkJsonError, setBulkJsonError] = useState<string | null>(null);
   const [savingBulkJson, setSavingBulkJson] = useState(false);
   const [bulkDatesOpen, setBulkDatesOpen] = useState(false);
+  const [inlineDates, setInlineDates] = useState<Record<string, string>>({});
   const [categoryOrganizerOpen, setCategoryOrganizerOpen] = useState(false);
   const [initialEmailTemplateKey, setInitialEmailTemplateKey] = useState<ShopEmailTemplateKey | undefined>(
     undefined
@@ -1034,62 +1047,81 @@ L'Atelier Sticky & Kawaii`;
     (settings.customCategories || []).forEach((c) => {
       if (c && c.trim()) set.add(c.trim());
     });
+    (settings.customSubCategories || []).forEach((c) => {
+      if (c && c.trim()) set.add(c.trim());
+    });
     products.forEach((p) => {
       if (p.collectionName && p.collectionName.trim()) {
         set.add(p.collectionName.trim());
       }
+      if (p.subCategory && p.subCategory.trim()) {
+        set.add(p.subCategory.trim());
+      }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
-  }, [products, settings.customCategories]);
+  }, [products, settings.customCategories, settings.customSubCategories]);
 
   const handleCreateCustomCategory = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const clean = newCategoryInput.trim();
     if (!clean) return;
-    const exists = customCategoryNames.some((c) => c.toLowerCase() === clean.toLowerCase());
-    if (exists) {
+    const existing = customCategoryNames.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
       setNewCategoryInput('');
-      setProdCatFilter(
-        customCategoryNames.find((c) => c.toLowerCase() === clean.toLowerCase()) || clean
-      );
-      showToast(`La catégorie « ${clean} » existe déjà.`);
+      setProdCollectionFilter(existing);
+      showToast(`La collection « ${existing} » existe déjà.`);
       return;
     }
-    const nextCats = Array.from(new Set([...(settings.customCategories || []), clean])).sort((a, b) =>
+    const nextCats = Array.from(new Set([...customCategoryNames, clean])).sort((a, b) =>
       a.localeCompare(b, 'fr')
     );
     await onSaveSettings({
       ...settings,
       customCategories: nextCats,
+      customSubCategories: [],
       updatedAt: Date.now(),
     });
     setNewCategoryInput('');
-    showToast(`Catégorie « ${clean} » créée ! Glissez-y des produits pour les classer.`);
+    showToast(`Collection « ${clean} » créée (boutique, promos, fil d’Ariane & SEO) !`);
   };
 
   const handleDeleteCustomCategory = async (catName: string) => {
     const nextCats = (settings.customCategories || []).filter(
       (c) => c.trim().toLowerCase() !== catName.trim().toLowerCase()
     );
+    const nextSubs = (settings.customSubCategories || []).filter(
+      (c) => c.trim().toLowerCase() !== catName.trim().toLowerCase()
+    );
     await onSaveSettings({
       ...settings,
       customCategories: nextCats,
+      customSubCategories: nextSubs,
       updatedAt: Date.now(),
     });
     const impacted = products.filter(
-      (p) => (p.collectionName || '').trim().toLowerCase() === catName.trim().toLowerCase()
+      (p) =>
+        (p.collectionName || '').trim().toLowerCase() === catName.trim().toLowerCase() ||
+        (p.subCategory || '').trim().toLowerCase() === catName.trim().toLowerCase()
     );
     for (const p of impacted) {
+      const nextCol =
+        (p.collectionName || '').trim().toLowerCase() === catName.trim().toLowerCase()
+          ? undefined
+          : p.collectionName;
       await onSaveProduct({
         ...p,
-        collectionName: undefined,
+        collectionName: nextCol,
+        subCategory: undefined,
         updatedAt: Date.now(),
       });
     }
     if (prodCatFilter.toLowerCase() === catName.toLowerCase()) {
       setProdCatFilter('all');
     }
-    showToast(`Catégorie « ${catName} » supprimée.`);
+    if (prodCollectionFilter.toLowerCase() === catName.toLowerCase()) {
+      setProdCollectionFilter('all');
+    }
+    showToast(`Collection « ${catName} » supprimée.`);
   };
 
   const handleAssignProductToDropCategory = async (
@@ -1111,21 +1143,23 @@ L'Atelier Sticky & Kawaii`;
         `« ${prod.name} » déplacé dans « ${SHOP_CATEGORY_LABELS[nextCat]?.shortLabel || nextCat} ».`
       );
     } else if (targetType === 'clear_custom') {
-      if (!prod.collectionName) return;
+      if (!prod.collectionName && !prod.subCategory) return;
       await onSaveProduct({
         ...prod,
         collectionName: undefined,
+        subCategory: undefined,
         updatedAt: Date.now(),
       });
-      showToast(`Catégorie personnalisée retirée de « ${prod.name} ».`);
+      showToast(`Collection retirée de « ${prod.name} ».`);
     } else {
-      if ((prod.collectionName || '').trim() === targetValue) return;
+      if ((prod.collectionName || '').trim() === targetValue && !prod.subCategory) return;
       await onSaveProduct({
         ...prod,
         collectionName: targetValue,
+        subCategory: undefined,
         updatedAt: Date.now(),
       });
-      showToast(`« ${prod.name} » classé dans « ${targetValue} » !`);
+      showToast(`« ${prod.name} » classé dans la collection « ${targetValue} » !`);
     }
   };
 
@@ -1134,18 +1168,19 @@ L'Atelier Sticky & Kawaii`;
     if (!clean) return;
     const exists = customCategoryNames.some((c) => c.toLowerCase() === clean.toLowerCase());
     if (exists) {
-      showToast(`La catégorie « ${clean} » existe déjà.`);
+      showToast(`La collection « ${clean} » existe déjà.`);
       return;
     }
-    const nextCats = Array.from(new Set([...(settings.customCategories || []), clean])).sort((a, b) =>
+    const nextCats = Array.from(new Set([...customCategoryNames, clean])).sort((a, b) =>
       a.localeCompare(b, 'fr')
     );
     await onSaveSettings({
       ...settings,
       customCategories: nextCats,
+      customSubCategories: [],
       updatedAt: Date.now(),
     });
-    showToast(`Catégorie « ${clean} » créée !`);
+    showToast(`Collection « ${clean} » créée !`);
   };
 
   const handleAssignMultipleProductsToCategory = async (
@@ -1165,12 +1200,22 @@ L'Atelier Sticky & Kawaii`;
         await onSaveProduct({ ...prod, category: nextCat, updatedAt: now });
         movedCount += 1;
       } else if (targetType === 'clear_custom') {
-        if (!prod.collectionName) continue;
-        await onSaveProduct({ ...prod, collectionName: undefined, updatedAt: now });
+        if (!prod.collectionName && !prod.subCategory) continue;
+        await onSaveProduct({
+          ...prod,
+          collectionName: undefined,
+          subCategory: undefined,
+          updatedAt: now,
+        });
         movedCount += 1;
       } else {
-        if ((prod.collectionName || '').trim() === targetValue) continue;
-        await onSaveProduct({ ...prod, collectionName: targetValue, updatedAt: now });
+        if ((prod.collectionName || '').trim() === targetValue && !prod.subCategory) continue;
+        await onSaveProduct({
+          ...prod,
+          collectionName: targetValue,
+          subCategory: undefined,
+          updatedAt: now,
+        });
         movedCount += 1;
       }
     }
@@ -1179,9 +1224,9 @@ L'Atelier Sticky & Kawaii`;
       const label = SHOP_CATEGORY_LABELS[targetValue as ShopCollectionCategory]?.shortLabel || targetValue;
       showToast(`${movedCount} produit${movedCount > 1 ? 's' : ''} déplacé${movedCount > 1 ? 's' : ''} dans « ${label} ».`);
     } else if (targetType === 'clear_custom') {
-      showToast(`Catégorie personnalisée retirée de ${movedCount} produit${movedCount > 1 ? 's' : ''}.`);
+      showToast(`Collection retirée de ${movedCount} produit${movedCount > 1 ? 's' : ''}.`);
     } else {
-      showToast(`${movedCount} produit${movedCount > 1 ? 's' : ''} classé${movedCount > 1 ? 's' : ''} dans « ${targetValue} ».`);
+      showToast(`${movedCount} produit${movedCount > 1 ? 's' : ''} classé${movedCount > 1 ? 's' : ''} dans la collection « ${targetValue} ».`);
     }
   };
 
@@ -1208,28 +1253,74 @@ L'Atelier Sticky & Kawaii`;
         if (prodPhotoFilter === 'needs_photo' && !p.seo?.needsNewPhoto) {
           return false;
         }
+        const effectiveCol = (p.collectionName || p.subCategory || '').trim();
         if (
           prodCatFilter !== 'all' &&
           p.category !== prodCatFilter &&
-          (p.collectionName || '').trim() !== prodCatFilter
+          effectiveCol.toLowerCase() !== prodCatFilter.trim().toLowerCase()
+        ) {
+          return false;
+        }
+        if (prodCollectionFilter === '__none__') {
+          if (effectiveCol) return false;
+        } else if (
+          prodCollectionFilter !== 'all' &&
+          effectiveCol.toLowerCase() !== prodCollectionFilter.trim().toLowerCase()
         ) {
           return false;
         }
         if (q) {
-          const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''} ${p.collectionName || ''}`.toLowerCase();
+          const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''} ${effectiveCol}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
-      .sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0));
-  }, [products, prodSearch, prodCatFilter, prodPhotoFilter]);
+      .sort((a, b) => {
+        if (prodSortBy === 'oldest') {
+          return (a.createdAt || a.updatedAt || 0) - (b.createdAt || b.updatedAt || 0);
+        }
+        if (prodSortBy === 'name_asc') {
+          return a.name.localeCompare(b.name, 'fr');
+        }
+        if (prodSortBy === 'collection_asc') {
+          const ca = (a.collectionName || a.subCategory || '').trim();
+          const cb = (b.collectionName || b.subCategory || '').trim();
+          if (!ca && cb) return 1;
+          if (ca && !cb) return -1;
+          const cmp = ca.localeCompare(cb, 'fr');
+          return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'fr');
+        }
+        if (prodSortBy === 'cat_asc') {
+          const ca = SHOP_CATEGORY_LABELS[a.category]?.shortLabel || a.category;
+          const cb = SHOP_CATEGORY_LABELS[b.category]?.shortLabel || b.category;
+          const cmp = ca.localeCompare(cb, 'fr');
+          return (
+            cmp !== 0
+              ? cmp
+              : (a.collectionName || a.subCategory || '').localeCompare(
+                  b.collectionName || b.subCategory || '',
+                  'fr'
+                ) || a.name.localeCompare(b.name, 'fr')
+          );
+        }
+        if (prodSortBy === 'price_asc') return (a.priceCents || 0) - (b.priceCents || 0);
+        if (prodSortBy === 'price_desc') return (b.priceCents || 0) - (a.priceCents || 0);
+        if (prodSortBy === 'stock_asc') {
+          return getEffectiveProductStock(a) - getEffectiveProductStock(b);
+        }
+        if (prodSortBy === 'stock_desc') {
+          return getEffectiveProductStock(b) - getEffectiveProductStock(a);
+        }
+        return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
+      });
+  }, [products, prodSearch, prodCatFilter, prodCollectionFilter, prodPhotoFilter, prodSortBy]);
 
   const BV_PRODUCTS_PER_PAGE = 30;
   const [prodPage, setProdPage] = useState<number>(1);
 
   useEffect(() => {
     setProdPage(1);
-  }, [prodSearch, prodCatFilter, prodPhotoFilter]);
+  }, [prodSearch, prodCatFilter, prodCollectionFilter, prodPhotoFilter, prodSortBy]);
 
   const bvTotalProdPages = Math.max(1, Math.ceil(filteredProducts.length / BV_PRODUCTS_PER_PAGE));
   const safeProdPage = Math.min(Math.max(1, prodPage), bvTotalProdPages);
@@ -1333,6 +1424,19 @@ L'Atelier Sticky & Kawaii`;
   const [newPromoMaxUses, setNewPromoMaxUses] = useState('');
   const [newPromoStartsStr, setNewPromoStartsStr] = useState('');
   const [newPromoExpiresStr, setNewPromoExpiresStr] = useState('');
+  const [newPromoTargetCategories, setNewPromoTargetCategories] = useState<ShopCollectionCategory[]>([]);
+  const [newPromoTargetCustomCategories, setNewPromoTargetCustomCategories] = useState<string[]>([]);
+
+  const togglePromoTargetCategory = (cat: ShopCollectionCategory) => {
+    setNewPromoTargetCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
+  const togglePromoTargetCustomCategory = (catName: string) => {
+    setNewPromoTargetCustomCategories((prev) =>
+      prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName]
+    );
+  };
 
   const handleSaveStoreSettings = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1410,6 +1514,10 @@ L'Atelier Sticky & Kawaii`;
       ...(Number.isFinite(startsAt) && (startsAt as number) > 0 ? { startsAt } : {}),
       ...(Number.isFinite(expiresAt) && (expiresAt as number) > 0 ? { expiresAt } : {}),
       ...(Number.isFinite(maxUsesNum) && maxUsesNum > 0 ? { maxUses: Math.round(maxUsesNum) } : {}),
+      ...(newPromoTargetCategories.length > 0 ? { targetCategories: newPromoTargetCategories } : {}),
+      ...(newPromoTargetCustomCategories.length > 0
+        ? { targetCustomCategories: newPromoTargetCustomCategories }
+        : {}),
       usedCount: 0,
       active: true,
       createdAt: Date.now(),
@@ -1428,6 +1536,8 @@ L'Atelier Sticky & Kawaii`;
     setNewPromoMaxUses('');
     setNewPromoStartsStr('');
     setNewPromoExpiresStr('');
+    setNewPromoTargetCategories([]);
+    setNewPromoTargetCustomCategories([]);
     showToast(`Code promo "${cleanCode}" créé et activé.`);
   };
 
@@ -3052,6 +3162,7 @@ L'Atelier Sticky & Kawaii`;
               key={productEditorMode === 'edit' ? editingProduct?.id || 'edit' : 'create'}
               initialProduct={productEditorMode === 'edit' ? editingProduct : null}
               allProducts={products}
+              customCategoryNames={customCategoryNames}
               currency={currency}
               onSave={async (saved) => {
                 await onSaveProduct(saved);
@@ -3127,69 +3238,164 @@ L'Atelier Sticky & Kawaii`;
               </div>
             </div>
 
-            {/* Category Creator & Drag-and-Drop Zones */}
-            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="space-y-0.5">
-                  <h3 className="text-xs sm:text-sm font-bold text-[#21463A] flex items-center gap-1.5">
-                    <FolderOpen className="w-4 h-4 text-[#B82E3D]" />
-                    <span>Catégories · Classement rapide</span>
-                  </h3>
-                  <p className="text-[11px] text-[#5C534A]">
-                    Cliquez sur une catégorie pour filtrer, ou ouvrez le module dédié (produits à gauche, catégories à droite) pour classer facilement même les produits tout en bas de la liste.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {/* Categories & Collections Side-by-Side Drag-and-Drop Panels */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+              {/* Left Panel: Base Categories Quick Sorting */}
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4 space-y-3 flex flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <h3 className="text-xs sm:text-sm font-bold text-[#21463A] flex items-center gap-1.5">
+                      <FolderOpen className="w-4 h-4 text-[#B82E3D] shrink-0" />
+                      <span>Catégories · Classement rapide</span>
+                    </h3>
+                    <p className="text-[11px] text-[#5C534A]">
+                      Cliquez pour filtrer ou glissez-déposez un produit sur une catégorie.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setCategoryOrganizerOpen(true)}
-                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFF4F2] border border-[#C83E4D]/45 text-[#B82E3D] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#FFF4F2] border border-[#C83E4D]/45 text-[#B82E3D] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     <span>Module 2 colonnes</span>
                   </button>
-                  <form
-                    onSubmit={handleCreateCustomCategory}
-                    className="flex items-center gap-1.5 flex-1 sm:flex-initial"
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProdCatFilter('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      prodCatFilter === 'all'
+                        ? 'bg-[#21463A] text-white border-[#21463A]'
+                        : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#21463A]'
+                    }`}
                   >
-                    <input
-                      type="text"
-                      value={newCategoryInput}
-                      onChange={(e) => setNewCategoryInput(e.target.value)}
-                      placeholder="Nouvelle catégorie (ex : Stickers Noël)..."
-                      className="flex-1 sm:w-52 px-3 py-1.5 bg-white border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newCategoryInput.trim()}
-                      className="px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
-                    >
-                      <FolderPlus className="w-3.5 h-3.5" />
-                      <span>Créer</span>
-                    </button>
-                  </form>
+                    Tout ({products.length})
+                  </button>
+
+                  {(['collections_actuelles', 'anciennes_collections', 'hors_collections'] as ShopCollectionCategory[]).map(
+                    (baseCat) => {
+                      const dropKey = `base:${baseCat}`;
+                      const count = products.filter((p) => p.category === baseCat).length;
+                      const isOver = dragOverCategoryKey === dropKey;
+                      const isActive = prodCatFilter === baseCat;
+                      return (
+                        <div
+                          key={dropKey}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverCategoryKey !== dropKey) setDragOverCategoryKey(dropKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverCategoryKey === dropKey) setDragOverCategoryKey(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                            setDragOverCategoryKey(null);
+                            setDraggingProductId(null);
+                            if (pid) {
+                              handleAssignProductToDropCategory(pid, 'base', baseCat);
+                            }
+                          }}
+                          onClick={() => setProdCatFilter(isActive ? 'all' : baseCat)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
+                            isOver
+                              ? 'bg-[#EEF6F3] border-[#21463A] text-[#21463A] scale-[1.04] shadow-md'
+                              : isActive
+                              ? 'bg-[#21463A] text-white border-[#21463A]'
+                              : draggingProductId
+                              ? 'bg-white border-dashed border-[#21463A]/60 text-[#21463A]'
+                              : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#21463A]'
+                          }`}
+                        >
+                          <span>{SHOP_CATEGORY_LABELS[baseCat].shortLabel}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
+                              isActive ? 'bg-white/20 text-white' : 'bg-[#FAF7F2] text-[#5C534A]'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </div>
+                      );
+                    }
+                  )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setProdCatFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    prodCatFilter === 'all'
-                      ? 'bg-[#21463A] text-white border-[#21463A]'
-                      : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#21463A]'
-                  }`}
+              {/* Right Panel: Collections (Storefront, Promos, Breadcrumb & SEO) */}
+              <div className="bg-[#FFF9F8] border border-[#E6C5C8] rounded-2xl p-4 space-y-3 flex flex-col">
+                <div className="space-y-0.5 min-w-0">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#992230] flex items-center gap-1.5">
+                    <Tag className="w-4 h-4 text-[#B82E3D] shrink-0" />
+                    <span>Collections (boutique, promos, fil d’Ariane &amp; SEO)</span>
+                  </h3>
+                  <p className="text-[11px] text-[#5C534A]">
+                    Utilisées pour la boutique, les ventes flash / codes promo, le fil d’Ariane et Google.
+                  </p>
+                </div>
+                <form
+                  onSubmit={handleCreateCustomCategory}
+                  className="flex items-center gap-1.5 w-full"
                 >
-                  Tout ({products.length})
-                </button>
+                  <input
+                    type="text"
+                    value={newCategoryInput}
+                    onChange={(e) => setNewCategoryInput(e.target.value)}
+                    placeholder="Nouvelle collection (ex : Chats, Noël cosys, Holos…)"
+                    className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-[#E6C5C8] focus:border-[#B82E3D] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newCategoryInput.trim()}
+                    className="px-3 py-1.5 rounded-xl bg-[#B82E3D] hover:bg-[#992230] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>Créer</span>
+                  </button>
+                </form>
 
-                {(['collections_actuelles', 'anciennes_collections', 'hors_collections'] as ShopCollectionCategory[]).map(
-                  (baseCat) => {
-                    const dropKey = `base:${baseCat}`;
-                    const count = products.filter((p) => p.category === baseCat).length;
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProdCollectionFilter('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      prodCollectionFilter === 'all'
+                        ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
+                        : 'bg-white text-[#1E1B18] border-[#E6C5C8] hover:border-[#B82E3D]'
+                    }`}
+                  >
+                    Toutes ({products.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProdCollectionFilter(prodCollectionFilter === '__none__' ? 'all' : '__none__')
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      prodCollectionFilter === '__none__'
+                        ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
+                        : 'bg-white text-[#5C534A] border-[#E6C5C8] hover:border-[#B82E3D]'
+                    }`}
+                  >
+                    Sans collection (
+                    {products.filter((p) => !(p.collectionName || p.subCategory || '').trim()).length})
+                  </button>
+
+                  {customCategoryNames.map((catName) => {
+                    const dropKey = `custom:${catName}`;
+                    const count = products.filter(
+                      (p) =>
+                        (p.collectionName || p.subCategory || '').trim().toLowerCase() ===
+                        catName.toLowerCase()
+                    ).length;
                     const isOver = dragOverCategoryKey === dropKey;
-                    const isActive = prodCatFilter === baseCat;
+                    const isActive =
+                      prodCollectionFilter.toLowerCase() === catName.toLowerCase();
                     return (
                       <div
                         key={dropKey}
@@ -3207,50 +3413,58 @@ L'Atelier Sticky & Kawaii`;
                           setDragOverCategoryKey(null);
                           setDraggingProductId(null);
                           if (pid) {
-                            handleAssignProductToDropCategory(pid, 'base', baseCat);
+                            handleAssignProductToDropCategory(pid, 'custom', catName);
                           }
                         }}
-                        onClick={() => setProdCatFilter(isActive ? 'all' : baseCat)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
+                        onClick={() => setProdCollectionFilter(isActive ? 'all' : catName)}
+                        className={`pl-3 pr-2 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
                           isOver
-                            ? 'bg-[#EEF6F3] border-[#21463A] text-[#21463A] scale-[1.04] shadow-md'
+                            ? 'bg-[#FFF0F2] border-[#B82E3D] text-[#B82E3D] scale-[1.04] shadow-md'
                             : isActive
-                            ? 'bg-[#21463A] text-white border-[#21463A]'
+                            ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
                             : draggingProductId
-                            ? 'bg-white border-dashed border-[#21463A]/60 text-[#21463A]'
-                            : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#21463A]'
+                            ? 'bg-white border-dashed border-[#B82E3D]/60 text-[#B82E3D]'
+                            : 'bg-white border-[#E6C5C8] text-[#6B3A4B] hover:border-[#B82E3D]'
                         }`}
                       >
-                        <span>{SHOP_CATEGORY_LABELS[baseCat].shortLabel}</span>
+                        <Tag className="w-3 h-3 shrink-0" />
+                        <span>{catName}</span>
                         <span
                           className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
-                            isActive ? 'bg-white/20 text-white' : 'bg-[#FAF7F2] text-[#5C534A]'
+                            isActive ? 'bg-white/20 text-white' : 'bg-[#FDF2F3] text-[#B82E3D]'
                           }`}
                         >
                           {count}
                         </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCustomCategory(catName);
+                          }}
+                          className={`p-0.5 rounded-md transition-colors cursor-pointer ${
+                            isActive
+                              ? 'hover:bg-white/20 text-white/80 hover:text-white'
+                              : 'hover:bg-rose-100 text-[#8E8478] hover:text-[#B82E3D]'
+                          }`}
+                          title={`Supprimer la collection « ${catName} »`}
+                          aria-label={`Supprimer la collection ${catName}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
                       </div>
                     );
-                  }
-                )}
+                  })}
 
-                {customCategoryNames.map((catName) => {
-                  const dropKey = `custom:${catName}`;
-                  const count = products.filter(
-                    (p) => (p.collectionName || '').trim().toLowerCase() === catName.toLowerCase()
-                  ).length;
-                  const isOver = dragOverCategoryKey === dropKey;
-                  const isActive = prodCatFilter === catName;
-                  return (
+                  {draggingProductId && customCategoryNames.length > 0 && (
                     <div
-                      key={dropKey}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = 'move';
-                        if (dragOverCategoryKey !== dropKey) setDragOverCategoryKey(dropKey);
+                        if (dragOverCategoryKey !== 'clear_custom') setDragOverCategoryKey('clear_custom');
                       }}
                       onDragLeave={() => {
-                        if (dragOverCategoryKey === dropKey) setDragOverCategoryKey(null);
+                        if (dragOverCategoryKey === 'clear_custom') setDragOverCategoryKey(null);
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
@@ -3258,78 +3472,20 @@ L'Atelier Sticky & Kawaii`;
                         setDragOverCategoryKey(null);
                         setDraggingProductId(null);
                         if (pid) {
-                          handleAssignProductToDropCategory(pid, 'custom', catName);
+                          handleAssignProductToDropCategory(pid, 'clear_custom', '');
                         }
                       }}
-                      onClick={() => setProdCatFilter(isActive ? 'all' : catName)}
-                      className={`pl-3 pr-2 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
-                        isOver
-                          ? 'bg-[#FFF0F2] border-[#B82E3D] text-[#B82E3D] scale-[1.04] shadow-md'
-                          : isActive
-                          ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
-                          : draggingProductId
-                          ? 'bg-[#FFFDF9] border-dashed border-[#B82E3D]/60 text-[#B82E3D]'
-                          : 'bg-[#FFFDF9] border-[#E6C5C8] text-[#6B3A4B] hover:border-[#B82E3D]'
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1 select-none ${
+                        dragOverCategoryKey === 'clear_custom'
+                          ? 'bg-stone-200 border-stone-600 text-stone-900 scale-[1.04]'
+                          : 'bg-white border-stone-400 text-stone-600'
                       }`}
                     >
-                      <Tag className="w-3 h-3 shrink-0" />
-                      <span>{catName}</span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
-                          isActive ? 'bg-white/20 text-white' : 'bg-[#FDF2F3] text-[#B82E3D]'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteCustomCategory(catName);
-                        }}
-                        className={`p-0.5 rounded-md transition-colors cursor-pointer ${
-                          isActive
-                            ? 'hover:bg-white/20 text-white/80 hover:text-white'
-                            : 'hover:bg-rose-100 text-[#8E8478] hover:text-[#B82E3D]'
-                        }`}
-                        title={`Supprimer la catégorie « ${catName} »`}
-                        aria-label={`Supprimer la catégorie ${catName}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                      <X className="w-3 h-3" />
+                      <span>Retirer la collection</span>
                     </div>
-                  );
-                })}
-
-                {draggingProductId && customCategoryNames.length > 0 && (
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      if (dragOverCategoryKey !== 'clear_custom') setDragOverCategoryKey('clear_custom');
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverCategoryKey === 'clear_custom') setDragOverCategoryKey(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
-                      setDragOverCategoryKey(null);
-                      setDraggingProductId(null);
-                      if (pid) {
-                        handleAssignProductToDropCategory(pid, 'clear_custom', '');
-                      }
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1 select-none ${
-                      dragOverCategoryKey === 'clear_custom'
-                        ? 'bg-stone-200 border-stone-600 text-stone-900 scale-[1.04]'
-                        : 'bg-stone-50 border-stone-400 text-stone-600'
-                    }`}
-                  >
-                    <X className="w-3 h-3" />
-                    <span>Retirer la catégorie perso</span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
 
@@ -3407,14 +3563,14 @@ L'Atelier Sticky & Kawaii`;
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <div className="relative flex-1">
+            <div className="flex flex-col lg:flex-row gap-2.5 flex-wrap">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={prodSearch}
                   onChange={(e) => setProdSearch(e.target.value)}
-                  placeholder="Rechercher par nom, SKU, catégorie ou résumé..."
+                  placeholder="Rechercher par nom, SKU, collection, catégorie ou résumé..."
                   className="w-full pl-9 pr-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs select-text"
                 />
               </div>
@@ -3427,15 +3583,34 @@ L'Atelier Sticky & Kawaii`;
                 <option value="collections_actuelles">Collections actuelles</option>
                 <option value="anciennes_collections">Anciennes collections</option>
                 <option value="hors_collections">Hors collections</option>
-                {customCategoryNames.length > 0 && (
-                  <optgroup label="Catégories SumUp / Personnalisées">
-                    {customCategoryNames.map((catName) => (
-                      <option key={catName} value={catName}>
-                        {catName}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
+              </select>
+              <select
+                value={prodCollectionFilter}
+                onChange={(e) => setProdCollectionFilter(e.target.value)}
+                className="px-3.5 py-2 bg-[#FFF9F8] border border-[#E6C5C8] rounded-xl text-xs font-semibold text-[#992230]"
+              >
+                <option value="all">Toutes collections</option>
+                <option value="__none__">Sans collection</option>
+                {customCategoryNames.map((catName) => (
+                  <option key={catName} value={catName}>
+                    Collection : {catName}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={prodSortBy}
+                onChange={(e) => setProdSortBy(e.target.value as any)}
+                className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+              >
+                <option value="newest">Tri : Plus récents d’abord</option>
+                <option value="oldest">Tri : Plus anciens d’abord</option>
+                <option value="collection_asc">Tri : Par collection (A → Z)</option>
+                <option value="cat_asc">Tri : Par catégorie (A → Z)</option>
+                <option value="name_asc">Tri : Nom (A → Z)</option>
+                <option value="price_asc">Tri : Prix croissant</option>
+                <option value="price_desc">Tri : Prix décroissant</option>
+                <option value="stock_asc">Tri : Stock croissant</option>
+                <option value="stock_desc">Tri : Stock décroissant</option>
               </select>
               <button
                 type="button"
@@ -3500,7 +3675,7 @@ L'Atelier Sticky & Kawaii`;
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {paginatedBvProducts.map((prod) => {
                     const stock = getEffectiveProductStock(prod);
                     const waitingNewPhoto = Boolean(prod.seo?.needsNewPhoto);
@@ -3518,144 +3693,206 @@ L'Atelier Sticky & Kawaii`;
                           setDraggingProductId(null);
                           setDragOverCategoryKey(null);
                         }}
-                        className={`p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3 transition-all ${
+                        className={`p-3.5 rounded-2xl border border-[#E5DDD0] flex flex-col justify-between gap-2.5 transition-all ${
                           isDraggingThis
-                            ? 'bg-[#EEF6F3] opacity-60'
-                            : 'hover:bg-[#F3F8F6]/60'
+                            ? 'bg-[#EEF6F3] border-[#21463A]/50 opacity-60'
+                            : 'bg-white hover:border-[#21463A]/40 hover:bg-[#FAF7F2]/60 shadow-2xs'
                         }`}
                       >
-                        <div
-                          className="text-[#8E8478] hover:text-[#21463A] cursor-grab active:cursor-grabbing shrink-0 p-1"
-                          title="Glissez ce produit vers une catégorie ci-dessus"
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </div>
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div
+                            className="text-[#8E8478] hover:text-[#21463A] cursor-grab active:cursor-grabbing shrink-0 p-1 mt-0.5"
+                            title="Glissez ce produit vers une catégorie ou une collection ci-dessus"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </div>
 
-                        <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
-                          {prod.imageUrl ? (
-                            <img
-                              src={prod.imageUrl}
-                              alt={prod.imageAlt || prod.name}
-                              referrerPolicy="no-referrer"
-                              style={getThumbnailCropStyle(prod.seo?.thumbnailCrop)}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
-                              <Package className="w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold text-sm text-[#1E1B18] truncate">
-                              {prod.name}
-                            </p>
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                prod.status === 'active'
-                                  ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
-                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
-                              }`}
-                            >
-                              {prod.status === 'active' ? 'Publié' : prod.status === 'draft' ? 'Brouillon' : 'Archivé'}
-                            </span>
-                            {waitingNewPhoto && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
-                                <Camera className="w-3 h-3 shrink-0" />
-                                <span>Nouvelle photo attendue</span>
-                              </span>
+                          <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
+                            {prod.imageUrl ? (
+                              <img
+                                src={prod.imageUrl}
+                                alt={prod.imageAlt || prod.name}
+                                referrerPolicy="no-referrer"
+                                style={getThumbnailCropStyle(prod.seo?.thumbnailCrop)}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
+                                <Package className="w-5 h-5" />
+                              </div>
                             )}
-                            {prod.promotion?.active && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
-                                Promo
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-semibold text-sm text-[#1E1B18] truncate max-w-full">
+                                {prod.name}
+                              </p>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                                  prod.status === 'active'
+                                    ? 'bg-emerald-50 text-[#21463A] border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                {prod.status === 'active' ? 'Publié' : prod.status === 'draft' ? 'Brouillon' : 'Archivé'}
+                              </span>
+                              {waitingNewPhoto && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
+                                  <Camera className="w-3 h-3 shrink-0" />
+                                  <span>Photo attendue</span>
+                                </span>
+                              )}
+                              {(prod.collectionName || prod.subCategory) && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#FFF9F8] text-[#B82E3D] border border-[#E6C5C8] inline-flex items-center gap-1">
+                                  <Tag className="w-2.5 h-2.5 shrink-0" />
+                                  <span>{prod.collectionName || prod.subCategory}</span>
+                                </span>
+                              )}
+                              {prod.promotion?.active && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
+                                  Promo
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-[11px] text-[#5C534A] truncate">
+                              {SHOP_CATEGORY_LABELS[prod.category]?.shortLabel || prod.category}
+                              {prod.sku ? ` · Réf. ${prod.sku}` : ''}
+                            </p>
+
+                            {prod.shortDescription && (
+                              <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-[#E5DDD0]/80 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs text-[#5C534A] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <strong className="text-[#1E1B18]">
+                              {formatPriceCents(prod.priceCents, currency)}
+                            </strong>
+                            <span>·</span>
+                            <span>
+                              Stock : <strong className="text-[#1E1B18]">{stock}</strong>
+                              {Array.isArray(prod.variants) && prod.variants.length > 0
+                                ? ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
+                                : ''}
+                            </span>
+                            {prod.createdAt && (
+                              <span className="text-[11px] text-[#7D746A] inline-flex items-center gap-1.5">
+                                <span>·</span>
+                                <input
+                                  type="date"
+                                  value={
+                                    inlineDates[prod.id] !== undefined
+                                      ? inlineDates[prod.id]
+                                      : new Date(prod.createdAt).toISOString().slice(0, 10)
+                                  }
+                                  onChange={(e) => {
+                                    setInlineDates((prev) => ({ ...prev, [prod.id]: e.target.value }));
+                                  }}
+                                  className="px-1.5 py-0.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded text-[11px] font-postal-mono text-[#1E1B18] cursor-pointer"
+                                  title="Modifier la date de publication"
+                                />
+                                {inlineDates[prod.id] !== undefined &&
+                                  inlineDates[prod.id] !== new Date(prod.createdAt).toISOString().slice(0, 10) && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const dateStr = inlineDates[prod.id];
+                                        const nextDate = new Date(dateStr).getTime();
+                                        if (Number.isFinite(nextDate)) {
+                                          await onSaveProduct({
+                                            ...prod,
+                                            createdAt: nextDate,
+                                            updatedAt: Date.now(),
+                                          });
+                                          showToast(`Date de publication de « ${prod.name} » validée et mise à jour.`);
+                                          setInlineDates((prev) => {
+                                            const copy = { ...prev };
+                                            delete copy[prod.id];
+                                            return copy;
+                                          });
+                                        }
+                                      }}
+                                      className="px-2 py-0.5 bg-[#21463A] hover:bg-[#1A382E] text-white text-[10px] font-bold rounded cursor-pointer inline-flex items-center gap-1"
+                                      title="Valider le changement de date"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>Valider</span>
+                                    </button>
+                                  )}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-[#5C534A] tabular-nums">
-                            {SHOP_CATEGORY_LABELS[prod.category]?.shortLabel || prod.category}
-                            {prod.collectionName ? ` · ${prod.collectionName}` : ''} ·{' '}
-                            <strong>{formatPriceCents(prod.priceCents, currency)}</strong> · Stock :{' '}
-                            <strong>{stock}</strong>
-                            {Array.isArray(prod.variants) && prod.variants.length > 0
-                              ? ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
-                              : ''}
-                            {prod.sku ? ` · Réf. ${prod.sku}` : ''}
-                            {prod.createdAt
-                              ? ` · ${new Date(prod.createdAt).toLocaleDateString('fr-FR')}`
-                              : ''}
-                          </p>
-                          {prod.shortDescription && (
-                            <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
-                          )}
-                        </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          {waitingNewPhoto && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onSaveProduct({
-                                  ...prod,
-                                  seo: {
-                                    ...(prod.seo || {}),
-                                    needsNewPhoto: undefined,
-                                  },
-                                  updatedAt: Date.now(),
-                                });
-                                showToast(`« ${prod.name} » retiré des photos en attente.`);
-                              }}
-                              className="px-2.5 py-2 bg-amber-50 hover:bg-emerald-50 border border-amber-300 hover:border-emerald-300 text-amber-900 hover:text-emerald-900 text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1 transition-colors"
-                              title="Retirer le statut « en attente d'une nouvelle photographie »"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>Photo OK</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              catalogListScrollYRef.current = window.scrollY;
-                              setEditingProductId(prod.id);
-                              setProductEditorMode('edit');
-                            }}
-                            className="px-3.5 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Modifier</span>
-                          </button>
-                          {confirmDeleteProdId === prod.id ? (
-                            <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {waitingNewPhoto && (
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await onDeleteProduct(prod.id);
-                                  setConfirmDeleteProdId(null);
-                                  showToast('Produit supprimé.');
+                                  await onSaveProduct({
+                                    ...prod,
+                                    seo: {
+                                      ...(prod.seo || {}),
+                                      needsNewPhoto: undefined,
+                                    },
+                                    updatedAt: Date.now(),
+                                  });
+                                  showToast(`« ${prod.name} » retiré des photos en attente.`);
                                 }}
-                                className="px-2.5 py-1.5 bg-[#B82E3D] text-white text-xs font-bold rounded-lg cursor-pointer"
+                                className="px-2 py-1.5 bg-amber-50 hover:bg-emerald-50 border border-amber-300 hover:border-emerald-300 text-amber-900 hover:text-emerald-900 text-[11px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-1 transition-colors"
+                                title="Retirer le statut « en attente d'une nouvelle photographie »"
                               >
-                                Confirmer
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Photo OK</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteProdId(null)}
-                                className="px-2.5 py-1.5 bg-stone-100 text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
-                              >
-                                Non
-                              </button>
-                            </div>
-                          ) : (
+                            )}
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteProdId(prod.id)}
-                              className="p-2 text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 rounded-xl cursor-pointer"
-                              title="Supprimer"
+                              onClick={() => {
+                                catalogListScrollYRef.current = window.scrollY;
+                                setEditingProductId(prod.id);
+                                setProductEditorMode('edit');
+                              }}
+                              className="px-3 py-1.5 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Modifier</span>
                             </button>
-                          )}
+                            {confirmDeleteProdId === prod.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await onDeleteProduct(prod.id);
+                                    setConfirmDeleteProdId(null);
+                                    showToast('Produit supprimé.');
+                                  }}
+                                  className="px-2 py-1.5 bg-[#B82E3D] text-white text-[11px] font-bold rounded-lg cursor-pointer"
+                                >
+                                  Confirmer
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteProdId(null)}
+                                  className="px-2 py-1.5 bg-stone-100 text-[#1E1B18] text-[11px] font-semibold rounded-lg cursor-pointer"
+                                >
+                                  Non
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProdId(prod.id)}
+                                className="p-1.5 text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 rounded-xl cursor-pointer"
+                                title="Supprimer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -3963,6 +4200,77 @@ L'Atelier Sticky & Kawaii`;
                 className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
               />
             </label>
+          </section>
+
+          <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
+            <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
+              Poids par format / déclinaison (g)
+            </h2>
+            <p className="text-xs text-[#5C534A]">
+              Définis ici le poids standard appliqué par format (ex : Mug = 350g, Format A5 = 40g, etc.).
+            </p>
+            <div className="space-y-2.5">
+              {Object.entries(settingsDraft.formatWeights || {}).map(([formatName, weightVal], idx) => (
+                <div key={idx} className="flex items-center gap-3">
+                  <input
+                    type="text"
+                    value={formatName}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      const copy = { ...(settingsDraft.formatWeights || {}) };
+                      delete copy[formatName];
+                      if (nextKey.trim()) copy[nextKey.trim()] = weightVal;
+                      setSettingsDraft((p) => ({ ...p, formatWeights: copy }));
+                    }}
+                    placeholder="Nom du format (ex : Mug)"
+                    className="flex-1 px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={weightVal}
+                    onChange={(e) => {
+                      const nextW = Math.max(0, Number(e.target.value || 0));
+                      setSettingsDraft((p) => ({
+                        ...p,
+                        formatWeights: { ...(p.formatWeights || {}), [formatName]: nextW },
+                      }));
+                    }}
+                    placeholder="Poids en grammes"
+                    className="w-32 px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const copy = { ...(settingsDraft.formatWeights || {}) };
+                      delete copy[formatName];
+                      setSettingsDraft((p) => ({ ...p, formatWeights: copy }));
+                    }}
+                    className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer"
+                    title="Supprimer ce format"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const copy = { ...(settingsDraft.formatWeights || {}) };
+                  let name = 'Nouveau format';
+                  let i = 1;
+                  while (copy[name]) {
+                    name = `Nouveau format ${i++}`;
+                  }
+                  copy[name] = 50;
+                  setSettingsDraft((p) => ({ ...p, formatWeights: copy }));
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-bold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Ajouter un format de poids</span>
+              </button>
+            </div>
           </section>
 
           <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-7 space-y-4 shadow-2xs">
@@ -4451,6 +4759,85 @@ L'Atelier Sticky & Kawaii`;
               </label>
             </div>
 
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1E1B18]">
+                  Ciblage optionnel (laisser vide = tout le panier)
+                </span>
+                {(newPromoTargetCategories.length > 0 ||
+                  newPromoTargetCustomCategories.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPromoTargetCategories([]);
+                      setNewPromoTargetCustomCategories([]);
+                    }}
+                    className="text-[11px] font-semibold text-[#C83E4D] hover:underline cursor-pointer"
+                  >
+                    Tout effacer
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C534A]">
+                  Catégories principales
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      'collections_actuelles',
+                      'anciennes_collections',
+                      'hors_collections',
+                    ] as ShopCollectionCategory[]
+                  ).map((cat) => {
+                    const active = newPromoTargetCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => togglePromoTargetCategory(cat)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#21463A] text-white border-[#21463A]'
+                            : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#21463A]'
+                        }`}
+                      >
+                        {SHOP_CATEGORY_LABELS[cat]?.shortLabel || cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {customCategoryNames.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#992230]">
+                    Collections (boutique, fil d’Ariane &amp; SEO)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {customCategoryNames.map((catName) => {
+                      const active = newPromoTargetCustomCategories.includes(catName);
+                      return (
+                        <button
+                          key={catName}
+                          type="button"
+                          onClick={() => togglePromoTargetCustomCategory(catName)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#C83E4D] text-white border-[#C83E4D]'
+                              : 'bg-white text-[#6B3A4B] border-[#E6C5C8] hover:border-[#C83E4D]'
+                          }`}
+                        >
+                          {catName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-[#1E1B18]">Libellé mémo (optionnel)</span>
               <input
@@ -4481,7 +4868,17 @@ L'Atelier Sticky & Kawaii`;
               </p>
             ) : (
               <div className="divide-y divide-[#E5DDD0]">
-                {(settingsDraft.promoCodes || []).map((promo) => (
+                {(settingsDraft.promoCodes || []).map((promo) => {
+                  const targetLabels = Array.from(
+                    new Set([
+                      ...(promo.targetCategories || []).map(
+                        (c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c
+                      ),
+                      ...(promo.targetCustomCategories || []),
+                      ...(promo.targetSubCategories || []),
+                    ])
+                  );
+                  return (
                   <div key={promo.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="font-postal-mono font-bold text-sm text-[#1E1B18] select-all">
@@ -4500,6 +4897,11 @@ L'Atelier Sticky & Kawaii`;
                           : ''}
                         {promo.assignedCustomerEmail ? ` · Réservé à ${promo.assignedCustomerEmail}` : ''}
                       </p>
+                      {targetLabels.length > 0 && (
+                        <p className="text-[11px] font-semibold text-[#532989] mt-0.5">
+                          Cible : {targetLabels.join(', ')}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -4536,7 +4938,8 @@ L'Atelier Sticky & Kawaii`;
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

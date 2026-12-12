@@ -25,6 +25,10 @@ import { SHOP_CATEGORY_LABELS, formatPriceCents, slugifyProductName } from '../.
 import { RichTextEditor } from '../RichTextEditor';
 import { analyzeProductSeo } from '../../utils/shopSeoEngine';
 import {
+  timestampToParisDatetimeLocal,
+  parisDatetimeLocalToTimestamp,
+} from '../../utils/shopPricing';
+import {
   PRODUCT_NEW_WORKING_DAYS,
   addWorkingDaysMs,
   appendPriceHistoryEntry,
@@ -39,6 +43,7 @@ import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 interface ShopProductEditorPageProps {
   initialProduct: ShopProduct | null;
   allProducts: ShopProduct[];
+  customCategoryNames?: string[];
   currency: string;
   onSave: (product: ShopProduct) => Promise<void> | void;
   onBack: () => void;
@@ -88,6 +93,7 @@ function createBlankProduct(): ShopProduct {
 export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
   initialProduct,
   allProducts,
+  customCategoryNames = [],
   currency,
   onSave,
   onBack,
@@ -104,6 +110,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       ...initialProduct,
       name: safeName,
       slug: initialProduct.slug || slugifyProductName(safeName),
+      collectionName: (initialProduct.collectionName || initialProduct.subCategory || '').trim(),
       shortDescription: initialProduct.shortDescription || '',
       description: initialProduct.description || '',
       imageUrl: initialProduct.imageUrl || '',
@@ -153,6 +160,15 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     const n = parseFloat(priceEuroStr.replace(',', '.').replace(/[^\d.]/g, ''));
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
   }, [priceEuroStr]);
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>(customCategoryNames.filter(Boolean).map((s) => s.trim()));
+    allProducts.forEach((p) => {
+      if (p.collectionName && p.collectionName.trim()) set.add(p.collectionName.trim());
+      if (p.subCategory && p.subCategory.trim()) set.add(p.subCategory.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [allProducts, customCategoryNames]);
 
   const effectiveProductForAnalysis = useMemo<ShopProduct>(
     () => ({
@@ -324,6 +340,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       newUntil: draft.isNew ? getProductNewUntilMs(draft) : undefined,
       shortDescription: (draft.shortDescription || '').trim(),
       collectionName: (draft.collectionName || '').trim() || undefined,
+      subCategory: undefined,
       sku: (draft.sku || '').trim() || undefined,
       compareAtPriceCents: draft.compareAtPriceCents,
       promotion: nextPromotion,
@@ -685,17 +702,24 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-bold">Collection (ex : Automne 2026)</span>
-                <input
-                  type="text"
+                <span className="text-xs font-bold">
+                  Collection (boutique, promos, fil d’Ariane &amp; SEO)
+                </span>
+                <select
                   value={draft.collectionName || ''}
                   onChange={(e) => updateDraft((p) => ({ ...p, collectionName: e.target.value }))}
-                  placeholder="Nom de la collection"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-                />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm cursor-pointer"
+                >
+                  <option value="">(Aucune collection)</option>
+                  {availableCategories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
               </label>
 
-              <label className="block space-y-1 sm:col-span-2">
+              <label className="block space-y-1">
                 <span className="text-xs font-bold">Référence produit (SKU)</span>
                 <input
                   type="text"
@@ -1062,9 +1086,40 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs font-bold"
               >
                 <option value="active">Publié (visible sur la boutique)</option>
+                <option value="scheduled">Programmé (publication future)</option>
                 <option value="draft">Brouillon (masqué)</option>
                 <option value="archived">Archivé</option>
               </select>
+            </label>
+
+            {draft.status === 'scheduled' && (
+              <label className="block space-y-1">
+                <span className="text-xs font-bold">Date et heure de publication programmée</span>
+                <input
+                  type="datetime-local"
+                  value={timestampToParisDatetimeLocal(draft.scheduledPublishAt)}
+                  onChange={(e) => {
+                    const ts = parisDatetimeLocalToTimestamp(e.target.value);
+                    updateDraft((p) => ({ ...p, scheduledPublishAt: ts || undefined }));
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs font-postal-mono"
+                />
+              </label>
+            )}
+
+            <label className="block space-y-1">
+              <span className="text-xs font-bold">Date de publication (Chronologie BV)</span>
+              <input
+                type="datetime-local"
+                value={timestampToParisDatetimeLocal(draft.createdAt || Date.now())}
+                onChange={(e) => {
+                  const ts = parisDatetimeLocalToTimestamp(e.target.value);
+                  if (ts) {
+                    updateDraft((p) => ({ ...p, createdAt: ts }));
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs font-postal-mono"
+              />
             </label>
 
             <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
@@ -1278,7 +1333,17 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
             {/* Live Google Snippet Preview */}
             <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#7D746A] flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#C83E4D]" /> Aperçu Google
+                <Sparkles className="w-3 h-3 text-[#C83E4D]" /> Aperçu Google &amp; Fil d’Ariane SEO
+              </p>
+              <p className="text-[11px] text-[#532989] font-medium truncate">
+                {[
+                  'Boutique',
+                  SHOP_CATEGORY_LABELS[draft.category]?.shortLabel || draft.category,
+                  (draft.collectionName || '').trim(),
+                  (draft.name || '').trim() || 'Produit',
+                ]
+                  .filter(Boolean)
+                  .join(' › ')}
               </p>
               <p className="text-[11px] text-[#21463A] truncate">{seoReport.canonicalUrl}</p>
               <p className="text-sm font-bold text-[#1a0dab] leading-snug line-clamp-1">

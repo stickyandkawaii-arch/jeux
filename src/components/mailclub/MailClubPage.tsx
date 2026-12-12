@@ -28,6 +28,7 @@ import {
   Calendar,
   Lock,
   X,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   MailClubFormula,
@@ -1882,17 +1883,35 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             Le Mail Club
           </span>
 
-          {!isAdmin && currentUserEmail && (
-            <div className="shrink-0 order-2 lg:order-3">
+          <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+            {!isAdmin && currentUserEmail && (
               <span
                 title={currentUserEmail}
-                className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
+                className="text-xs font-medium text-[#5C534A] hidden sm:flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
               >
                 <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
                 <span className="truncate">{currentUserEmail}</span>
               </span>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof (window as any).__onOpenShopBV === 'function') {
+                  (window as any).__onOpenShopBV();
+                } else if (typeof (window as any).__onOpenShop === 'function') {
+                  (window as any).__onOpenShop('bv');
+                } else {
+                  window.location.hash = '#bv';
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+              title="Bureau Admin (BV)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span>Bureau Admin (BV)</span>
+            </button>
+          </div>
 
           <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#E5DDD0]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
             <button

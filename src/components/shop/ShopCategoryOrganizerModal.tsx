@@ -56,8 +56,9 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
   const filteredProducts = useMemo(() => {
     const q = normalizeText(search);
     return products.filter((p) => {
+      const effectiveCol = (p.collectionName || p.subCategory || '').trim();
       if (filterMode === 'no_custom') {
-        if (p.collectionName && p.collectionName.trim()) return false;
+        if (effectiveCol) return false;
       } else if (
         filterMode === 'collections_actuelles' ||
         filterMode === 'anciennes_collections' ||
@@ -66,13 +67,13 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
         if (p.category !== filterMode) return false;
       } else if (filterMode.startsWith('custom:')) {
         const target = filterMode.slice('custom:'.length).toLowerCase();
-        if ((p.collectionName || '').trim().toLowerCase() !== target) return false;
+        if (effectiveCol.toLowerCase() !== target) return false;
       }
 
       if (!q) return true;
       const catLabel = SHOP_CATEGORY_LABELS[p.category]?.label || '';
       const haystack = normalizeText(
-        [p.name, p.sku || '', p.collectionName || '', catLabel].join(' ')
+        [p.name, p.sku || '', effectiveCol, catLabel].join(' ')
       );
       return haystack.includes(q);
     });
@@ -142,7 +143,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
   };
 
   const uncategorizedCount = products.filter(
-    (p) => !p.collectionName || !p.collectionName.trim()
+    (p) => !(p.collectionName || p.subCategory || '').trim()
   ).length;
 
   return (
@@ -158,10 +159,10 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
           <div className="min-w-0">
             <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#21463A] flex items-center gap-2">
               <FolderOpen className="w-5 h-5 text-[#B82E3D] shrink-0" />
-              <span>Classer les produits par catégories</span>
+              <span>Classer les produits par catégories &amp; collections</span>
             </h2>
             <p className="text-xs text-[#5C534A] mt-0.5">
-              Fais glisser un produit de la liste de gauche vers une catégorie à droite — les deux colonnes défilent indépendamment. Tu peux aussi cocher plusieurs produits puis cliquer sur une catégorie à droite.
+              Fais glisser un produit de la liste de gauche vers une catégorie ou une collection à droite — ou coche plusieurs produits puis clique à droite.
             </p>
           </div>
           <button
@@ -174,7 +175,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
           </button>
         </div>
 
-        {/* Split Body: Left Products / Right Categories */}
+        {/* Split Body: Left Products / Right Categories & Collections */}
         <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 overflow-hidden">
           {/* LEFT PANE: PRODUCTS LIST */}
           <div className="md:col-span-7 flex flex-col min-h-0 border-b md:border-b-0 md:border-r border-[#E5DDD0] bg-white">
@@ -186,7 +187,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Rechercher un produit (nom, SKU, catégorie…)"
+                    placeholder="Rechercher un produit (nom, SKU, collection, catégorie…)"
                     className="w-full pl-9 pr-8 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] outline-none select-text"
                   />
                   {search && (
@@ -208,14 +209,14 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                 >
                   <option value="all">Tous les produits ({products.length})</option>
                   <option value="no_custom">
-                    Sans catégorie perso ({uncategorizedCount})
+                    Sans collection ({uncategorizedCount})
                   </option>
                   <option value="collections_actuelles">Collections actuelles</option>
                   <option value="anciennes_collections">Anciennes collections</option>
                   <option value="hors_collections">Hors collections</option>
                   {customCategoryNames.map((cat) => (
                     <option key={cat} value={`custom:${cat}`}>
-                      Catégorie : {cat}
+                      Collection : {cat}
                     </option>
                   ))}
                 </select>
@@ -248,7 +249,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                 </div>
                 <span className="text-[11px] text-[#5C534A] font-medium">
                   {selectedIds.length > 0
-                    ? `${selectedIds.length} sélectionné(s) · clique une catégorie à droite ou glisse`
+                    ? `${selectedIds.length} sélectionné(s) · clique une catégorie ou collection à droite`
                     : `${filteredProducts.length} produit(s) affiché(s)`}
                 </span>
               </div>
@@ -265,6 +266,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                   const isSelected = selectedIds.includes(p.id);
                   const isDragging = draggingIds.includes(p.id);
                   const thumb = p.imageUrl || p.galleryUrls?.[0];
+                  const colLabel = (p.collectionName || p.subCategory || '').trim();
                   return (
                     <div
                       key={p.id}
@@ -320,14 +322,14 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                           <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-[#FAF7F2] border border-[#E5DDD0] text-[#5C534A]">
                             {SHOP_CATEGORY_LABELS[p.category]?.shortLabel || p.category}
                           </span>
-                          {p.collectionName && p.collectionName.trim() ? (
+                          {colLabel ? (
                             <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#FDF2F3] border border-[#EAC8CB] text-[#B82E3D]">
                               <Tag className="w-2.5 h-2.5" />
-                              {p.collectionName}
+                              {colLabel}
                             </span>
                           ) : (
                             <span className="text-[10px] italic text-[#8E8478]">
-                              Aucune catégorie perso
+                              Sans collection
                             </span>
                           )}
                         </div>
@@ -339,38 +341,38 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
             </div>
           </div>
 
-          {/* RIGHT PANE: CATEGORIES DROP ZONES */}
+          {/* RIGHT PANE: CATEGORIES & COLLECTIONS DROP ZONES */}
           <div className="md:col-span-5 flex flex-col min-h-0 bg-[#FAF7F2]">
-            {/* Create new category sticky top */}
+            {/* Create Collection Form */}
             <div className="p-3.5 sm:p-4 border-b border-[#E5DDD0] bg-[#FAF7F2] shrink-0 space-y-2">
-              <p className="text-xs font-bold text-[#21463A] uppercase tracking-wider">
-                Catégories disponibles
-              </p>
               <form onSubmit={handleCreateSubmit} className="flex items-center gap-1.5">
                 <input
                   type="text"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
-                  placeholder="Créer une nouvelle catégorie…"
-                  className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] outline-none select-text"
+                  placeholder="Créer une nouvelle collection…"
+                  className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] focus:border-[#B82E3D] rounded-xl text-xs text-[#1E1B18] outline-none select-text"
                 />
                 <button
                   type="submit"
                   disabled={!newCategoryName.trim() || busy}
-                  className="px-3 py-2 rounded-xl bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+                  className="px-3 py-2 rounded-xl bg-[#B82E3D] hover:bg-[#992230] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                   <span>Créer</span>
                 </button>
               </form>
+              <p className="text-[11px] text-[#5C534A]">
+                Chaque collection sert pour le classement, les promos, le fil d’Ariane et le SEO.
+              </p>
             </div>
 
-            {/* Independently scrollable categories list */}
+            {/* Independently scrollable categories & collections list */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
-              {/* Base collections */}
+              {/* Base categories */}
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
-                  Collections principales
+                  Catégories principales
                 </p>
                 {(
                   [
@@ -433,20 +435,22 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                 })}
               </div>
 
-              {/* Custom categories */}
+              {/* Collections */}
               <div className="space-y-1.5">
-                <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
-                  Catégories personnalisées ({customCategoryNames.length})
+                <p className="text-[11px] font-bold text-[#992230] uppercase tracking-wider">
+                  Collections ({customCategoryNames.length})
                 </p>
                 {customCategoryNames.length === 0 ? (
                   <p className="text-xs text-[#6E655B] bg-white/70 border border-dashed border-[#D6CEC2] rounded-xl p-3 text-center">
-                    Crée ta première catégorie ci-dessus pour y glisser des produits.
+                    Crée ta première collection ci-dessus pour y glisser des produits.
                   </p>
                 ) : (
                   customCategoryNames.map((catName) => {
                     const dropKey = `custom:${catName}`;
                     const count = products.filter(
-                      (p) => (p.collectionName || '').trim().toLowerCase() === catName.toLowerCase()
+                      (p) =>
+                        (p.collectionName || p.subCategory || '').trim().toLowerCase() ===
+                        catName.toLowerCase()
                     ).length;
                     const isOver = dragOverKey === dropKey;
                     return (
@@ -503,7 +507,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                               e.stopPropagation();
                               onDeleteCategory(catName);
                             }}
-                            title={`Supprimer la catégorie ${catName}`}
+                            title={`Supprimer la collection ${catName}`}
                             className="p-1 rounded-lg text-[#8E8478] hover:text-[#B82E3D] hover:bg-rose-50 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -514,7 +518,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                   })
                 )}
 
-                {/* Clear custom category drop zone */}
+                {/* Clear collection drop zone */}
                 {customCategoryNames.length > 0 && (
                   <div
                     onDragOver={(e) => {
@@ -545,7 +549,7 @@ export const ShopCategoryOrganizerModal: React.FC<ShopCategoryOrganizerModalProp
                         : 'bg-white/50 border-stone-300 text-stone-500'
                     }`}
                   >
-                    Retirer la catégorie personnalisée (déposer ici)
+                    Retirer la collection (déposer ici)
                   </div>
                 )}
               </div>

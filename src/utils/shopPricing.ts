@@ -149,7 +149,18 @@ export function getApplicableFlashSalesForProduct(
     if (!isFlashSaleActiveAt(sale, nowMs)) return false;
     const mode = sale.targetType || sale.targetMode || 'products';
     if (mode === 'categories') {
-      return Array.isArray(sale.categories) && sale.categories.includes(product.category);
+      const baseMatch = Array.isArray(sale.categories) && sale.categories.includes(product.category);
+      const prodCol = (product.collectionName || '').trim().toLowerCase();
+      const customMatch =
+        Boolean(prodCol) &&
+        Array.isArray(sale.customCategories) &&
+        sale.customCategories.some((c) => String(c || '').trim().toLowerCase() === prodCol);
+      const prodSub = (product.subCategory || '').trim().toLowerCase();
+      const subMatch =
+        Boolean(prodSub) &&
+        Array.isArray(sale.subCategories) &&
+        sale.subCategories.some((s) => String(s || '').trim().toLowerCase() === prodSub);
+      return baseMatch || customMatch || subMatch;
     }
     return Array.isArray(sale.productIds) && sale.productIds.includes(product.id);
   });
@@ -373,9 +384,17 @@ export function resolveEffectiveProductPricing(
       if (typeof sale.endsAt === 'number' && sale.endsAt <= sale.startsAt) continue;
       if (isProductNewActive(product, sale.startsAt)) continue;
       const mode = sale.targetType || sale.targetMode || 'products';
+      const prodCol = (product.collectionName || '').trim().toLowerCase();
+      const prodSub = (product.subCategory || '').trim().toLowerCase();
       const applies =
         mode === 'categories'
-          ? Array.isArray(sale.categories) && sale.categories.includes(product.category)
+          ? (Array.isArray(sale.categories) && sale.categories.includes(product.category)) ||
+            (Boolean(prodCol) &&
+              Array.isArray(sale.customCategories) &&
+              sale.customCategories.some((c) => String(c || '').trim().toLowerCase() === prodCol)) ||
+            (Boolean(prodSub) &&
+              Array.isArray(sale.subCategories) &&
+              sale.subCategories.some((s) => String(s || '').trim().toLowerCase() === prodSub))
           : Array.isArray(sale.productIds) && sale.productIds.includes(product.id);
       if (!applies) continue;
 

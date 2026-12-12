@@ -539,12 +539,13 @@ service cloud.firestore {
           'priceCents', 'imageUrl', 'stock', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'slug', 'sku', 'name', 'collectionName', 'shortDescription', 'description',
-          'category', 'isNew', 'newUntil', 'featured', 'status', 'priceCents',
-          'compareAtPriceCents', 'promotion', 'priceHistory', 'tagColor', 'badgeLabel',
-          'imageUrl', 'imageAlt', 'galleryUrls', 'galleryItems', 'weightGrams', 'stock',
-          'lowStockThreshold', 'variants', 'seo', 'retractionException',
-          'sumupSourceUrl', 'createdAt', 'updatedAt'
+          'id', 'slug', 'sku', 'name', 'collectionName', 'subCategory', 'shortDescription', 'description',
+          'category', 'isNew', 'newUntil', 'newUntilAt', 'featured', 'status', 'priceCents',
+          'compareAtPriceCents', 'promotion', 'promoMode', 'promoPercent', 'promoPriceCents',
+          'promoStartsAt', 'promoEndsAt', 'promoActive', 'priceHistory', 'tagColor', 'badgeLabel',
+          'imageUrl', 'imageAlt', 'mainImageAlt', 'galleryUrls', 'galleryAlts', 'galleryItems',
+          'weightGrams', 'stock', 'lowStockThreshold', 'variants', 'seo', 'retractionException',
+          'sumupSourceUrl', 'previousSlugs', 'isGiftCard', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.slug is string && data.slug.size() > 0 && data.slug.size() <= 160 &&
@@ -559,24 +560,36 @@ service cloud.firestore {
         data.updatedAt is number &&
         (!('sku' in data) || (data.sku is string && data.sku.size() <= 120)) &&
         (!('collectionName' in data) || (data.collectionName is string && data.collectionName.size() <= 160)) &&
+        (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 160)) &&
         (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 600)) &&
         (!('isNew' in data) || data.isNew is bool) &&
         (!('newUntil' in data) || data.newUntil is number) &&
+        (!('newUntilAt' in data) || data.newUntilAt is number) &&
         (!('featured' in data) || data.featured is bool) &&
         (!('compareAtPriceCents' in data) || (data.compareAtPriceCents is number && data.compareAtPriceCents >= 0)) &&
         (!('promotion' in data) || data.promotion is map) &&
+        (!('promoMode' in data) || data.promoMode in ['percent', 'fixed']) &&
+        (!('promoPercent' in data) || (data.promoPercent is number && data.promoPercent >= 0 && data.promoPercent <= 100)) &&
+        (!('promoPriceCents' in data) || (data.promoPriceCents is number && data.promoPriceCents >= 0)) &&
+        (!('promoStartsAt' in data) || data.promoStartsAt is number) &&
+        (!('promoEndsAt' in data) || data.promoEndsAt is number) &&
+        (!('promoActive' in data) || data.promoActive is bool) &&
         (!('priceHistory' in data) || (data.priceHistory is list && data.priceHistory.size() <= 200)) &&
         (!('tagColor' in data) || data.tagColor in ['emerald', 'rose', 'teal', 'amber']) &&
         (!('badgeLabel' in data) || (data.badgeLabel is string && data.badgeLabel.size() <= 80)) &&
         (!('imageAlt' in data) || (data.imageAlt is string && data.imageAlt.size() <= 300)) &&
+        (!('mainImageAlt' in data) || (data.mainImageAlt is string && data.mainImageAlt.size() <= 300)) &&
         (!('galleryUrls' in data) || (data.galleryUrls is list && data.galleryUrls.size() <= 15)) &&
+        (!('galleryAlts' in data) || (data.galleryAlts is list && data.galleryAlts.size() <= 15)) &&
         (!('galleryItems' in data) || (data.galleryItems is list && data.galleryItems.size() <= 15)) &&
         (!('weightGrams' in data) || (data.weightGrams is number && data.weightGrams >= 0 && data.weightGrams <= 100000)) &&
         (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0)) &&
         (!('variants' in data) || (data.variants is list && data.variants.size() <= 40)) &&
         (!('seo' in data) || data.seo is map) &&
         (!('retractionException' in data) || data.retractionException is map) &&
-        (!('sumupSourceUrl' in data) || (data.sumupSourceUrl is string && data.sumupSourceUrl.size() <= 600));
+        (!('sumupSourceUrl' in data) || (data.sumupSourceUrl is string && data.sumupSourceUrl.size() <= 600)) &&
+        (!('previousSlugs' in data) || (data.previousSlugs is list && data.previousSlugs.size() <= 30)) &&
+        (!('isGiftCard' in data) || data.isGiftCard is bool);
     }
 
     match /shop_products/{productId} {
@@ -604,7 +617,8 @@ service cloud.firestore {
           'shippingRules', 'packagingWeightGrams', 'mailClubFormula1WeightGrams',
           'mailClubFormula2WeightGrams', 'mailClubMonthlyWeights',
           'mailClubThreeMonthsShippingMultiplier', 'promoCodes', 'flashSales',
-          'customCategories', 'companySettings', 'legalPages', 'newsletterBlock',
+          'customCategories', 'customSubCategories', 'subCategoriesMigratedToCollectionsAt',
+          'companySettings', 'legalPages', 'newsletterBlock',
           'loyaltySettings', 'reviewSettings', 'inactiveCustomerReminderSettings',
           'birthdayEmailSettings', 'googleAnalytics', 'faqSettings', 'updatedAt'
         ]) &&
@@ -627,6 +641,8 @@ service cloud.firestore {
         (!('paypalMode' in data) || data.paypalMode in ['sandbox', 'live']) &&
         (!('flashSales' in data) || (data.flashSales is list && data.flashSales.size() <= 60)) &&
         (!('customCategories' in data) || (data.customCategories is list && data.customCategories.size() <= 60)) &&
+        (!('customSubCategories' in data) || (data.customSubCategories is list && data.customSubCategories.size() <= 60)) &&
+        (!('subCategoriesMigratedToCollectionsAt' in data) || (data.subCategoriesMigratedToCollectionsAt is number && data.subCategoriesMigratedToCollectionsAt >= 0)) &&
         (!('companySettings' in data) || data.companySettings is map) &&
         (!('legalPages' in data) || data.legalPages is map) &&
         (!('newsletterBlock' in data) || data.newsletterBlock is map) &&

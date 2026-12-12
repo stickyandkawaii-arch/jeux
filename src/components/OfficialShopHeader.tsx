@@ -8,6 +8,7 @@ import {
   X,
   Mail,
   ArrowRight,
+  ShieldCheck,
 } from 'lucide-react';
 import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute } from '../utils/appRouter';
 import { ThemeBrandLogo } from './ThemeBrandLogo';
@@ -108,6 +109,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   onOpenHome,
   onOpenContact,
   onOpenShop,
+  onOpenShopBV,
   onOpenBlog,
   onOpenFaq,
   onOpenAccount,
@@ -188,6 +190,42 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
   const displayCartCount = typeof cartCount === 'number' ? Math.max(0, cartCount) : storedCartCount;
 
+  const handleGoBV = (
+    e?: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>
+  ) => {
+    if (e) e.preventDefault();
+    setMobileMenuOpen(false);
+    setMobileBoutiqueOpen(false);
+    if (onOpenShopBV) {
+      onOpenShopBV();
+      return;
+    }
+    if (onOpenShop) {
+      onOpenShop('bv');
+      return;
+    }
+    if (typeof (window as any).__onOpenShopBV === 'function') {
+      (window as any).__onOpenShopBV();
+      return;
+    }
+    if (typeof (window as any).__onOpenShop === 'function') {
+      (window as any).__onOpenShop('bv');
+      return;
+    }
+
+    const host =
+      typeof window !== 'undefined'
+        ? (window.location.hostname || '').toLowerCase().trim()
+        : '';
+    if (host.startsWith('blog.') || GAMES_SUBDOMAIN_HOSTS.has(host)) {
+      window.location.href = `${MAIN_HOME_URL}#bv`;
+      return;
+    }
+
+    window.location.hash = '#bv';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleGoShop = (
     e: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>,
     tab: ShopTabRoute = 'all'
@@ -195,6 +233,10 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     e.preventDefault();
     setMobileMenuOpen(false);
     setMobileBoutiqueOpen(false);
+    if (tab === 'bv') {
+      handleGoBV(e);
+      return;
+    }
     if (onOpenShop) {
       onOpenShop(tab);
     } else if (typeof (window as any).__onOpenShop === 'function') {

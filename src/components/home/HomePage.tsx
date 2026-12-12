@@ -33,6 +33,7 @@ import {
   ExternalLink,
   Clock,
   Crop,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -6404,6 +6405,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         onOpenGames={onSwitchToGames}
         onOpenPostOffice={onSwitchToPostOffice}
         onOpenAdvent={onSwitchToAdvent}
+        onOpenShopBV={onOpenShopBV}
       />
 
       {toastMsg && (
@@ -6413,64 +6415,67 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       )}
 
-      {/* ADMIN ACTION BAR */}
-      {isAdmin && (
-        <div className="bg-[#FAF7F2] border-b border-[#E5DDD0] relative z-30">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5">
-                <Gift className="w-3.5 h-3.5 text-[#C83E4D]" />
-                <span>Administration · Page d’accueil Boutique (#accueil)</span>
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {editMode ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewDraft((p) => !p)}
-                      className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      {previewDraft ? (
-                        <>
-                          <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                          <span>Retour éditeur</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3.5 h-3.5 text-[#532989]" />
-                          <span>Aperçu avant enregistrement</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditMode(false);
-                        setPreviewDraft(false);
-                      }}
-                      className="px-3 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
-                    >
-                      Annuler
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {onOpenShopBV && (
-                      <button
-                        type="button"
-                        onClick={onOpenShopBV}
-                        className="px-3 py-1.5 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                      >
-                        <span>Bureau Admin (BV)</span>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (ACCUEIL & BV) */}
+      <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            Accueil
+          </span>
+
+          <div className="shrink-0 order-2 lg:order-3 flex flex-wrap items-center gap-2">
+            {isAdmin && editMode ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDraft((p) => !p)}
+                  className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  {previewDraft ? (
+                    <>
+                      <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
+                      <span>Retour éditeur</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5 text-[#532989]" />
+                      <span>Aperçu avant enregistrement</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditMode(false);
+                    setPreviewDraft(false);
+                  }}
+                  className="px-3 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenShopBV) {
+                    onOpenShopBV();
+                  } else if (typeof (window as any).__onOpenShopBV === 'function') {
+                    (window as any).__onOpenShopBV();
+                  } else {
+                    window.location.hash = '#bv';
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+                title="Bureau Admin (BV)"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                <span>Bureau Admin (BV)</span>
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </div>
 
       {isWinter && <FestivePineGarland />}
 

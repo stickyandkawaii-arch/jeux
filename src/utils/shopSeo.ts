@@ -1,4 +1,5 @@
-import { ShopProduct } from '../types';
+import { ShopCollectionCategory, ShopProduct } from '../types';
+import { SHOP_CATEGORY_LABELS } from '../data/defaultShopSettings';
 import { extractHeadingsFromHtml, extractPlainTextFromHtml } from './htmlSanitizer';
 import { EffectivePricingResult } from './shopPricing';
 
@@ -54,6 +55,9 @@ function countOccurrences(haystack: string, needle: string): number {
 export interface AnalyzeSeoParams {
   name: string;
   slug: string;
+  category?: ShopCollectionCategory;
+  collectionName?: string;
+  subCategory?: string;
   shortDescription: string;
   descriptionHtml: string;
   primaryKeyword: string;
@@ -67,23 +71,26 @@ export interface AnalyzeSeoParams {
 }
 
 function normalizeAnalyzeInput(input: AnalyzeSeoParams | ShopProduct): AnalyzeSeoParams {
-  if ('category' in input) {
+  if ('category' in input && input.category) {
+    const prod = input as ShopProduct;
     return {
-      name: input.name || '',
-      slug: input.slug || '',
-      shortDescription: input.shortDescription || '',
-      descriptionHtml: input.description || '',
-      primaryKeyword: input.seo?.focusKeyword || input.seo?.primaryKeyword || '',
-      secondaryKeywords: input.seo?.secondaryKeywords || [],
-      seoTitle: input.seo?.seoTitle || '',
-      metaDescription: input.seo?.metaDescription || '',
-      imageUrl: input.imageUrl || '',
-      mainImageAlt: input.mainImageAlt || input.seo?.mainImageAlt || '',
-      galleryUrls: input.galleryUrls || [],
-      galleryAlts: input.galleryAlts || [],
+      name: prod.name || '',
+      slug: prod.slug || '',
+      category: prod.category,
+      collectionName: (prod.collectionName || prod.subCategory || '').trim(),
+      shortDescription: prod.shortDescription || '',
+      descriptionHtml: prod.description || '',
+      primaryKeyword: prod.seo?.focusKeyword || prod.seo?.primaryKeyword || '',
+      secondaryKeywords: prod.seo?.secondaryKeywords || [],
+      seoTitle: prod.seo?.seoTitle || '',
+      metaDescription: prod.seo?.metaDescription || '',
+      imageUrl: prod.imageUrl || '',
+      mainImageAlt: prod.mainImageAlt || prod.seo?.mainImageAlt || '',
+      galleryUrls: prod.galleryUrls || [],
+      galleryAlts: prod.galleryAlts || [],
     };
   }
-  return input;
+  return input as AnalyzeSeoParams;
 }
 
 /**
@@ -277,6 +284,21 @@ export function analyzeProductSeo(rawInput: AnalyzeSeoParams | ShopProduct): Seo
         : `${filledAlts}/${totalImages} image(s) ont un texte alternatif SEO renseigné.`,
   });
 
+  const safeColName = (params.collectionName || params.subCategory || '').trim();
+  const catLabel = params.category
+    ? SHOP_CATEGORY_LABELS[params.category]?.shortLabel || params.category
+    : 'Boutique';
+  rawChecks.push({
+    id: 'breadcrumb-subcat',
+    category: 'seo',
+    label: 'Fil d’Ariane Schema.org & Collection',
+    status: safeColName ? 'good' : 'ok',
+    detail:
+      safeColName
+        ? `Fil d’Ariane enrichi : ${['Boutique', catLabel, safeColName, params.name || 'Produit'].filter(Boolean).join(' › ')}.`
+        : 'Renseigne une collection pour enrichir le BreadcrumbList JSON-LD Google.',
+  });
+
   // Readability checks
   rawChecks.push({
     id: 'word-count',
@@ -398,10 +420,13 @@ export function applyShopDocumentSeo(params: {
   const storeName = params.storeName || 'Boutique Sticky & Kawaii';
   const currency = params.currency || 'EUR';
   const ldId = 'sticky-shop-product-jsonld';
+  const breadcrumbLdId = 'sticky-shop-breadcrumb-jsonld';
   const existingLd = document.getElementById(ldId);
+  const existingBreadcrumbLd = document.getElementById(breadcrumbLdId);
 
   if (!params.product) {
     if (existingLd) existingLd.remove();
+    if (existingBreadcrumbLd) existingBreadcrumbLd.remove();
     const titleFallback =
       params.defaultTitle ||
       (params.filter === 'flash'
@@ -425,6 +450,9 @@ export function applyShopDocumentSeo(params: {
   const canonicalUrl =
     prod.seo?.canonicalUrl?.trim() ||
     `https://stickyandkawaii.eu/#produit/${encodeURIComponent(prod.slug || prod.id)}`;
+  const categoryLabel = SHOP_CATEGORY_LABELS[prod.category]?.label || prod.category;
+  const collectionLabel = (prod.collectionName || prod.subCategory || '').trim();
+  const categoryHierarchy = [categoryLabel, collectionLabel].filter(Boolean);
 
   document.title = pageTitle;
 
@@ -439,6 +467,22 @@ export function applyShopDocumentSeo(params: {
   };
 
   setMeta('meta[name="description"]', 'name', 'description', metaDesc);
+  const keywordParts = Array.from(
+    new Set(
+      [
+        prod.seo?.focusKeyword,
+        prod.seo?.primaryKeyword,
+        ...(prod.seo?.secondaryKeywords || []),
+        collectionLabel,
+        categoryLabel,
+      ]
+        .map((s) => (s || '').trim())
+        .filter(Boolean)
+    )
+  );
+  if (keywordParts.length > 0) {
+    setMeta('meta[name="keywords"]', 'name', 'keywords', keywordParts.join(', '));
+  }
   setMeta('meta[property="og:title"]', 'property', 'og:title', pageTitle);
   setMeta('meta[property="og:description"]', 'property', 'og:description', metaDesc);
   if (prod.imageUrl && !prod.imageUrl.startsWith('data:')) {
@@ -463,6 +507,7 @@ export function applyShopDocumentSeo(params: {
     name: prod.name,
     description: metaDesc,
     sku: params.pricing?.sku || prod.sku || prod.id,
+    ...(categoryHierarchy.length > 0 ? { category: categoryHierarchy.join(' > ') } : {}),
     ...(prod.imageUrl && !prod.imageUrl.startsWith('data:')
       ? { image: [prod.imageUrl, ...(prod.galleryUrls || []).filter((u) => !u.startsWith('data:'))] }
       : {}),
@@ -485,4 +530,36 @@ export function applyShopDocumentSeo(params: {
   scriptEl.setAttribute('type', 'application/ld+json');
   scriptEl.textContent = JSON.stringify(jsonLd);
   if (!existingLd) document.head.appendChild(scriptEl);
+
+  const breadcrumbItems: Array<{ name: string; item: string }> = [
+    { name: 'Boutique', item: 'https://stickyandkawaii.eu/#boutique' },
+    {
+      name: categoryLabel,
+      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(prod.category)}`,
+    },
+  ];
+  if (collectionLabel) {
+    breadcrumbItems.push({
+      name: collectionLabel,
+      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(collectionLabel)}`,
+    });
+  }
+  breadcrumbItems.push({ name: prod.name, item: canonicalUrl });
+
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbItems.map((entry, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: entry.name,
+      item: entry.item,
+    })),
+  };
+
+  const breadcrumbEl = existingBreadcrumbLd || document.createElement('script');
+  breadcrumbEl.id = breadcrumbLdId;
+  breadcrumbEl.setAttribute('type', 'application/ld+json');
+  breadcrumbEl.textContent = JSON.stringify(breadcrumbLd);
+  if (!existingBreadcrumbLd) document.head.appendChild(breadcrumbEl);
 }

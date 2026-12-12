@@ -21,6 +21,7 @@ import {
   Heart,
   Download,
   Upload,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
@@ -433,6 +434,36 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
         onOpenPostOffice={onSwitchToPostOffice}
         onOpenAdvent={() => setAdminView('calendar')}
       />
+
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (CALENDRIER DE L'AVENT & BV) */}
+      <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+            Calendrier de l&apos;Avent
+          </span>
+
+          <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof (window as any).__onOpenShopBV === 'function') {
+                  (window as any).__onOpenShopBV();
+                } else if (typeof (window as any).__onOpenShop === 'function') {
+                  (window as any).__onOpenShop('bv');
+                } else {
+                  window.location.hash = '#bv';
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+              title="Bureau Admin (BV)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span>Bureau Admin (BV)</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-8">
         {statusNotice && (

@@ -160,6 +160,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const siteTheme = useSiteTheme();
   const isNoelTheme = siteTheme === 'noel';
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTypeFilter, setActiveTypeFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'name'>('newest');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [activeFlashFilterSaleId, setActiveFlashFilterSaleId] = useState<string | null>(null);
@@ -264,9 +265,12 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     setReviewComment('');
   }, [selectedProduct?.id]);
 
-  // Apply real <head> SEO tags + Schema.org Product JSON-LD on product detail page
+  // Apply real <head> SEO tags + Schema.org Product & BreadcrumbList JSON-LD on product detail page
   useEffect(() => {
-    if (!selectedProduct) return;
+    if (!selectedProduct) {
+      applyProductSeoMetadata(null);
+      return;
+    }
     const pricing = resolveProductPricing(selectedProduct, {
       variantId: detailVariantId || undefined,
       flashSales,
@@ -276,10 +280,33 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     applyProductSeoMetadata(selectedProduct, pricing, currency, stock > 0);
   }, [selectedProduct, detailVariantId, flashSales, currency, nowMs]);
 
+  useEffect(() => () => applyProductSeoMetadata(null), []);
+
   const visibleCatalogProducts = useMemo(
-    () => products.filter((p) => p.status === 'active'),
-    [products]
+    () =>
+      products.filter((p) => {
+        if (p.status === 'active') return true;
+        if (p.status === 'scheduled') {
+          const sched = p.scheduledPublishAt || 0;
+          return sched > 0 && nowMs >= sched;
+        }
+        return false;
+      }),
+    [products, nowMs]
   );
+
+  const availableProductFormats = useMemo(() => {
+    const set = new Set<string>();
+    visibleCatalogProducts.forEach((p) => {
+      if (Array.isArray(p.variants)) {
+        p.variants.forEach((v) => {
+          const clean = (v.label || '').trim();
+          if (clean) set.add(clean);
+        });
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [visibleCatalogProducts]);
 
   const activeFlashFilterSale = useMemo(
     () => (activeFlashFilterSaleId ? flashSales.find((fs) => fs.id === activeFlashFilterSaleId) || null : null),
@@ -293,14 +320,21 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         if (!doesFlashSaleTargetProduct(p, activeFlashFilterSale)) return false;
       } else if (activeFilter !== 'all') {
         const matchesBaseCat = p.category === activeFilter;
+        const effectiveCol = (p.collectionName || p.subCategory || '').trim();
         const matchesCustomCat =
-          Boolean(p.collectionName) &&
-          p.collectionName!.trim().toLowerCase() === String(activeFilter).trim().toLowerCase();
+          Boolean(effectiveCol) &&
+          effectiveCol.toLowerCase() === String(activeFilter).trim().toLowerCase();
         if (!matchesBaseCat && !matchesCustomCat) return false;
+      }
+      if (activeTypeFilter !== 'all') {
+        const matchesFormat =
+          Array.isArray(p.variants) &&
+          p.variants.some((v) => (v.label || '').trim().toLowerCase() === activeTypeFilter.toLowerCase());
+        if (!matchesFormat) return false;
       }
       if (onlyInStock && getEffectiveProductStock(p) <= 0) return false;
       if (q) {
-        const hay = `${p.name} ${p.shortDescription || ''} ${stripHtmlToPlainText(p.description)} ${p.sku || ''} ${p.collectionName || ''}`.toLowerCase();
+        const hay = `${p.name} ${p.shortDescription || ''} ${stripHtmlToPlainText(p.description)} ${p.sku || ''} ${p.collectionName || p.subCategory || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -317,7 +351,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
     });
     return sorted;
-  }, [visibleCatalogProducts, activeFilter, activeFlashFilterSale, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
+  }, [visibleCatalogProducts, activeFilter, activeTypeFilter, activeFlashFilterSale, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
 
   // Reset pagination to page 1 whenever category filter, flash sale filter, search, or sort changes
   useEffect(() => {
@@ -383,7 +417,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   // REDESIGNED PRODUCT DETAIL PAGE (COMPACT IMAGE, LIGHTBOX, DYNAMIC VARIANTS)
   // =========================================================================
   if (selectedProduct) {
-    const variants = Array.isArray(selectedProduct.variants) ? selectedProduct.variants : [];
+    const variants = Array.isArray(selectedProduct.variants) ? selectedProduct.variants.filter((v) => v.stock > 0) : [];
     const activeVariant =
       variants.length > 0
         ? variants.find((v) => v.id === detailVariantId) || variants[0]
@@ -432,13 +466,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           findUpcomingFlashSaleForProduct(selectedProduct, flashSales, nowMs)
         : undefined;
 
-    const currentCollectionKey = (selectedProduct.collectionName || '').trim().toLowerCase();
+    const currentCollectionKey = (selectedProduct.collectionName || selectedProduct.subCategory || '').trim().toLowerCase();
     const sameCollectionAndCategory = currentCollectionKey
       ? visibleCatalogProducts.filter(
           (p) =>
             p.id !== selectedProduct.id &&
             p.category === selectedProduct.category &&
-            (p.collectionName || '').trim().toLowerCase() === currentCollectionKey
+            (p.collectionName || p.subCategory || '').trim().toLowerCase() === currentCollectionKey
         )
       : [];
     const sameCollectionIds = new Set(sameCollectionAndCategory.map((p) => p.id));
@@ -487,6 +521,21 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             >
               {categoryMeta.label}
             </button>
+            {(selectedProduct.collectionName || selectedProduct.subCategory || '').trim() && (
+              <>
+                <span aria-hidden="true">/</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeFilter((selectedProduct.collectionName || selectedProduct.subCategory || '').trim());
+                    onSelectProduct(null);
+                  }}
+                  className="hover:text-[#1E1B18] cursor-pointer"
+                >
+                  {(selectedProduct.collectionName || selectedProduct.subCategory || '').trim()}
+                </button>
+              </>
+            )}
             <span aria-hidden="true">/</span>
             <span className="text-[#1E1B18] font-semibold truncate max-w-[260px]">
               {selectedProduct.name}
@@ -603,18 +652,18 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             <div className={`space-y-2.5 ${isNoelTheme ? 'pr-10 sm:pr-12' : ''}`}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C534A] font-semibold">
                 <span className="text-[#C83E4D]">{categoryMeta.label}</span>
-                {selectedProduct.collectionName && (
+                {(selectedProduct.collectionName || selectedProduct.subCategory || '').trim() && (
                   <>
                     <span aria-hidden="true">·</span>
                     <button
                       type="button"
                       onClick={() => {
-                        onChangeFilter(selectedProduct.collectionName!);
+                        onChangeFilter((selectedProduct.collectionName || selectedProduct.subCategory || '').trim());
                         onSelectProduct(null);
                       }}
                       className="hover:text-[#1E1B18] underline decoration-[#C99A3B]/60 cursor-pointer"
                     >
-                      {selectedProduct.collectionName}
+                      {(selectedProduct.collectionName || selectedProduct.subCategory || '').trim()}
                     </button>
                   </>
                 )}
@@ -1478,7 +1527,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       ? 'Papeterie illustrée, stickers originaux, cartes postales et créations fabriquées avec soin.'
       : knownBaseCategory
       ? knownBaseCategory.description
-      : `Découvre toutes les créations de la catégorie « ${activeFilter} ».`;
+      : `Découvre toutes les créations de la collection « ${activeFilter} ».`;
 
   const activeFlashBanners = flashSales
     .filter((fs) => getFlashSaleStatus(fs, nowMs) === 'active')
@@ -1511,19 +1560,28 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     }
 
     const baseCats = Array.isArray(sale.categories) ? sale.categories : [];
-    const custCats = Array.isArray(sale.customCategories) ? sale.customCategories : [];
+    const mergedCols = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(sale.customCategories) ? sale.customCategories : []),
+          ...(Array.isArray(sale.subCategories) ? sale.subCategories : []),
+        ]
+          .map((s) => String(s || '').trim())
+          .filter(Boolean)
+      )
+    );
     if (sale.targetType === 'categories') {
-      if (baseCats.length === 1 && custCats.length === 0) {
+      if (baseCats.length === 1 && mergedCols.length === 0) {
         setActiveFlashFilterSaleId(null);
         setSearchQuery('');
         onChangeFilter(baseCats[0]);
         scrollToCatalogGrid();
         return;
       }
-      if (custCats.length === 1 && baseCats.length === 0) {
+      if (mergedCols.length === 1 && baseCats.length === 0) {
         setActiveFlashFilterSaleId(null);
         setSearchQuery('');
-        onChangeFilter(custCats[0]);
+        onChangeFilter(mergedCols[0]);
         scrollToCatalogGrid();
         return;
       }
@@ -1545,7 +1603,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     }
   });
   visibleCatalogProducts.forEach((p) => {
-    const customName = (p.collectionName || '').trim();
+    const customName = (p.collectionName || p.subCategory || '').trim();
     if (!customName) return;
     customCategoryCounts.set(customName, (customCategoryCounts.get(customName) || 0) + 1);
   });
@@ -1575,19 +1633,18 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       description: 'Créations indépendantes et coups de cœur',
       count: visibleCatalogProducts.filter((p) => p.category === 'hors_collections').length,
     },
-    ...Array.from(customCategoryCounts.entries())
-      .sort((a, b) => a[0].localeCompare(b[0], 'fr'))
-      .map(([catName, count]) => ({
-        id: catName,
-        label: catName,
-        description: 'Catégorie de la boutique',
-        count,
-      })),
   ];
-  const currentCatOption =
-    collectionOptions.find(
-      (opt) => String(opt.id).toLowerCase() === String(activeFilter).toLowerCase()
-    ) || collectionOptions[0];
+  const knownCollectionOpt = collectionOptions.find(
+    (opt) => String(opt.id).toLowerCase() === String(activeFilter).toLowerCase()
+  );
+  const currentCatOption = knownCollectionOpt || {
+    id: activeFilter,
+    label: String(activeFilter),
+    description: 'Collection de la boutique',
+    count: visibleCatalogProducts.filter(
+      (p) => (p.collectionName || p.subCategory || '').trim().toLowerCase() === String(activeFilter).trim().toLowerCase()
+    ).length,
+  };
 
   return (
     <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-3 sm:py-6 space-y-4 sm:space-y-6">
@@ -1670,8 +1727,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     : sale.targetType === 'products' && targetedCount === 1
                     ? 'Voir le produit'
                     : sale.targetType === 'categories' &&
-                      (sale.categories?.length || 0) + (sale.customCategories?.length || 0) === 1
-                    ? 'Voir la catégorie'
+                      (sale.categories?.length || 0) +
+                        (sale.customCategories?.length || 0) +
+                        (sale.subCategories?.length || 0) ===
+                        1
+                    ? (sale.customCategories?.length || 0) + (sale.subCategories?.length || 0) === 1
+                      ? 'Voir la collection'
+                      : 'Voir la catégorie'
                     : `Voir la sélection (${targetedCount})`;
 
                 return (
@@ -1765,6 +1827,25 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Type / Format Dropdown */}
+              {availableProductFormats.length > 0 && (
+                <div className="relative md:order-2 md:w-48 shrink-0">
+                  <select
+                    value={activeTypeFilter}
+                    onChange={(e) => setActiveTypeFilter(e.target.value)}
+                    aria-label="Filtrer par type ou format"
+                    className="w-full h-10 px-3 bg-white border border-[#DFD5C5] hover:border-[#21463A] rounded-xl text-xs sm:text-[13px] font-semibold text-[#1D3B31] focus:outline-none cursor-pointer truncate"
+                  >
+                    <option value="all">Tous les formats</option>
+                    {availableProductFormats.map((fmt) => (
+                      <option key={fmt} value={fmt}>
+                        {fmt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Sort Dropdown */}
               <div className="relative md:order-4 md:w-44 shrink-0 h-10 inline-flex items-center gap-1.5 px-3 bg-white border border-[#DFD5C5] hover:border-[#21463A] rounded-xl transition-colors">
@@ -2025,7 +2106,9 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 <div className="flex-1 flex flex-col">
                   <p className="text-[10.5px] sm:text-xs font-semibold text-[#7D746A] truncate mb-0.5 sm:mb-1">
                     {SHOP_CATEGORY_LABELS[product.category]?.shortLabel || product.category}
-                    {product.collectionName ? ` · ${product.collectionName}` : ''}
+                    {(product.collectionName || product.subCategory || '').trim()
+                      ? ` · ${(product.collectionName || product.subCategory || '').trim()}`
+                      : ''}
                   </p>
 
                   <h2 className="font-editorial text-[13.5px] sm:text-[17px] font-bold text-[#21463A] group-hover:text-[#B82E3D] transition-colors leading-snug line-clamp-2 min-h-[2.3rem] sm:min-h-[2.6rem]">

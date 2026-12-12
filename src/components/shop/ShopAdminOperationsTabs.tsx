@@ -196,7 +196,7 @@ export const BVFlashSalesTab: React.FC<{
       const catLabel = SHOP_CATEGORY_LABELS[p.category]?.label || '';
       const variantLabels = (p.variants || []).map((v) => v.label).join(' ');
       const haystack = normalizeSearch(
-        [p.name, p.sku || '', p.collectionName || '', catLabel, variantLabels, (p.tags || []).join(' ')].join(' ')
+        [p.name, p.sku || '', p.collectionName || '', p.subCategory || '', catLabel, variantLabels, (p.tags || []).join(' ')].join(' ')
       );
       return haystack.includes(q);
     });
@@ -275,12 +275,11 @@ export const BVFlashSalesTab: React.FC<{
     }
     const matched = products.filter((p) => {
       const catMatch = hasCat && selectedCategories.includes(p.category);
+      const effectiveCol = (p.collectionName || p.subCategory || '').trim().toLowerCase();
       const customMatch =
         hasCustom &&
-        Boolean(p.collectionName) &&
-        selectedCustomCategories.some(
-          (c) => c.trim().toLowerCase() === (p.collectionName || '').trim().toLowerCase()
-        );
+        Boolean(effectiveCol) &&
+        selectedCustomCategories.some((c) => c.trim().toLowerCase() === effectiveCol);
       return catMatch || customMatch;
     });
     let novelties = 0;
@@ -376,8 +375,11 @@ export const BVFlashSalesTab: React.FC<{
         return 'Validation impossible : aucune déclinaison en stock (hors nouveautés) ne correspond à cette sélection.';
       }
     } else {
-      if (selectedCategories.length === 0 && selectedCustomCategories.length === 0) {
-        return 'Sélectionne au moins une collection ou catégorie pour programmer la vente flash.';
+      if (
+        selectedCategories.length === 0 &&
+        selectedCustomCategories.length === 0
+      ) {
+        return 'Sélectionne au moins une catégorie ou une collection pour programmer la vente flash.';
       }
       if (categoryTargetStats.total > 0 && categoryTargetStats.eligible === 0) {
         return 'Validation impossible : aucun produit éligible dans cette sélection (tous sont des nouveautés ou épuisés).';
@@ -407,6 +409,7 @@ export const BVFlashSalesTab: React.FC<{
       const catNames = [
         ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.label || c),
         ...(fs.customCategories || []),
+        ...(fs.subCategories || []),
         ...(fs.variantKeywords || []),
       ].join(' ');
       return normalizeSearch(`${fs.name} ${productNames} ${catNames}`).includes(q);
@@ -418,11 +421,15 @@ export const BVFlashSalesTab: React.FC<{
     (settings.customCategories || []).forEach((c) => {
       if (c && c.trim()) set.add(c.trim());
     });
+    (settings.customSubCategories || []).forEach((s) => {
+      if (s && s.trim()) set.add(s.trim());
+    });
     products.forEach((p) => {
       if (p.collectionName && p.collectionName.trim()) set.add(p.collectionName.trim());
+      if (p.subCategory && p.subCategory.trim()) set.add(p.subCategory.trim());
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
-  }, [settings.customCategories, products]);
+  }, [settings.customCategories, settings.customSubCategories, products]);
 
   useEffect(() => {
     loadFlashSaleAlerts()
@@ -561,8 +568,11 @@ export const BVFlashSalesTab: React.FC<{
         return;
       }
     } else {
-      if (selectedCategories.length === 0 && selectedCustomCategories.length === 0) {
-        showToast('Sélectionne au moins une collection ou catégorie.');
+      if (
+        selectedCategories.length === 0 &&
+        selectedCustomCategories.length === 0
+      ) {
+        showToast('Sélectionne au moins une catégorie ou une collection.');
         return;
       }
       if (categoryTargetStats.total > 0 && categoryTargetStats.eligible === 0) {
@@ -623,6 +633,7 @@ export const BVFlashSalesTab: React.FC<{
         updatedAt: Date.now(),
       });
       setName('');
+      setSelectedCustomCategories([]);
       setSelectedProductIds([]);
       setProductVariantSelections({});
       setSelectedVariantKeywords([]);
@@ -760,7 +771,7 @@ export const BVFlashSalesTab: React.FC<{
                   : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2] hover:bg-white'
               }`}
             >
-              Par collections / catégories
+              Par catégories ou collections
             </button>
             <button
               type="button"
@@ -808,8 +819,8 @@ export const BVFlashSalesTab: React.FC<{
               </div>
               {availableCustomCategories.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
-                    Catégories personnalisées
+                  <p className="text-[11px] font-bold text-[#992230] uppercase tracking-wider">
+                    Collections (boutique, fil d’Ariane &amp; SEO)
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-40 overflow-y-auto p-1">
                     {availableCustomCategories.map((catName) => (
@@ -1150,9 +1161,9 @@ export const BVFlashSalesTab: React.FC<{
                               {p.name}
                             </span>
                             <span className="flex items-center gap-1.5 flex-wrap">
-                              {p.collectionName && (
+                              {(p.collectionName || p.subCategory) && (
                                 <span className="text-[10px] text-[#6E655B] truncate">
-                                  {p.collectionName}
+                                  {p.collectionName || p.subCategory}
                                 </span>
                               )}
                               {Array.isArray(p.variants) && p.variants.length > 0 && (
@@ -1293,10 +1304,13 @@ export const BVFlashSalesTab: React.FC<{
               let targetSummary = '';
               if (fs.targetType === 'categories') {
                 targetSummary =
-                  [
-                    ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c),
-                    ...(fs.customCategories || []),
-                  ].join(', ') || 'Toutes les catégories';
+                  Array.from(
+                    new Set([
+                      ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c),
+                      ...(fs.customCategories || []),
+                      ...(fs.subCategories || []),
+                    ])
+                  ).join(', ') || 'Toutes les catégories';
               } else if (fs.targetType === 'variant_match') {
                 targetSummary = `Toutes les déclinaisons : ${(fs.variantKeywords || []).join(', ')}`;
               } else {

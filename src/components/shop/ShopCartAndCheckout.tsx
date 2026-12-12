@@ -432,9 +432,14 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       appliedPromoCode,
       settings.promoCodes || [],
       subtotalCents,
-      customer.email || prefillEmail || ''
+      customer.email || prefillEmail || '',
+      Date.now(),
+      resolvedLines.map((l) => ({
+        product: l.product,
+        lineSubtotalCents: l.lineTotalCents,
+      }))
     );
-  }, [appliedPromoCode, settings.promoCodes, subtotalCents, customer.email, prefillEmail]);
+  }, [appliedPromoCode, settings.promoCodes, subtotalCents, customer.email, prefillEmail, resolvedLines]);
 
   // Real-time Abandoned Cart persistence for BV analytics
   useEffect(() => {
@@ -1036,7 +1041,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       promoInput,
       settings.promoCodes || [],
       subtotalCents,
-      customer.email || prefillEmail || ''
+      customer.email || prefillEmail || '',
+      Date.now(),
+      resolvedLines.map((l) => ({
+        product: l.product,
+        lineSubtotalCents: l.lineTotalCents,
+      }))
     );
     if (res.valid && res.promo) {
       setAppliedPromoCode(res.promo.code);

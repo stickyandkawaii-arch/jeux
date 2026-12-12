@@ -270,10 +270,16 @@ export function doesFlashSaleTargetProduct(
       Boolean(prodCol) &&
       Array.isArray(sale.customCategories) &&
       sale.customCategories.some((c) => String(c || '').trim().toLowerCase() === prodCol);
+    const prodSub = (product.subCategory || '').trim().toLowerCase();
+    const subMatch =
+      Boolean(prodSub) &&
+      Array.isArray(sale.subCategories) &&
+      sale.subCategories.some((s) => String(s || '').trim().toLowerCase() === prodSub);
     const hasNoSelection =
       (!sale.categories || sale.categories.length === 0) &&
-      (!sale.customCategories || sale.customCategories.length === 0);
-    return baseMatch || customMatch || hasNoSelection;
+      (!sale.customCategories || sale.customCategories.length === 0) &&
+      (!sale.subCategories || sale.subCategories.length === 0);
+    return baseMatch || customMatch || subMatch || hasNoSelection;
   }
 
   return false;
@@ -586,15 +592,46 @@ export function getEffectiveProductWeightGrams(
 }
 
 /**
+ * Checks whether a product matches optional category / custom category / subcategory restrictions on a promo code.
+ */
+export function doesPromoCodeTargetProduct(
+  product: ShopProduct,
+  promo: ShopPromoCode
+): boolean {
+  const hasBase = Array.isArray(promo.targetCategories) && promo.targetCategories.length > 0;
+  const hasCustom =
+    Array.isArray(promo.targetCustomCategories) && promo.targetCustomCategories.length > 0;
+  const hasSub =
+    Array.isArray(promo.targetSubCategories) && promo.targetSubCategories.length > 0;
+
+  if (!hasBase && !hasCustom && !hasSub) return true;
+
+  const baseMatch = hasBase && promo.targetCategories!.includes(product.category);
+  const prodCol = (product.collectionName || '').trim().toLowerCase();
+  const customMatch =
+    hasCustom &&
+    Boolean(prodCol) &&
+    promo.targetCustomCategories!.some((c) => String(c || '').trim().toLowerCase() === prodCol);
+  const prodSub = (product.subCategory || '').trim().toLowerCase();
+  const subMatch =
+    hasSub &&
+    Boolean(prodSub) &&
+    promo.targetSubCategories!.some((s) => String(s || '').trim().toLowerCase() === prodSub);
+
+  return baseMatch || customMatch || subMatch;
+}
+
+/**
  * Enhanced promo code evaluation with start date, expiry date, max uses,
- * min subtotal, and optional customer-email restriction.
+ * min subtotal, optional customer-email restriction, and optional category/subcategory targeting.
  */
 export function evaluatePromoCodeAdvanced(
   rawCode: string,
   promoCodes: ShopPromoCode[],
   subtotalCents: number,
   customerEmail?: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  cartItems?: Array<{ product: ShopProduct; lineSubtotalCents: number }>
 ): { valid: boolean; promo?: ShopPromoCode; discountCents: number; error?: string } {
   const clean = (rawCode || '').trim().toUpperCase();
   if (!clean) {
@@ -671,11 +708,32 @@ export function evaluatePromoCodeAdvanced(
     };
   }
 
+  const hasTargeting =
+    (found.targetCategories?.length || 0) > 0 ||
+    (found.targetCustomCategories?.length || 0) > 0 ||
+    (found.targetSubCategories?.length || 0) > 0;
+
+  let applicableSubtotalCents = subtotalCents;
+  if (hasTargeting && Array.isArray(cartItems)) {
+    const eligibleSum = cartItems
+      .filter((item) => item?.product && doesPromoCodeTargetProduct(item.product, found))
+      .reduce((sum, item) => sum + Math.max(0, Math.round(item.lineSubtotalCents || 0)), 0);
+    if (eligibleSum <= 0) {
+      return {
+        valid: false,
+        discountCents: 0,
+        error:
+          'Ce code promo ne s’applique à aucun article de ton panier (catégorie ou collection non éligible).',
+      };
+    }
+    applicableSubtotalCents = eligibleSum;
+  }
+
   const rawDiscount =
     found.discountType === 'percent'
-      ? Math.round((subtotalCents * Math.min(100, Math.max(0, found.value))) / 100)
+      ? Math.round((applicableSubtotalCents * Math.min(100, Math.max(0, found.value))) / 100)
       : Math.max(0, Math.round(found.value));
-  const discountCents = Math.min(subtotalCents, rawDiscount);
+  const discountCents = Math.min(applicableSubtotalCents, rawDiscount);
   return { valid: true, promo: found, discountCents };
 }
 

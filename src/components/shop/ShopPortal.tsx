@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Package,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   MailClubPageSettings,
@@ -305,22 +306,88 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         onOpenAccount={onOpenAccount}
         cartCount={cartItemsCount}
         onOpenShop={(tab) => onChangeTab(tab || 'all', null)}
+        onOpenShopBV={() => onChangeTab('bv', null)}
       />
 
-      {/* SLIM SINGLE-ROW UTILITY BAR (hidden on catalog grid & checkout; BV lives in the universal sub-menu) */}
-      {activeTab !== 'checkout' && !isCatalogGrid && (
-        <div className="bg-white/95 backdrop-blur-sm border-b border-[#E5DDD0] sticky top-0 z-30 w-full">
-          <div className="max-w-[1440px] mx-auto px-2 sm:px-8 lg:px-10 h-11 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
-            <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar min-w-0 py-1">
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (BOUTIQUE / COLLECTIONS / BV) */}
+      {activeTab !== 'checkout' && activeTab !== 'bv' && (
+        <div className="bg-white/95 border-b border-[#D4E0DC] font-postal-sans sticky top-0 z-30">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+              <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate">
+                Boutique
+              </span>
+              {activeTab !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('all', null)}
+                  className="hidden sm:inline-flex items-center gap-1 text-xs text-[#5C534A] hover:text-[#B82E3D] transition-colors cursor-pointer"
+                  title="Tous les produits"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>Tous les produits</span>
+                </button>
+              )}
+            </div>
+
+            <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onChangeTab('bv', null)}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+                title="Bureau Admin (BV)"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                <span>Bureau Admin (BV)</span>
+              </button>
+            </div>
+
+            <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#D4E0DC]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
               <button
                 type="button"
                 onClick={() => onChangeTab('all', null)}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#21463A] hover:text-[#B82E3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
+                  activeTab === 'all'
+                    ? 'text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]'
+                    : 'hover:text-[#21463A]'
+                }`}
               >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                <span>Boutique</span>
+                Tous les produits
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => onChangeTab('collections_actuelles', null)}
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
+                  activeTab === 'collections_actuelles'
+                    ? 'text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]'
+                    : 'hover:text-[#21463A]'
+                }`}
+              >
+                Collections actuelles
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTab('anciennes_collections', null)}
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
+                  activeTab === 'anciennes_collections'
+                    ? 'text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]'
+                    : 'hover:text-[#21463A]'
+                }`}
+              >
+                Anciennes collections
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTab('hors_collections', null)}
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
+                  activeTab === 'hors_collections'
+                    ? 'text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]'
+                    : 'hover:text-[#21463A]'
+                }`}
+              >
+                Hors collections
+              </button>
+            </nav>
           </div>
         </div>
       )}

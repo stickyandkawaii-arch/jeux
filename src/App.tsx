@@ -92,6 +92,11 @@ import {
   DEFAULT_SHOP_SETTINGS,
   upgradeLegacyDefaultShippingIfNeeded,
 } from './data/defaultShopSettings';
+import {
+  addUniqueCaseInsensitive,
+  hasPendingSubCategoriesData,
+  migrateSubCategoriesToCollections,
+} from './utils/shopCollectionMigration';
 import { ShopFaqPage } from './components/shop/ShopFaqPage';
 import { broadcastFaqSettingsUpdate, resolveFaqSettings } from './data/defaultFaqContent';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
@@ -1015,10 +1020,37 @@ export default function App() {
   // E-COMMERCE SHOP & SUMUP BV STATE
   const [shopProducts, setShopProducts] = useState<ShopProduct[]>(() => {
     try {
-      const saved = localStorage.getItem('sticky_shop_products');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+      const savedProds = localStorage.getItem('sticky_shop_products');
+      const savedSet = localStorage.getItem('sticky_shop_settings');
+      if (savedProds) {
+        const parsedProds = JSON.parse(savedProds);
+        if (Array.isArray(parsedProds)) {
+          const parsedSet = savedSet ? JSON.parse(savedSet) : null;
+          const baseSet: ShopStoreSettings =
+            parsedSet && typeof parsedSet === 'object'
+              ? upgradeLegacyDefaultShippingIfNeeded({ ...DEFAULT_SHOP_SETTINGS, ...parsedSet })
+              : DEFAULT_SHOP_SETTINGS;
+          if (
+            !baseSet.subCategoriesMigratedToCollectionsAt ||
+            hasPendingSubCategoriesData(parsedProds, baseSet)
+          ) {
+            const mig = migrateSubCategoriesToCollections({
+              products: parsedProds,
+              settings: baseSet,
+              bumpUpdatedAt: false,
+            });
+            if (mig.migrated) {
+              try {
+                localStorage.setItem('sticky_shop_products', JSON.stringify(mig.products));
+                if (parsedSet && typeof parsedSet === 'object') {
+                  localStorage.setItem('sticky_shop_settings', JSON.stringify(mig.settings));
+                }
+              } catch (e) {}
+              return mig.products;
+            }
+          }
+          return parsedProds;
+        }
       }
     } catch (e) {}
     return DEFAULT_SHOP_PRODUCTS;
@@ -1030,10 +1062,32 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          const merged = upgradeLegacyDefaultShippingIfNeeded({
+          let merged = upgradeLegacyDefaultShippingIfNeeded({
             ...DEFAULT_SHOP_SETTINGS,
             ...parsed,
           });
+          const savedProds = localStorage.getItem('sticky_shop_products');
+          const parsedProds = savedProds ? JSON.parse(savedProds) : [];
+          const prodsArray = Array.isArray(parsedProds) ? parsedProds : [];
+          if (
+            !merged.subCategoriesMigratedToCollectionsAt ||
+            hasPendingSubCategoriesData(prodsArray, merged)
+          ) {
+            const mig = migrateSubCategoriesToCollections({
+              products: prodsArray,
+              settings: merged,
+              bumpUpdatedAt: false,
+            });
+            if (mig.migrated) {
+              merged = mig.settings;
+              try {
+                localStorage.setItem('sticky_shop_settings', JSON.stringify(merged));
+                if (Array.isArray(parsedProds)) {
+                  localStorage.setItem('sticky_shop_products', JSON.stringify(mig.products));
+                }
+              } catch (e) {}
+            }
+          }
           if (typeof document !== 'undefined') {
             document.documentElement.dataset.skTheme = merged.siteTheme || 'noel';
           }
@@ -1928,6 +1982,52 @@ export default function App() {
               }
             });
           }
+          const apiShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
+          let remoteShopSet: ShopStoreSettings | null = apiShopSet;
+          let fsShopSet: ShopStoreSettings | null = null;
+          if (fsShopSetSnap && fsShopSetSnap.exists()) {
+            const fsData = deserializeFromFirestore(fsShopSetSnap.data()) as ShopStoreSettings;
+            fsShopSet = fsData;
+            if (fsData && (fsData.updatedAt || 0) >= (remoteShopSet?.updatedAt || 0)) {
+              remoteShopSet = fsData;
+            }
+          }
+
+          const hasApiOrFsMigration = Boolean(
+            apiShopSet?.subCategoriesMigratedToCollectionsAt &&
+              fsShopSet?.subCategoriesMigratedToCollectionsAt
+          );
+          const hasAnyCloudMigrationFlag = Boolean(
+            apiShopSet?.subCategoriesMigratedToCollectionsAt ||
+              fsShopSet?.subCategoriesMigratedToCollectionsAt
+          );
+          let localProductsBeforeCloud: ShopProduct[] = [];
+          let localSettingsBeforeCloud: ShopStoreSettings | null = null;
+          try {
+            const rawLP = localStorage.getItem('sticky_shop_products');
+            if (rawLP) {
+              const parsedLP = JSON.parse(rawLP);
+              if (Array.isArray(parsedLP)) localProductsBeforeCloud = parsedLP;
+            }
+            const rawLS = localStorage.getItem('sticky_shop_settings');
+            if (rawLS) {
+              const parsedLS = JSON.parse(rawLS);
+              if (parsedLS && typeof parsedLS === 'object') localSettingsBeforeCloud = parsedLS;
+            }
+          } catch (e) {}
+
+          const localProdById = new Map<string, ShopProduct>();
+          const localProdByName = new Map<string, ShopProduct>();
+          localProductsBeforeCloud.forEach((lp) => {
+            if (!lp) return;
+            if (lp.id) localProdById.set(lp.id, lp);
+            const lk = (lp.name || '').trim().toLowerCase();
+            if (lk) localProdByName.set(lk, lp);
+          });
+
+          const locallyRecoveredProductIds: string[] = [];
+          let resolvedProductsList: ShopProduct[] = localProductsBeforeCloud;
+
           if (isMounted && (prodMap.size > 0 || (dataProds && Array.isArray(dataProds.products)))) {
             // Deduplicate by normalized product name: keep the newest / richest version (with variants/price)
             const byNameMap = new Map<string, ShopProduct>();
@@ -1954,11 +2054,27 @@ export default function App() {
                 }
               }
             });
-            const mergedList = Array.from(byNameMap.values()).sort(
-              (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)
-            );
-            setShopProducts(mergedList);
-            try { localStorage.setItem('sticky_shop_products', JSON.stringify(mergedList)); } catch (e) {}
+            resolvedProductsList = Array.from(byNameMap.values())
+              .map((prod) => {
+                if (!(prod.collectionName || '').trim() && !(prod.subCategory || '').trim()) {
+                  const localMatch =
+                    localProdById.get(prod.id) ||
+                    localProdByName.get((prod.name || '').trim().toLowerCase());
+                  const localCol = (localMatch?.collectionName || '').trim();
+                  const localSub = (localMatch?.subCategory || '').trim();
+                  if (localCol && !hasAnyCloudMigrationFlag) {
+                    locallyRecoveredProductIds.push(prod.id);
+                    return { ...prod, collectionName: localCol };
+                  }
+                  if (localSub) {
+                    locallyRecoveredProductIds.push(prod.id);
+                    return { ...prod, subCategory: localSub };
+                  }
+                }
+                return prod;
+              })
+              .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+
             if (staleIdsToDelete.length > 0 && isAdmin && isFirebaseAuthed) {
               Promise.all(
                 staleIdsToDelete.map((oldId) =>
@@ -1968,21 +2084,12 @@ export default function App() {
               fetch('/api/shop/products', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ products: mergedList }),
+                body: JSON.stringify({ products: resolvedProductsList }),
               }).catch(() => null);
             }
           }
 
-          const apiShopSet: ShopStoreSettings | null = dataShopSet?.settings || null;
-          let remoteShopSet: ShopStoreSettings | null = apiShopSet;
-          let fsShopSet: ShopStoreSettings | null = null;
-          if (fsShopSetSnap && fsShopSetSnap.exists()) {
-            const fsData = deserializeFromFirestore(fsShopSetSnap.data()) as ShopStoreSettings;
-            fsShopSet = fsData;
-            if (fsData && (fsData.updatedAt || 0) >= (remoteShopSet?.updatedAt || 0)) {
-              remoteShopSet = fsData;
-            }
-          }
+          let chosenSettingsForCloud: ShopStoreSettings | null = null;
           if (remoteShopSet && isMounted) {
             // Merge promo codes (including server-issued gift card codes) from both server JSON & Firestore
             const mergedPromoMap = new Map<string, ShopPromoCode>();
@@ -2014,29 +2121,171 @@ export default function App() {
                 ? apiGa || fsGa
                 : fsGa || apiGa;
 
-            setShopSettings((prev) => {
-              const baseChosen =
-                (remoteShopSet!.updatedAt || 0) >= (prev.updatedAt || 0)
-                  ? upgradeLegacyDefaultShippingIfNeeded({
-                      ...DEFAULT_SHOP_SETTINGS,
-                      ...remoteShopSet,
-                    })
-                  : upgradeLegacyDefaultShippingIfNeeded(prev);
-              const chosen: ShopStoreSettings = {
-                ...baseChosen,
-                promoCodes: mergedPromos.length > 0 ? mergedPromos : baseChosen.promoCodes || [],
-                ...(mergedGa || prev.googleAnalytics
-                  ? {
-                      googleAnalytics:
-                        (mergedGa?.updatedAt || 0) >= (prev.googleAnalytics?.updatedAt || 0)
-                          ? mergedGa || prev.googleAnalytics
-                          : prev.googleAnalytics || mergedGa,
-                    }
-                  : {}),
-              };
-              try { localStorage.setItem('sticky_shop_settings', JSON.stringify(chosen)); } catch (e) {}
-              return chosen;
+            const baseChosen =
+              (remoteShopSet.updatedAt || 0) >= (localSettingsBeforeCloud?.updatedAt || 0)
+                ? upgradeLegacyDefaultShippingIfNeeded({
+                    ...DEFAULT_SHOP_SETTINGS,
+                    ...remoteShopSet,
+                  })
+                : upgradeLegacyDefaultShippingIfNeeded({
+                    ...DEFAULT_SHOP_SETTINGS,
+                    ...localSettingsBeforeCloud,
+                  });
+            chosenSettingsForCloud = {
+              ...baseChosen,
+              promoCodes: mergedPromos.length > 0 ? mergedPromos : baseChosen.promoCodes || [],
+              ...(mergedGa || localSettingsBeforeCloud?.googleAnalytics
+                ? {
+                    googleAnalytics:
+                      (mergedGa?.updatedAt || 0) >=
+                      (localSettingsBeforeCloud?.googleAnalytics?.updatedAt || 0)
+                        ? mergedGa || localSettingsBeforeCloud?.googleAnalytics
+                        : localSettingsBeforeCloud?.googleAnalytics || mergedGa,
+                  }
+                : {}),
+            };
+          } else if (!hasAnyCloudMigrationFlag && localSettingsBeforeCloud && isMounted) {
+            chosenSettingsForCloud = upgradeLegacyDefaultShippingIfNeeded({
+              ...DEFAULT_SHOP_SETTINGS,
+              ...localSettingsBeforeCloud,
             });
+          }
+
+          const hasResidualSubCatsAnywhere =
+            hasPendingSubCategoriesData(resolvedProductsList, chosenSettingsForCloud) ||
+            hasPendingSubCategoriesData(localProductsBeforeCloud, localSettingsBeforeCloud) ||
+            hasPendingSubCategoriesData([], apiShopSet) ||
+            hasPendingSubCategoriesData([], fsShopSet);
+
+          const needsCloudOrFsMigration =
+            !hasApiOrFsMigration || hasResidualSubCatsAnywhere || locallyRecoveredProductIds.length > 0;
+
+          if (needsCloudOrFsMigration && chosenSettingsForCloud && isMounted) {
+            const combinedCols: string[] = [];
+            (chosenSettingsForCloud.customCategories || []).forEach((c) =>
+              addUniqueCaseInsensitive(combinedCols, c)
+            );
+            (apiShopSet?.customCategories || []).forEach((c) =>
+              addUniqueCaseInsensitive(combinedCols, c)
+            );
+            (fsShopSet?.customCategories || []).forEach((c) =>
+              addUniqueCaseInsensitive(combinedCols, c)
+            );
+            if (!hasAnyCloudMigrationFlag) {
+              (localSettingsBeforeCloud?.customCategories || []).forEach((c) =>
+                addUniqueCaseInsensitive(combinedCols, c)
+              );
+            }
+
+            const combinedSubs: string[] = [];
+            (chosenSettingsForCloud.customSubCategories || []).forEach((s) =>
+              addUniqueCaseInsensitive(combinedSubs, s)
+            );
+            (apiShopSet?.customSubCategories || []).forEach((s) =>
+              addUniqueCaseInsensitive(combinedSubs, s)
+            );
+            (fsShopSet?.customSubCategories || []).forEach((s) =>
+              addUniqueCaseInsensitive(combinedSubs, s)
+            );
+            (localSettingsBeforeCloud?.customSubCategories || []).forEach((s) =>
+              addUniqueCaseInsensitive(combinedSubs, s)
+            );
+
+            const preparedForMigration: ShopStoreSettings = {
+              ...chosenSettingsForCloud,
+              customCategories: combinedCols,
+              customSubCategories: combinedSubs,
+            };
+            delete preparedForMigration.subCategoriesMigratedToCollectionsAt;
+
+            const migResult = migrateSubCategoriesToCollections({
+              products: resolvedProductsList,
+              settings: preparedForMigration,
+            });
+
+            if (resolvedProductsList.length > 0 || prodMap.size > 0) {
+              setShopProducts(migResult.products);
+              try {
+                localStorage.setItem('sticky_shop_products', JSON.stringify(migResult.products));
+              } catch (e) {}
+            }
+            setShopSettings(migResult.settings);
+            try {
+              localStorage.setItem('sticky_shop_settings', JSON.stringify(migResult.settings));
+            } catch (e) {}
+
+            if (isAdmin && migResult.migrated) {
+              const idsToSync = Array.from(
+                new Set([...migResult.changedProductIds, ...locallyRecoveredProductIds])
+              );
+              const needsApiSync =
+                !apiShopSet?.subCategoriesMigratedToCollectionsAt ||
+                hasPendingSubCategoriesData([], apiShopSet) ||
+                idsToSync.length > 0;
+              if (needsApiSync) {
+                if (idsToSync.length > 0 && migResult.products.length > 0) {
+                  fetch('/api/shop/products', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ products: migResult.products }),
+                  }).catch(() => null);
+                }
+                fetch('/api/shop/settings', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ settings: migResult.settings }),
+                }).catch(() => null);
+              }
+
+              if (isFirebaseAuthed) {
+                const fsNeedsSettingsSync =
+                  !fsShopSet?.subCategoriesMigratedToCollectionsAt ||
+                  hasPendingSubCategoriesData([], fsShopSet) ||
+                  migResult.convertedNamesCount > 0 ||
+                  locallyRecoveredProductIds.length > 0;
+                const fsProdDocsMap = new Map<string, ShopProduct>();
+                if (fsProdsSnap && !fsProdsSnap.empty) {
+                  fsProdsSnap.docs.forEach((d) => {
+                    const p = deserializeFromFirestore(d.data()) as ShopProduct;
+                    if (p?.id) fsProdDocsMap.set(p.id, p);
+                  });
+                }
+                const fsProductIdsNeedingSync = new Set<string>(idsToSync);
+                migResult.products.forEach((mp) => {
+                  const fsP = fsProdDocsMap.get(mp.id);
+                  if (
+                    fsP &&
+                    ('subCategory' in fsP ||
+                      (mp.collectionName || '') !== (fsP.collectionName || ''))
+                  ) {
+                    fsProductIdsNeedingSync.add(mp.id);
+                  }
+                });
+
+                fsProductIdsNeedingSync.forEach((pid) => {
+                  const pObj = migResult.products.find((it) => it.id === pid);
+                  if (pObj) {
+                    setDoc(doc(db, 'shop_products', pid), sanitizeForFirestore(pObj)).catch(() => null);
+                  }
+                });
+                if (fsNeedsSettingsSync) {
+                  saveShopSettingsToFirestoreSafe(migResult.settings).catch(() => null);
+                }
+              }
+            }
+          } else {
+            if (isMounted && (prodMap.size > 0 || (dataProds && Array.isArray(dataProds.products)))) {
+              setShopProducts(resolvedProductsList);
+              try {
+                localStorage.setItem('sticky_shop_products', JSON.stringify(resolvedProductsList));
+              } catch (e) {}
+            }
+            if (chosenSettingsForCloud && isMounted) {
+              setShopSettings(chosenSettingsForCloud);
+              try {
+                localStorage.setItem('sticky_shop_settings', JSON.stringify(chosenSettingsForCloud));
+              } catch (e) {}
+            }
           }
         })());
 
@@ -3812,7 +4061,7 @@ export default function App() {
     } catch (e) {}
     if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
       try {
-        await setDoc(doc(db, 'shop_products', cleanProd.id), sanitizeForFirestore(cleanProd), { merge: true });
+        await setDoc(doc(db, 'shop_products', cleanProd.id), sanitizeForFirestore(cleanProd));
       } catch (e) {
         console.warn('Could not save shop_product to Firestore:', e);
       }
@@ -3884,6 +4133,40 @@ export default function App() {
     }
   };
 
+  const saveShopSettingsToFirestoreSafe = async (settingsPayload: ShopStoreSettings) => {
+    try {
+      await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(settingsPayload), { merge: true });
+      return;
+    } catch {
+      try {
+        const {
+          customSubCategories: _cs,
+          subCategoriesMigratedToCollectionsAt: _sm,
+          ...withoutMigrationKeys
+        } = settingsPayload;
+        await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(withoutMigrationKeys), { merge: true });
+        return;
+      } catch {
+        try {
+          const {
+            loyaltySettings: _l,
+            reviewSettings: _r,
+            googleAnalytics: _g,
+            inactiveCustomerReminderSettings: _ic,
+            birthdayEmailSettings: _be,
+            faqSettings: _fq,
+            customSubCategories: _cs,
+            subCategoriesMigratedToCollectionsAt: _sm,
+            ...coreSettings
+          } = settingsPayload;
+          await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(coreSettings), { merge: true });
+        } catch (innerErr) {
+          console.warn('Could not save shop_settings to Firestore:', innerErr);
+        }
+      }
+    }
+  };
+
   const handleSaveShopSettings = async (next: ShopStoreSettings) => {
     const withTs: ShopStoreSettings = stripUndefinedFields({
       ...DEFAULT_SHOP_SETTINGS,
@@ -3901,21 +4184,7 @@ export default function App() {
       });
     } catch (e) {}
     if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
-      try {
-        await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
-      } catch (e) {
-        try {
-          const {
-            loyaltySettings: _l,
-            reviewSettings: _r,
-            googleAnalytics: _g,
-            ...coreSettings
-          } = withTs;
-          await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(coreSettings), { merge: true });
-        } catch (innerErr) {
-          console.warn('Could not save shop_settings to Firestore:', innerErr);
-        }
-      }
+      await saveShopSettingsToFirestoreSafe(withTs);
     }
   };
 

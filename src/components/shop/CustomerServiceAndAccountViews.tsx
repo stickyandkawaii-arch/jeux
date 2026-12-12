@@ -120,7 +120,9 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   refunded: 'Remboursée',
 };
 
-const PageShell: React.FC<SharedNavProps & { children: React.ReactNode }> = ({
+const PageShell: React.FC<
+  SharedNavProps & { children: React.ReactNode; pageTitle?: string }
+> = ({
   currentUserEmail,
   isSubscriber,
   onSwitchToHome,
@@ -130,6 +132,7 @@ const PageShell: React.FC<SharedNavProps & { children: React.ReactNode }> = ({
   onSwitchToAdvent,
   onSwitchToContact,
   children,
+  pageTitle,
 }) => (
   <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
     <OfficialShopHeader
@@ -142,6 +145,35 @@ const PageShell: React.FC<SharedNavProps & { children: React.ReactNode }> = ({
       onOpenAdvent={onSwitchToAdvent}
       onOpenContact={onSwitchToContact}
     />
+    {/* SOUS-MENU ÉDITORIAL UNIFIÉ (NOM DE LA PAGE & BV) */}
+    <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
+          {pageTitle || 'Espace Client'}
+        </span>
+
+        <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof (window as any).__onOpenShopBV === 'function') {
+                (window as any).__onOpenShopBV();
+              } else if (typeof (window as any).__onOpenShop === 'function') {
+                (window as any).__onOpenShop('bv');
+              } else {
+                window.location.hash = '#bv';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+            title="Bureau Admin (BV)"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+            <span>Bureau Admin (BV)</span>
+          </button>
+        </div>
+      </div>
+    </div>
     <FestivePineGarland />
     <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-8 py-8">{children}</main>
     <Footer />
@@ -292,7 +324,7 @@ export const LegalPageView: React.FC<
   };
 
   return (
-    <PageShell {...nav}>
+    <PageShell {...nav} pageTitle="Informations Légales & CGV">
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
@@ -826,7 +858,7 @@ export const RetractionPageView: React.FC<
   };
 
   return (
-    <PageShell {...nav}>
+    <PageShell {...nav} pageTitle="Droit de Rétractation">
       <div className="max-w-2xl mx-auto space-y-5">
         <button
           type="button"
@@ -1270,7 +1302,7 @@ export const OrderTrackingView: React.FC<
   }, [orders, searchOrderNum, searchEmail, nav.currentUserEmail, hasSearched]);
 
   return (
-    <PageShell {...nav}>
+    <PageShell {...nav} pageTitle="Suivi de Commande">
       <div className="space-y-6">
         <button
           type="button"
@@ -1439,7 +1471,7 @@ export const NewsletterPageView: React.FC<
   };
 
   return (
-    <PageShell {...nav}>
+    <PageShell {...nav} pageTitle="La Newsletter de l’Atelier">
       <div className="relative max-w-xl mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
         <HollySprigCorner className="top-3 right-3 opacity-85" />
         <div className="space-y-1.5 pr-12">
@@ -2149,7 +2181,7 @@ export const CustomerAccountView: React.FC<
   };
 
   return (
-    <PageShell {...nav}>
+    <PageShell {...nav} pageTitle="Mon Espace Client">
       {!loggedEmail ? (
         <div className="relative max-w-md mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
           <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />

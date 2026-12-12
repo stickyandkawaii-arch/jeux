@@ -82,6 +82,7 @@ function buildDraftFromProduct(product: ShopProduct): ShopProduct {
     ...product,
     name: safeName,
     slug: product.slug || slugifyProductName(safeName),
+    collectionName: (product.collectionName || product.subCategory || '').trim(),
     shortDescription: product.shortDescription || '',
     description: product.description || '',
     imageUrl: product.imageUrl || '',
@@ -133,6 +134,15 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
   const [cropModalOpen, setCropModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>();
+    allProducts.forEach((p) => {
+      if (p.collectionName && p.collectionName.trim()) set.add(p.collectionName.trim());
+      if (p.subCategory && p.subCategory.trim()) set.add(p.subCategory.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [allProducts]);
 
   useEffect(() => {
     if (!product) {
@@ -381,6 +391,7 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
       newUntil: draft.isNew ? getProductNewUntilMs(draft) : undefined,
       shortDescription: (draft.shortDescription || '').trim(),
       collectionName: (draft.collectionName || '').trim() || undefined,
+      subCategory: undefined,
       sku: (draft.sku || '').trim() || undefined,
       compareAtPriceCents: draft.compareAtPriceCents,
       promotion: nextPromotion,
@@ -886,16 +897,23 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-xs font-bold">Collection</span>
-                    <input
-                      type="text"
+                    <span className="text-xs font-bold">
+                      Collection (boutique, promos, fil d’Ariane &amp; SEO)
+                    </span>
+                    <select
                       value={draft.collectionName || ''}
                       onChange={(e) =>
                         updateDraft((p) => ({ ...p, collectionName: e.target.value }))
                       }
-                      placeholder="Ex : Automne 2026"
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs"
-                    />
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs cursor-pointer"
+                    >
+                      <option value="">(Aucune collection)</option>
+                      {availableCategories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
                   </label>
 
                   <label className="block space-y-1 sm:col-span-2">

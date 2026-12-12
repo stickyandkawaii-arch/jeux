@@ -1,4 +1,5 @@
-import { ShopProduct } from '../types';
+import { ShopCollectionCategory, ShopProduct } from '../types';
+import { SHOP_CATEGORY_LABELS } from '../data/defaultShopSettings';
 import { stripHtmlToPlainText } from './htmlSanitizer';
 import { ResolvedProductPricing } from './shopPricingEngine';
 
@@ -54,6 +55,9 @@ function countOccurrences(haystack: string, needle: string): number {
 export function analyzeProductSeo(input: {
   name?: string;
   slug?: string;
+  category?: ShopCollectionCategory;
+  collectionName?: string;
+  subCategory?: string;
   shortDescription?: string;
   descriptionHtml?: string;
   description?: string;
@@ -291,6 +295,32 @@ export function analyzeProductSeo(input: {
     });
   }
 
+  // 5b. Fil d'Ariane Schema.org (Collection SEO)
+  const safeCollectionName = (input?.collectionName || input?.subCategory || '').trim();
+  const catLabel = input?.category
+    ? SHOP_CATEGORY_LABELS[input.category]?.shortLabel || input.category
+    : 'Boutique';
+  if (safeCollectionName) {
+    const hierarchy = ['Boutique', catLabel, safeCollectionName, safeName || 'Produit']
+      .filter(Boolean)
+      .join(' › ');
+    checks.push({
+      id: 'breadcrumb-subcat',
+      category: 'seo',
+      label: 'Fil d’Ariane & Collection SEO',
+      status: 'good',
+      detail: `Schema.org BreadcrumbList actif (${hierarchy}).`,
+    });
+  } else {
+    checks.push({
+      id: 'breadcrumb-subcat',
+      category: 'seo',
+      label: 'Fil d’Ariane & Collection SEO',
+      status: 'ok',
+      detail: 'Renseigne une collection pour enrichir le fil d’Ariane Schema.org et les mots-clés SEO.',
+    });
+  }
+
   // 6. Readability: description word count
   if (wordCount >= 120) {
     checks.push({
@@ -402,10 +432,13 @@ export function applyProductSeoMetadata(
   };
 
   const jsonLdId = 'sticky-product-jsonld';
+  const breadcrumbLdId = 'sticky-breadcrumb-jsonld';
   const existingLd = document.getElementById(jsonLdId);
+  const existingBreadcrumbLd = document.getElementById(breadcrumbLdId);
 
   if (!product) {
     if (existingLd) existingLd.remove();
+    if (existingBreadcrumbLd) existingBreadcrumbLd.remove();
     return;
   }
 
@@ -416,9 +449,28 @@ export function applyProductSeoMetadata(
     stripHtmlToPlainText(product.description).slice(0, 158)
   ).trim();
   const canonicalUrl = `https://stickyandkawaii.eu/#produit/${encodeURIComponent(product.slug || product.id)}`;
+  const categoryLabel = SHOP_CATEGORY_LABELS[product.category]?.label || product.category;
+  const collectionLabel = (product.collectionName || product.subCategory || '').trim();
+  const categoryHierarchy = [categoryLabel, collectionLabel].filter(Boolean);
 
   document.title = title;
   setMeta('meta[name="description"]', 'name', 'description', description);
+  const keywordParts = Array.from(
+    new Set(
+      [
+        product.seo?.primaryKeyword,
+        product.seo?.focusKeyword,
+        ...(product.seo?.secondaryKeywords || []),
+        collectionLabel,
+        categoryLabel,
+      ]
+        .map((s) => (s || '').trim())
+        .filter(Boolean)
+    )
+  );
+  if (keywordParts.length > 0) {
+    setMeta('meta[name="keywords"]', 'name', 'keywords', keywordParts.join(', '));
+  }
   setMeta('meta[property="og:title"]', 'property', 'og:title', title);
   setMeta('meta[property="og:description"]', 'property', 'og:description', description);
   setMeta('meta[property="og:type"]', 'property', 'og:type', 'product');
@@ -442,6 +494,7 @@ export function applyProductSeoMetadata(
     description,
     image: product.imageUrl ? [product.imageUrl] : [],
     sku: product.sku || product.id,
+    ...(categoryHierarchy.length > 0 ? { category: categoryHierarchy.join(' > ') } : {}),
     brand: {
       '@type': 'Brand',
       name: 'Sticky & Kawaii',
@@ -463,5 +516,43 @@ export function applyProductSeoMetadata(
   scriptEl.textContent = JSON.stringify(schemaObj);
   if (!existingLd) {
     document.head.appendChild(scriptEl);
+  }
+
+  // Schema.org BreadcrumbList (inclut la collection pour le référencement)
+  const breadcrumbItems: Array<{ name: string; item?: string }> = [
+    { name: 'Boutique', item: 'https://stickyandkawaii.eu/#boutique' },
+    {
+      name: categoryLabel,
+      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(product.category)}`,
+    },
+  ];
+  if (collectionLabel) {
+    breadcrumbItems.push({
+      name: collectionLabel,
+      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(collectionLabel)}`,
+    });
+  }
+  breadcrumbItems.push({
+    name: product.name,
+    item: canonicalUrl,
+  });
+
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbItems.map((entry, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: entry.name,
+      ...(entry.item ? { item: entry.item } : {}),
+    })),
+  };
+
+  const breadcrumbEl = existingBreadcrumbLd || document.createElement('script');
+  breadcrumbEl.id = breadcrumbLdId;
+  breadcrumbEl.setAttribute('type', 'application/ld+json');
+  breadcrumbEl.textContent = JSON.stringify(breadcrumbSchema);
+  if (!existingBreadcrumbLd) {
+    document.head.appendChild(breadcrumbEl);
   }
 }
