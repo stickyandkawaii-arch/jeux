@@ -73,6 +73,7 @@ export async function authenticateOrRegisterCheckoutAccount(params: {
   email: string;
   password: string;
   confirmPassword?: string;
+  birthDate?: string;
   customer?: Partial<ShopCustomerAddress>;
   onSaveCustomerProfile?: (profile: ShopCustomerProfile) => Promise<void> | void;
 }): Promise<{ uid: string; email: string }> {
@@ -110,6 +111,7 @@ export async function authenticateOrRegisterCheckoutAccount(params: {
           lastName,
           fullName,
           ...(params.customer?.phone ? { phone: params.customer.phone.trim() } : {}),
+          ...(params.birthDate && params.birthDate.trim() ? { birthDate: params.birthDate.trim() } : {}),
           ...(params.customer?.addressLine1
             ? {
                 shippingAddress: {
@@ -199,6 +201,8 @@ interface CheckoutAccountRequiredBoxProps {
   onChangePassword: (value: string) => void;
   confirmPassword: string;
   onChangeConfirmPassword: (value: string) => void;
+  birthDate?: string;
+  onChangeBirthDate?: (value: string) => void;
   disabled?: boolean;
   onGoogleSuccess?: (user: { uid: string; email: string; displayName?: string | null }) => void;
   reasonText?: string;
@@ -216,6 +220,8 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
   onChangePassword,
   confirmPassword,
   onChangeConfirmPassword,
+  birthDate = '',
+  onChangeBirthDate,
   disabled = false,
   onGoogleSuccess,
   reasonText,
@@ -259,8 +265,8 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
     return (
       <section className="relative overflow-hidden rounded-[22px] border-2 border-[#21463A]/40 bg-[#EEF6F3] shadow-2xs">
         {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
-        {isNoel && <HollySprigCorner className="top-1 right-1 opacity-70 scale-90 pointer-events-none" />}
-        <div className="p-4 sm:p-5 flex items-start gap-3.5">
+        {isNoel && <HollySprigCorner className="top-1 right-1 !w-8 !h-8 opacity-75 pointer-events-none" />}
+        <div className={`p-4 sm:p-5 flex items-start gap-3.5 ${isNoel ? 'pr-11 sm:pr-12' : ''}`}>
           <div className="w-10 h-10 rounded-2xl bg-[#21463A] text-white flex items-center justify-center shrink-0 shadow-xs">
             <CheckCircle2 className="w-5 h-5 text-[#FBE192]" />
           </div>
@@ -293,12 +299,12 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
       className="relative overflow-hidden rounded-[24px] border-2 border-[#21463A] bg-gradient-to-br from-[#F2F8F5] via-[#FFFFFF] to-[#FAF6EE] shadow-sm"
     >
       {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
-      {isNoel && <HollySprigCorner className="top-1 right-1 opacity-75 scale-90 pointer-events-none" />}
+      {isNoel && <HollySprigCorner className="top-1 right-1 !w-8 !h-8 opacity-75 pointer-events-none" />}
 
       <div className="p-5 sm:p-6 space-y-4">
 
       {/* Distinct Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#D4E0DC]">
+      <div className={`flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#D4E0DC] ${isNoel ? 'pr-10 sm:pr-12' : ''}`}>
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-2xl bg-[#21463A] text-[#FBE192] flex items-center justify-center shrink-0 shadow-xs">
             {effectiveMode === 'guest' ? <UserCheck className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
@@ -546,6 +552,24 @@ export const CheckoutAccountRequiredBox: React.FC<CheckoutAccountRequiredBoxProp
                 ))}
               </div>
             </div>
+          )}
+
+          {/* Optional birth date for birthday promo email */}
+          {effectiveMode === 'signup' && onChangeBirthDate && (
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-[#1E1B18]">
+                Date d’anniversaire{' '}
+                <span className="font-normal text-[#5C534A]">(facultatif · pour recevoir un code promo cadeau ce jour-là)</span>
+              </span>
+              <input
+                type="date"
+                disabled={disabled}
+                value={birthDate}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => onChangeBirthDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white border border-[#C6D6CF] focus:border-[#21463A] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60 tabular-nums"
+              />
+            </label>
           )}
 
           {/* Allow switching back to Guest mode */}

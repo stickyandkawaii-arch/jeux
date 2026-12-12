@@ -352,13 +352,10 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10 space-y-8">
         {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY — CHALET DE NOËL */}
-        <section className="relative bg-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
+        <section className="relative bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
           <ChaletAwningStrip />
-          <div className="-mt-1">
-            <FestivePineGarland />
-          </div>
-          <HollySprigCorner className="top-24 right-4 opacity-85" />
-          <div className="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-white">
+          <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-85" />
+          <div className="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2 flex-1 min-w-0 pr-12">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
                 <span>🎄</span>

@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Edit3,
   Upload,
+  Download,
+  Code2,
   RotateCcw,
   Plus,
   ArrowUp,
@@ -171,6 +173,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [uploadingAtelierImg, setUploadingAtelierImg] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const faqJsonFileRef = useRef<HTMLInputElement | null>(null);
+  const [showFaqPasteBox, setShowFaqPasteBox] = useState(false);
+  const [faqPastedJson, setFaqPastedJson] = useState('');
+  const [faqJsonNotice, setFaqJsonNotice] = useState<string | null>(null);
+  const [faqJsonError, setFaqJsonError] = useState<string | null>(null);
 
   // Admin inbox state
   const [inboxMessages, setInboxMessages] = useState<ContactMessage[]>([]);
@@ -219,7 +226,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       try {
         const q = query(
           collection(db, 'contact_messages'),
-          orderBy('createdAt', 'desc'),
           limit(100)
         );
         const snap = await getDocs(q);
@@ -491,8 +497,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   };
 
   const handleAddFaqItem = () => {
-    if (draft.faqItems.length >= 25) {
-      setEditorError('La FAQ est limitée à 25 questions maximum.');
+    if (draft.faqItems.length >= 60) {
+      setEditorError('La FAQ est limitée à 60 questions maximum.');
       return;
     }
     const newItem: ContactFaqItem = {
@@ -504,6 +510,136 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       ...prev,
       faqItems: [...prev.faqItems, newItem],
     }));
+  };
+
+  const handleExportFaqJson = () => {
+    const payload = {
+      _commentaire:
+        'Modèle JSON FAQ (page Me contacter · Sticky & Kawaii). Modifie les questions/réponses puis importe ce fichier.',
+      faqTitle: draft.faqTitle || DEFAULT_CONTACT_SETTINGS.faqTitle,
+      faqSubtitle: draft.faqSubtitle || DEFAULT_CONTACT_SETTINGS.faqSubtitle || '',
+      faqItems: draft.faqItems.map((it) => ({
+        question: it.question,
+        answer: it.answer,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sticky-kawaii-contact-faq.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setFaqJsonError(null);
+    setFaqJsonNotice('Fichier JSON FAQ téléchargé.');
+  };
+
+  const applyImportedFaqJson = (rawText: string) => {
+    setFaqJsonError(null);
+    setFaqJsonNotice(null);
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) {
+      setFaqJsonError('Le fichier ou texte JSON est vide.');
+      return;
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err: any) {
+      setFaqJsonError(`JSON invalide : ${err?.message || 'vérifie la syntaxe JSON.'}`);
+      return;
+    }
+
+    const extracted: ContactFaqItem[] = [];
+    const pushRawItem = (entry: any, idx: number) => {
+      if (!entry || typeof entry !== 'object') return;
+      const question = String(entry.question || entry.q || '').trim();
+      const answer = String(entry.answer || entry.reponse || entry.réponse || entry.a || '').trim();
+      if (!question || !answer) return;
+      extracted.push({
+        id: String(entry.id || `faq-imp-${Date.now()}-${idx + 1}`),
+        question,
+        answer,
+      });
+    };
+
+    let nextTitle = draft.faqTitle;
+    let nextSubtitle = draft.faqSubtitle;
+
+    if (Array.isArray(parsed)) {
+      const looksLikeCategories = parsed.some(
+        (entry) => entry && typeof entry === 'object' && (Array.isArray(entry.items) || Array.isArray(entry.questions))
+      );
+      if (looksLikeCategories) {
+        parsed.forEach((cat: any) => {
+          const list = Array.isArray(cat?.items) ? cat.items : Array.isArray(cat?.questions) ? cat.questions : [];
+          list.forEach((entry: any, i: number) => pushRawItem(entry, extracted.length + i));
+        });
+      } else {
+        parsed.forEach((entry: any, i: number) => pushRawItem(entry, i));
+      }
+    } else if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.faqTitle === 'string' && parsed.faqTitle.trim()) {
+        nextTitle = parsed.faqTitle.trim();
+      } else if (typeof parsed.title === 'string' && parsed.title.trim()) {
+        nextTitle = parsed.title.trim();
+      }
+      if (typeof parsed.faqSubtitle === 'string') {
+        nextSubtitle = parsed.faqSubtitle.trim();
+      } else if (typeof parsed.subtitle === 'string') {
+        nextSubtitle = parsed.subtitle.trim();
+      }
+
+      if (Array.isArray(parsed.faqItems)) {
+        parsed.faqItems.forEach((entry: any, i: number) => pushRawItem(entry, i));
+      } else if (Array.isArray(parsed.items)) {
+        parsed.items.forEach((entry: any, i: number) => pushRawItem(entry, i));
+      } else if (Array.isArray(parsed.questions)) {
+        parsed.questions.forEach((entry: any, i: number) => pushRawItem(entry, i));
+      } else if (Array.isArray(parsed.categories)) {
+        parsed.categories.forEach((cat: any) => {
+          const list = Array.isArray(cat?.items) ? cat.items : Array.isArray(cat?.questions) ? cat.questions : [];
+          list.forEach((entry: any, i: number) => pushRawItem(entry, extracted.length + i));
+        });
+      }
+    }
+
+    if (extracted.length === 0) {
+      setFaqJsonError(
+        'Aucune question valide trouvée. Chaque entrée doit contenir "question" et "answer" (ou "reponse").'
+      );
+      return;
+    }
+
+    const limited = extracted.slice(0, 60);
+    setDraft((prev) => ({
+      ...prev,
+      faqTitle: nextTitle,
+      faqSubtitle: nextSubtitle,
+      faqItems: limited,
+    }));
+    setFaqJsonNotice(
+      `${limited.length} question${limited.length > 1 ? 's' : ''} importée${limited.length > 1 ? 's' : ''} — pense à cliquer sur « Enregistrer » pour sauvegarder.`
+    );
+    setShowFaqPasteBox(false);
+    setFaqPastedJson('');
+  };
+
+  const handleImportFaqJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      applyImportedFaqJson(text);
+    } catch {
+      setFaqJsonError('Impossible de lire ce fichier JSON.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleUpdateFaqItem = (index: number, field: 'question' | 'answer', value: string) => {
@@ -1103,7 +1239,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   <h2 className="font-editorial text-lg font-bold text-[#1E1B18]">
                     4. Questions fréquentes (FAQ)
                   </h2>
-                  <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#5C534A] cursor-pointer">
                       <input
                         type="checkbox"
@@ -1117,6 +1253,40 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     </label>
                     <button
                       type="button"
+                      onClick={handleExportFaqJson}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#21463A] hover:bg-[#17332A] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Exporter JSON</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => faqJsonFileRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#B82E3D] hover:bg-[#992230] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Importer JSON</span>
+                    </button>
+                    <input
+                      ref={faqJsonFileRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportFaqJsonFile}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowFaqPasteBox((v) => !v);
+                        setFaqJsonError(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                      <span>{showFaqPasteBox ? 'Fermer JSON' : 'Coller JSON'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleAddFaqItem}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
                     >
@@ -1125,6 +1295,53 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {faqJsonError && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
+                    {faqJsonError}
+                  </div>
+                )}
+
+                {faqJsonNotice && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A]">
+                    {faqJsonNotice}
+                  </div>
+                )}
+
+                {showFaqPasteBox && (
+                  <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3.5 space-y-2.5">
+                    <label className="block text-xs font-semibold text-[#21463A]">
+                      Colle ton JSON FAQ (format exporté ou liste de questions/réponses) :
+                    </label>
+                    <textarea
+                      rows={6}
+                      value={faqPastedJson}
+                      onChange={(e) => setFaqPastedJson(e.target.value)}
+                      placeholder='{"faqTitle":"Questions fréquentes","faqItems":[{"question":"...","answer":"..."}]}'
+                      className="w-full p-2.5 rounded-lg border border-[#D6CEC2] bg-white font-mono text-xs text-[#1E1B18] focus:outline-none focus:border-[#21463A] select-text"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFaqPasteBox(false);
+                          setFaqPastedJson('');
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!faqPastedJson.trim()}
+                        onClick={() => applyImportedFaqJson(faqPastedJson)}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17332A] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Charger ce JSON
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">

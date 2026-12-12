@@ -40,7 +40,10 @@ import {
   getEffectiveProductStock,
 } from '../../data/defaultShopSettings';
 import {
+  doesFlashSaleTargetProduct,
+  findUpcomingFlashSaleForProduct,
   getEffectiveProductWeightGrams,
+  getFlashSaleStatus,
   isProductNewActive,
   resolveProductCardPricing,
   resolveProductPricing,
@@ -58,6 +61,12 @@ import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
 import { ProductQuickEditModal } from './ProductQuickEditModal';
 import {
+  AnimatedCountdownBoxes,
+  FlashSaleHeroBanner,
+  ProductCardFlashNotice,
+  UpcomingFlashSaleAlertBox,
+} from './FlashSaleCountdown';
+import {
   CandyCaneRibbonTrim,
   ChaletAwningStrip,
   FestivePineGarland,
@@ -69,6 +78,7 @@ export type ShopCatalogFilter = 'all' | ShopCollectionCategory | string;
 interface ShopCatalogViewProps {
   products: ShopProduct[];
   flashSales?: ShopFlashSale[];
+  customCategories?: string[];
   orders?: ShopOrder[];
   wishlist?: ShopWishlistItem[];
   currentUserEmail?: string;
@@ -128,6 +138,7 @@ function getChristmasDeliveryNotice(nowMs: number): { isAfterDeadline: boolean; 
 export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   products,
   flashSales = [],
+  customCategories = [],
   orders = [],
   wishlist = [],
   currentUserEmail = '',
@@ -151,12 +162,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'name'>('newest');
   const [onlyInStock, setOnlyInStock] = useState(false);
+  const [activeFlashFilterSaleId, setActiveFlashFilterSaleId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PRODUCTS_PER_PAGE = 16;
   const [addedFlashId, setAddedFlashId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [catDropdownOpen, setCatDropdownOpen] = useState(false);
   const catDropdownRef = useRef<HTMLDivElement | null>(null);
+  const catalogGridRef = useRef<HTMLDivElement | null>(null);
   const reviewsSectionRef = useRef<HTMLElement | null>(null);
   const [cropProductTarget, setCropProductTarget] = useState<ShopProduct | null>(null);
   const [draftConfirmProduct, setDraftConfirmProduct] = useState<ShopProduct | null>(null);
@@ -218,11 +231,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const [detailGalleryIndex, setDetailGalleryIndex] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
 
-  // Live tick for flash sale countdowns & Christmas cutoff transition at 00:00 Paris time
+  // Live 1-second tick for both active AND upcoming flash sale countdowns
   useEffect(() => {
-    const hasActiveFlash = flashSales.some((fs) => fs.status !== 'cancelled' && fs.endAt > Date.now());
-    if (!hasActiveFlash && !isNoelTheme) return;
-    const intervalMs = hasActiveFlash ? 1000 : 60_000;
+    const hasLiveOrUpcomingFlash = flashSales.some((fs) => {
+      const st = getFlashSaleStatus(fs, Date.now());
+      return st === 'active' || st === 'upcoming';
+    });
+    if (!hasLiveOrUpcomingFlash && !isNoelTheme) return;
+    const intervalMs = hasLiveOrUpcomingFlash ? 1000 : 60_000;
     const timer = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(timer);
   }, [flashSales, isNoelTheme]);
@@ -265,10 +281,17 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     [products]
   );
 
+  const activeFlashFilterSale = useMemo(
+    () => (activeFlashFilterSaleId ? flashSales.find((fs) => fs.id === activeFlashFilterSaleId) || null : null),
+    [activeFlashFilterSaleId, flashSales]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = visibleCatalogProducts.filter((p) => {
-      if (activeFilter !== 'all') {
+      if (activeFlashFilterSale) {
+        if (!doesFlashSaleTargetProduct(p, activeFlashFilterSale)) return false;
+      } else if (activeFilter !== 'all') {
         const matchesBaseCat = p.category === activeFilter;
         const matchesCustomCat =
           Boolean(p.collectionName) &&
@@ -294,12 +317,12 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
     });
     return sorted;
-  }, [visibleCatalogProducts, activeFilter, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
+  }, [visibleCatalogProducts, activeFilter, activeFlashFilterSale, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
 
-  // Reset pagination to page 1 whenever category filter, search, or sort changes
+  // Reset pagination to page 1 whenever category filter, flash sale filter, search, or sort changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFilter, onlyInStock, searchQuery, sortBy]);
+  }, [activeFilter, activeFlashFilterSaleId, onlyInStock, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -403,6 +426,11 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     const activeImg = rawGallery[safeIdx] || null;
     const categoryMeta = SHOP_CATEGORY_LABELS[selectedProduct.category];
     const flashCountdown = pricing.flashSaleEndAt ? formatCountdown(pricing.flashSaleEndAt, nowMs) : null;
+    const upcomingDetailFlash =
+      !pricing.hasPromo && !pricing.isNewActive
+        ? findUpcomingFlashSaleForProduct(selectedProduct, flashSales, nowMs, activeVariant) ||
+          findUpcomingFlashSaleForProduct(selectedProduct, flashSales, nowMs)
+        : undefined;
 
     const currentCollectionKey = (selectedProduct.collectionName || '').trim().toLowerCase();
     const sameCollectionAndCategory = currentCollectionKey
@@ -572,7 +600,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
 
           {/* Right: Purchase & Rich Details */}
           <div className="md:col-span-7 lg:col-span-8 space-y-4">
-            <div className="space-y-2.5">
+            <div className={`space-y-2.5 ${isNoelTheme ? 'pr-10 sm:pr-12' : ''}`}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C534A] font-semibold">
                 <span className="text-[#C83E4D]">{categoryMeta.label}</span>
                 {selectedProduct.collectionName && (
@@ -698,17 +726,41 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               )}
             </div>
 
-            {/* Flash Sale Countdown Banner */}
-            {pricing.promoSource === 'flash_sale' && flashCountdown && (
-              <div className="p-3 rounded-xl bg-[#FFF3F4] border border-[#F5C2C7] flex flex-wrap items-center justify-between gap-2 text-xs text-[#9E2434]">
-                <span className="font-bold inline-flex items-center gap-1.5">
-                  <Flame className="w-4 h-4 text-[#C83E4D]" />
-                  <span>{pricing.promoLabel || 'Vente flash en cours'}</span>
-                </span>
-                <span className="font-postal-mono font-bold inline-flex items-center gap-1 tabular-nums">
-                  <Clock className="w-3.5 h-3.5" /> Fin dans {flashCountdown}
-                </span>
+            {/* Active Flash Sale Live Animated Countdown Banner */}
+            {pricing.promoSource === 'flash_sale' && pricing.flashSaleEndAt && flashCountdown && (
+              <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-[#FFF3F4] via-[#FFF8F8] to-[#FFF4EC] border-2 border-[#F2B5BC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 text-xs text-[#9E2434] shadow-2xs">
+                <div className="space-y-0.5">
+                  <span className="font-black inline-flex items-center gap-1.5 text-[13px] sm:text-sm text-[#A91F2E]">
+                    <Flame className="w-4 h-4 text-[#C83E4D] animate-flash-flame shrink-0" />
+                    <span>{pricing.promoLabel || 'Vente flash en cours'}</span>
+                  </span>
+                  <p className="text-[11px] font-medium text-[#7B2834]">
+                    Offre à durée limitée · Se termine dans :
+                  </p>
+                </div>
+                <div className="w-full sm:w-auto flex justify-center sm:justify-end">
+                  <AnimatedCountdownBoxes
+                    targetMs={pricing.flashSaleEndAt}
+                    nowMs={nowMs}
+                    variant="detail"
+                    tone="active"
+                  />
+                </div>
               </div>
+            )}
+
+            {/* Upcoming Flash Sale Countdown & Email Alert Signup */}
+            {upcomingDetailFlash && (
+              <UpcomingFlashSaleAlertBox
+                sale={upcomingDetailFlash}
+                productId={selectedProduct.id}
+                productName={selectedProduct.name}
+                productSlug={selectedProduct.slug || selectedProduct.id}
+                normalPriceCents={pricing.normalPriceCents}
+                currency={currency}
+                nowMs={nowMs}
+                defaultEmail={currentUserEmail}
+              />
             )}
 
             {/* Price & Availability Box */}
@@ -782,6 +834,11 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                       return (
                         <option key={v.id} value={v.id}>
                           {v.label} — {formatPriceCents(vPricing.finalPriceCents, currency)}
+                          {!vOut && vPricing.hasPromo
+                            ? ` (${vPricing.promoSource === 'flash_sale' ? 'FLASH' : 'PROMO'}${
+                                vPricing.discountPercent ? ` −${vPricing.discountPercent}%` : ''
+                              })`
+                            : ''}
                           {vOut ? ' (Épuisé)' : ''}
                         </option>
                       );
@@ -800,6 +857,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                       flashSales,
                       nowMs,
                     });
+                    const hasVariantPromo = !vOut && !vPricing.isNewActive && vPricing.hasPromo;
                     return (
                       <button
                         key={v.id}
@@ -809,18 +867,31 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                           setDetailQty(1);
                           setDetailGalleryIndex(0);
                         }}
-                        className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
                           isSelected
                             ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
                             : vOut
                             ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                            : hasVariantPromo
+                            ? 'bg-[#FFF5F6] text-[#9E2433] border-[#E8B2BA] hover:border-[#B82E3D]'
                             : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
                         }`}
                       >
                         <span>{v.label}</span>
-                        <span className="ml-1.5 opacity-85 tabular-nums">
+                        <span className="opacity-90 tabular-nums">
                           ({formatPriceCents(vPricing.finalPriceCents, currency)})
                         </span>
+                        {hasVariantPromo && vPricing.discountPercent && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                              isSelected
+                                ? 'bg-[#C83E4D] text-white'
+                                : 'bg-[#B82E3D] text-white'
+                            }`}
+                          >
+                            −{vPricing.discountPercent}%
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1409,12 +1480,70 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       ? knownBaseCategory.description
       : `Découvre toutes les créations de la catégorie « ${activeFilter} ».`;
 
-  const activeFlashBanner = flashSales.find(
-    (fs) => fs.status !== 'cancelled' && nowMs >= fs.startAt && nowMs <= fs.endAt
-  );
-  const bannerCountdown = activeFlashBanner ? formatCountdown(activeFlashBanner.endAt, nowMs) : null;
+  const activeFlashBanners = flashSales
+    .filter((fs) => getFlashSaleStatus(fs, nowMs) === 'active')
+    .sort((a, b) => a.endAt - b.endAt);
+  const upcomingFlashBanners = flashSales
+    .filter((fs) => getFlashSaleStatus(fs, nowMs) === 'upcoming')
+    .sort((a, b) => a.startAt - b.startAt);
+  const heroFlashBanners: Array<{ sale: ShopFlashSale; mode: 'active' | 'upcoming' }> = [
+    ...activeFlashBanners.map((sale) => ({ sale, mode: 'active' as const })),
+    ...upcomingFlashBanners.slice(0, activeFlashBanners.length > 0 ? 1 : 2).map((sale) => ({
+      sale,
+      mode: 'upcoming' as const,
+    })),
+  ];
+
+  const scrollToCatalogGrid = () => {
+    window.setTimeout(() => {
+      catalogGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleFlashBannerClick = (sale: ShopFlashSale) => {
+    const targetedProducts = visibleCatalogProducts.filter((p) =>
+      doesFlashSaleTargetProduct(p, sale)
+    );
+    if (sale.targetType === 'products' && targetedProducts.length === 1) {
+      onSelectProduct(targetedProducts[0]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const baseCats = Array.isArray(sale.categories) ? sale.categories : [];
+    const custCats = Array.isArray(sale.customCategories) ? sale.customCategories : [];
+    if (sale.targetType === 'categories') {
+      if (baseCats.length === 1 && custCats.length === 0) {
+        setActiveFlashFilterSaleId(null);
+        setSearchQuery('');
+        onChangeFilter(baseCats[0]);
+        scrollToCatalogGrid();
+        return;
+      }
+      if (custCats.length === 1 && baseCats.length === 0) {
+        setActiveFlashFilterSaleId(null);
+        setSearchQuery('');
+        onChangeFilter(custCats[0]);
+        scrollToCatalogGrid();
+        return;
+      }
+    }
+
+    // Multiple products or multiple categories -> filter grid cleanly to this flash sale's selection
+    setSearchQuery('');
+    setOnlyInStock(false);
+    setActiveFlashFilterSaleId(sale.id);
+    onChangeFilter('all');
+    scrollToCatalogGrid();
+  };
 
   const customCategoryCounts = new Map<string, number>();
+  (customCategories || []).forEach((cat) => {
+    const clean = (cat || '').trim();
+    if (clean && !customCategoryCounts.has(clean)) {
+      customCategoryCounts.set(clean, 0);
+    }
+  });
   visibleCatalogProducts.forEach((p) => {
     const customName = (p.collectionName || '').trim();
     if (!customName) return;
@@ -1474,16 +1603,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           )}
         </div>
 
-        {/* Holly sprigs tucked cleanly in top corners without overlapping text */}
+        {/* Holly sprig tucked cleanly in top-right corner without overlapping text */}
         {isWinterTheme && (
-          <>
-            <HollySprigCorner className="hidden sm:block top-[88px] left-3 opacity-90 -scale-x-100" />
-            <HollySprigCorner className="top-[74px] sm:top-[88px] right-2.5 sm:right-3 opacity-90" />
-          </>
+          <HollySprigCorner className="top-[70px] sm:top-[80px] right-2.5 sm:right-3 !w-8 !h-8 sm:!w-9 sm:!h-9 opacity-90" />
         )}
 
-        <div className="relative px-4 sm:px-10 pt-2 sm:pt-3 pb-4 sm:pb-5 space-y-3.5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pr-8 sm:pr-10 lg:pr-12">
+        <div className="relative px-4 sm:px-7 pt-2 sm:pt-3 pb-4 sm:pb-5 space-y-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pr-10 sm:pr-12">
             <div className="space-y-1 flex-1 min-w-0">
               <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
                 {isNoelTheme ? (
@@ -1492,7 +1618,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     <span className="mx-1.5 text-[#C99A3B]" aria-hidden="true">·</span>
                     <span className="text-[#21463A]">Sticky &amp; Kawaii</span>
                     <span className="hidden sm:inline text-[#6E655C] font-normal">
-                      {' '}· Idées cadeaux &amp; créations féeriques
+                      {' '}· Idées cadeaux
                     </span>
                   </>
                 ) : (
@@ -1503,71 +1629,63 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   </>
                 )}
               </p>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight [text-wrap:balance]">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight">
                 {heroTitle}
               </h1>
               <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">{heroDescription}</p>
             </div>
 
-            {(onOpenGiftCard || (isAdmin && onOpenBV)) && (
+            {onOpenGiftCard && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {onOpenGiftCard && (
-                  <button
-                    type="button"
-                    onClick={onOpenGiftCard}
-                    className={`px-4 py-2.5 text-white text-xs sm:text-[13px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-all shadow-sm hover:shadow whitespace-nowrap border ${
-                      isNoelTheme
-                        ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/80'
-                        : siteTheme === 'hiver'
-                          ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] hover:from-[#174C75] hover:to-[#113958] border-[#9CC5E3]/70'
-                          : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] hover:from-[#5D368C] hover:to-[#48276E] border-[#C9AEE6]/70'
-                    }`}
-                    title="Offrir une carte cadeau Sticky & Kawaii (10 €, 15 €, 20 €, 30 € ou 50 €)"
-                  >
-                    <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
-                    <span>Commander une carte cadeau</span>
-                  </button>
-                )}
-
-                {isAdmin && onOpenBV && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onOpenBV('import')}
-                      className="hidden sm:inline-flex px-3.5 py-2.5 bg-white hover:bg-[#EEF6F3] border border-[#C99A3B]/50 text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer items-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
-                      <span>Importer SumUp</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenBV('products')}
-                      className="hidden sm:inline-flex px-3.5 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/45 text-xs font-semibold rounded-xl cursor-pointer items-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#F3D27A]" />
-                      <span>Gérer les produits</span>
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={onOpenGiftCard}
+                  className={`px-4 py-2.5 text-white text-xs sm:text-[13px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-all shadow-sm hover:shadow whitespace-nowrap border ${
+                    isNoelTheme
+                      ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/80'
+                      : siteTheme === 'hiver'
+                        ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] hover:from-[#174C75] hover:to-[#113958] border-[#9CC5E3]/70'
+                        : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] hover:from-[#5D368C] hover:to-[#48276E] border-[#C9AEE6]/70'
+                  }`}
+                  title="Offrir une carte cadeau Sticky & Kawaii (10 €, 15 €, 20 €, 30 € ou 50 €)"
+                >
+                  <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
+                  <span>Commander une carte cadeau</span>
+                </button>
               </div>
             )}
           </div>
 
-          {activeFlashBanner && bannerCountdown && (
-            <div className="p-3 rounded-xl bg-gradient-to-r from-[#B82E3D] via-[#A32433] to-[#871B28] text-white border border-[#C99A3B]/50 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
-              <span className="font-bold inline-flex items-center gap-2">
-                <Flame className="w-4 h-4 shrink-0 text-[#F3D27A]" />
-                <span>
-                  Vente Flash : {activeFlashBanner.name} (−
-                  {activeFlashBanner.discountType === 'percent'
-                    ? `${activeFlashBanner.discountValue}%`
-                    : formatPriceCents(activeFlashBanner.discountValue, currency)}
-                  )
-                </span>
-              </span>
-              <span className="font-postal-mono font-bold bg-white/15 px-2.5 py-1 rounded-lg tabular-nums">
-                Termine dans {bannerCountdown}
-              </span>
+          {heroFlashBanners.length > 0 && (
+            <div className="space-y-2">
+              {heroFlashBanners.map(({ sale, mode }) => {
+                const targetedCount = visibleCatalogProducts.filter((p) =>
+                  doesFlashSaleTargetProduct(p, sale)
+                ).length;
+                const ctaLabel =
+                  mode === 'upcoming'
+                    ? targetedCount === 1
+                      ? 'Voir le produit & m’alerter'
+                      : `Voir les ${targetedCount} produit${targetedCount > 1 ? 's' : ''} & m’alerter`
+                    : sale.targetType === 'products' && targetedCount === 1
+                    ? 'Voir le produit'
+                    : sale.targetType === 'categories' &&
+                      (sale.categories?.length || 0) + (sale.customCategories?.length || 0) === 1
+                    ? 'Voir la catégorie'
+                    : `Voir la sélection (${targetedCount})`;
+
+                return (
+                  <FlashSaleHeroBanner
+                    key={sale.id}
+                    sale={sale}
+                    mode={mode}
+                    nowMs={nowMs}
+                    currency={currency}
+                    ctaLabel={ctaLabel}
+                    onClick={handleFlashBannerClick}
+                  />
+                );
+              })}
             </div>
           )}
 
@@ -1618,6 +1736,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                           role="option"
                           aria-selected={isSelected}
                           onClick={() => {
+                            setActiveFlashFilterSaleId(null);
                             onChangeFilter(opt.id);
                             setCatDropdownOpen(false);
                           }}
@@ -1684,9 +1803,37 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         </div>
       </section>
 
+      {/* Active Flash Sale Filter Banner Chip */}
+      {activeFlashFilterSale && (
+        <div
+          ref={catalogGridRef}
+          className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-[#FFF3F4] border border-[#F5C2C7] text-[11.5px] sm:text-xs text-[#9E2434]"
+        >
+          <span className="font-bold inline-flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <Flame className="w-4 h-4 text-[#C62839] animate-flash-flame shrink-0" />
+            <span className="truncate">
+              <span className="hidden sm:inline">Sélection Vente Flash : </span>
+              <strong>{activeFlashFilterSale.name}</strong> ({filteredProducts.length})
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveFlashFilterSaleId(null)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#E5B8BE] text-[#9E2434] font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span className="sm:hidden">Tout voir</span>
+            <span className="hidden sm:inline">Afficher tout le catalogue</span>
+          </button>
+        </div>
+      )}
+
       {/* Product Grid: Always 4 columns on desktop (2 mobile, 3 tablet, 4 desktop), uniform height */}
       {visibleCatalogProducts.length === 0 ? (
-        <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-8 sm:p-12 text-center space-y-4">
+        <section
+          ref={activeFlashFilterSale ? undefined : catalogGridRef}
+          className="bg-white border border-[#E5DDD0] rounded-[24px] p-8 sm:p-12 text-center space-y-4"
+        >
           <div className="w-12 h-12 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center mx-auto">
             <Package className="w-6 h-6" />
           </div>
@@ -1700,7 +1847,10 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           </p>
         </section>
       ) : filteredProducts.length === 0 ? (
-        <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-8 text-center space-y-3">
+        <section
+          ref={activeFlashFilterSale ? undefined : catalogGridRef}
+          className="bg-white border border-[#E5DDD0] rounded-[24px] p-8 text-center space-y-3"
+        >
           <p className="font-editorial text-lg font-bold text-[#1E1B18]">
             Aucun article ne correspond à ta recherche
           </p>
@@ -1709,6 +1859,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             onClick={() => {
               setSearchQuery('');
               setOnlyInStock(false);
+              setActiveFlashFilterSaleId(null);
               onChangeFilter('all');
             }}
             className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
@@ -1717,21 +1868,26 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           </button>
         </section>
       ) : (
-        <div className="space-y-6">
-          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4 lg:gap-5">
+        <div ref={activeFlashFilterSale ? undefined : catalogGridRef} className="space-y-6">
+          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
             {paginatedProducts.map((product) => {
               const totalStock = getEffectiveProductStock(product);
-            const isOut = totalStock <= 0;
-            const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
-              flashSales,
-              nowMs,
-            });
-            const cardCountdown = pricing.flashSaleEndAt
-              ? formatCountdown(pricing.flashSaleEndAt, nowMs)
-              : null;
+              const isOut = totalStock <= 0;
+              const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
+                flashSales,
+                nowMs,
+              });
+              const activeCardFlash =
+                pricing.promoSource === 'flash_sale' && pricing.flashSale
+                  ? pricing.flashSale
+                  : undefined;
+              const upcomingCardFlash =
+                !pricing.hasPromo && !pricing.isNewActive
+                  ? findUpcomingFlashSaleForProduct(product, flashSales, nowMs)
+                  : undefined;
 
-            const hasDenominations =
-              Array.isArray(product.variants) && product.variants.length > 0;
+              const hasDenominations =
+                Array.isArray(product.variants) && product.variants.length > 0;
 
             return (
               <article
@@ -1740,7 +1896,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   onSelectProduct(product);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`group relative overflow-hidden bg-white rounded-[22px] flex flex-col h-full shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer ${
+                className={`group relative overflow-hidden bg-white rounded-[18px] sm:rounded-[22px] flex flex-col h-full shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer ${
                   isNoelTheme
                     ? 'border-2 border-[#EAC8CB] hover:border-[#C62839]'
                     : 'border border-[#E5DDD0] hover:border-[#21463A]/60'
@@ -1750,12 +1906,12 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 <CandyCaneRibbonTrim className="shrink-0" />
 
                 {isNoelTheme && (
-                  <HollySprigCorner className="top-1 right-1 !w-9 !h-9 z-10" />
+                  <HollySprigCorner className="top-1 right-1 !w-7 !h-7 sm:!w-9 sm:!h-9 z-10" />
                 )}
 
-                <div className="p-3 sm:p-3.5 flex flex-col flex-1">
+                <div className="p-2 sm:p-3.5 flex flex-col flex-1">
                 {/* Compact Square Thumbnail + Graphic Overlay Banners */}
-                <div className="group/img relative mb-3 aspect-square w-full rounded-xl overflow-hidden bg-[#FAF6F4] border border-[#F0E5E2]">
+                <div className="group/img relative mb-2 sm:mb-3 aspect-square w-full rounded-xl overflow-hidden bg-[#FAF6F4] border border-[#F0E5E2]">
                   {product.imageUrl ? (
                     <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                       <img
@@ -1777,14 +1933,16 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   )}
 
                   {pricing.isNewActive && (
-                    <div className="absolute top-2 left-2 bg-[#21463A] text-[#FBE192] border border-[#C99A3B]/50 px-2.5 py-0.5 rounded-md text-[11px] font-black tracking-wider uppercase shadow-sm">
+                    <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-[#21463A] text-[#FBE192] border border-[#C99A3B]/50 px-1.5 sm:px-2.5 py-0.5 rounded-md text-[9.5px] sm:text-[11px] font-black tracking-wider uppercase shadow-sm">
                       ✨ NOUVEAUTÉ
                     </div>
                   )}
 
                   {!pricing.isNewActive && pricing.hasPromo && (
-                    <div className="absolute top-2 left-2 bg-[#B82E3D] text-white px-2.5 py-0.5 rounded-md text-[11px] font-black tracking-wider uppercase shadow-sm inline-flex items-center gap-1">
-                      {pricing.promoSource === 'flash_sale' && <Flame className="w-3 h-3 text-[#F3D27A]" />}
+                    <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-[#B82E3D] text-white px-1.5 sm:px-2.5 py-0.5 rounded-md text-[9.5px] sm:text-[11px] font-black tracking-wider uppercase shadow-sm inline-flex items-center gap-0.5 sm:gap-1">
+                      {pricing.promoSource === 'flash_sale' && (
+                        <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#F3D27A] animate-flash-flame shrink-0" />
+                      )}
                       <span>
                         {pricing.promoSource === 'flash_sale' ? 'FLASH' : 'PROMO'}
                         {pricing.discountPercent ? ` −${pricing.discountPercent}%` : ''}
@@ -1792,8 +1950,21 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     </div>
                   )}
 
+                  {!pricing.isNewActive && !pricing.hasPromo && upcomingCardFlash && (
+                    <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-[#21463A] text-[#FBE192] border border-[#C99A3B]/60 px-1.5 sm:px-2.5 py-0.5 rounded-md text-[9px] sm:text-[10.5px] font-black tracking-wide uppercase shadow-sm inline-flex items-center gap-0.5 sm:gap-1 max-w-[calc(100%-12px)]">
+                      <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                      <span className="truncate">
+                        <span className="hidden sm:inline">PROMO </span>
+                        {upcomingCardFlash.discountType === 'percent'
+                          ? `−${upcomingCardFlash.discountValue}%`
+                          : `−${formatPriceCents(upcomingCardFlash.discountValue, currency)}`}{' '}
+                        BIENTÔT
+                      </span>
+                    </div>
+                  )}
+
                   {isOut && (
-                    <div className="absolute top-2 right-2 bg-[#1E1B18]/85 text-white px-2.5 py-0.5 rounded-md text-[11px] font-bold">
+                    <div className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 bg-[#1E1B18]/85 text-white px-1.5 sm:px-2.5 py-0.5 rounded-md text-[9.5px] sm:text-[11px] font-bold">
                       Épuisé
                     </div>
                   )}
@@ -1848,21 +2019,16 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     </div>
                   )}
 
-                  {cardCountdown && !pricing.isNewActive && (
-                    <div className="absolute inset-x-0 bottom-0 bg-[#1E1B18]/80 text-white text-[11px] font-postal-mono font-bold px-2 py-1 text-center tabular-nums">
-                      Fin : {cardCountdown}
-                    </div>
-                  )}
                 </div>
 
-                {/* Card Body (Uniform Flex Grow — +1 to 2px larger typography) */}
+                {/* Card Body (Uniform Flex Grow — crisp mobile proportions) */}
                 <div className="flex-1 flex flex-col">
-                  <p className="text-xs font-semibold text-[#7D746A] truncate mb-1">
+                  <p className="text-[10.5px] sm:text-xs font-semibold text-[#7D746A] truncate mb-0.5 sm:mb-1">
                     {SHOP_CATEGORY_LABELS[product.category]?.shortLabel || product.category}
                     {product.collectionName ? ` · ${product.collectionName}` : ''}
                   </p>
 
-                  <h2 className="font-editorial text-base sm:text-[17px] font-bold text-[#21463A] group-hover:text-[#B82E3D] transition-colors leading-snug line-clamp-2 min-h-[2.6rem]">
+                  <h2 className="font-editorial text-[13.5px] sm:text-[17px] font-bold text-[#21463A] group-hover:text-[#B82E3D] transition-colors leading-snug line-clamp-2 min-h-[2.3rem] sm:min-h-[2.6rem]">
                     {product.name}
                   </h2>
 
@@ -1872,8 +2038,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     const cardAvg =
                       Math.round((cardRevs.reduce((s, r) => s + (r.rating || 5), 0) / cardRevs.length) * 10) / 10;
                     return (
-                      <div className="mt-1 flex items-center gap-1 text-[11px] font-bold text-[#1E1B18]">
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <div className="mt-1 flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold text-[#1E1B18]">
+                        <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-400 text-amber-400" />
                         <span>{cardAvg.toFixed(1).replace('.', ',')}</span>
                         <span className="font-normal text-[#7D746A]">({cardRevs.length})</span>
                       </div>
@@ -1881,27 +2047,67 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   })()}
                 </div>
 
-                {/* Card Footer (Aligned at bottom across all cards — price size preserved as-is) */}
-                <div className="pt-2.5 mt-2.5 border-t border-[#E5DDD0]/80 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
-                      <span className="font-editorial text-sm sm:text-base font-bold text-[#1D3B31]">
+                {/* Card Footer (Aligned at bottom across all cards — clean mobile flash sale rhythm) */}
+                <div className="pt-2 sm:pt-2.5 mt-2 sm:mt-2.5 border-t border-[#E5DDD0]/80 space-y-1.5 sm:space-y-2">
+                  <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                    <div className="flex items-baseline gap-1 sm:gap-1.5 tabular-nums flex-wrap min-w-0">
+                      <span
+                        className={`font-editorial text-[13.5px] sm:text-base font-bold ${
+                          activeCardFlash && !pricing.isNewActive
+                            ? 'text-[#B82E3D]'
+                            : 'text-[#1D3B31]'
+                        }`}
+                      >
                         {hasVariablePrices ? 'dès ' : ''}
                         {formatPriceCents(pricing.finalPriceCents, currency)}
                       </span>
                       {pricing.hasPromo && pricing.referencePriceCents && pricing.referencePriceCents > pricing.finalPriceCents && (
-                        <span className="text-[11px] text-[#8E8478] line-through">
+                        <span className="text-[10.5px] sm:text-[11px] text-[#8E8478] line-through">
                           {formatPriceCents(pricing.referencePriceCents, currency)}
                         </span>
                       )}
                     </div>
                     {!hasDenominations && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDF2F3] group-hover:bg-[#B82E3D] text-[#B82E3D] group-hover:text-white border border-[#B82E3D]/35 text-xs sm:text-[13px] font-bold shrink-0 transition-all shadow-2xs">
+                      <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDF2F3] group-hover:bg-[#B82E3D] text-[#B82E3D] group-hover:text-white border border-[#B82E3D]/35 text-xs sm:text-[13px] font-bold shrink-0 transition-all shadow-2xs">
                         <span>Voir</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     )}
                   </div>
+
+                  {/* Animated Flash Sale Countdown right at the "dès 2,00 €" price level */}
+                  {activeCardFlash && !pricing.isNewActive && (
+                    <>
+                      {pricing.isVariantSpecificPromo &&
+                        pricing.promoVariantLabels &&
+                        pricing.promoVariantLabels.length > 0 && (
+                          <p className="text-[10px] sm:text-[11px] font-bold text-[#B82E3D] truncate">
+                            Sur : {pricing.promoVariantLabels.slice(0, 2).join(', ')}
+                            {pricing.promoVariantLabels.length > 2
+                              ? ` +${pricing.promoVariantLabels.length - 2}`
+                              : ''}
+                          </p>
+                        )}
+                      <ProductCardFlashNotice
+                        sale={activeCardFlash}
+                        mode="active"
+                        nowMs={nowMs}
+                        currency={currency}
+                        normalPriceCents={pricing.normalPriceCents}
+                        hasVariablePrices={hasVariablePrices}
+                      />
+                    </>
+                  )}
+                  {!activeCardFlash && upcomingCardFlash && (
+                    <ProductCardFlashNotice
+                      sale={upcomingCardFlash}
+                      mode="upcoming"
+                      nowMs={nowMs}
+                      currency={currency}
+                      normalPriceCents={pricing.normalPriceCents}
+                      hasVariablePrices={hasVariablePrices}
+                    />
+                  )}
 
                   {hasDenominations ? (
                     <button
@@ -1911,21 +2117,22 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                         onSelectProduct(product);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className={`w-full py-2.5 px-3 text-white text-[13px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shadow-2xs ${
+                      className={`w-full py-2 sm:py-2.5 px-2 sm:px-3 text-white text-[12px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xs whitespace-nowrap ${
                         isNoelTheme
                           ? 'bg-[#C62839] hover:bg-[#9E1E2C]'
                           : 'bg-[#21463A] hover:bg-[#B82E3D]'
                       }`}
                     >
-                      <Sparkles className="w-4 h-4 text-[#FBE4A4] shrink-0" />
-                      <span>Découvrir le produit</span>
+                      <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE4A4] shrink-0" />
+                      <span className="sm:hidden">Découvrir</span>
+                      <span className="hidden sm:inline">Découvrir le produit</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={isOut}
                       onClick={(e) => handleQuickAdd(e, product)}
-                      className={`w-full py-2.5 px-3 disabled:bg-stone-200 disabled:text-stone-500 text-white text-[13px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shadow-2xs ${
+                      className={`w-full py-2 sm:py-2.5 px-2 sm:px-3 disabled:bg-stone-200 disabled:text-stone-500 text-white text-[12px] sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xs whitespace-nowrap ${
                         isNoelTheme
                           ? 'bg-[#C62839] hover:bg-[#9E1E2C]'
                           : 'bg-[#21463A] hover:bg-[#B82E3D]'
@@ -1933,15 +2140,20 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     >
                       {addedFlashId === product.id ? (
                         <>
-                          <Check className="w-4 h-4 text-[#FBE4A4]" />
+                          <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE4A4] shrink-0" />
                           <span>{isNoelTheme ? 'Dans la hotte !' : 'Ajouté !'}</span>
                         </>
                       ) : isOut ? (
                         <span>Rupture</span>
                       ) : (
                         <>
-                          <ShoppingBag className="w-4 h-4 text-[#FBE4A4]" />
-                          <span>{isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'}</span>
+                          <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE4A4] shrink-0" />
+                          <span className="sm:hidden">
+                            {isNoelTheme ? 'Dans la hotte' : 'Ajouter'}
+                          </span>
+                          <span className="hidden sm:inline">
+                            {isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'}
+                          </span>
                         </>
                       )}
                     </button>

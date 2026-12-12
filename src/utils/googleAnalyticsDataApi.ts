@@ -299,10 +299,15 @@ function interpretGa4ApiError(
     };
   }
 
-  if (status === 404 || lower.includes('not found') || lower.includes('invalid property')) {
+  if (
+    status === 404 ||
+    lower.includes('not found') ||
+    lower.includes('invalid property') ||
+    lower.includes('precondition')
+  ) {
     return {
       errorCode: 'PROPERTY_NOT_FOUND',
-      error: `La propriété GA4 n°${propertyId} est introuvable. Vérifie dans GA4 → Administration → Paramètres de la propriété → Détails de la propriété que tu as bien saisi l’ID de propriété (et non l’ID de flux).`,
+      error: `La propriété GA4 n°${propertyId} ne répond pas (précondition ou ID invalide). Vérifie dans GA4 → Administration → Paramètres de la propriété → Détails de la propriété que tu as bien saisi l’ID de propriété numérique (et non l’ID de flux).`,
     };
   }
 

@@ -34,6 +34,11 @@ import {
   normalizeFormulaVoyageurWording,
   resolveMailClubShipmentWeightGrams,
 } from '../../utils/mailClubEdition';
+import { useSiteTheme } from '../../utils/siteTheme';
+import {
+  CandyCaneRibbonTrim,
+  FestiveFormulaTopDecor,
+} from '../common/ChristmasThemeDecor';
 
 export function resolveFormulaPopupImageUrl(
   formula: MailClubFormula,
@@ -121,6 +126,8 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
     }
   };
 
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
   const visibleFormulas = (mailClubSettings.formulas || []).filter((f) => !f.hidden);
 
   if (visibleFormulas.length === 0) {
@@ -136,7 +143,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
       <div
         className={`grid grid-cols-1 ${
           visibleFormulas.length >= 2 ? 'md:grid-cols-2' : 'max-w-xl mx-auto'
-        } gap-5 md:gap-6 pt-1 items-stretch`}
+        } gap-7 md:gap-6 pt-5 sm:pt-6 items-stretch`}
       >
         {(mailClubSettings.formulas || []).map((rawFormula, idx) => {
           if (rawFormula.hidden) return null;
@@ -192,20 +199,29 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
           return (
             <article
               key={fKey}
-              className={`relative bg-[#FFFDF9] rounded-2xl overflow-hidden flex flex-col justify-between transition-colors shadow-[0_8px_24px_rgba(30,27,24,0.06)] ${
+              className={`relative bg-[#FFFDF9] rounded-2xl flex flex-col justify-between transition-colors shadow-[0_10px_28px_rgba(33,70,58,0.08)] ${
                 formula.highlighted
                   ? 'border-2 border-[#B82E3D]'
+                  : isNoel
+                  ? 'border-2 border-[#C99A3B]/65'
                   : 'border border-[#D8CFC0]'
               }`}
             >
-              <div
-                className={`h-1 w-full ${
-                  isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
-                }`}
-                aria-hidden="true"
-              />
+              <FestiveFormulaTopDecor theme={cardTheme} />
 
-              <div className="p-4 sm:p-5 lg:p-6 flex-1 flex flex-col relative z-10">
+              <div className="relative overflow-hidden rounded-[14px] flex flex-col justify-between flex-1">
+                {isNoel ? (
+                  <CandyCaneRibbonTrim className="shrink-0" />
+                ) : (
+                  <div
+                    className={`h-1 w-full ${
+                      isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+
+                <div className="p-4 sm:p-5 lg:p-6 pt-5 sm:pt-6 flex-1 flex flex-col relative z-10">
                 {(() => {
                   const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
                   return (
@@ -605,6 +621,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                     </button>
                   );
                 })()}
+              </div>
               </div>
             </article>
           );

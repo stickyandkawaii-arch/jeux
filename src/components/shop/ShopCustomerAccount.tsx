@@ -84,6 +84,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [firstNameInput, setFirstNameInput] = useState('');
   const [lastNameInput, setLastNameInput] = useState('');
+  const [birthDateInput, setBirthDateInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [addressLine1Input, setAddressLine1Input] = useState('');
   const [addressLine2Input, setAddressLine2Input] = useState('');
@@ -101,6 +102,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
   const [firstName, setFirstName] = useState(customerProfile?.firstName || '');
   const [lastName, setLastName] = useState(customerProfile?.lastName || '');
   const [phone, setPhone] = useState(customerProfile?.phone || '');
+  const [birthDate, setBirthDate] = useState(customerProfile?.birthDate || '');
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
 
   const [showAddAddress, setShowAddAddress] = useState(false);
@@ -198,6 +200,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
         lastName: lastNameInput.trim(),
         fullName: `${firstNameInput.trim()} ${lastNameInput.trim()}`.trim(),
         phone: phoneInput.trim(),
+        ...(birthDateInput.trim() ? { birthDate: birthDateInput.trim() } : {}),
         shippingAddress: shippingAddr,
         savedAddresses: [savedAddress],
         newsletterSubscribed: newsletterOptInSignup,
@@ -293,6 +296,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
       lastName: lastName.trim(),
       fullName: `${firstName.trim()} ${lastName.trim()}`.trim() || base.fullName,
       phone: phone.trim(),
+      ...(birthDate.trim() ? { birthDate: birthDate.trim() } : { birthDate: '' }),
       updatedAt: now,
     };
     await onSaveCustomerProfile(next);
@@ -451,6 +455,19 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
                   />
                 </label>
               </div>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">
+                  Date d’anniversaire{' '}
+                  <span className="font-normal text-[#7D746A]">(facultatif · pour recevoir un code promo cadeau ce jour-là)</span>
+                </span>
+                <input
+                  type="date"
+                  value={birthDateInput}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setBirthDateInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text tabular-nums"
+                />
+              </label>
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#1E1B18]">Adresse e-mail *</span>
                 <input
@@ -789,6 +806,19 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="06 00 00 00 00"
                 className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#1E1B18]">
+                Date d’anniversaire{' '}
+                <span className="font-normal text-[#7D746A]">(pour recevoir votre cadeau promo)</span>
+              </span>
+              <input
+                type="date"
+                value={birthDate}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text tabular-nums"
               />
             </label>
             <button

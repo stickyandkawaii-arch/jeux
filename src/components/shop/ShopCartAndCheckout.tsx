@@ -244,6 +244,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const [accountMode, setAccountMode] = useState<'guest' | 'signup' | 'login'>('guest');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [accountBirthDate, setAccountBirthDate] = useState('');
   const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const [legalModalSlug, setLegalModalSlug] = useState<ShopLegalPageSlug | null>(null);
 
@@ -1123,6 +1124,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             email: resolvedCustomerEmail,
             password: accountPassword,
             confirmPassword: effectiveMode === 'login' ? undefined : accountConfirmPassword,
+            birthDate: effectiveMode === 'login' ? undefined : accountBirthDate,
             customer: {
               ...customer,
               email: resolvedCustomerEmail,
@@ -1150,6 +1152,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             email: resolvedCustomerEmail,
             password: accountPassword,
             confirmPassword: effectiveMode === 'signup' ? accountConfirmPassword || accountPassword : undefined,
+            birthDate: effectiveMode === 'signup' ? accountBirthDate : undefined,
             customer: {
               ...customer,
               email: resolvedCustomerEmail,
@@ -1340,9 +1343,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         >
           {/* Top Festive Roof Awning + Twinkling Pine Garland */}
           {isNoel && (
-            <div className="relative w-full select-none" aria-hidden="true">
+            <div
+              className="relative w-full select-none bg-gradient-to-r from-[#17392E] via-[#21463A] to-[#17392E]"
+              aria-hidden="true"
+            >
               <ChaletAwningStrip />
-              <div className="-mt-1 bg-gradient-to-r from-[#17392E] via-[#21463A] to-[#17392E]">
+              <div className="-mt-1">
                 <FestivePineGarland className="h-7 sm:h-9" />
               </div>
             </div>
@@ -1350,7 +1356,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
           {/* Celebratory Christmas Hero Banner */}
           {isNoel ? (
-            <div className="relative bg-gradient-to-br from-[#941E2C] via-[#BA2E3E] to-[#7D1724] px-6 sm:px-10 py-8 sm:py-10 text-center text-white overflow-hidden border-b-2 border-[#DFB342]">
+            <div className="relative bg-gradient-to-br from-[#941E2C] via-[#BA2E3E] to-[#7D1724] px-11 sm:px-14 py-8 sm:py-10 text-center text-white overflow-hidden border-b-2 border-[#DFB342]">
               {/* Soft snowy sparkle backdrop */}
               <div
                 aria-hidden="true"
@@ -1362,10 +1368,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                   backgroundPosition: '0 0, 14px 14px',
                 }}
               />
-              <HollySprigCorner className="top-2 left-2 opacity-90 -scale-x-100" />
-              <HollySprigCorner className="top-2 right-2 opacity-90" />
+              <HollySprigCorner className="top-2 left-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-90 -scale-x-100" />
+              <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-90" />
 
-              <div className="relative z-10 max-w-2xl mx-auto space-y-3.5">
+              <div className="relative z-10 max-w-4xl mx-auto space-y-3.5">
                 <div className="text-base sm:text-lg tracking-[0.45em] text-[#FFE484] select-none" aria-hidden="true">
                   ❄️ ✦ 🎄 ✦ ❄️
                 </div>
@@ -2092,6 +2098,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 onChangePassword={setAccountPassword}
                 confirmPassword={accountConfirmPassword}
                 onChangeConfirmPassword={setAccountConfirmPassword}
+                birthDate={accountBirthDate}
+                onChangeBirthDate={setAccountBirthDate}
                 disabled={Boolean(activeCheckoutId) || creatingCheckout}
                 reasonText={
                   hasSubscriptionInCart
@@ -2120,7 +2128,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
                 <div className="p-5 sm:p-7 space-y-4">
                   <h2
-                    className={`font-editorial text-lg sm:text-xl font-bold flex items-center gap-2.5 pr-8 ${
+                    className={`font-editorial text-lg sm:text-xl font-bold flex items-center gap-2.5 pr-12 ${
                       isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
                     }`}
                   >
@@ -2382,7 +2390,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
                 {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
                 <div className="p-5 sm:p-7 space-y-4">
-                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-9' : ''}`}>
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-12' : ''}`}>
                     <h2
                       className={`font-editorial text-lg sm:text-xl font-bold flex items-center gap-2.5 ${
                         isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
@@ -2489,7 +2497,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 {isNoel && <CandyCaneRibbonTrim className="shrink-0" />}
                 {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
                 <div className="p-5 sm:p-7 space-y-4">
-                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-9' : ''}`}>
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isNoel ? 'pr-12' : ''}`}>
                     <h2
                       className={`font-editorial text-lg sm:text-xl font-bold inline-flex items-center gap-2.5 ${
                         isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
@@ -2966,7 +2974,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           {isNoel && <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />}
           <div className="p-5 sm:p-7 space-y-5">
             <h2
-              className={`font-editorial text-xl font-bold flex items-center gap-2 pr-8 ${
+              className={`font-editorial text-xl font-bold flex items-center gap-2 pr-12 ${
                 isNoel ? 'text-[#21463A]' : 'text-[#1E1B18]'
               }`}
             >

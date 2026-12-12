@@ -24,7 +24,6 @@ import {
   HelpCircle,
   ListOrdered,
   LayoutGrid,
-  Sliders,
   AlertTriangle,
   Calendar,
   Lock,
@@ -47,6 +46,7 @@ import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
+  CandyCaneRibbonTrim,
   ChaletAwningStrip,
   FestivePineGarland,
   HollySprigCorner,
@@ -474,8 +474,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   };
 
   const renderPublicWhatIs = () => (
-    <section className="relative bg-[#FFFDF9] border border-[#C99A3B]/40 rounded-3xl p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start shadow-[0_8px_24px_rgba(33,70,58,0.06)] overflow-hidden">
-      <HollySprigCorner className="bottom-2 right-2 opacity-50" />
+    <section
+      className={`relative rounded-3xl overflow-hidden shadow-[0_10px_28px_rgba(33,70,58,0.07)] ${
+        siteTheme === 'noel'
+          ? 'bg-gradient-to-b from-[#FCF7EE] via-[#FFFDF9] to-[#F7F3EA] border-2 border-[#C99A3B]/55'
+          : 'bg-[#FFFDF9] border border-[#C99A3B]/40'
+      }`}
+    >
+      <CandyCaneRibbonTrim />
+      <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
+      <HollySprigCorner className="bottom-2 right-2 opacity-45" />
+      <div className="p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start relative z-10">
       <div className="lg:col-span-6 space-y-2.5 sm:space-y-3">
         <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
           {siteTheme === 'classique' ? 'Le concept papier · Édition atelier' : 'Le concept papier · Édition d’hiver'}
@@ -547,6 +556,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             ))}
           </ul>
         </div>
+      </div>
       </div>
     </section>
   );
@@ -721,101 +731,117 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   };
 
   const renderPublicSpaces = () => (
-    <section className="space-y-3 sm:space-y-5">
-      <div className="max-w-2xl space-y-1">
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
-          {activeData.spacesTitle || 'L’expérience continue en ligne !'}
-        </h2>
-        {activeData.spacesSubtitle && (
-          <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.spacesSubtitle}</p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-        <div className="relative bg-[#FFFDF9] border border-[#B82E3D]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(184,46,61,0.06)] min-w-0 overflow-hidden">
-          <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
-          <div className="space-y-2 relative z-10">
-            <div className="flex items-center gap-3 pr-10">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#B82E3D] flex items-center justify-center shrink-0">
-                <MailOpen className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#1E1B18] leading-snug">
-                Bureau de Poste Virtuel
-              </h3>
-            </div>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              Décachette les plis secrets du mois, ouvre les coffres à code avec les indices de ton courrier et télécharge tes récompenses exclusives.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSwitchToPostOffice}
-            className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
-          >
-            <span>Bureau de Poste</span>
-            <ChevronRight className="w-4 h-4 shrink-0" />
-          </button>
+    <section
+      className={`relative rounded-3xl sm:rounded-[28px] overflow-hidden ${
+        siteTheme === 'noel'
+          ? 'bg-gradient-to-b from-[#FCF6EC] via-[#FFFDF9] to-[#F3F8F5] border-2 border-[#C99A3B]/55 shadow-[0_12px_30px_rgba(33,70,58,0.08)]'
+          : siteTheme === 'hiver'
+          ? 'bg-gradient-to-b from-[#F4FAFD] via-[#FFFFFF] to-[#EDF5FA] border border-[#BFD6E8] shadow-sm'
+          : 'bg-gradient-to-b from-[#FAF7FE] via-[#FFFFFF] to-[#F5EFFC] border border-[#DCD0EE] shadow-sm'
+      }`}
+    >
+      <CandyCaneRibbonTrim />
+      <HollySprigCorner className="top-3 right-3 sm:top-4 sm:right-4 opacity-85 z-10" />
+      <div className="p-4 sm:p-7 lg:p-8 space-y-4 sm:space-y-5 relative z-10">
+        <div className="max-w-2xl space-y-1 pr-10">
+          <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
+            {activeData.spacesTitle || 'L’expérience continue en ligne !'}
+          </h2>
+          {activeData.spacesSubtitle && (
+            <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.spacesSubtitle}</p>
+          )}
         </div>
 
-        <div className="relative bg-[#FFFDF9] border border-[#21463A]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(33,70,58,0.06)] min-w-0 overflow-hidden">
-          <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
-          <div className="space-y-2 relative z-10">
-            <div className="flex items-center gap-3 pr-10">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] flex items-center justify-center shrink-0">
-                <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
+          <div className="relative bg-white border border-[#B82E3D]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(184,46,61,0.06)] min-w-0 overflow-hidden">
+            <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
+            <div className="space-y-2 relative z-10">
+              <div className="flex items-center gap-3 pr-10">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#B82E3D] flex items-center justify-center shrink-0">
+                  <MailOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+                <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#1E1B18] leading-snug">
+                  Bureau de Poste Virtuel
+                </h3>
               </div>
-              <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#21463A] leading-snug">
-                Salon des Jeux en ligne
-              </h3>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Décachette les plis secrets du mois, ouvre les coffres à code avec les indices de ton courrier et télécharge tes récompenses exclusives.
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              Retrouve les jeux de mots, mots croisés, puzzles et énigmes gratuits ainsi que tous les jeux exclusifs débloqués avec ton abonnement.
-            </p>
+            <button
+              type="button"
+              onClick={onSwitchToPostOffice}
+              className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            >
+              <span>Bureau de Poste</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          <div className="relative bg-white border border-[#21463A]/30 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4 shadow-[0_6px_18px_rgba(33,70,58,0.06)] min-w-0 overflow-hidden">
+            <HollySprigCorner className="top-2 right-2 !w-8 !h-8 sm:!w-10 sm:!h-10 opacity-75" />
+            <div className="space-y-2 relative z-10">
+              <div className="flex items-center gap-3 pr-10">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] flex items-center justify-center shrink-0">
+                  <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+                <h3 className="font-editorial text-base sm:text-xl font-semibold text-[#21463A] leading-snug">
+                  Salon des Jeux en ligne
+                </h3>
+              </div>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Retrouve les jeux de mots, mots croisés, puzzles et énigmes gratuits ainsi que tous les jeux exclusifs débloqués avec ton abonnement.
+              </p>
+            </div>
+            <a
+              href="https://stickyandkawaii.eu/#jeux"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchToGames();
+              }}
+              className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            >
+              <span>Salon des Jeux</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </a>
+          </div>
+        </div>
+
+        {/* Espace Privé Mail Club integrated as a full-width companion banner below */}
+        <div className="bg-white border border-[#DFD5C5] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_4px_14px_rgba(30,27,24,0.04)] min-w-0">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#8A4F09] flex items-center justify-center shrink-0 mt-0.5">
+              <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <h3 className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] leading-snug">
+                Espace Privé Mail Club
+              </h3>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Retrouve aussi les visuels inédits, news de l’atelier et bonus éphémères du mois réservés aux abonnés directement depuis ton espace privé.
+              </p>
+            </div>
           </div>
           <a
-            href="https://stickyandkawaii.eu/#jeux"
+            href="https://stickyandkawaii.eu/#mon-compte"
             onClick={(e) => {
               e.preventDefault();
-              onSwitchToGames();
+              if (onSwitchToAccount) {
+                onSwitchToAccount();
+              } else {
+                window.location.hash = '#mon-compte';
+              }
             }}
-            className="relative z-10 w-full py-2.5 px-3 sm:py-3 sm:px-4 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
+            className={`shrink-0 w-full sm:w-auto px-5 py-2.5 sm:py-3 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs ${
+              siteTheme === 'noel'
+                ? 'bg-[#21463A] hover:bg-[#B82E3D]'
+                : 'bg-[#1E1B18] hover:bg-[#B82E3D]'
+            }`}
           >
-            <span>Salon des Jeux</span>
+            <span>Ouvrir mon Espace Privé</span>
             <ChevronRight className="w-4 h-4 shrink-0" />
           </a>
         </div>
-      </div>
-
-      {/* Espace Privé Mail Club integrated as a full-width companion banner below */}
-      <div className="bg-[#FFFDF9] border border-[#DFD5C5] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_4px_14px_rgba(30,27,24,0.04)] min-w-0">
-        <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[#8A4F09] flex items-center justify-center shrink-0 mt-0.5">
-            <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
-          </div>
-          <div className="space-y-1 min-w-0">
-            <h3 className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18] leading-snug">
-              Espace Privé Mail Club
-            </h3>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              Retrouve aussi les visuels inédits, news de l’atelier et bonus éphémères du mois réservés aux abonnés directement depuis ton espace privé.
-            </p>
-          </div>
-        </div>
-        <a
-          href="https://stickyandkawaii.eu/#mon-compte"
-          onClick={(e) => {
-            e.preventDefault();
-            if (onSwitchToAccount) {
-              onSwitchToAccount();
-            } else {
-              window.location.hash = '#mon-compte';
-            }
-          }}
-          className="shrink-0 w-full sm:w-auto px-5 py-2.5 sm:py-3 bg-[#1E1B18] hover:bg-[#B82E3D] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs"
-        >
-          <span>Ouvrir mon Espace Privé</span>
-          <ChevronRight className="w-4 h-4 shrink-0" />
-        </a>
       </div>
     </section>
   );
@@ -1856,39 +1882,15 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             Le Mail Club
           </span>
 
-          {(isAdmin || currentUserEmail) && (
+          {!isAdmin && currentUserEmail && (
             <div className="shrink-0 order-2 lg:order-3">
-              {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => (editMode ? setEditMode(false) : startEditing())}
-                  className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                    editMode
-                      ? 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2]'
-                      : 'bg-[#C83E4D] hover:bg-[#A9313F] text-white shadow-2xs'
-                  }`}
-                >
-                  {editMode ? (
-                    <>
-                      <Eye className="w-3.5 h-3.5 shrink-0" />
-                      <span>Voir la page</span>
-                    </>
-                  ) : (
-                    <>
-                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Modifier la page</span>
-                    </>
-                  )}
-                </button>
-              ) : (
-                <span
-                  title={currentUserEmail}
-                  className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
-                >
-                  <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                  <span className="truncate">{currentUserEmail}</span>
-                </span>
-              )}
+              <span
+                title={currentUserEmail}
+                className="text-xs font-medium text-[#5C534A] flex items-center gap-1.5 max-w-[125px] sm:max-w-[180px]"
+              >
+                <User className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                <span className="truncate">{currentUserEmail}</span>
+              </span>
             </div>
           )}
 
@@ -1928,21 +1930,6 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
               <span>Salon des Jeux</span>
             </a>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={startEditing}
-                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 flex items-center gap-1.5 transition-colors ${
-                  editMode
-                    ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                    : 'hover:text-[#1E1B18]'
-                }`}
-              >
-                <Sliders className="w-3.5 h-3.5 shrink-0" />
-                <span>Ordre & Contenu</span>
-              </button>
-            )}
           </nav>
         </div>
       </div>

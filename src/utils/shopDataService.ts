@@ -6,6 +6,7 @@ import {
   ShopCompanySettings,
   ShopCustomerProfile,
   ShopEmailTemplateKey,
+  ShopFlashSaleAlert,
   ShopNewsletterSubscriber,
   ShopOrder,
   ShopProductReview,
@@ -232,12 +233,19 @@ export async function sendShopTemplateEmail(params: {
   variables: Record<string, string>;
   isTest?: boolean;
   replyTo?: string;
+  subjectOverride?: string;
+  bodyOverride?: string;
 }): Promise<{ sent: boolean; provider?: string; error?: string }> {
   const company = getEffectiveCompanySettings(params.settings);
-  const tpl = company.emailTemplates?.[params.templateKey] || DEFAULT_EMAIL_TEMPLATES[params.templateKey];
-  if (!tpl || tpl.enabled === false) {
+  const baseTpl = company.emailTemplates?.[params.templateKey] || DEFAULT_EMAIL_TEMPLATES[params.templateKey];
+  if (!baseTpl || baseTpl.enabled === false) {
     return { sent: false, provider: 'disabled' };
   }
+  const tpl = {
+    ...baseTpl,
+    ...(params.subjectOverride !== undefined ? { subject: params.subjectOverride } : {}),
+    ...(params.bodyOverride !== undefined ? { body: params.bodyOverride } : {}),
+  };
   const activeTheme = getActiveSiteTheme(params.settings?.siteTheme);
   const rendered = renderEmailTemplate(tpl, params.variables, Boolean(params.isTest), activeTheme);
   try {
@@ -417,6 +425,89 @@ export const saveShopReview = (review: ShopProductReview) =>
 
 export const deleteShopReview = (id: string) =>
   deleteCloudRecord('shop_reviews', '/api/shop/reviews', id);
+
+export const loadFlashSaleAlerts = () =>
+  fetchCloudCollection<ShopFlashSaleAlert>(
+    'shop_flash_sale_alerts',
+    '/api/shop/flash-sale-alerts',
+    'alerts'
+  );
+
+export async function subscribeFlashSaleAlert(input: {
+  flashSaleId: string;
+  flashSaleName: string;
+  productId?: string;
+  productName?: string;
+  productSlug?: string;
+  email: string;
+  startAt: number;
+}): Promise<{ ok: boolean; alreadySubscribed?: boolean; alert?: ShopFlashSaleAlert; error?: string }> {
+  const cleanEmail = (input.email || '').trim().toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, error: 'Merci de saisir une adresse e-mail valide.' };
+  }
+
+  const now = Date.now();
+  const fallbackRecord: ShopFlashSaleAlert = {
+    id: `fsa_${now}_${Math.random().toString(36).slice(2, 8)}`,
+    flashSaleId: input.flashSaleId.slice(0, 128),
+    flashSaleName: input.flashSaleName.slice(0, 180),
+    ...(input.productId ? { productId: input.productId.slice(0, 128) } : {}),
+    ...(input.productName ? { productName: input.productName.slice(0, 220) } : {}),
+    ...(input.productSlug ? { productSlug: input.productSlug.slice(0, 160) } : {}),
+    email: cleanEmail.slice(0, 200),
+    startAt: input.startAt,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  let serverAlert: ShopFlashSaleAlert | undefined;
+  let alreadySubscribed = false;
+
+  try {
+    const res = await fetch('/api/shop/flash-sale-alerts/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success) {
+      serverAlert = data.alert || fallbackRecord;
+      alreadySubscribed = Boolean(data.alreadySubscribed);
+    } else if (data?.error) {
+      return { ok: false, error: data.error };
+    }
+  } catch {
+    // Fallback to Firestore write below
+  }
+
+  const recordToPersist = serverAlert || fallbackRecord;
+  try {
+    await setDoc(doc(db, 'shop_flash_sale_alerts', recordToPersist.id), recordToPersist, {
+      merge: true,
+    });
+  } catch {
+    // Server JSON storage already persisted when online
+  }
+
+  return { ok: true, alreadySubscribed, alert: recordToPersist };
+}
+
+export const deleteFlashSaleAlert = (id: string) =>
+  deleteCloudRecord('shop_flash_sale_alerts', '/api/shop/flash-sale-alerts', id);
+
+export async function dispatchDueFlashSaleAlerts(): Promise<{ checked: number; sent: number }> {
+  try {
+    const res = await fetch('/api/shop/flash-sale-alerts/dispatch-due', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { checked: Number(data.checked || 0), sent: Number(data.sent || 0) };
+    }
+  } catch {
+    // ignore
+  }
+  return { checked: 0, sent: 0 };
+}
 
 
 

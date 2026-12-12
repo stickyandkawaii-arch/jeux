@@ -124,7 +124,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
         onOpenAccount={onSwitchToAccount}
       />
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-5 sm:py-8 space-y-6">
         {/* Admin draft preview banner when FAQ is still inactive */}
         {isAdmin && !faq.enabled && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
@@ -209,10 +209,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
               </div>
 
               {isWinterTheme && (
-                <>
-                  <HollySprigCorner className="hidden sm:block top-[88px] left-3 opacity-90 -scale-x-100" />
-                  <HollySprigCorner className="top-[74px] sm:top-[88px] right-2.5 sm:right-3 opacity-90" />
-                </>
+                <HollySprigCorner className="top-[70px] sm:top-[80px] right-2.5 sm:right-3 !w-8 !h-8 sm:!w-9 sm:!h-9 opacity-90" />
               )}
 
               {/* Subtle golden snowflakes along outer hero edges in Noël theme */}
@@ -244,9 +241,9 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                 </svg>
               )}
 
-              <div className="relative z-10 px-5 sm:px-10 pt-2 pb-6 sm:pb-8 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pr-8 sm:pr-10">
-                  <div className="space-y-1.5">
+              <div className="relative z-10 px-4 sm:px-8 pt-2 pb-6 sm:pb-8 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pr-10 sm:pr-12">
+                  <div className="space-y-1.5 flex-1 min-w-0">
                     <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
                       {isNoel ? (
                         <>
@@ -268,7 +265,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                       {faq.title || 'Questions fréquentes'}
                     </h1>
                     {faq.subtitle && (
-                      <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed max-w-2xl">
+                      <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                         {faq.subtitle}
                       </p>
                     )}
@@ -288,7 +285,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
 
                 {/* Search & Category Filter Row */}
                 <div className="pt-3 border-t border-[#E5D8C3] space-y-3">
-                  <div className="relative max-w-xl">
+                  <div className="relative w-full">
                     <Search className="w-4 h-4 text-[#7D746A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="search"
@@ -448,7 +445,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
             >
               <CandyCaneRibbonTrim className="h-2" />
               {isNoel && <HollySprigCorner className="top-3 right-3 opacity-90" />}
-              <div className="px-5 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-10">
+              <div className="px-5 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-12 sm:pr-14">
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-[#B82E3D] inline-flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />

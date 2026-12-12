@@ -414,6 +414,76 @@ https://stickyandkawaii.eu/#mon-compte
 À très vite,
 Sticky & Kawaii`,
   },
+  flash_sale_alert_confirmation: {
+    key: 'flash_sale_alert_confirmation',
+    label: 'Vente Flash · Mail 1 : Alerte enregistrée (avant lancement)',
+    enabled: true,
+    subject: 'Alerte enregistrée · Vente Flash {nom_vente} · Sticky & Kawaii',
+    body: `Coucou,
+
+Ton alerte est bien enregistrée ! Tu recevras un e-mail dès l’ouverture de la vente flash pour ne rien manquer.
+
+Opération : {nom_vente}
+Remise prévue : {remise}
+Création ciblée : {produit}
+Ouverture prévue : {date_debut}
+
+En attendant le lancement, tu peux déjà préparer tes coups de cœur sur la boutique :
+{lien_vente}
+
+À très vite à l’atelier,
+{boutique}`,
+  },
+  flash_sale_started: {
+    key: 'flash_sale_started',
+    label: 'Vente Flash · Mail 2 : Ouverture de la vente flash (démarrée)',
+    enabled: true,
+    subject: 'C’est parti ! Vente Flash {nom_vente} ({remise}) · Sticky & Kawaii',
+    body: `Coucou,
+
+La vente flash que tu attendais vient tout juste de démarrer dans la boutique !
+
+Opération : {nom_vente}
+Remise immédiate : {remise}
+Création ciblée : {produit}
+Valable jusqu’au : {date_fin}
+
+Profite de l’offre avant la fin du compte à rebours ou épuisement du stock :
+{lien_vente}
+
+À très vite à l’atelier,
+{boutique}`,
+  },
+  inactive_customer_reminder: {
+    key: 'inactive_customer_reminder',
+    label: 'Relance client inactif (sans commande depuis X jours)',
+    enabled: true,
+    subject: 'Tu nous manques à l’atelier · Nouvelles créations sur {boutique}',
+    body: `Coucou {prenom},
+
+Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({derniere_commande}), et de jolies nouveautés ont rejoint l’atelier depuis ton dernier passage !
+
+{bloc_code_promo}Découvre les dernières créations illustrées, stickers, papeterie et petits trésors faits main sur la boutique :
+{lien_boutique}
+
+À très vite à l’atelier,
+{boutique}`,
+  },
+  birthday_gift: {
+    key: 'birthday_gift',
+    label: 'Joyeux anniversaire client (avec code promo)',
+    enabled: true,
+    subject: 'Joyeux anniversaire {prenom} ! Un cadeau t’attend sur {boutique}',
+    body: `Coucou {prenom},
+
+Toute l’équipe de l’atelier te souhaite un merveilleux anniversaire !
+
+{bloc_code_promo}Fais-toi plaisir sur nos stickers, planches illustrées, porte-clés et créations faites main sur la boutique :
+{lien_boutique}
+
+Passe une très belle journée,
+{boutique}`,
+  },
 };
 
 export const DEFAULT_COMPANY_SETTINGS: ShopCompanySettings = {
@@ -431,6 +501,8 @@ export const DEFAULT_COMPANY_SETTINGS: ShopCompanySettings = {
   returnAddress: '',
   contactEmail: '',
   adminNotificationEmail: 'stickyandkawaii@gmail.com',
+  senderName: 'Sticky & Kawaii',
+  senderEmail: 'contact@stickyandkawaii.eu',
   phone: '',
   vatRegime: '',
   vatNumber: '',
@@ -611,6 +683,30 @@ const EMAIL_TEMPLATE_THEME_META: Record<
     ctaLabel: 'Ouvrir mon Espace Privé',
     ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
   },
+  flash_sale_alert_confirmation: {
+    badge: 'Vente Flash · Alerte enregistrée',
+    title: 'Tu seras prévenu(e) dès l’ouverture !',
+    ctaLabel: 'Découvrir la boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+  },
+  flash_sale_started: {
+    badge: 'Vente Flash en cours',
+    title: 'C’est parti ! Ta vente flash vient d’ouvrir !',
+    ctaLabel: 'Profiter de la vente flash',
+    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+  },
+  inactive_customer_reminder: {
+    badge: 'Nouvelles de l’atelier',
+    title: 'Ça fait un moment ! Découvre les nouveautés',
+    ctaLabel: 'Découvrir les nouveautés de la boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+  },
+  birthday_gift: {
+    badge: 'Joyeux anniversaire',
+    title: 'Une petite attention rien que pour ton anniversaire !',
+    ctaLabel: 'Profiter de mon cadeau sur la boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+  },
 };
 
 function escapeEmailHtml(str: string): string {
@@ -658,9 +754,19 @@ export function buildThemedShopEmailHtml(params: {
     params.vars?.lien_suivi && /^https?:\/\//i.test(params.vars.lien_suivi.trim())
       ? params.vars.lien_suivi.trim()
       : '';
+  const flashSaleUrl =
+    params.vars?.lien_vente && /^https?:\/\//i.test(params.vars.lien_vente.trim())
+      ? params.vars.lien_vente.trim()
+      : '';
   const ctaUrl =
     params.customCtaUrl ||
-    (params.templateKey === 'order_shipped_customer' && trackingUrl ? trackingUrl : meta?.ctaUrl) ||
+    (params.templateKey === 'order_shipped_customer' && trackingUrl
+      ? trackingUrl
+      : (params.templateKey === 'flash_sale_started' ||
+          params.templateKey === 'flash_sale_alert_confirmation') &&
+        flashSaleUrl
+      ? flashSaleUrl
+      : meta?.ctaUrl) ||
     'https://stickyandkawaii.eu/#boutique';
   const ctaLabel = normalizeEmailWording(
     params.customCtaLabel || meta?.ctaLabel || '🌸 Visiter Sticky and Kawaii'
@@ -802,9 +908,7 @@ export function buildThemedShopEmailHtml(params: {
       <!-- Brand Header with Sticky & Kawaii Chibi Logo -->
       <tr>
         <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
-          <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
-            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" style="max-width:230px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
-          </a>
+          <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" height="154" border="0" style="width:230px;height:154px;display:block;margin:0 auto;border:0;outline:none;text-decoration:none;" />
           <div style="margin-top:14px;">
             <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.07em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
               ${escapeEmailHtml(badge)}

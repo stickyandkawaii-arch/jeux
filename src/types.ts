@@ -548,6 +548,22 @@ export interface HomeReassuranceItem {
   description: string;
 }
 
+export type HomeCommunityWallItemType = 'text' | 'image' | 'video';
+export type HomeCommunityTapeColor = 'crimson' | 'pine' | 'gold' | 'rose';
+
+export interface HomeCommunityWallItem {
+  id: string;
+  type: HomeCommunityWallItemType;
+  author: string;
+  subtitle?: string;
+  quote?: string;
+  rating?: number;
+  mediaUrl?: string;
+  posterUrl?: string;
+  caption?: string;
+  tapeColor?: HomeCommunityTapeColor;
+}
+
 export type HomeBaseBlockType =
   | 'hero'
   | 'vitrine'
@@ -555,6 +571,7 @@ export type HomeBaseBlockType =
   | 'club_formulas'
   | 'advent'
   | 'pillars'
+  | 'community_wall'
   | 'universes';
 
 export type HomeSectionId = string;
@@ -611,6 +628,12 @@ export interface HomeCustomBlock {
   adventDoorSequence?: 'sequential' | 'scrambled';
   pillarsTitle?: string;
   pillars?: HomeReassuranceItem[];
+  communityWallEyebrow?: string;
+  communityWallTitle?: string;
+  communityWallSubtitle?: string;
+  communityWallAutoScroll?: boolean;
+  communityWallSpeed?: 'slow' | 'normal' | 'fast';
+  communityWallItems?: HomeCommunityWallItem[];
   spacesTitle?: string;
   spacesSubtitle?: string;
   universeCards?: HomeUniverseCard[];
@@ -871,10 +894,15 @@ export interface ShopFlashSale {
   id: string;
   name: string;
   title?: string;
-  targetType: 'products' | 'categories';
+  targetType: 'products' | 'categories' | 'variant_match';
   targetMode?: string;
   productIds?: string[];
+  /** Optional map of productId -> array of variant IDs when targeting specific variants of selected products */
+  productVariantSelections?: Record<string, string[]>;
+  /** Variant keywords when targetType === 'variant_match' (e.g. ['Porte-clé', 'Badge']) */
+  variantKeywords?: string[];
   categories?: ShopCollectionCategory[];
+  customCategories?: string[];
   discountType: 'percent' | 'fixed_cents';
   discountValue: number;
   value?: number;
@@ -885,6 +913,20 @@ export interface ShopFlashSale {
   active: boolean;
   cancelled?: boolean;
   cancelledAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopFlashSaleAlert {
+  id: string;
+  flashSaleId: string;
+  flashSaleName: string;
+  productId?: string;
+  productName?: string;
+  productSlug?: string;
+  email: string;
+  startAt: number;
+  notifiedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -959,7 +1001,11 @@ export type ShopEmailTemplateKey =
   | 'account_deletion_request_admin'
   | 'account_deleted_customer'
   | 'gift_card_recipient'
-  | 'mail_club_exclusive_notice';
+  | 'mail_club_exclusive_notice'
+  | 'flash_sale_alert_confirmation'
+  | 'flash_sale_started'
+  | 'inactive_customer_reminder'
+  | 'birthday_gift';
 
 export interface ShopEmailTemplate {
   key: ShopEmailTemplateKey;
@@ -983,6 +1029,9 @@ export interface ShopCompanySettings {
   returnAddress: string;
   contactEmail: string;
   adminNotificationEmail: string;
+  /** Optional clean sender display name & email used for transactional emails */
+  senderName?: string;
+  senderEmail?: string;
   phone: string;
   vatRegime: string;
   vatNumber: string;
@@ -1093,6 +1142,50 @@ export interface ShopFaqSettings {
   updatedAt?: number;
 }
 
+export interface ShopInactiveReminderStep {
+  id: string;
+  /** Friendly label shown in BV (e.g. "Relance 1", "Relance 2") */
+  label?: string;
+  /** Whether this step is active in automatic dispatch */
+  enabled: boolean;
+  /** Number of days without an order before triggering this step (7-730) */
+  inactivityDays: number;
+  /** Optional promo code included in this step's email */
+  promoCode?: string;
+  /** Email subject override for this step */
+  emailSubject?: string;
+  /** Email body override for this step */
+  emailBody?: string;
+}
+
+export interface ShopInactiveCustomerReminderSettings {
+  enabled: boolean;
+  /** Number of days without an order before reminding the customer (legacy / step 1 mirror) */
+  inactivityDays: number;
+  /** Minimum days between two inactivity reminders to the same customer */
+  cooldownDays: number;
+  /** Maximum inactivity reminders sent per customer without an intervening order */
+  maxRemindersPerCycle?: number;
+  /** Only target customers subscribed to newsletter (RGPD recommended) */
+  requireMarketingOptIn: boolean;
+  /** Optional active promo code to include in the reminder email (legacy / step 1 mirror) */
+  promoCode?: string;
+  /** Configurable multi-step sequence of follow-up emails */
+  steps?: ShopInactiveReminderStep[];
+  updatedAt?: number;
+}
+
+export interface ShopBirthdayEmailSettings {
+  enabled: boolean;
+  /** Promo code included in the birthday email */
+  promoCode?: string;
+  /** Optional custom description for {avantage_promo} (auto-derived from promo code when blank) */
+  promoDescription?: string;
+  /** If true, restrict automatic birthday emails to newsletter subscribers */
+  requireMarketingOptIn: boolean;
+  updatedAt?: number;
+}
+
 export interface ShopStoreSettings {
   storeName: string;
   currency: string;
@@ -1112,11 +1205,14 @@ export interface ShopStoreSettings {
   mailClubThreeMonthsShippingMultiplier?: 1 | 3;
   promoCodes: ShopPromoCode[];
   flashSales?: ShopFlashSale[];
+  customCategories?: string[];
   companySettings?: ShopCompanySettings;
   legalPages?: Record<ShopLegalPageSlug, ShopLegalPageDoc>;
   newsletterBlock?: ShopNewsletterBlockSettings;
   loyaltySettings?: ShopLoyaltySettings;
   reviewSettings?: ShopReviewAutomationSettings;
+  inactiveCustomerReminderSettings?: ShopInactiveCustomerReminderSettings;
+  birthdayEmailSettings?: ShopBirthdayEmailSettings;
   googleAnalytics?: ShopGoogleAnalyticsSettings;
   faqSettings?: ShopFaqSettings;
   updatedAt?: number;
@@ -1154,6 +1250,8 @@ export interface ShopCustomerProfile {
   fullName?: string;
   email: string;
   phone?: string;
+  /** Customer birth date in ISO YYYY-MM-DD format for automatic birthday promo emails */
+  birthDate?: string;
   shippingAddress?: Omit<ShopCustomerAddress, 'email' | 'customerNote'>;
   billingAddress?: Omit<ShopCustomerAddress, 'email' | 'customerNote'>;
   savedAddresses?: ShopCustomerSavedAddress[];

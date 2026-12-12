@@ -31,8 +31,12 @@ import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import {
   CHRISTMAS_PAGE_BG,
+  CandyCaneRibbonTrim,
+  ChaletAwningStrip,
   FestivePineGarland,
+  HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
+import { useSiteTheme } from '../../utils/siteTheme';
 import { getPublicBaseUrl, isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import postCounterImg from '../../assets/images/post_office_counter_1795943877340.jpg';
@@ -75,6 +79,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   onOpenLoginModal,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
 
   const [adminView, setAdminView] = useState<'list' | 'create' | 'stats'>('list');
   const [editingInteraction, setEditingInteraction] = useState<PostInteraction | null>(null);
@@ -617,79 +623,30 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
         ) : (
           <div className="flex flex-col gap-10">
             {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — MOVES BELOW INTERACTIONS ON SMARTPHONE) */}
-            <section className="order-2 sm:order-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
-              {settings.hideHeroImage ? (
-                <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
-                  <div className="space-y-3 max-w-2xl flex-1">
-                    <p className="text-xs font-semibold text-[#C83E4D]">
-                      {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
-                    </p>
-                    <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
-                      {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
-                    </h1>
-                    <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                      {(settings.heroSubtitle ===
-                        'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
-                        ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
-                        : settings.heroSubtitle) ||
-                        'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
-                    </p>
-                  </div>
+            <section
+              className={`relative order-2 sm:order-1 rounded-[26px] overflow-hidden ${
+                isNoel
+                  ? 'bg-gradient-to-b from-[#FCF6EC] via-[#FFFDF9] to-[#F4EFE5] border-2 border-[#C99A3B]/60 shadow-[0_14px_34px_rgba(33,70,58,0.10)]'
+                  : siteTheme === 'hiver'
+                  ? 'bg-gradient-to-b from-[#F4FAFD] via-[#FFFFFF] to-[#EDF5FA] border border-[#BFD6E8] shadow-sm'
+                  : 'bg-white border border-[#E5DDD0] shadow-xs'
+              }`}
+            >
+              <ChaletAwningStrip />
+              <HollySprigCorner className="top-12 sm:top-14 right-3 sm:right-4 opacity-90 z-10" />
 
-                  <div className="w-full lg:w-[440px] shrink-0 space-y-3">
-                    {/* Direct Postal Code Lookup */}
-                    <form
-                      onSubmit={handleLookupSubmit}
-                      className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5"
-                    >
-                      <label className="block text-xs font-semibold text-[#37322D]">
-                        Tu as un code inscrit sur ton courrier ?
-                      </label>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={codeLookup}
-                          onChange={(e) => {
-                            setCodeLookup(e.target.value);
-                            if (lookupError) setLookupError(null);
-                          }}
-                          placeholder="Ex : JANVIER"
-                          className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
-                        />
-                        <button
-                          type="submit"
-                          className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          Ouvrir ce pli
-                        </button>
-                      </div>
-                      {lookupError && (
-                        <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                      )}
-                    </form>
-
-                    {isAdmin && (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={openHeroEditor}
-                          className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                          <ImagePlus className="w-3.5 h-3.5 text-[#C83E4D]" />
-                          <span>Personnaliser / Ajouter une image</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
-                    <div className="space-y-3 max-w-xl">
-                      <p className="text-xs font-semibold text-[#C83E4D]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
+                {settings.hideHeroImage ? (
+                  <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
+                    <div className="space-y-3 max-w-2xl flex-1">
+                      <p className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]">
                         {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
                       </p>
-                      <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
+                      <h1
+                        className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight text-balance ${
+                          isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                        }`}
+                      >
                         {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
                       </h1>
                       <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
@@ -701,65 +658,159 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       </p>
                     </div>
 
-                    {/* Direct Postal Code Lookup */}
-                    <form
-                      onSubmit={handleLookupSubmit}
-                      className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 max-w-lg"
-                    >
-                      <label className="block text-xs font-semibold text-[#37322D]">
-                        Tu as un code inscrit sur ton courrier ?
-                      </label>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={codeLookup}
-                          onChange={(e) => {
-                            setCodeLookup(e.target.value);
-                            if (lookupError) setLookupError(null);
-                          }}
-                          placeholder="Ex : JANVIER"
-                          className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-lg text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
-                        />
-                        <button
-                          type="submit"
-                          className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          Ouvrir ce pli
-                        </button>
-                      </div>
-                      {lookupError && (
-                        <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                      )}
-                    </form>
-                  </div>
-
-                  <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0]">
-                    <img
-                      src={settings.heroImageUrl || postCounterImg}
-                      alt="Comptoir illustré du Bureau de Poste Mail Club"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={openHeroEditor}
-                        className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                    <div className="w-full lg:w-[440px] shrink-0 space-y-3">
+                      {/* Direct Postal Code Lookup */}
+                      <form
+                        onSubmit={handleLookupSubmit}
+                        className={`rounded-2xl p-4 space-y-2.5 border ${
+                          isNoel
+                            ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
+                            : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                        }`}
                       >
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>Changer / Supprimer l’image</span>
-                      </button>
-                    )}
+                        <label
+                          className={`block text-xs font-bold ${
+                            isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
+                          }`}
+                        >
+                          Tu as un code inscrit sur ton courrier ?
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={codeLookup}
+                            onChange={(e) => {
+                              setCodeLookup(e.target.value);
+                              if (lookupError) setLookupError(null);
+                            }}
+                            placeholder="Ex : JANVIER"
+                            className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
+                          />
+                          <button
+                            type="submit"
+                            className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+                          >
+                            Ouvrir ce pli
+                          </button>
+                        </div>
+                        {lookupError && (
+                          <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                        )}
+                      </form>
+
+                      {isAdmin && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={openHeroEditor}
+                            className="px-3.5 py-2 bg-white/90 hover:bg-[#FAF6EE] border border-[#D9C7A7] text-[#1D3B31] text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <ImagePlus className="w-3.5 h-3.5 text-[#B82E3D]" />
+                            <span>Personnaliser / Ajouter une image</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </>
-              )}
+                ) : (
+                  <>
+                    <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
+                      <div className="space-y-3 max-w-xl">
+                        <p className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]">
+                          {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                        </p>
+                        <h1
+                          className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight text-balance ${
+                            isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                          }`}
+                        >
+                          {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                        </h1>
+                        <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
+                          {(settings.heroSubtitle ===
+                            'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
+                            ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
+                            : settings.heroSubtitle) ||
+                            'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
+                        </p>
+                      </div>
+
+                      {/* Direct Postal Code Lookup */}
+                      <form
+                        onSubmit={handleLookupSubmit}
+                        className={`rounded-2xl p-4 space-y-2.5 max-w-lg border ${
+                          isNoel
+                            ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
+                            : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                        }`}
+                      >
+                        <label
+                          className={`block text-xs font-bold ${
+                            isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
+                          }`}
+                        >
+                          Tu as un code inscrit sur ton courrier ?
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={codeLookup}
+                            onChange={(e) => {
+                              setCodeLookup(e.target.value);
+                              if (lookupError) setLookupError(null);
+                            }}
+                            placeholder="Ex : JANVIER"
+                            className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
+                          />
+                          <button
+                            type="submit"
+                            className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+                          >
+                            Ouvrir ce pli
+                          </button>
+                        </div>
+                        {lookupError && (
+                          <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                        )}
+                      </form>
+                    </div>
+
+                    <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFC07A]/50">
+                      <img
+                        src={settings.heroImageUrl || postCounterImg}
+                        alt="Comptoir illustré du Bureau de Poste Mail Club"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={openHeroEditor}
+                          className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          <span>Changer / Supprimer l’image</span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             </section>
 
             {/* INTERACTIONS CATALOGUE */}
             <section className="order-1 sm:order-2 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5DDD0] pb-4">
+              <div
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 ${
+                  isNoel ? 'border-[#DFC07A]/60' : 'border-[#E5DDD0]'
+                }`}
+              >
                 <div>
-                  <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+                  <h2
+                    className={`font-editorial text-2xl font-semibold ${
+                      isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                    }`}
+                  >
                     Guichets & Interactions disponibles
                   </h2>
                   <p className="text-xs text-[#6E655B] mt-0.5">
@@ -776,14 +827,18 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Rechercher un mois..."
-                      className="pl-8 pr-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18] focus:outline-none focus:border-[#C83E4D]"
+                      className={`pl-8 pr-3 py-2 bg-white border rounded-xl text-xs text-[#1E1B18] focus:outline-none focus:border-[#B82E3D] ${
+                        isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
+                      }`}
                     />
                   </div>
 
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#37322D] cursor-pointer"
+                    className={`px-3 py-2 bg-white border rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer ${
+                      isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
+                    }`}
                   >
                     <option value="all">Tous les types</option>
                     <option value="vault_code">Coffres à code</option>
@@ -795,9 +850,15 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               </div>
 
               {visibleInteractions.length === 0 ? (
-                <div className="bg-white border border-[#E5DDD0] rounded-2xl p-12 text-center space-y-3">
-                  <Mail className="w-8 h-8 text-[#A8A29E] mx-auto" />
-                  <p className="text-sm font-semibold text-[#1E1B18]">
+                <div
+                  className={`rounded-2xl p-12 text-center space-y-3 border ${
+                    isNoel
+                      ? 'bg-[#FFFDF9] border-[#DFC07A]/70'
+                      : 'bg-white border-[#E5DDD0]'
+                  }`}
+                >
+                  <Mail className="w-8 h-8 text-[#B82E3D]/70 mx-auto" />
+                  <p className="text-sm font-semibold text-[#1D3B31]">
                     Aucune interaction trouvée
                   </p>
                   {isAdmin && (
@@ -807,7 +868,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                         setEditingInteraction(null);
                         setAdminView('create');
                       }}
-                      className="px-4 py-2 bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                      className="px-4 py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Créer une interaction</span>
@@ -821,107 +882,131 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                     return (
                       <article
                         key={item.id}
-                        className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-[#C83E4D]/60 transition-colors"
+                        className={`relative rounded-2xl overflow-hidden flex flex-col justify-between transition-all ${
+                          isNoel
+                            ? 'bg-gradient-to-b from-[#FFFDF9] to-[#FAF5EC] border-2 border-[#C99A3B]/55 hover:border-[#B82E3D]/70 shadow-[0_8px_22px_rgba(33,70,58,0.07)]'
+                            : 'bg-white border border-[#E5DDD0] hover:border-[#C83E4D]/60 shadow-xs'
+                        }`}
                       >
-                        <div className="space-y-3">
-                          {/* Zero-pill quiet metadata line */}
-                          <div className="flex items-center justify-between gap-2 text-xs text-[#6E655B]">
-                            <div className="flex items-center gap-1.5 min-w-0 truncate">
-                              <span className="text-[#C83E4D]">
-                                {getInteractionIcon(item.interactionType)}
-                              </span>
-                              <span className="font-semibold text-[#37322D]">
-                                {item.monthLabel}
-                              </span>
+                        <CandyCaneRibbonTrim />
+                        {isNoel && (
+                          <HollySprigCorner className="top-2.5 right-2 !w-7 !h-7 opacity-80 z-10" />
+                        )}
+
+                        <div className="p-5 flex-1 flex flex-col justify-between space-y-4 relative z-10">
+                          <div className="space-y-3">
+                            {/* Zero-pill quiet metadata line */}
+                            <div
+                              className={`flex items-center justify-between gap-2 text-xs text-[#6E655B] ${
+                                isNoel ? 'pr-7' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                <span className="text-[#B82E3D]">
+                                  {getInteractionIcon(item.interactionType)}
+                                </span>
+                                <span className="font-semibold text-[#1D3B31]">
+                                  {item.monthLabel}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>{getInteractionTypeLabel(item.interactionType)}</span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <h3
+                                className={`font-editorial text-xl font-semibold leading-snug ${
+                                  isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                                }`}
+                              >
+                                {item.title}
+                              </h3>
+                              <p className="text-xs text-[#5C534A] leading-relaxed line-clamp-3">
+                                {item.description || item.resultPage.subtitle || 'Interaction postale du Mail Club.'}
+                              </p>
+                            </div>
+
+                            <div className="text-xs text-[#6E655B] flex items-center gap-2 font-postal-mono">
+                              <span>{item.accessType === 'subscribers' ? 'Abonnés' : 'Public'}</span>
                               <span aria-hidden="true">·</span>
-                              <span>{getInteractionTypeLabel(item.interactionType)}</span>
+                              <span>{item.isDraft ? 'Brouillon' : 'Publiée'}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{itemLogsCount} ouv.</span>
                             </div>
-                            <span className="font-postal-mono text-[11px] shrink-0">
-                              {item.shortCode}
-                            </span>
                           </div>
 
-                          <div className="space-y-1.5">
-                            <h3 className="font-editorial text-xl font-semibold text-[#1E1B18] leading-snug">
-                              {item.title}
-                            </h3>
-                            <p className="text-xs text-[#5C534A] leading-relaxed line-clamp-3">
-                              {item.description || item.resultPage.subtitle || 'Interaction postale du Mail Club.'}
-                            </p>
-                          </div>
-
-                          <div className="text-xs text-[#6E655B] flex items-center gap-2 font-postal-mono">
-                            <span>{item.accessType === 'subscribers' ? 'Abonnés' : 'Public'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{item.isDraft ? 'Brouillon' : 'Publiée'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{itemLogsCount} ouv.</span>
-                          </div>
-                        </div>
-
-                        <div className="pt-3 border-t border-[#EFEAE1] space-y-2.5">
-                          <button
-                            type="button"
-                            onClick={() => onSelectInteraction(item)}
-                            className="w-full py-2.5 px-4 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                          <div
+                            className={`pt-3 border-t space-y-2.5 ${
+                              isNoel ? 'border-[#E7D8B9]' : 'border-[#EFEAE1]'
+                            }`}
                           >
-                            <span>{item.openButtonLabel?.trim() || 'Ouvrir ce guichet'}</span>
-                            <ChevronRight className="w-4 h-4" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectInteraction(item)}
+                              className={`w-full py-2.5 px-4 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${
+                                isNoel
+                                  ? 'bg-[#21463A] hover:bg-[#B82E3D]'
+                                  : 'bg-[#1E1B18] hover:bg-[#C83E4D]'
+                              }`}
+                            >
+                              <span>{item.openButtonLabel?.trim() || 'Ouvrir ce guichet'}</span>
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
 
-                          {isAdmin && (
-                            <div className="flex items-center justify-between gap-1.5 pt-1 text-xs">
-                              <button
-                                type="button"
-                                onClick={() => handleCopyShareLink(item)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
-                                title="Copier le lien direct"
-                              >
-                                {copiedId === item.id ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                                <span>{copiedId === item.id ? 'Copié' : 'Lien'}</span>
-                              </button>
+                            {isAdmin && (
+                              <div className="flex items-center justify-between gap-1.5 pt-1 text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyShareLink(item)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF4E8] hover:bg-[#EFE4CF] border border-[#E5D6B8] text-[#1D3B31] font-semibold flex items-center gap-1 cursor-pointer"
+                                  title="Copier le lien direct"
+                                >
+                                  {copiedId === item.id ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>{copiedId === item.id ? 'Copié' : 'Lien'}</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => onToggleDraft(item)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
-                                title={item.isDraft ? 'Publier' : 'Mettre en brouillon'}
-                              >
-                                {item.isDraft ? (
-                                  <Eye className="w-3.5 h-3.5 text-emerald-700" />
-                                ) : (
-                                  <EyeOff className="w-3.5 h-3.5 text-amber-700" />
-                                )}
-                                <span>{item.isDraft ? 'Publier' : 'Brouillon'}</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleDraft(item)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF4E8] hover:bg-[#EFE4CF] border border-[#E5D6B8] text-[#1D3B31] font-semibold flex items-center gap-1 cursor-pointer"
+                                  title={item.isDraft ? 'Publier' : 'Mettre en brouillon'}
+                                >
+                                  {item.isDraft ? (
+                                    <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                                  ) : (
+                                    <EyeOff className="w-3.5 h-3.5 text-amber-700" />
+                                  )}
+                                  <span>{item.isDraft ? 'Publier' : 'Brouillon'}</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingInteraction(item);
-                                  setAdminView('create');
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Modifier</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingInteraction(item);
+                                    setAdminView('create');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF4E8] hover:bg-[#EFE4CF] border border-[#E5D6B8] text-[#1D3B31] font-semibold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Modifier</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => setInteractionToDelete(item)}
-                                className="p-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#FEF2F2] text-[#C83E4D] cursor-pointer"
-                                title="Supprimer"
-                                aria-label={`Supprimer ${item.title}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  type="button"
+                                  onClick={() => setInteractionToDelete(item)}
+                                  className="p-1.5 rounded-lg bg-[#FAF4E8] hover:bg-[#FEF2F2] border border-[#E5D6B8] text-[#B82E3D] cursor-pointer"
+                                  title="Supprimer"
+                                  aria-label={`Supprimer ${item.title}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </article>
                     );

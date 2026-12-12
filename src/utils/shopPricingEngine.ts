@@ -27,6 +27,10 @@ export interface ResolvedProductPricing {
   flashSale?: ShopFlashSale;
   flashSaleEndAt?: number;
   promoEndsAt?: number;
+  /** True when the promo/flash sale applies only to specific variants of the product */
+  isVariantSpecificPromo?: boolean;
+  /** Labels of variants covered by the active promo/flash sale */
+  promoVariantLabels?: string[];
 }
 
 export const PRODUCT_NEW_WORKING_DAYS = 7;
@@ -151,28 +155,166 @@ export function getFlashSaleStatus(
   return 'active';
 }
 
+export function isVariantOutOfStock(variant?: Pick<ShopProductVariant, 'stock'>): boolean {
+  if (!variant) return false;
+  return Number(variant.stock ?? 0) <= 0;
+}
+
+export function isProductOutOfStock(product: Pick<ShopProduct, 'stock' | 'variants'>): boolean {
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    return product.variants.every((v) => Number(v.stock ?? 0) <= 0);
+  }
+  return Number(product.stock ?? 0) <= 0;
+}
+
+function normalizeVariantMatchString(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-_/'’]+/g, ' ')
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function singularizeTokenFr(word: string): string {
+  if (word.length > 3 && (word.endsWith('s') || word.endsWith('x'))) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
+function toCanonicalWords(raw: string): string {
+  return normalizeVariantMatchString(raw)
+    .split(' ')
+    .filter(Boolean)
+    .map(singularizeTokenFr)
+    .join(' ');
+}
+
+export function doesVariantMatchKeywords(
+  variantLabel: string,
+  keywords: string[] = []
+): boolean {
+  if (!variantLabel || !Array.isArray(keywords) || keywords.length === 0) return false;
+  const labelNorm = normalizeVariantMatchString(variantLabel);
+  const labelCanon = toCanonicalWords(variantLabel);
+  if (!labelNorm) return false;
+
+  return keywords.some((kw) => {
+    const kwNorm = normalizeVariantMatchString(kw);
+    const kwCanon = toCanonicalWords(kw);
+    if (!kwNorm) return false;
+    return (
+      labelNorm === kwNorm ||
+      labelNorm.includes(kwNorm) ||
+      (kwCanon.length >= 2 && labelCanon.includes(kwCanon))
+    );
+  });
+}
+
+export function doesFlashSaleTargetProduct(
+  product: ShopProduct,
+  sale: ShopFlashSale,
+  variant?: ShopProductVariant
+): boolean {
+  if (product.isGiftCard) return false;
+
+  // Hard business rule: out-of-stock products or variants can NEVER be on promo
+  if (variant) {
+    if (isVariantOutOfStock(variant)) return false;
+  } else if (isProductOutOfStock(product)) {
+    return false;
+  }
+
+  if (sale.targetType === 'variant_match') {
+    const keywords = Array.isArray(sale.variantKeywords) ? sale.variantKeywords : [];
+    if (keywords.length === 0) return false;
+    if (variant) {
+      return doesVariantMatchKeywords(variant.label, keywords);
+    }
+    if (!Array.isArray(product.variants) || product.variants.length === 0) {
+      return false;
+    }
+    return product.variants.some(
+      (v) => !isVariantOutOfStock(v) && doesVariantMatchKeywords(v.label, keywords)
+    );
+  }
+
+  if (sale.targetType === 'products') {
+    if (!Array.isArray(sale.productIds) || !sale.productIds.includes(product.id)) {
+      return false;
+    }
+    const specificVariantIds = sale.productVariantSelections?.[product.id];
+    if (Array.isArray(specificVariantIds) && specificVariantIds.length > 0) {
+      if (variant) {
+        return specificVariantIds.includes(variant.id);
+      }
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        return product.variants.some(
+          (v) => specificVariantIds.includes(v.id) && !isVariantOutOfStock(v)
+        );
+      }
+    }
+    return true;
+  }
+
+  if (sale.targetType === 'categories') {
+    const baseMatch =
+      Array.isArray(sale.categories) &&
+      sale.categories.length > 0 &&
+      sale.categories.includes(product.category);
+    const prodCol = (product.collectionName || '').trim().toLowerCase();
+    const customMatch =
+      Boolean(prodCol) &&
+      Array.isArray(sale.customCategories) &&
+      sale.customCategories.some((c) => String(c || '').trim().toLowerCase() === prodCol);
+    const hasNoSelection =
+      (!sale.categories || sale.categories.length === 0) &&
+      (!sale.customCategories || sale.customCategories.length === 0);
+    return baseMatch || customMatch || hasNoSelection;
+  }
+
+  return false;
+}
+
 export function findActiveFlashSaleForProduct(
   product: ShopProduct,
   flashSales: ShopFlashSale[] = [],
-  now: number = Date.now()
+  now: number = Date.now(),
+  variant?: ShopProductVariant
 ): ShopFlashSale | undefined {
-  // Hard business rule: products with active NOUVEAUTÉ status are ALWAYS excluded from promotions & flash sales
+  // Hard business rule: active NOUVEAUTÉ and out-of-stock products/variants are ALWAYS excluded
   if (isProductNewActive(product, now)) return undefined;
+  if (variant ? isVariantOutOfStock(variant) : isProductOutOfStock(product)) return undefined;
 
   const matching = (flashSales || []).filter((sale) => {
     if (getFlashSaleStatus(sale, now) !== 'active') return false;
-    if (sale.targetType === 'products') {
-      return Array.isArray(sale.productIds) && sale.productIds.includes(product.id);
-    }
-    if (sale.targetType === 'categories') {
-      return Array.isArray(sale.categories) && sale.categories.includes(product.category);
-    }
-    return false;
+    return doesFlashSaleTargetProduct(product, sale, variant);
   });
 
   if (matching.length === 0) return undefined;
-  // Pick the most recent active flash sale if multiple overlap (no unintended stacking!)
   return matching.sort((a, b) => b.startAt - a.startAt)[0];
+}
+
+export function findUpcomingFlashSaleForProduct(
+  product: ShopProduct,
+  flashSales: ShopFlashSale[] = [],
+  now: number = Date.now(),
+  variant?: ShopProductVariant
+): ShopFlashSale | undefined {
+  if (product.isGiftCard) return undefined;
+  if (variant ? isVariantOutOfStock(variant) : isProductOutOfStock(product)) return undefined;
+
+  const matching = (flashSales || []).filter((sale) => {
+    if (getFlashSaleStatus(sale, now) !== 'upcoming') return false;
+    if (isProductNewActive(product, sale.startAt)) return false;
+    return doesFlashSaleTargetProduct(product, sale, variant);
+  });
+
+  if (matching.length === 0) return undefined;
+  return matching.sort((a, b) => a.startAt - b.startAt)[0];
 }
 
 function applyIndividualPromoPrice(
@@ -188,13 +330,21 @@ function applyIndividualPromoPrice(
   return fixed < baseCents ? fixed : baseCents;
 }
 
-function applyFlashSalePrice(baseCents: number, sale: ShopFlashSale): number {
+export function computeFlashSalePreviewPriceCents(
+  baseCents: number,
+  sale: ShopFlashSale
+): number {
+  if (baseCents <= 0) return 0;
   if (sale.discountType === 'percent') {
     const pct = Math.min(95, Math.max(1, sale.discountValue));
     return Math.max(1, Math.round(baseCents * (1 - pct / 100)));
   }
   const reduced = baseCents - Math.max(0, Math.round(sale.discountValue));
   return Math.max(1, reduced);
+}
+
+function applyFlashSalePrice(baseCents: number, sale: ShopFlashSale): number {
+  return computeFlashSalePreviewPriceCents(baseCents, sale);
 }
 
 /**
@@ -228,32 +378,67 @@ export function resolveProductCardPricing(
   const nowMs = options?.nowMs ?? Date.now();
   const variants = Array.isArray(product.variants) ? product.variants : [];
 
-  if (variants.length > 1) {
-    const pricedVariants = variants
-      .map((v) =>
-        resolveProductPricing(product, {
+  if (variants.length > 0) {
+    const pricedEntries = variants
+      .map((v) => ({
+        variant: v,
+        pricing: resolveProductPricing(product, {
           variantId: v.id,
           flashSales,
           nowMs,
-        })
-      )
-      .filter((p) => p.finalPriceCents > 0);
+        }),
+      }))
+      .filter((entry) => entry.pricing.finalPriceCents > 0);
 
-    if (pricedVariants.length > 1) {
-      let minPricing = pricedVariants[0];
-      let maxFinal = pricedVariants[0].finalPriceCents;
-      for (let i = 1; i < pricedVariants.length; i++) {
-        const cur = pricedVariants[i];
-        if (cur.finalPriceCents < minPricing.finalPriceCents) {
-          minPricing = cur;
+    if (pricedEntries.length > 0) {
+      let minEntry = pricedEntries[0];
+      let maxFinal = pricedEntries[0].pricing.finalPriceCents;
+      for (let i = 1; i < pricedEntries.length; i++) {
+        const cur = pricedEntries[i];
+        if (cur.pricing.finalPriceCents < minEntry.pricing.finalPriceCents) {
+          minEntry = cur;
         }
-        if (cur.finalPriceCents > maxFinal) {
-          maxFinal = cur.finalPriceCents;
+        if (cur.pricing.finalPriceCents > maxFinal) {
+          maxFinal = cur.pricing.finalPriceCents;
         }
       }
+
+      const promoEntries = pricedEntries.filter((e) => e.pricing.hasPromo);
+      const isPartialPromo =
+        promoEntries.length > 0 && promoEntries.length < pricedEntries.length;
+      const promoVariantLabels = promoEntries.map((e) => e.variant.label);
+
+      // If at least one variant is in promo (e.g. only Porte-clé) while the cheapest variant isn't,
+      // keep the cheapest card price ("dès ...") OR surface the promo metadata cleanly so flash badges & countdowns still show.
+      let cardPricing: ResolvedProductPricing = minEntry.pricing;
+      if (!cardPricing.hasPromo && promoEntries.length > 0) {
+        const bestPromo = promoEntries.reduce((best, cur) =>
+          (cur.pricing.discountPercent || 0) > (best.pricing.discountPercent || 0) ? cur : best
+        );
+        cardPricing = {
+          ...minEntry.pricing,
+          hasPromo: true,
+          promoSource: bestPromo.pricing.promoSource,
+          promoBadgeLabel: bestPromo.pricing.promoBadgeLabel,
+          promoLabel: bestPromo.pricing.promoLabel,
+          discountPercent: bestPromo.pricing.discountPercent,
+          flashSale: bestPromo.pricing.flashSale,
+          flashSaleEndAt: bestPromo.pricing.flashSaleEndAt,
+          promoEndsAt: bestPromo.pricing.promoEndsAt,
+          isVariantSpecificPromo: true,
+          promoVariantLabels,
+        };
+      } else if (isPartialPromo) {
+        cardPricing = {
+          ...cardPricing,
+          isVariantSpecificPromo: true,
+          promoVariantLabels,
+        };
+      }
+
       return {
-        pricing: minPricing,
-        hasVariablePrices: maxFinal > minPricing.finalPriceCents,
+        pricing: cardPricing,
+        hasVariablePrices: pricedEntries.length > 1 && maxFinal > minEntry.pricing.finalPriceCents,
       };
     }
   }
@@ -291,8 +476,11 @@ export function resolveProductPricing(
       : Math.max(0, Math.round(product.priceCents || 0));
 
   const isNewActive = isProductNewActive(product, now);
+  const isTargetOutOfStock = variant
+    ? isVariantOutOfStock(variant)
+    : isProductOutOfStock(product);
 
-  if (product.isGiftCard || isNewActive || normalPriceCents <= 0) {
+  if (product.isGiftCard || isNewActive || isTargetOutOfStock || normalPriceCents <= 0) {
     return {
       normalPriceCents,
       finalPriceCents: normalPriceCents,
@@ -333,8 +521,8 @@ export function resolveProductPricing(
     };
   }
 
-  // Evaluate candidate flash sale
-  const activeFlash = findActiveFlashSaleForProduct(product, flashSales, now);
+  // Evaluate candidate flash sale (variant-aware!)
+  const activeFlash = findActiveFlashSaleForProduct(product, flashSales, now, variant);
   const flashPrice = activeFlash ? applyFlashSalePrice(normalPriceCents, activeFlash) : normalPriceCents;
 
   // Choose single best non-stacked discount

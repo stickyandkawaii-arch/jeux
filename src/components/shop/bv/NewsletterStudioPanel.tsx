@@ -103,6 +103,25 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
   const [sendingTest, setSendingTest] = useState(false);
   const [sendingCampaign, setSendingCampaign] = useState(false);
   const [confirmRealSend, setConfirmRealSend] = useState<'send_now' | 'brevo_draft' | null>(null);
+  const [testFeedback, setTestFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [brevoEvents, setBrevoEvents] = useState<
+    Array<{
+      date: string;
+      email: string;
+      from: string;
+      subject: string;
+      event: string;
+      reason?: string;
+      messageId: string;
+    }>
+  >([]);
+  const [brevoDomains, setBrevoDomains] = useState<
+    Array<{ domainName: string; authenticated: boolean; verified: boolean }>
+  >([]);
+  const [loadingEvents, setLoadingEvents] = useState(false);
   const [sendFeedback, setSendFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -113,7 +132,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
     [subscribers]
   );
 
-  // Sync defaults from Brevo status once loaded
+  // Sync defaults from Brevo status once loaded (and auto-heal stale/removed senders)
   useEffect(() => {
     if (brevoStatus.activeListId && selectedListIds.length === 0) {
       setSelectedListIds([brevoStatus.activeListId]);
@@ -127,11 +146,23 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
     if (brevoStatus.senders && brevoStatus.senders.length > 0) {
       const activeSender =
         brevoStatus.senders.find((s) => s.active) || brevoStatus.senders[0];
+      const currentMatchesBrevo = brevoStatus.senders.some(
+        (s) => s.email.toLowerCase() === senderEmail.trim().toLowerCase()
+      );
       if (activeSender?.email) {
-        setSenderEmail((prev) =>
-          prev === 'contact@stickyandkawaii.eu' || !prev ? activeSender.email : prev
-        );
-        if (activeSender.name) {
+        setSenderEmail((prev) => {
+          const prevClean = prev.trim().toLowerCase();
+          const prevValid = brevoStatus.senders!.some(
+            (s) => s.email.toLowerCase() === prevClean && s.active
+          );
+          if (!prevClean || !prevValid) {
+            return activeSender.email;
+          }
+          return prev;
+        });
+        if (activeSender.name && !currentMatchesBrevo) {
+          setSenderName(activeSender.name);
+        } else if (activeSender.name) {
           setSenderName((prev) =>
             prev === 'Sticky & Kawaii' || !prev ? activeSender.name : prev
           );
@@ -146,6 +177,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
     brevoStatus.senders,
     brevoStatus.defaultSenderEmail,
     selectedListIds.length,
+    senderEmail,
   ]);
 
   const loadCampaigns = async () => {
@@ -243,13 +275,54 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
     }
   };
 
+  const fetchBrevoEvents = async (targetEmail?: string) => {
+    setLoadingEvents(true);
+    try {
+      const qs = new URLSearchParams({ limit: '8' });
+      if (targetEmail && targetEmail.includes('@')) {
+        qs.set('email', targetEmail.trim().toLowerCase());
+      }
+      const res = await fetch(`/api/shop/brevo-events?${qs.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data?.events)) {
+        setBrevoEvents(data.events);
+      }
+      if (Array.isArray(data?.domains)) {
+        setBrevoDomains(data.domains);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
+
+  useEffect(() => {
+    if (brevoStatus.connected) {
+      void fetchBrevoEvents();
+    }
+  }, [brevoStatus.connected]);
+
+  const effectiveSenderEmail = useMemo(() => {
+    if (brevoStatus.senders && brevoStatus.senders.length > 0) {
+      const matched = brevoStatus.senders.find(
+        (s) => s.email.toLowerCase() === senderEmail.trim().toLowerCase() && s.active
+      );
+      if (matched) return matched.email;
+      const firstActive = brevoStatus.senders.find((s) => s.active) || brevoStatus.senders[0];
+      if (firstActive?.email) return firstActive.email;
+    }
+    return senderEmail.trim() || brevoStatus.defaultSenderEmail || 'contact@stickyandkawaii.eu';
+  }, [brevoStatus.senders, brevoStatus.defaultSenderEmail, senderEmail]);
+
   const handleSendTest = async () => {
-    if (!testEmail.trim() || !testEmail.includes('@')) {
-      setSendFeedback({ type: 'error', text: 'Saisis une adresse e-mail de test valide.' });
+    const target = testEmail.trim();
+    if (!target || !target.includes('@')) {
+      setTestFeedback({ type: 'error', text: 'Saisis une adresse e-mail de test valide.' });
       return;
     }
     setSendingTest(true);
-    setSendFeedback(null);
+    setTestFeedback(null);
     try {
       const res = await fetch('/api/shop/brevo-newsletter/send', {
         method: 'POST',
@@ -261,22 +334,52 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
           subject: draft.subject,
           previewText: draft.previewText,
           htmlContent: exportEmailHtml,
-          senderEmail,
+          senderEmail: effectiveSenderEmail,
           senderName,
-          testEmail: testEmail.trim(),
+          listIds: selectedListIds,
+          testEmail: target,
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data?.senderEmail && data.senderEmail !== senderEmail) {
+        setSenderEmail(data.senderEmail);
+      }
       if (!res.ok || !data?.success) {
+        void fetchBrevoEvents(target);
         throw new Error(data?.error || 'Échec de l’envoi test Brevo.');
       }
-      setSendFeedback({
+      const usedSender = String(data?.senderEmail || effectiveSenderEmail);
+      const lowerTarget = target.toLowerCase();
+      const isSelfGmail =
+        lowerTarget.endsWith('@gmail.com') &&
+        usedSender.toLowerCase().endsWith('@gmail.com');
+      const isMicrosoftInbox =
+        lowerTarget.endsWith('@hotmail.com') ||
+        lowerTarget.endsWith('@hotmail.fr') ||
+        lowerTarget.endsWith('@outlook.com') ||
+        lowerTarget.endsWith('@outlook.fr') ||
+        lowerTarget.endsWith('@live.fr') ||
+        lowerTarget.endsWith('@live.com');
+      const statusLabel =
+        data?.deliveryStatus === 'delivered' ? 'Confirmé livré par Brevo' : 'Accepté par Brevo';
+      const fallbackNote = data?.usedLogoFallback
+        ? ' (Logo JPG utilisé automatiquement pour ce test car le PNG transparent n’est pas encore republié sur stickyandkawaii.eu.)'
+        : '';
+      setTestFeedback({
         type: 'success',
-        text: `E-mail de test envoyé via Brevo à ${testEmail.trim()} ! Vérifie ta boîte mail (et les spams si premier envoi).`,
+        text: (isSelfGmail
+          ? `${statusLabel} vers ${target} depuis ${usedSender}. Comme l’expéditeur est en @gmail.com, vérifie « Promotions » ou « Tous les messages » dans Gmail.`
+          : isMicrosoftInbox
+          ? `${statusLabel} vers ${target} depuis ${usedSender}. Astuce Hotmail/Outlook : si les images restent masquées sur le 1er envoi depuis un nouveau domaine, clique sur « Afficher le contenu bloqué » dans Outlook.`
+          : `${statusLabel} vers ${target} depuis ${usedSender} (ID : ${data.messageId || 'OK'}).`) + fallbackNote,
       });
-      showToast(`Test envoyé à ${testEmail.trim()}.`);
+      showToast(`Test envoyé à ${target}.`);
+      void fetchBrevoEvents(target);
+      window.setTimeout(() => {
+        void fetchBrevoEvents(target);
+      }, 2500);
     } catch (err: any) {
-      setSendFeedback({
+      setTestFeedback({
         type: 'error',
         text: err?.message || 'Impossible d’envoyer le test Brevo.',
       });
@@ -312,7 +415,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
         subject: draft.subject,
         previewText: draft.previewText,
         htmlContent: exportEmailHtml,
-        senderEmail,
+        senderEmail: effectiveSenderEmail,
         senderName,
         saveAsBrevoDraft: asBrevoDraft,
       };
@@ -1206,7 +1309,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
                 <span className="font-bold text-[#1E1B18]">E-mail expéditeur validé dans Brevo</span>
                 {brevoStatus.senders && brevoStatus.senders.length > 0 ? (
                   <select
-                    value={senderEmail}
+                    value={effectiveSenderEmail}
                     onChange={(e) => setSenderEmail(e.target.value)}
                     className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
                   >
@@ -1229,17 +1332,29 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
             </div>
 
             {/* Test Send */}
-            <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2">
-              <p className="text-xs font-bold text-[#1E1B18]">
-                Étape 1 · Envoyer un e-mail de test
-              </p>
+            <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#1E1B18]">
+                  Étape 1 · Envoyer un e-mail de test
+                </p>
+                {brevoStatus.connected && (
+                  <button
+                    type="button"
+                    onClick={() => fetchBrevoEvents(testEmail)}
+                    disabled={loadingEvents}
+                    className="text-[11px] font-semibold text-[#21463A] hover:underline cursor-pointer"
+                  >
+                    {loadingEvents ? 'Vérification Brevo…' : 'Vérifier le suivi Brevo'}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
                 <input
                   type="email"
                   value={testEmail}
                   onChange={(e) => setTestEmail(e.target.value)}
                   placeholder="ton-email@exemple.fr"
-                  className="flex-1 min-w-[200px] px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs"
+                  className="flex-1 min-w-[200px] px-3 py-2 bg-white border border-[#D6CEC2] rounded-xl text-xs select-text"
                 />
                 <button
                   type="button"
@@ -1251,6 +1366,77 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
                   <span>{sendingTest ? 'Envoi test…' : 'Envoyer un test'}</span>
                 </button>
               </div>
+
+              {testFeedback && (
+                <div
+                  className={`p-3 rounded-xl border text-xs font-semibold flex items-start gap-2 ${
+                    testFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-[#21463A]'
+                      : 'bg-rose-50 border-rose-200 text-[#8F1E2B]'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{testFeedback.text}</span>
+                </div>
+              )}
+
+              {brevoStatus.connected && brevoDomains.every((d) => !d.authenticated) && effectiveSenderEmail.toLowerCase().endsWith('@gmail.com') && (
+                <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+                  <strong>Délivrabilité Gmail :</strong> aucun domaine personnalisé n’est encore authentifié sur Brevo, donc Brevo réécrit l’expéditeur en <span className="font-mono">@11906001.brevosend.com</span>. Si tu ne vois pas le test dans « Principale » ni « Spam », regarde dans l’onglet <strong>Promotions</strong> ou <strong>Tous les messages</strong>.
+                </p>
+              )}
+
+              {brevoEvents.length > 0 && (
+                <div className="pt-1.5 border-t border-[#E5DDD0] space-y-1">
+                  <p className="text-[11px] font-bold text-[#5C534A]">
+                    Derniers statuts Brevo réels :
+                  </p>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {brevoEvents.slice(0, 6).map((ev, i) => {
+                      const isErr = [
+                        'error',
+                        'invalid',
+                        'hardBounce',
+                        'softBounce',
+                        'blocked',
+                        'spam',
+                        'unsubscribed',
+                      ].includes(ev.event);
+                      return (
+                        <div
+                          key={`${ev.messageId}_${ev.event}_${i}`}
+                          className="text-[11px] text-[#1E1B18] flex flex-wrap items-center justify-between gap-2 py-0.5 tabular-nums"
+                        >
+                          <span className="truncate max-w-[300px]" title={`${ev.from} → ${ev.email} · ${ev.reason || ev.subject}`}>
+                            <strong>{ev.email}</strong> ({ev.from}) · {ev.subject}
+                          </span>
+                          <span
+                            className={`font-bold shrink-0 ${
+                              ev.event === 'delivered' || ev.event === 'opened'
+                                ? 'text-[#21463A]'
+                                : isErr
+                                ? 'text-[#9E2433]'
+                                : 'text-[#5C534A]'
+                            }`}
+                          >
+                            {ev.event === 'delivered'
+                              ? 'Livré par Brevo'
+                              : ev.event === 'opened'
+                              ? 'Ouvert'
+                              : ev.event === 'requests'
+                              ? 'Transmis à Brevo'
+                              : ev.event === 'error'
+                              ? `Rejeté (${ev.reason || 'erreur Brevo'})`
+                              : ev.reason
+                              ? `${ev.event} (${ev.reason})`
+                              : ev.event}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Real Send Mode Selector */}

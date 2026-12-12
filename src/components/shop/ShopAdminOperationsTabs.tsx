@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -9,6 +10,7 @@ import {
   Eye,
   FileText,
   Flame,
+  Gift,
   History,
   Mail,
   MessageSquare,
@@ -29,6 +31,9 @@ import {
   X,
 } from 'lucide-react';
 import { BrevoStatusSnapshot, NewsletterStudioPanel } from './bv/NewsletterStudioPanel';
+import { NewsletterStatsPanel } from './bv/NewsletterStatsPanel';
+import { ShopBVInactiveRemindersPanel } from './bv/ShopBVInactiveRemindersPanel';
+import { ShopBVBirthdayEmailsPanel } from './bv/ShopBVBirthdayEmailsPanel';
 import { addLoyaltyPoints, getOrCreateLoyaltyAccount } from '../../utils/loyaltyService';
 import {
   ReturnCaseStatus,
@@ -37,11 +42,13 @@ import {
   ShopCustomerProfile,
   ShopEmailTemplateKey,
   ShopFlashSale,
+  ShopFlashSaleAlert,
   ShopLegalPageDoc,
   ShopLegalPageSlug,
   ShopNewsletterSubscriber,
   ShopOrder,
   ShopProduct,
+  ShopReminderLog,
   ShopReturnCase,
   ShopStoreSettings,
   ShopSupportTicket,
@@ -62,8 +69,20 @@ import {
   DEFAULT_NEWSLETTER_BLOCK_COPY,
   resolveNewsletterBlockCopy,
 } from './ShopNewsletterBlock';
-import { formatParisDateTime, getFlashSaleStatus } from '../../utils/shopPricingEngine';
-import { getEffectiveCompanySettings, sendShopTemplateEmail } from '../../utils/shopDataService';
+import {
+  doesVariantMatchKeywords,
+  formatParisDateTime,
+  getFlashSaleStatus,
+  isProductNewActive,
+  isProductOutOfStock,
+  isVariantOutOfStock,
+} from '../../utils/shopPricingEngine';
+import {
+  dispatchDueFlashSaleAlerts,
+  getEffectiveCompanySettings,
+  loadFlashSaleAlerts,
+  sendShopTemplateEmail,
+} from '../../utils/shopDataService';
 import { sanitizeRichHtml } from '../../utils/htmlSanitizer';
 import { RichTextEditor } from '../RichTextEditor';
 
@@ -113,6 +132,10 @@ const TEMPLATE_VARIABLES_HINT: Record<ShopEmailTemplateKey, string[]> = {
   account_deleted_customer: ['{nom}', '{email}', '{date_suppression}', '{boutique}'],
   gift_card_recipient: ['{prenom_destinataire}', '{email_destinataire}', '{nom_offrant}', '{montant}', '{code_cadeau}', '{date_expiration}', '{message_perso}', '{boutique}', '{lien_boutique}'],
   mail_club_exclusive_notice: ['{prenom}', '{mois}', '{aperçu_nouveautés}', '{date_fin_visibilite}', '{date_disparition}', '{lien_espace_prive}'],
+  flash_sale_alert_confirmation: ['{nom_vente}', '{remise}', '{produit}', '{date_debut}', '{lien_vente}', '{boutique}'],
+  flash_sale_started: ['{nom_vente}', '{remise}', '{produit}', '{date_fin}', '{lien_vente}', '{boutique}'],
+  inactive_customer_reminder: ['{prenom}', '{jours_inactivite}', '{derniere_commande}', '{bloc_code_promo}', '{code_promo}', '{avantage_promo}', '{lien_boutique}', '{boutique}'],
+  birthday_gift: ['{prenom}', '{bloc_code_promo}', '{code_promo}', '{avantage_promo}', '{lien_boutique}', '{boutique}'],
 };
 
 // ============================================================================
@@ -122,20 +145,292 @@ export const BVFlashSalesTab: React.FC<{
   products: ShopProduct[];
   settings: ShopStoreSettings;
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
+  onOpenEmailTemplates?: (key?: ShopEmailTemplateKey) => void;
   showToast: (msg: string) => void;
-}> = ({ products, settings, onSaveSettings, showToast }) => {
+}> = ({ products, settings, onSaveSettings, onOpenEmailTemplates, showToast }) => {
   const flashSales = settings.flashSales || [];
   const [name, setName] = useState('');
-  const [targetType, setTargetType] = useState<'categories' | 'products'>('categories');
+  const [targetType, setTargetType] = useState<'categories' | 'products' | 'variant_match'>('categories');
   const [selectedCategories, setSelectedCategories] = useState<ShopCollectionCategory[]>([
     'collections_actuelles',
   ]);
+  const [selectedCustomCategories, setSelectedCustomCategories] = useState<string[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  // Optional per-product selected variant IDs. Absent or empty = all in-stock variants of that product.
+  const [productVariantSelections, setProductVariantSelections] = useState<Record<string, string[]>>({});
+  const [selectedVariantKeywords, setSelectedVariantKeywords] = useState<string[]>([]);
+  const [customVariantKeyword, setCustomVariantKeyword] = useState('');
   const [discountType, setDiscountType] = useState<'percent' | 'fixed_cents'>('percent');
   const [discountVal, setDiscountVal] = useState('15');
   const [startStr, setStartStr] = useState(() => toDatetimeLocalValue(Date.now()));
   const [endStr, setEndStr] = useState(() => toDatetimeLocalValue(Date.now() + 48 * 3600 * 1000));
   const [saving, setSaving] = useState(false);
+  const [alerts, setAlerts] = useState<ShopFlashSaleAlert[]>([]);
+  const [expandedAlertSaleId, setExpandedAlertSaleId] = useState<string | null>(null);
+  const [dispatchingAlerts, setDispatchingAlerts] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [flashSaleSearch, setFlashSaleSearch] = useState('');
+
+  const normalizeSearch = (val: string) =>
+    val
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+  const startAtMs = useMemo(() => fromDatetimeLocalValue(startStr), [startStr]);
+
+  const isNoveltyForFlashSale = (p: ShopProduct) =>
+    isProductNewActive(p, Date.now()) || isProductNewActive(p, startAtMs);
+
+  const productsById = useMemo(() => {
+    const map = new Map<string, ShopProduct>();
+    products.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = normalizeSearch(productSearch);
+    if (!q) return products;
+    return products.filter((p) => {
+      const catLabel = SHOP_CATEGORY_LABELS[p.category]?.label || '';
+      const variantLabels = (p.variants || []).map((v) => v.label).join(' ');
+      const haystack = normalizeSearch(
+        [p.name, p.sku || '', p.collectionName || '', catLabel, variantLabels, (p.tags || []).join(' ')].join(' ')
+      );
+      return haystack.includes(q);
+    });
+  }, [products, productSearch]);
+
+  // Discover all existing variant labels across catalog for 1-click variant_match targeting (e.g. "Porte-clé")
+  const catalogVariantSuggestions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number; inStockCount: number }>();
+    for (const p of products) {
+      if (!Array.isArray(p.variants)) continue;
+      for (const v of p.variants) {
+        const clean = (v.label || '').trim();
+        if (!clean) continue;
+        const key = normalizeSearch(clean);
+        const existing = counts.get(key);
+        const inStock = !isVariantOutOfStock(v) && !isNoveltyForFlashSale(p);
+        if (existing) {
+          existing.count += 1;
+          if (inStock) existing.inStockCount += 1;
+        } else {
+          counts.set(key, { label: clean, count: 1, inStockCount: inStock ? 1 : 0 });
+        }
+      }
+    }
+    return Array.from(counts.values()).sort(
+      (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'fr')
+    );
+  }, [products, startAtMs]);
+
+  const selectedProducts = useMemo(
+    () =>
+      selectedProductIds
+        .map((id) => productsById.get(id))
+        .filter((p): p is ShopProduct => Boolean(p)),
+    [selectedProductIds, productsById]
+  );
+
+  const selectedNoveltyProducts = useMemo(
+    () => selectedProducts.filter((p) => isNoveltyForFlashSale(p)),
+    [selectedProducts, startAtMs]
+  );
+
+  const selectedOutOfStockProducts = useMemo(
+    () => selectedProducts.filter((p) => isProductOutOfStock(p)),
+    [selectedProducts]
+  );
+
+  const selectedOutOfStockVariants = useMemo(() => {
+    const out: Array<{ productId: string; productName: string; variantId: string; variantLabel: string }> = [];
+    for (const p of selectedProducts) {
+      const chosenIds = productVariantSelections[p.id];
+      if (!chosenIds || chosenIds.length === 0 || !Array.isArray(p.variants)) continue;
+      for (const vid of chosenIds) {
+        const v = p.variants.find((x) => x.id === vid);
+        if (v && isVariantOutOfStock(v)) {
+          out.push({
+            productId: p.id,
+            productName: p.name,
+            variantId: v.id,
+            variantLabel: v.label,
+          });
+        }
+      }
+    }
+    return out;
+  }, [selectedProducts, productVariantSelections]);
+
+  const categoryTargetStats = useMemo(() => {
+    if (targetType !== 'categories') {
+      return { total: 0, novelties: 0, outOfStock: 0, eligible: 0 };
+    }
+    const hasCat = selectedCategories.length > 0;
+    const hasCustom = selectedCustomCategories.length > 0;
+    if (!hasCat && !hasCustom) {
+      return { total: 0, novelties: 0, outOfStock: 0, eligible: 0 };
+    }
+    const matched = products.filter((p) => {
+      const catMatch = hasCat && selectedCategories.includes(p.category);
+      const customMatch =
+        hasCustom &&
+        Boolean(p.collectionName) &&
+        selectedCustomCategories.some(
+          (c) => c.trim().toLowerCase() === (p.collectionName || '').trim().toLowerCase()
+        );
+      return catMatch || customMatch;
+    });
+    let novelties = 0;
+    let outOfStock = 0;
+    let eligible = 0;
+    for (const p of matched) {
+      const isNov = isNoveltyForFlashSale(p);
+      const isOut = isProductOutOfStock(p);
+      if (isNov) novelties += 1;
+      if (isOut) outOfStock += 1;
+      if (!isNov && !isOut) eligible += 1;
+    }
+    return { total: matched.length, novelties, outOfStock, eligible };
+  }, [targetType, selectedCategories, selectedCustomCategories, products, startAtMs]);
+
+  const variantMatchStats = useMemo(() => {
+    if (targetType !== 'variant_match' || selectedVariantKeywords.length === 0) {
+      return {
+        matchedProductsCount: 0,
+        eligibleVariantsCount: 0,
+        excludedNovelties: 0,
+        excludedOutOfStock: 0,
+        previewItems: [] as Array<{ productName: string; variantLabels: string[] }>,
+      };
+    }
+    let matchedProductsCount = 0;
+    let eligibleVariantsCount = 0;
+    let excludedNovelties = 0;
+    let excludedOutOfStock = 0;
+    const previewItems: Array<{ productName: string; variantLabels: string[] }> = [];
+
+    for (const p of products) {
+      if (!Array.isArray(p.variants) || p.variants.length === 0) continue;
+      const matchingVars = p.variants.filter((v) =>
+        doesVariantMatchKeywords(v, selectedVariantKeywords)
+      );
+      if (matchingVars.length === 0) continue;
+
+      if (isNoveltyForFlashSale(p)) {
+        excludedNovelties += matchingVars.length;
+        continue;
+      }
+      const inStockVars = matchingVars.filter((v) => !isVariantOutOfStock(v));
+      excludedOutOfStock += matchingVars.length - inStockVars.length;
+      if (inStockVars.length > 0) {
+        matchedProductsCount += 1;
+        eligibleVariantsCount += inStockVars.length;
+        previewItems.push({
+          productName: p.name,
+          variantLabels: inStockVars.map((v) => v.label),
+        });
+      }
+    }
+
+    return {
+      matchedProductsCount,
+      eligibleVariantsCount,
+      excludedNovelties,
+      excludedOutOfStock,
+      previewItems,
+    };
+  }, [targetType, selectedVariantKeywords, products, startAtMs]);
+
+  const hasIneligibleProductSelections =
+    selectedNoveltyProducts.length > 0 ||
+    selectedOutOfStockProducts.length > 0 ||
+    selectedOutOfStockVariants.length > 0;
+
+  const validationBlocker = useMemo(() => {
+    if (targetType === 'products') {
+      if (selectedNoveltyProducts.length > 0) {
+        const names = selectedNoveltyProducts.map((p) => `« ${p.name} »`).join(', ');
+        return `Validation impossible : une nouveauté ne peut pas être mise en promotion (${names}).`;
+      }
+      if (selectedOutOfStockProducts.length > 0) {
+        const names = selectedOutOfStockProducts.map((p) => `« ${p.name} »`).join(', ');
+        return `Validation impossible : un produit épuisé ne peut pas être mis en promotion (${names}).`;
+      }
+      if (selectedOutOfStockVariants.length > 0) {
+        const names = selectedOutOfStockVariants
+          .map((x) => `« ${x.productName} · ${x.variantLabel} »`)
+          .join(', ');
+        return `Validation impossible : une déclinaison épuisée ne peut pas être mise en promotion (${names}).`;
+      }
+      if (selectedProductIds.length === 0) {
+        return null;
+      }
+    } else if (targetType === 'variant_match') {
+      if (selectedVariantKeywords.length === 0) {
+        return 'Choisis ou saisis au moins un type de déclinaison (ex : Porte-clé) pour programmer cette vente flash.';
+      }
+      if (variantMatchStats.eligibleVariantsCount === 0) {
+        return 'Validation impossible : aucune déclinaison en stock (hors nouveautés) ne correspond à cette sélection.';
+      }
+    } else {
+      if (selectedCategories.length === 0 && selectedCustomCategories.length === 0) {
+        return 'Sélectionne au moins une collection ou catégorie pour programmer la vente flash.';
+      }
+      if (categoryTargetStats.total > 0 && categoryTargetStats.eligible === 0) {
+        return 'Validation impossible : aucun produit éligible dans cette sélection (tous sont des nouveautés ou épuisés).';
+      }
+    }
+    return null;
+  }, [
+    targetType,
+    selectedNoveltyProducts,
+    selectedOutOfStockProducts,
+    selectedOutOfStockVariants,
+    selectedProductIds.length,
+    selectedVariantKeywords.length,
+    variantMatchStats.eligibleVariantsCount,
+    selectedCategories.length,
+    selectedCustomCategories.length,
+    categoryTargetStats,
+  ]);
+
+  const filteredFlashSales = useMemo(() => {
+    const q = normalizeSearch(flashSaleSearch);
+    if (!q) return flashSales;
+    return flashSales.filter((fs) => {
+      const productNames = (fs.productIds || [])
+        .map((id) => productsById.get(id)?.name || '')
+        .join(' ');
+      const catNames = [
+        ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.label || c),
+        ...(fs.customCategories || []),
+        ...(fs.variantKeywords || []),
+      ].join(' ');
+      return normalizeSearch(`${fs.name} ${productNames} ${catNames}`).includes(q);
+    });
+  }, [flashSales, flashSaleSearch, productsById]);
+
+  const availableCustomCategories = useMemo(() => {
+    const set = new Set<string>();
+    (settings.customCategories || []).forEach((c) => {
+      if (c && c.trim()) set.add(c.trim());
+    });
+    products.forEach((p) => {
+      if (p.collectionName && p.collectionName.trim()) set.add(p.collectionName.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [settings.customCategories, products]);
+
+  useEffect(() => {
+    loadFlashSaleAlerts()
+      .then((list) => {
+        if (Array.isArray(list)) setAlerts(list);
+      })
+      .catch(() => {});
+  }, []);
 
   const toggleCategory = (cat: ShopCollectionCategory) => {
     setSelectedCategories((prev) =>
@@ -143,10 +438,92 @@ export const BVFlashSalesTab: React.FC<{
     );
   };
 
-  const toggleProduct = (id: string) => {
-    setSelectedProductIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+  const toggleCustomCategory = (catName: string) => {
+    setSelectedCustomCategories((prev) =>
+      prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName]
     );
+  };
+
+  const toggleProduct = (id: string) => {
+    setSelectedProductIds((prev) => {
+      const exists = prev.includes(id);
+      if (exists) {
+        setProductVariantSelections((map) => {
+          if (!(id in map)) return map;
+          const copy = { ...map };
+          delete copy[id];
+          return copy;
+        });
+        return prev.filter((x) => x !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const toggleProductVariant = (productId: string, variantId: string) => {
+    setProductVariantSelections((prev) => {
+      const current = prev[productId] || [];
+      const next = current.includes(variantId)
+        ? current.filter((x) => x !== variantId)
+        : [...current, variantId];
+      if (next.length === 0) {
+        const copy = { ...prev };
+        delete copy[productId];
+        return copy;
+      }
+      return { ...prev, [productId]: next };
+    });
+  };
+
+  const clearProductVariantSelection = (productId: string) => {
+    setProductVariantSelections((prev) => {
+      if (!(productId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[productId];
+      return copy;
+    });
+  };
+
+  const toggleVariantKeyword = (kw: string) => {
+    const clean = kw.trim();
+    if (!clean) return;
+    const norm = normalizeSearch(clean);
+    setSelectedVariantKeywords((prev) => {
+      const exists = prev.some((x) => normalizeSearch(x) === norm);
+      return exists ? prev.filter((x) => normalizeSearch(x) !== norm) : [...prev, clean];
+    });
+  };
+
+  const handleAddCustomVariantKeyword = () => {
+    const clean = customVariantKeyword.trim();
+    if (!clean) return;
+    const norm = normalizeSearch(clean);
+    setSelectedVariantKeywords((prev) =>
+      prev.some((x) => normalizeSearch(x) === norm) ? prev : [...prev, clean]
+    );
+    setCustomVariantKeyword('');
+  };
+
+  const handleRemoveIneligibleSelections = () => {
+    const badProductIds = new Set([
+      ...selectedNoveltyProducts.map((p) => p.id),
+      ...selectedOutOfStockProducts.map((p) => p.id),
+    ]);
+    setSelectedProductIds((prev) => prev.filter((id) => !badProductIds.has(id)));
+    setProductVariantSelections((prev) => {
+      const next: Record<string, string[]> = {};
+      for (const [pid, vids] of Object.entries(prev) as Array<[string, string[]]>) {
+        if (badProductIds.has(pid)) continue;
+        const prod = productsById.get(pid);
+        if (!prod || !Array.isArray(prod.variants)) continue;
+        const cleanVids = (vids || []).filter((vid) => {
+          const v = prod.variants?.find((x) => x.id === vid);
+          return v && !isVariantOutOfStock(v);
+        });
+        if (cleanVids.length > 0) next[pid] = cleanVids;
+      }
+      return next;
+    });
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -161,17 +538,74 @@ export const BVFlashSalesTab: React.FC<{
       showToast('La date de fin doit être postérieure à la date de début.');
       return;
     }
+    if (targetType === 'products') {
+      if (selectedProductIds.length === 0) {
+        showToast('Sélectionne au moins un produit pour la vente flash.');
+        return;
+      }
+      if (selectedNoveltyProducts.length > 0) {
+        showToast(
+          'Impossible de valider : une nouveauté ne peut pas être mise en vente flash.'
+        );
+        return;
+      }
+      if (selectedOutOfStockProducts.length > 0 || selectedOutOfStockVariants.length > 0) {
+        showToast(
+          'Impossible de valider : un produit ou une déclinaison épuisé(e) ne peut pas être en promo.'
+        );
+        return;
+      }
+    } else if (targetType === 'variant_match') {
+      if (selectedVariantKeywords.length === 0 || variantMatchStats.eligibleVariantsCount === 0) {
+        showToast('Choisis un type de déclinaison avec au moins un article en stock.');
+        return;
+      }
+    } else {
+      if (selectedCategories.length === 0 && selectedCustomCategories.length === 0) {
+        showToast('Sélectionne au moins une collection ou catégorie.');
+        return;
+      }
+      if (categoryTargetStats.total > 0 && categoryTargetStats.eligible === 0) {
+        showToast(
+          'Impossible de valider : aucun produit éligible (nouveautés et produits épuisés exclus).'
+        );
+        return;
+      }
+    }
     const numericVal =
       discountType === 'percent'
         ? Math.min(90, Math.max(1, Math.round(Number(discountVal || 10))))
         : Math.max(10, Math.round(parseFloat(discountVal.replace(',', '.') || '1') * 100));
+
+    // Only persist non-empty per-product variant selections for selected products
+    const cleanedVariantSelections: Record<string, string[]> = {};
+    if (targetType === 'products') {
+      for (const pid of selectedProductIds) {
+        const vids = productVariantSelections[pid];
+        if (vids && vids.length > 0) {
+          cleanedVariantSelections[pid] = vids;
+        }
+      }
+    }
 
     const newSale: ShopFlashSale = {
       id: `flash_${Date.now()}`,
       name: name.trim(),
       targetType,
       categories: targetType === 'categories' ? selectedCategories : undefined,
+      customCategories:
+        targetType === 'categories' && selectedCustomCategories.length > 0
+          ? selectedCustomCategories
+          : undefined,
       productIds: targetType === 'products' ? selectedProductIds : undefined,
+      productVariantSelections:
+        targetType === 'products' && Object.keys(cleanedVariantSelections).length > 0
+          ? cleanedVariantSelections
+          : undefined,
+      variantKeywords:
+        targetType === 'variant_match' && selectedVariantKeywords.length > 0
+          ? selectedVariantKeywords
+          : undefined,
       discountType,
       discountValue: numericVal,
       startAt,
@@ -189,6 +623,11 @@ export const BVFlashSalesTab: React.FC<{
         updatedAt: Date.now(),
       });
       setName('');
+      setSelectedProductIds([]);
+      setProductVariantSelections({});
+      setSelectedVariantKeywords([]);
+      setCustomVariantKeyword('');
+      setProductSearch('');
       showToast(`Vente flash « ${newSale.name} » programmée.`);
     } finally {
       setSaving(false);
@@ -200,48 +639,79 @@ export const BVFlashSalesTab: React.FC<{
     showToast(msg);
   };
 
+  const handleDispatchNow = async () => {
+    setDispatchingAlerts(true);
+    try {
+      const res = await dispatchDueFlashSaleAlerts();
+      const refreshed = await loadFlashSaleAlerts();
+      setAlerts(refreshed);
+      showToast(
+        res.checked > 0
+          ? `${res.checked} alerte(s) traitée(s) (${res.sent} e-mail(s) envoyé(s)).`
+          : 'Aucune alerte en attente pour une vente flash en cours.'
+      );
+    } finally {
+      setDispatchingAlerts(false);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div className="space-y-6">
+      {/* FULL-WIDTH ROW 1: PROGRAMMER UNE VENTE FLASH */}
       <form
         onSubmit={handleCreate}
-        className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs"
+        className="w-full bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-2xs"
       >
-        <div className="flex items-center gap-2">
-          <Flame className="w-5 h-5 text-[#C83E4D]" />
-          <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
-            Programmer une vente flash
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Flame className="w-5 h-5 text-[#C83E4D]" />
+            <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
+              Programmer une vente flash
+            </h2>
+          </div>
+          {onOpenEmailTemplates && (
+            <button
+              type="button"
+              onClick={() => onOpenEmailTemplates('flash_sale_alert_confirmation')}
+              className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#21463A] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Mail className="w-3.5 h-3.5 text-[#C83E4D]" />
+              <span>Modifier les e-mails de vente flash</span>
+            </button>
+          )}
         </div>
 
         <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-[11px] text-[#532989] leading-relaxed">
-          <strong>Règle automatique :</strong> les produits portant le statut <strong>NOUVEAUTÉ</strong> actif sont automatiquement exclus des ventes flash et des promotions. Le prix barré affiché respecte le prix le plus bas des 30 derniers jours.
+          <strong>Règles automatiques :</strong> les produits portant le statut <strong>NOUVEAUTÉ</strong> actif ainsi que les produits ou déclinaisons <strong>ÉPUISÉS</strong> ne peuvent pas être mis en promotion. Le prix barré affiché respecte le prix le plus bas des 30 derniers jours.
         </div>
 
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#1E1B18]">Nom de l’opération *</span>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ex : Vente Flash Week-end Papeterie"
-            className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
-          />
-        </label>
+        {/* Core operation parameters in a wide responsive row */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3.5">
+          <label className="block space-y-1 lg:col-span-4">
+            <span className="text-xs font-semibold text-[#1E1B18]">Nom de l’opération *</span>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ex : Vente Flash Porte-clés & Papeterie"
+              className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+            />
+          </label>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block space-y-1">
+          <label className="block space-y-1 lg:col-span-2">
             <span className="text-xs font-semibold text-[#1E1B18]">Type de remise</span>
             <select
               value={discountType}
               onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed_cents')}
-              className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
+              className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold h-[38px]"
             >
               <option value="percent">Pourcentage (%)</option>
               <option value="fixed_cents">Montant déduit (€)</option>
             </select>
           </label>
-          <label className="block space-y-1">
+
+          <label className="block space-y-1 lg:col-span-2">
             <span className="text-xs font-semibold text-[#1E1B18]">
               Valeur ({discountType === 'percent' ? '%' : '€'}) *
             </span>
@@ -253,122 +723,564 @@ export const BVFlashSalesTab: React.FC<{
               className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm tabular-nums select-text"
             />
           </label>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block space-y-1">
+          <label className="block space-y-1 lg:col-span-2">
             <span className="text-xs font-semibold text-[#1E1B18]">Début (Europe/Paris)</span>
             <input
               type="datetime-local"
               value={startStr}
               onChange={(e) => setStartStr(e.target.value)}
-              className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
+              className="w-full px-2.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs h-[38px]"
             />
           </label>
-          <label className="block space-y-1">
+
+          <label className="block space-y-1 lg:col-span-2">
             <span className="text-xs font-semibold text-[#1E1B18]">Fin (Europe/Paris)</span>
             <input
               type="datetime-local"
               value={endStr}
               onChange={(e) => setEndStr(e.target.value)}
-              className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs"
+              className="w-full px-2.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs h-[38px]"
             />
           </label>
         </div>
 
-        <div className="space-y-2">
-          <span className="text-xs font-semibold text-[#1E1B18]">Périmètre de la vente flash</span>
-          <div className="flex gap-2">
+        {/* Scope selector: 3 modes */}
+        <div className="space-y-3">
+          <span className="text-xs font-semibold text-[#1E1B18] block">
+            Périmètre de la vente flash
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setTargetType('categories')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 targetType === 'categories'
                   ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2]'
+                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2] hover:bg-white'
               }`}
             >
-              Par collections
+              Par collections / catégories
             </button>
             <button
               type="button"
               onClick={() => setTargetType('products')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 targetType === 'products'
                   ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2]'
+                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2] hover:bg-white'
               }`}
             >
-              Produits choisis
+              Produits &amp; déclinaisons précises
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetType('variant_match')}
+              className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                targetType === 'variant_match'
+                  ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
+                  : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2] hover:bg-white'
+              }`}
+            >
+              Par type de déclinaison (ex : Porte-clés)
             </button>
           </div>
 
           {targetType === 'categories' ? (
-            <div className="space-y-1.5 pt-1">
-              {(['collections_actuelles', 'anciennes_collections', 'hors_collections'] as ShopCollectionCategory[]).map(
-                (cat) => (
-                  <label
-                    key={cat}
-                    className="flex items-center gap-2 p-2 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs font-semibold cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedCategories.includes(cat)}
-                      onChange={() => toggleCategory(cat)}
-                      className="rounded text-[#C83E4D]"
-                    />
-                    <span>{SHOP_CATEGORY_LABELS[cat].label}</span>
-                  </label>
-                )
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['collections_actuelles', 'anciennes_collections', 'hors_collections'] as ShopCollectionCategory[]).map(
+                  (cat) => (
+                    <label
+                      key={cat}
+                      className="flex items-center gap-2 p-2.5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs font-semibold cursor-pointer hover:bg-white"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories.includes(cat)}
+                        onChange={() => toggleCategory(cat)}
+                        className="rounded text-[#C83E4D]"
+                      />
+                      <span>{SHOP_CATEGORY_LABELS[cat].label}</span>
+                    </label>
+                  )
+                )}
+              </div>
+              {availableCustomCategories.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
+                    Catégories personnalisées
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-40 overflow-y-auto p-1">
+                    {availableCustomCategories.map((catName) => (
+                      <label
+                        key={catName}
+                        className="flex items-center gap-2 p-2 bg-[#FFFDF9] border border-[#E6C5C8] rounded-xl text-xs font-semibold cursor-pointer hover:bg-rose-50/40"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedCustomCategories.includes(catName)}
+                          onChange={() => toggleCustomCategory(catName)}
+                          className="rounded text-[#C83E4D]"
+                        />
+                        <span className="truncate">{catName}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {(categoryTargetStats.novelties > 0 || categoryTargetStats.outOfStock > 0) &&
+                categoryTargetStats.eligible > 0 && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      Exclusion automatique :{' '}
+                      {categoryTargetStats.novelties > 0 &&
+                        `${categoryTargetStats.novelties} nouveauté${categoryTargetStats.novelties > 1 ? 's' : ''}`}
+                      {categoryTargetStats.novelties > 0 && categoryTargetStats.outOfStock > 0 && ' et '}
+                      {categoryTargetStats.outOfStock > 0 &&
+                        `${categoryTargetStats.outOfStock} produit${categoryTargetStats.outOfStock > 1 ? 's' : ''} épuisé${categoryTargetStats.outOfStock > 1 ? 's' : ''}`}
+                      . <strong>{categoryTargetStats.eligible} produit(s) éligible(s)</strong>.
+                    </span>
+                  </div>
+                )}
+            </div>
+          ) : targetType === 'variant_match' ? (
+            <div className="space-y-3 pt-1">
+              <p className="text-xs text-[#5C534A]">
+                Applique la vente flash à <strong>toutes les déclinaisons correspondantes</strong> dans le catalogue (par exemple tous les <em>Porte-clés</em> ou tous les <em>Badges</em>). Les nouveautés et déclinaisons épuisées sont automatiquement exclues.
+              </p>
+
+              {/* Custom keyword input */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={customVariantKeyword}
+                  onChange={(e) => setCustomVariantKeyword(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomVariantKeyword();
+                    }
+                  }}
+                  placeholder="Saisir un nom de déclinaison (ex : Porte-clé, Badge, Magnet…)"
+                  className="flex-1 px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] select-text outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomVariantKeyword}
+                  disabled={!customVariantKeyword.trim()}
+                  className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#1A382E] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter</span>
+                </button>
+              </div>
+
+              {/* Selected keywords */}
+              {selectedVariantKeywords.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl bg-[#FFFDF9] border border-[#E5DDD0]">
+                  {selectedVariantKeywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg text-xs font-bold bg-[#EEF6F3] text-[#21463A] border border-[#CBE0D8]"
+                    >
+                      <span>{kw}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleVariantKeyword(kw)}
+                        aria-label={`Retirer ${kw}`}
+                        className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Auto-detected variant labels from catalog */}
+              {catalogVariantSuggestions.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
+                    Déclinaisons détectées dans ta boutique (clique pour sélectionner)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl">
+                    {catalogVariantSuggestions.map((sug) => {
+                      const active = selectedVariantKeywords.some(
+                        (k) => normalizeSearch(k) === normalizeSearch(sug.label)
+                      );
+                      return (
+                        <button
+                          key={sug.label}
+                          type="button"
+                          onClick={() => toggleVariantKeyword(sug.label)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#C83E4D] text-white border-[#C83E4D]'
+                              : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#21463A]'
+                          }`}
+                        >
+                          {sug.label}{' '}
+                          <span className={active ? 'opacity-90' : 'text-[#7D746A]'}>
+                            ({sug.inStockCount}/{sug.count})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Live match preview */}
+              {selectedVariantKeywords.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#EEF6F3] border border-[#CBE0D8] text-xs text-[#21463A] space-y-1.5">
+                  <p className="font-bold">
+                    {variantMatchStats.eligibleVariantsCount} déclinaison
+                    {variantMatchStats.eligibleVariantsCount > 1 ? 's' : ''} éligible
+                    {variantMatchStats.eligibleVariantsCount > 1 ? 's' : ''} sur{' '}
+                    {variantMatchStats.matchedProductsCount} produit
+                    {variantMatchStats.matchedProductsCount > 1 ? 's' : ''}
+                    {(variantMatchStats.excludedNovelties > 0 ||
+                      variantMatchStats.excludedOutOfStock > 0) && (
+                      <span className="font-normal text-[#5C534A]">
+                        {' '}
+                        (exclu : {variantMatchStats.excludedNovelties} nouveauté(s),{' '}
+                        {variantMatchStats.excludedOutOfStock} épuisé(s))
+                      </span>
+                    )}
+                  </p>
+                  {variantMatchStats.previewItems.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5 max-h-24 overflow-y-auto">
+                      {variantMatchStats.previewItems.slice(0, 18).map((item) => (
+                        <span
+                          key={item.productName}
+                          className="px-2 py-0.5 rounded-md bg-white border border-[#CBE0D8] text-[11px] text-[#1E1B18]"
+                        >
+                          <strong>{item.productName}</strong> ({item.variantLabels.join(', ')})
+                        </span>
+                      ))}
+                      {variantMatchStats.previewItems.length > 18 && (
+                        <span className="text-[11px] font-semibold text-[#5C534A] self-center">
+                          + {variantMatchStats.previewItems.length - 18} autre(s)…
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           ) : (
-            <div className="max-h-48 overflow-y-auto space-y-1 p-2 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl">
-              {products.map((p) => (
-                <label
-                  key={p.id}
-                  className="flex items-center justify-between gap-2 p-1.5 hover:bg-white rounded-lg text-xs cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <input
-                      type="checkbox"
-                      checked={selectedProductIds.includes(p.id)}
-                      onChange={() => toggleProduct(p.id)}
-                      className="rounded text-[#C83E4D]"
-                    />
-                    <span className="truncate font-medium text-[#1E1B18]">{p.name}</span>
-                  </span>
-                  <span className="text-[11px] text-[#5C534A] shrink-0">
-                    {formatPriceCents(p.priceCents)}
-                  </span>
-                </label>
-              ))}
+            <div className="space-y-2.5 pt-1">
+              {/* Product Search Engine */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Rechercher un produit ou une déclinaison (nom, collection, SKU, porte-clé…)"
+                  className="w-full pl-9 pr-8 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] select-text outline-none"
+                />
+                {productSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setProductSearch('')}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E8478] hover:text-[#1E1B18] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-[#6E655B] px-0.5">
+                <span>
+                  {filteredProducts.length} / {products.length} produit
+                  {products.length > 1 ? 's' : ''}
+                </span>
+                <span className="font-semibold text-[#1E1B18]">
+                  {selectedProductIds.length} sélectionné{selectedProductIds.length > 1 ? 's' : ''}
+                </span>
+              </div>
+
+              {/* Selected Products + Per-Product Variant Targeting Panel */}
+              {selectedProducts.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#FFFDF9] border border-[#E5DDD0] space-y-2.5">
+                  <p className="text-[11px] font-bold text-[#6E655B] uppercase tracking-wider">
+                    Produits sélectionnés · Choisis les déclinaisons à mettre en promo (optionnel)
+                  </p>
+                  <div className="space-y-2">
+                    {selectedProducts.map((p) => {
+                      const isNov = isNoveltyForFlashSale(p);
+                      const isOut = isProductOutOfStock(p);
+                      const isBlocked = isNov || isOut;
+                      const chosenVids = productVariantSelections[p.id] || [];
+                      const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`p-2.5 rounded-xl border space-y-2 ${
+                            isBlocked
+                              ? 'bg-rose-50 border-rose-300'
+                              : 'bg-white border-[#E5DDD0]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {isBlocked && (
+                                <AlertTriangle className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                              )}
+                              <span className="text-xs font-bold text-[#1E1B18] truncate">
+                                {p.name}
+                              </span>
+                              {isNov && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold shrink-0">
+                                  Nouveauté · Promo interdite
+                                </span>
+                              )}
+                              {isOut && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-bold shrink-0">
+                                  Épuisé · Promo interdite
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleProduct(p.id)}
+                              aria-label={`Retirer ${p.name}`}
+                              className="p-1 rounded-lg hover:bg-black/10 text-[#6E655B] cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {hasVariants && !isBlocked && (
+                            <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                              <button
+                                type="button"
+                                onClick={() => clearProductVariantSelection(p.id)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  chosenVids.length === 0
+                                    ? 'bg-[#21463A] text-white border-[#21463A]'
+                                    : 'bg-[#FAF7F2] text-[#5C534A] border-[#D6CEC2] hover:bg-white'
+                                }`}
+                              >
+                                Toutes les déclinaisons en stock
+                              </button>
+                              {p.variants!.map((v) => {
+                                const vOut = isVariantOutOfStock(v);
+                                const vChecked = chosenVids.includes(v.id);
+                                return (
+                                  <button
+                                    key={v.id}
+                                    type="button"
+                                    onClick={() => toggleProductVariant(p.id, v.id)}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                      vChecked && vOut
+                                        ? 'bg-rose-100 text-rose-900 border-rose-400'
+                                        : vChecked
+                                        ? 'bg-[#C83E4D] text-white border-[#C83E4D]'
+                                        : vOut
+                                        ? 'bg-stone-100 text-stone-400 border-stone-200 line-through'
+                                        : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
+                                    }`}
+                                    title={vOut ? 'Déclinaison épuisée : promo interdite' : `${v.label} (stock : ${v.stock})`}
+                                  >
+                                    {v.label} ({formatPriceCents(v.priceCents)})
+                                    {vOut ? ' · Épuisé' : ''}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Scrollable 2-column Product Picker */}
+              <div className="max-h-64 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-1.5 p-2 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl">
+                {filteredProducts.length === 0 ? (
+                  <p className="text-xs text-[#6E655B] text-center py-6 md:col-span-2">
+                    Aucun produit ne correspond à « {productSearch} ».
+                  </p>
+                ) : (
+                  filteredProducts.map((p) => {
+                    const isSelected = selectedProductIds.includes(p.id);
+                    const isNov = isNoveltyForFlashSale(p);
+                    const isOut = isProductOutOfStock(p);
+                    const isIneligible = isNov || isOut;
+                    const thumb = p.images?.[0] || p.imageUrl;
+                    return (
+                      <label
+                        key={p.id}
+                        className={`flex items-center justify-between gap-2 p-2 rounded-lg text-xs cursor-pointer transition-colors ${
+                          isSelected && isIneligible
+                            ? 'bg-rose-50 border border-rose-300'
+                            : isOut
+                            ? 'bg-stone-100/80 hover:bg-stone-100 border border-stone-200/80 opacity-80'
+                            : isNov
+                            ? 'bg-amber-50/60 hover:bg-amber-50 border border-amber-200/70'
+                            : isSelected
+                            ? 'bg-white border border-[#21463A]/40 shadow-2xs'
+                            : 'hover:bg-white border border-transparent'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleProduct(p.id)}
+                            className="rounded text-[#C83E4D] shrink-0"
+                          />
+                          {thumb && (
+                            <img
+                              src={thumb}
+                              alt=""
+                              className={`w-7 h-7 rounded-md object-cover border border-[#E5DDD0] shrink-0 bg-white ${
+                                isOut ? 'grayscale opacity-70' : ''
+                              }`}
+                            />
+                          )}
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold text-[#1E1B18]">
+                              {p.name}
+                            </span>
+                            <span className="flex items-center gap-1.5 flex-wrap">
+                              {p.collectionName && (
+                                <span className="text-[10px] text-[#6E655B] truncate">
+                                  {p.collectionName}
+                                </span>
+                              )}
+                              {Array.isArray(p.variants) && p.variants.length > 0 && (
+                                <span className="text-[10px] text-[#21463A] font-semibold">
+                                  {p.variants.length} déclinaison{p.variants.length > 1 ? 's' : ''}
+                                </span>
+                              )}
+                              {isNov && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  Nouveauté · Promo interdite
+                                </span>
+                              )}
+                              {isOut && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-bold">
+                                  Épuisé · Promo interdite
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#5C534A] shrink-0 tabular-nums">
+                          {formatPriceCents(p.priceCents)}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer shadow-[0_3px_0_#8B2235]"
-        >
-          {saving ? 'Enregistrement…' : 'Activer la vente flash'}
-        </button>
+        {validationBlocker && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs text-[#9E2433] space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#C83E4D]" />
+              <p className="font-semibold leading-snug">{validationBlocker}</p>
+            </div>
+            {targetType === 'products' && hasIneligibleProductSelections && (
+              <button
+                type="button"
+                onClick={handleRemoveIneligibleSelections}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 border border-rose-300 text-[#9E2433] text-[11px] font-bold cursor-pointer"
+              >
+                Retirer les éléments non éligibles
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={
+              saving ||
+              Boolean(validationBlocker) ||
+              (targetType === 'products' && selectedProductIds.length === 0)
+            }
+            className={`px-8 py-3 text-white text-sm font-bold rounded-full transition-colors ${
+              saving ||
+              Boolean(validationBlocker) ||
+              (targetType === 'products' && selectedProductIds.length === 0)
+                ? 'bg-[#C83E4D]/45 cursor-not-allowed shadow-none'
+                : 'bg-[#C83E4D] hover:bg-[#A9313F] cursor-pointer shadow-[0_3px_0_#8B2235]'
+            }`}
+          >
+            {saving ? 'Enregistrement…' : 'Activer la vente flash'}
+          </button>
+        </div>
       </form>
 
-      <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
-        <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
-          Ventes flash configurées ({flashSales.length})
-        </h2>
+      {/* FULL-WIDTH ROW 2: VENTES FLASH CONFIGURÉES (UNDERNEATH) */}
+      <div className="w-full bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">
+            Ventes flash configurées ({flashSales.length})
+          </h2>
+          {alerts.some((a) => !a.notifiedAt) && (
+            <button
+              type="button"
+              disabled={dispatchingAlerts}
+              onClick={handleDispatchNow}
+              className="px-3 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DCECE5] border border-[#21463A]/30 text-[#21463A] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{dispatchingAlerts ? 'Envoi…' : 'Vérifier / envoyer les alertes dues'}</span>
+            </button>
+          )}
+        </div>
+
+        {flashSales.length > 0 && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#8E8478] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={flashSaleSearch}
+              onChange={(e) => setFlashSaleSearch(e.target.value)}
+              placeholder="Rechercher une vente flash par nom, produit, déclinaison ou collection…"
+              className="w-full pl-9 pr-8 py-2 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] select-text outline-none"
+            />
+            {flashSaleSearch && (
+              <button
+                type="button"
+                onClick={() => setFlashSaleSearch('')}
+                aria-label="Effacer la recherche"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E8478] hover:text-[#1E1B18] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         {flashSales.length === 0 ? (
           <p className="text-xs text-[#5C534A] py-8 text-center">
             Aucune vente flash programmée pour le moment.
           </p>
+        ) : filteredFlashSales.length === 0 ? (
+          <p className="text-xs text-[#5C534A] py-8 text-center">
+            Aucune vente flash ne correspond à « {flashSaleSearch} ».
+          </p>
         ) : (
           <div className="divide-y divide-[#E5DDD0]">
-            {flashSales.map((fs) => {
+            {filteredFlashSales.map((fs) => {
               const st = getFlashSaleStatus(fs);
+              const saleAlerts = alerts.filter((a) => a.flashSaleId === fs.id);
+              const isExpanded = expandedAlertSaleId === fs.id;
               const badge =
                 st === 'active'
                   ? { label: 'En cours', cls: 'bg-rose-50 text-[#C83E4D] border-rose-200' }
@@ -377,64 +1289,132 @@ export const BVFlashSalesTab: React.FC<{
                   : st === 'cancelled'
                   ? { label: 'Annulée', cls: 'bg-stone-100 text-stone-600 border-stone-200' }
                   : { label: 'Terminée', cls: 'bg-stone-100 text-stone-700 border-stone-200' };
+
+              let targetSummary = '';
+              if (fs.targetType === 'categories') {
+                targetSummary =
+                  [
+                    ...(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c]?.shortLabel || c),
+                    ...(fs.customCategories || []),
+                  ].join(', ') || 'Toutes les catégories';
+              } else if (fs.targetType === 'variant_match') {
+                targetSummary = `Toutes les déclinaisons : ${(fs.variantKeywords || []).join(', ')}`;
+              } else {
+                const count = fs.productIds?.length || 0;
+                const detailedNames = (fs.productIds || [])
+                  .slice(0, 4)
+                  .map((pid) => {
+                    const prod = productsById.get(pid);
+                    if (!prod) return pid;
+                    const vids = fs.productVariantSelections?.[pid];
+                    if (vids && vids.length > 0 && Array.isArray(prod.variants)) {
+                      const vLabels = vids
+                        .map((vid) => prod.variants?.find((x) => x.id === vid)?.label)
+                        .filter(Boolean);
+                      return `${prod.name} (${vLabels.join(', ')})`;
+                    }
+                    return prod.name;
+                  });
+                targetSummary = `${count} produit(s) : ${detailedNames.join(', ')}${
+                  count > 4 ? ` +${count - 4}` : ''
+                }`;
+              }
+
               return (
-                <div key={fs.id} className="py-4 flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-editorial font-bold text-base text-[#1E1B18]">
-                        {fs.name}
-                      </span>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                      <span className="text-xs font-bold text-[#C83E4D]">
-                        {fs.discountType === 'percent'
-                          ? `−${fs.discountValue}%`
-                          : `−${formatPriceCents(fs.discountValue)}`}
-                      </span>
+                <div key={fs.id} className="py-4 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-editorial font-bold text-base text-[#1E1B18]">
+                          {fs.name}
+                        </span>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        <span className="text-xs font-bold text-[#C83E4D]">
+                          {fs.discountType === 'percent'
+                            ? `−${fs.discountValue}%`
+                            : `−${formatPriceCents(fs.discountValue)}`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5C534A]">
+                        Du {formatParisDateTime(fs.startAt)} au {formatParisDateTime(fs.endAt)}
+                      </p>
+                      <p className="text-[11px] text-[#5C534A]">
+                        Cible : {targetSummary}
+                      </p>
+                      {saleAlerts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedAlertSaleId(isExpanded ? null : fs.id)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#21463A] hover:text-[#B82E3D] cursor-pointer pt-0.5"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>
+                            {saleAlerts.length} inscrit{saleAlerts.length > 1 ? 's' : ''} à l’alerte e-mail
+                          </span>
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </button>
+                      )}
                     </div>
-                    <p className="text-xs text-[#5C534A]">
-                      Du {formatParisDateTime(fs.startAt)} au {formatParisDateTime(fs.endAt)}
-                    </p>
-                    <p className="text-[11px] text-[#5C534A]">
-                      {fs.targetType === 'categories'
-                        ? `Collections : ${(fs.categories || []).map((c) => SHOP_CATEGORY_LABELS[c].shortLabel).join(', ') || 'Toutes'}`
-                        : `${fs.productIds?.length || 0} produit(s) ciblé(s)`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {st !== 'cancelled' && st !== 'ended' && (
+                    <div className="flex items-center gap-2">
+                      {st !== 'cancelled' && st !== 'ended' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateFlashSales(
+                              flashSales.map((x) =>
+                                x.id === fs.id
+                                  ? { ...x, active: false, cancelledAt: Date.now(), updatedAt: Date.now() }
+                                  : x
+                              ),
+                              `Vente flash « ${fs.name} » annulée.`
+                            )
+                          }
+                          className="px-3 py-1.5 text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200 rounded-lg cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
                           updateFlashSales(
-                            flashSales.map((x) =>
-                              x.id === fs.id
-                                ? { ...x, active: false, cancelledAt: Date.now(), updatedAt: Date.now() }
-                                : x
-                            ),
-                            `Vente flash « ${fs.name} » annulée.`
+                            flashSales.filter((x) => x.id !== fs.id),
+                            `Vente flash « ${fs.name} » supprimée.`
                           )
                         }
-                        className="px-3 py-1.5 text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200 rounded-lg cursor-pointer"
+                        className="p-2 text-[#8E8478] hover:text-[#C83E4D] cursor-pointer"
+                        aria-label="Supprimer"
                       >
-                        Annuler
+                        <Trash2 className="w-4 h-4" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateFlashSales(
-                          flashSales.filter((x) => x.id !== fs.id),
-                          `Vente flash « ${fs.name} » supprimée.`
-                        )
-                      }
-                      className="p-2 text-[#8E8478] hover:text-[#C83E4D] cursor-pointer"
-                      aria-label="Supprimer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    </div>
                   </div>
+                  {isExpanded && saleAlerts.length > 0 && (
+                    <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1.5">
+                      {saleAlerts.map((a) => (
+                        <div
+                          key={a.id}
+                          className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-semibold text-[#1E1B18]">
+                            {a.email}
+                            {a.productName ? ` · ${a.productName}` : ''}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              a.notifiedAt
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {a.notifiedAt ? 'Alerte envoyée' : 'En attente du lancement'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -452,7 +1432,12 @@ export const BVCustomersTab: React.FC<{
   customers: ShopCustomerProfile[];
   orders: ShopOrder[];
   newsletterSubscribers: ShopNewsletterSubscriber[];
+  reminderLogs?: ShopReminderLog[];
   settings: ShopStoreSettings;
+  adminEmail?: string;
+  onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
+  onSaveReminderLog?: (log: ShopReminderLog) => Promise<void> | void;
+  onOpenEmailTemplates?: (key?: ShopEmailTemplateKey) => void;
   onSaveCustomer?: (c: ShopCustomerProfile) => Promise<void> | void;
   onDeleteCustomerData?: (
     email: string,
@@ -464,12 +1449,18 @@ export const BVCustomersTab: React.FC<{
   customers,
   orders,
   newsletterSubscribers,
+  reminderLogs = [],
   settings,
+  adminEmail,
+  onSaveSettings,
+  onSaveReminderLog,
+  onOpenEmailTemplates,
   onSaveCustomer,
   onDeleteCustomerData,
   onOpenOrder,
   showToast,
 }) => {
+  const [customersSubTab, setCustomersSubTab] = useState<'directory' | 'inactive_reminders' | 'birthday_emails'>('directory');
   const [search, setSearch] = useState('');
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
@@ -479,6 +1470,7 @@ export const BVCustomersTab: React.FC<{
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editBirthDate, setEditBirthDate] = useState('');
   const [editAddress1, setEditAddress1] = useState('');
   const [editAddress2, setEditAddress2] = useState('');
   const [editPostalCode, setEditPostalCode] = useState('');
@@ -637,6 +1629,7 @@ export const BVCustomersTab: React.FC<{
     setEditFirstName(p?.firstName || rawParts[0] || '');
     setEditLastName(p?.lastName || rawParts.slice(1).join(' ') || '');
     setEditPhone(p?.phone || addr?.phone || activeEntry.phone || '');
+    setEditBirthDate(p?.birthDate || '');
     setEditAddress1(addr?.addressLine1 || '');
     setEditAddress2(addr?.addressLine2 || '');
     setEditPostalCode(addr?.postalCode || '');
@@ -678,6 +1671,7 @@ export const BVCustomersTab: React.FC<{
       lastName: editLastName.trim(),
       fullName: cleanFull,
       phone: editPhone.trim(),
+      birthDate: editBirthDate.trim(),
       shippingAddress: updatedAddr.addressLine1 ? updatedAddr : undefined,
       savedAddresses: updatedAddr.addressLine1
         ? [
@@ -797,8 +1791,100 @@ export const BVCustomersTab: React.FC<{
     }
   };
 
+  const inactiveSteps = (settings.inactiveCustomerReminderSettings?.steps || []).filter(
+    (s) => s && s.enabled !== false
+  );
+  const inactiveAutoEnabled = Boolean(settings.inactiveCustomerReminderSettings?.enabled);
+  const inactiveDaysLabel =
+    inactiveSteps.length > 0
+      ? Math.min(...inactiveSteps.map((s) => Math.max(7, Number(s.inactivityDays) || 60)))
+      : settings.inactiveCustomerReminderSettings?.inactivityDays || 60;
+  const inactiveStepsCount =
+    inactiveSteps.length || (settings.inactiveCustomerReminderSettings?.steps?.length ? 0 : 1);
+  const birthdayAutoEnabled = Boolean(settings.birthdayEmailSettings?.enabled);
+
   return (
     <div className="space-y-4">
+      {/* Sub-navigation: Directory vs Inactive Reminders vs Birthday Emails */}
+      <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1.5 bg-[#FAF7F2] p-1 rounded-2xl border border-[#E5DDD0]">
+          <button
+            type="button"
+            onClick={() => setCustomersSubTab('directory')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+              customersSubTab === 'directory'
+                ? 'bg-[#1E1B18] text-white shadow-xs'
+                : 'text-[#5C534A] hover:text-[#1E1B18]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Annuaire clients</span>
+            <span className="tabular-nums opacity-80">({directory.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCustomersSubTab('inactive_reminders')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+              customersSubTab === 'inactive_reminders'
+                ? 'bg-[#C83E4D] text-white shadow-xs'
+                : 'text-[#5C534A] hover:text-[#1E1B18]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Relances sans commande</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCustomersSubTab('birthday_emails')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+              customersSubTab === 'birthday_emails'
+                ? 'bg-[#21463A] text-white shadow-xs'
+                : 'text-[#5C534A] hover:text-[#1E1B18]'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5" />
+            <span>Mails d’anniversaire</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-[#6B5F52] tabular-nums pr-1">
+          {customersSubTab === 'birthday_emails'
+            ? birthdayAutoEnabled
+              ? `Mail anniversaire auto actif${settings.birthdayEmailSettings?.promoCode ? ` · Code ${settings.birthdayEmailSettings.promoCode}` : ''}`
+              : 'Mail anniversaire auto en pause'
+            : inactiveAutoEnabled
+            ? `${inactiveStepsCount} relance${inactiveStepsCount > 1 ? 's' : ''} auto active${inactiveStepsCount > 1 ? 's' : ''} (dès ${inactiveDaysLabel} j)`
+            : `Relances auto en pause (${inactiveStepsCount || 1} configurée${(inactiveStepsCount || 1) > 1 ? 's' : ''})`}
+        </p>
+      </div>
+
+      {customersSubTab === 'inactive_reminders' && onSaveSettings ? (
+        <ShopBVInactiveRemindersPanel
+          customers={customers}
+          orders={orders}
+          newsletterSubscribers={newsletterSubscribers}
+          reminderLogs={reminderLogs}
+          settings={settings}
+          adminEmail={adminEmail}
+          onSaveSettings={onSaveSettings}
+          onSaveReminderLog={onSaveReminderLog}
+          onOpenEmailTemplates={onOpenEmailTemplates}
+          showToast={showToast}
+        />
+      ) : customersSubTab === 'birthday_emails' && onSaveSettings ? (
+        <ShopBVBirthdayEmailsPanel
+          customers={customers}
+          newsletterSubscribers={newsletterSubscribers}
+          reminderLogs={reminderLogs}
+          settings={settings}
+          adminEmail={adminEmail}
+          onSaveSettings={onSaveSettings}
+          onSaveReminderLog={onSaveReminderLog}
+          onOpenEmailTemplates={onOpenEmailTemplates}
+          showToast={showToast}
+        />
+      ) : (
+        <>
       {/* Pending RGPD Deletion Alert Banner */}
       {pendingDeletionEntries.length > 0 && (
         <div className="bg-rose-50 border-2 border-rose-300 rounded-[22px] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -955,7 +2041,18 @@ export const BVCustomersTab: React.FC<{
                     </div>
                     <p className="text-xs text-[#5C534A] select-text">
                       <span className="font-semibold text-[#1E1B18]">{activeEntry.email}</span>
-                      {resolvedPhone ? ` · 📞 ${resolvedPhone}` : ''}
+                      {resolvedPhone ? ` · ${resolvedPhone}` : ''}
+                      {profile?.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(profile.birthDate.trim())
+                        ? (() => {
+                            const d = new Date(`${profile.birthDate.trim()}T12:00:00Z`);
+                            if (Number.isNaN(d.getTime())) return '';
+                            return ` · Anniversaire : ${new Intl.DateTimeFormat('fr-FR', {
+                              day: 'numeric',
+                              month: 'long',
+                              year: 'numeric',
+                            }).format(d)}`;
+                          })()
+                        : ''}
                     </p>
                     <button
                       type="button"
@@ -1333,16 +2430,28 @@ export const BVCustomersTab: React.FC<{
                 </label>
               </div>
 
-              <label className="block space-y-1">
-                <span className="font-semibold text-[#1E1B18]">Téléphone portable</span>
-                <input
-                  type="tel"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="06 01 97 46 88"
-                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
-                />
-              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Téléphone portable</span>
+                  <input
+                    type="tel"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="06 01 97 46 88"
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[#1E1B18]">Date d’anniversaire</span>
+                  <input
+                    type="date"
+                    value={editBirthDate}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setEditBirthDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl tabular-nums"
+                  />
+                </label>
+              </div>
 
               <div className="pt-2 border-t border-[#E5DDD0] space-y-2">
                 <p className="font-bold text-[#6E3B63] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
@@ -1505,6 +2614,8 @@ export const BVCustomersTab: React.FC<{
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </div>
   );
@@ -2051,7 +3162,7 @@ export const BVNewsletterTab: React.FC<{
   onSaveSettings,
   showToast,
 }) => {
-  const [subTab, setSubTab] = useState<'studio' | 'subscribers'>('studio');
+  const [subTab, setSubTab] = useState<'studio' | 'stats' | 'subscribers'>('studio');
   const [isBlockCopyOpen, setIsBlockCopyOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'subscribed' | 'unsubscribed'>('all');
   const [search, setSearch] = useState('');
@@ -2239,6 +3350,18 @@ export const BVNewsletterTab: React.FC<{
           </button>
           <button
             type="button"
+            onClick={() => setSubTab('stats')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'stats'
+                ? 'bg-[#21463A] text-white shadow-xs'
+                : 'text-[#5C534A] hover:bg-[#FAF7F2] hover:text-[#1E1B18]'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>Statistiques campagnes</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('subscribers')}
             className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'subscribers'
@@ -2270,6 +3393,10 @@ export const BVNewsletterTab: React.FC<{
           onRefreshBrevoStatus={fetchBrevoStatus}
           showToast={showToast}
         />
+      )}
+
+      {subTab === 'stats' && (
+        <NewsletterStatsPanel onOpenStudioTab={() => setSubTab('studio')} />
       )}
 
       {subTab === 'subscribers' && (
@@ -2589,8 +3716,9 @@ export const BVNewsletterTab: React.FC<{
 export const BVLegalAndEmailsTab: React.FC<{
   settings: ShopStoreSettings;
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
+  initialEmailKey?: ShopEmailTemplateKey;
   showToast: (msg: string) => void;
-}> = ({ settings, onSaveSettings, showToast }) => {
+}> = ({ settings, onSaveSettings, initialEmailKey, showToast }) => {
   const [subTab, setSubTab] = useState<'emails' | 'company' | 'legal_pages'>('emails');
 
   const [companyDraft, setCompanyDraft] = useState<ShopCompanySettings>(() =>
@@ -2606,8 +3734,14 @@ export const BVLegalAndEmailsTab: React.FC<{
   const [previewLegal, setPreviewLegal] = useState(false);
 
   const [selectedEmailKey, setSelectedEmailKey] = useState<ShopEmailTemplateKey>(
-    'order_shipped_customer'
+    initialEmailKey || 'order_shipped_customer'
   );
+  useEffect(() => {
+    if (initialEmailKey) {
+      setSelectedEmailKey(initialEmailKey);
+      setSubTab('emails');
+    }
+  }, [initialEmailKey]);
   const [testEmailTo, setTestEmailTo] = useState(
     () => getEffectiveCompanySettings(settings).adminNotificationEmail || 'stickyandkawaii@gmail.com'
   );
@@ -2728,6 +3862,18 @@ export const BVLegalAndEmailsTab: React.FC<{
           date_fin_visibilite: '31 décembre 2026',
           date_disparition: '1er janvier 2027',
           lien_espace_prive: 'https://stickyandkawaii.eu/#mon-compte',
+          nom_vente: 'Vente Flash Porte-clés',
+          remise: '−20%',
+          produit: 'Porte-clé Lylia la vampire',
+          date_debut: formatParisDateTime(Date.now() + 24 * 3600 * 1000),
+          date_fin: formatParisDateTime(Date.now() + 72 * 3600 * 1000),
+          lien_vente: 'https://stickyandkawaii.eu/#boutique',
+          jours_inactivite: '60',
+          derniere_commande: 'SK-2026-042 du 12 octobre 2026',
+          code_promo: 'ANNIV15',
+          avantage_promo: '−15% sur ta commande',
+          bloc_code_promo:
+            'Pour fêter ce moment avec l’atelier, profite du code privilège ANNIV15 (−15% sur ta commande) sur la boutique !\n\n',
         },
         isTest: true,
       });
@@ -2797,30 +3943,65 @@ export const BVLegalAndEmailsTab: React.FC<{
       {/* SUB-TAB A: AUTOMATIC EMAIL TEMPLATES */}
       {subTab === 'emails' && (
         <div className="space-y-5">
-          {/* Admin notification email */}
-          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 shadow-2xs flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <label className="flex-1 space-y-1">
-              <span className="text-xs font-bold text-[#1E1B18]">
-                Adresse e-mail administrateur recevant les alertes de nouvelles commandes *
-              </span>
-              <input
-                type="email"
-                value={companyDraft.adminNotificationEmail || ''}
-                onChange={(e) =>
-                  setCompanyDraft((p) => ({ ...p, adminNotificationEmail: e.target.value }))
-                }
-                placeholder="stickyandkawaii@gmail.com"
-                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSaveCompanyAndEmails}
-              className="px-5 py-2.5 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-bold rounded-full cursor-pointer shrink-0"
-            >
-              Enregistrer l’e-mail admin
-            </button>
+          {/* Sender & Admin notification email */}
+          <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 shadow-2xs space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-[#1E1B18]">
+                  Nom d’expéditeur visible par les clients
+                </span>
+                <input
+                  type="text"
+                  value={companyDraft.senderName || ''}
+                  onChange={(e) =>
+                    setCompanyDraft((p) => ({ ...p, senderName: e.target.value }))
+                  }
+                  placeholder="Sticky & Kawaii"
+                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-[#1E1B18]">
+                  E-mail d’expéditeur officiel (clients)
+                </span>
+                <input
+                  type="email"
+                  value={companyDraft.senderEmail || ''}
+                  onChange={(e) =>
+                    setCompanyDraft((p) => ({ ...p, senderEmail: e.target.value }))
+                  }
+                  placeholder="contact@stickyandkawaii.eu"
+                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-[#1E1B18]">
+                  E-mail admin (alertes commandes) *
+                </span>
+                <input
+                  type="email"
+                  value={companyDraft.adminNotificationEmail || ''}
+                  onChange={(e) =>
+                    setCompanyDraft((p) => ({ ...p, adminNotificationEmail: e.target.value }))
+                  }
+                  placeholder="stickyandkawaii@gmail.com"
+                  className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm select-text"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-[#5C534A]">
+                Tous les e-mails automatiques (commandes, suivi, ventes flash…) utilisent ton thème boutique actif et cet expéditeur propre — jamais l’identifiant technique du serveur SMTP.
+              </p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSaveCompanyAndEmails}
+                className="px-5 py-2 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-bold rounded-full cursor-pointer shrink-0"
+              >
+                Enregistrer les paramètres d’envoi
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -3050,6 +4231,18 @@ export const BVLegalAndEmailsTab: React.FC<{
                             date_expiration: new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(
                               new Date(Date.now() + 365 * 24 * 3600 * 1000)
                             ),
+                            nom_vente: 'Vente Flash Porte-clés',
+                            remise: '−20%',
+                            produit: 'Porte-clé Lylia la vampire',
+                            date_debut: formatParisDateTime(Date.now() + 24 * 3600 * 1000),
+                            date_fin: formatParisDateTime(Date.now() + 72 * 3600 * 1000),
+                            lien_vente: 'https://stickyandkawaii.eu/#boutique',
+                            jours_inactivite: '60',
+                            derniere_commande: 'SK-2026-042 du 12 octobre 2026',
+                            code_promo: 'ANNIV15',
+                            avantage_promo: '−15% sur ta commande',
+                            bloc_code_promo:
+                              'Pour fêter ce moment avec l’atelier, profite du code privilège ANNIV15 (−15% sur ta commande) sur la boutique !\n\n',
                           },
                           false
                         ).subject
@@ -3104,6 +4297,18 @@ export const BVLegalAndEmailsTab: React.FC<{
                         date_expiration: new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(
                           new Date(Date.now() + 365 * 24 * 3600 * 1000)
                         ),
+                        nom_vente: 'Vente Flash Porte-clés',
+                        remise: '−20%',
+                        produit: 'Porte-clé Lylia la vampire',
+                        date_debut: formatParisDateTime(Date.now() + 24 * 3600 * 1000),
+                        date_fin: formatParisDateTime(Date.now() + 72 * 3600 * 1000),
+                        lien_vente: 'https://stickyandkawaii.eu/#boutique',
+                        jours_inactivite: '60',
+                        derniere_commande: 'SK-2026-042 du 12 octobre 2026',
+                        code_promo: 'ANNIV15',
+                        avantage_promo: '−15% sur ta commande',
+                        bloc_code_promo:
+                          'Pour fêter ce moment avec l’atelier, profite du code privilège ANNIV15 (−15% sur ta commande) sur la boutique !\n\n',
                       },
                       false
                     ).html,

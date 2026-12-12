@@ -302,6 +302,54 @@ img {
   animation: santa-star-pop 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes flash-digit-tick {
+  0% {
+    transform: translateY(-30%) scale(0.92);
+    opacity: 0.45;
+  }
+  60% {
+    transform: translateY(4%) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes flash-banner-shimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes flash-flame-pulse {
+  0%, 100% {
+    transform: scale(1) rotate(-4deg);
+  }
+  50% {
+    transform: scale(1.14) rotate(5deg);
+  }
+}
+
+.animate-flash-digit-tick {
+  animation: flash-digit-tick 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.animate-flash-shimmer {
+  animation: flash-banner-shimmer 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-flash-flame {
+  animation: flash-flame-pulse 1.8s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-advent-shake,
   .animate-advent-unwrap,
@@ -313,7 +361,10 @@ img {
   .animate-santa-slot-flap,
   .animate-santa-mailbox-bounce,
   .animate-santa-flag-raise,
-  .animate-santa-star-pop {
+  .animate-santa-star-pop,
+  .animate-flash-digit-tick,
+  .animate-flash-shimmer,
+  .animate-flash-flame {
     animation: none !important;
   }
 }

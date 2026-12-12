@@ -197,6 +197,7 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
   const [accountMode, setAccountMode] = useState<'signup' | 'login'>('signup');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [accountBirthDate, setAccountBirthDate] = useState('');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -482,6 +483,7 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
             email: cleanEmail,
             password: accountPassword,
             confirmPassword: accountMode === 'signup' ? accountConfirmPassword : undefined,
+            birthDate: accountMode === 'signup' ? accountBirthDate : undefined,
             customer: {
               ...customer,
               email: cleanEmail,
@@ -1207,6 +1209,8 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                       onChangePassword={setAccountPassword}
                       confirmPassword={accountConfirmPassword}
                       onChangeConfirmPassword={setAccountConfirmPassword}
+                      birthDate={accountBirthDate}
+                      onChangeBirthDate={setAccountBirthDate}
                       disabled={busy}
                       onGoogleSuccess={(u) => {
                         setLiveAuthUser({ uid: u.uid, email: u.email });

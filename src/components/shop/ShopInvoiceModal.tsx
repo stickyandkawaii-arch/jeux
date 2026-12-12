@@ -54,11 +54,11 @@ export const ShopInvoiceModal: React.FC<ShopInvoiceModalProps> = ({
         {isNoel && (
           <>
             <CandyCaneRibbonTrim className="shrink-0" />
-            <HollySprigCorner className="top-2.5 right-2.5 z-20" />
+            <HollySprigCorner className="top-2 right-2 !w-8 !h-8 z-20 pointer-events-none" />
           </>
         )}
         {/* TOP ACTION BAR */}
-        <div className="px-5 py-3.5 bg-white border-b border-[#E5DDD0] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className={`px-5 py-3.5 bg-white border-b border-[#E5DDD0] flex flex-wrap items-center justify-between gap-2 shrink-0 ${isNoel ? 'pr-12' : ''}`}>
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-[#B82E3D]" />
             <span className="font-postal-mono text-xs sm:text-sm font-bold text-[#1E1B18]">

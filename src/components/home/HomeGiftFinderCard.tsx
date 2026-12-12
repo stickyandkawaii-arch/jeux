@@ -355,8 +355,8 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
   const isHiver = siteTheme === 'hiver';
 
   const config = useMemo(
-    () => resolveGiftFinderConfig(siteTheme, homeSettings.giftFinderByTheme),
-    [siteTheme, homeSettings.giftFinderByTheme]
+    () => resolveGiftFinderConfig(siteTheme, homeSettings?.giftFinderByTheme),
+    [siteTheme, homeSettings?.giftFinderByTheme]
   );
 
   // Interactive Quiz State
@@ -390,7 +390,7 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
     staged: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>>
   ): Record<SiteThemeMode, HomeGiftFinderConfig> => {
     const merged: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>> = {
-      ...(homeSettings.giftFinderByTheme || {}),
+      ...(homeSettings?.giftFinderByTheme || {}),
       ...staged,
       [overrideTheme]: overrideDraft,
     };

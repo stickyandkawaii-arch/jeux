@@ -317,12 +317,9 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
           </svg>
         )}
 
-        {/* Symmetrical holly corner accents */}
+        {/* Clean top-right holly accent without overlapping text */}
         {isNoel && (
-          <>
-            <HollySprigCorner className="hidden sm:block bottom-2 left-2.5 opacity-90 -scale-x-100" />
-            <HollySprigCorner className="top-12 sm:top-14 right-2.5 sm:right-3 opacity-90" />
-          </>
+          <HollySprigCorner className="top-11 sm:top-12 right-2.5 sm:right-3 !w-8 !h-8 sm:!w-9 sm:!h-9 opacity-90" />
         )}
 
         {copyFeedback && (
@@ -431,7 +428,7 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
         ) : (
           <div className="relative z-10 px-5 sm:px-8 lg:px-10 pt-2.5 sm:pt-3.5 pb-6 sm:pb-7 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
             {/* Left editorial column */}
-            <div className="lg:col-span-6 space-y-2 pr-8 lg:pr-0">
+            <div className="lg:col-span-6 space-y-2 pr-10 lg:pr-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`inline-flex items-center gap-2 text-[13px] font-bold ${
@@ -481,7 +478,7 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
             </div>
 
             {/* Right crisp frosted-white chalet form card */}
-            <div className="lg:col-span-6 lg:pr-4">
+            <div className="lg:col-span-6 lg:pr-8">
               <form
                 onSubmit={handleSubmit}
                 className={`space-y-3 rounded-2xl p-3.5 sm:p-4 ${

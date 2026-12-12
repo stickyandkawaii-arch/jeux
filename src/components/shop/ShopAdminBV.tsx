@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Award,
   BarChart2,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
@@ -15,8 +16,11 @@ import {
   Edit3,
   FileText,
   Flame,
+  FolderOpen,
+  FolderPlus,
   Gift,
   Globe,
+  GripVertical,
   HelpCircle,
   Layers,
   Mail,
@@ -48,6 +52,7 @@ import {
   ShopCartRecord,
   ShopCollectionCategory,
   ShopCustomerProfile,
+  ShopEmailTemplateKey,
   ShopNewsletterSubscriber,
   ShopOrder,
   ShopOrderRefundRecord,
@@ -125,6 +130,8 @@ import {
   BVSupportTicketsTab,
 } from './ShopAdminOperationsTabs';
 import { BVFaqTab } from './BVFaqTab';
+import { ShopBulkDatesModal } from './ShopBulkDatesModal';
+import { ShopCategoryOrganizerModal } from './ShopCategoryOrganizerModal';
 
 export type ShopBVTab =
   | 'orders'
@@ -1011,18 +1018,183 @@ L'Atelier Sticky & Kawaii`;
   const [bulkJsonText, setBulkJsonText] = useState('');
   const [bulkJsonError, setBulkJsonError] = useState<string | null>(null);
   const [savingBulkJson, setSavingBulkJson] = useState(false);
+  const [bulkDatesOpen, setBulkDatesOpen] = useState(false);
+  const [categoryOrganizerOpen, setCategoryOrganizerOpen] = useState(false);
+  const [initialEmailTemplateKey, setInitialEmailTemplateKey] = useState<ShopEmailTemplateKey | undefined>(
+    undefined
+  );
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [draggingProductId, setDraggingProductId] = useState<string | null>(null);
+  const [dragOverCategoryKey, setDragOverCategoryKey] = useState<string | null>(null);
   const bulkJsonFileInputRef = useRef<HTMLInputElement | null>(null);
   const catalogListScrollYRef = useRef<number>(0);
 
   const customCategoryNames = useMemo(() => {
     const set = new Set<string>();
+    (settings.customCategories || []).forEach((c) => {
+      if (c && c.trim()) set.add(c.trim());
+    });
     products.forEach((p) => {
       if (p.collectionName && p.collectionName.trim()) {
         set.add(p.collectionName.trim());
       }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
-  }, [products]);
+  }, [products, settings.customCategories]);
+
+  const handleCreateCustomCategory = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const clean = newCategoryInput.trim();
+    if (!clean) return;
+    const exists = customCategoryNames.some((c) => c.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      setNewCategoryInput('');
+      setProdCatFilter(
+        customCategoryNames.find((c) => c.toLowerCase() === clean.toLowerCase()) || clean
+      );
+      showToast(`La catégorie « ${clean} » existe déjà.`);
+      return;
+    }
+    const nextCats = Array.from(new Set([...(settings.customCategories || []), clean])).sort((a, b) =>
+      a.localeCompare(b, 'fr')
+    );
+    await onSaveSettings({
+      ...settings,
+      customCategories: nextCats,
+      updatedAt: Date.now(),
+    });
+    setNewCategoryInput('');
+    showToast(`Catégorie « ${clean} » créée ! Glissez-y des produits pour les classer.`);
+  };
+
+  const handleDeleteCustomCategory = async (catName: string) => {
+    const nextCats = (settings.customCategories || []).filter(
+      (c) => c.trim().toLowerCase() !== catName.trim().toLowerCase()
+    );
+    await onSaveSettings({
+      ...settings,
+      customCategories: nextCats,
+      updatedAt: Date.now(),
+    });
+    const impacted = products.filter(
+      (p) => (p.collectionName || '').trim().toLowerCase() === catName.trim().toLowerCase()
+    );
+    for (const p of impacted) {
+      await onSaveProduct({
+        ...p,
+        collectionName: undefined,
+        updatedAt: Date.now(),
+      });
+    }
+    if (prodCatFilter.toLowerCase() === catName.toLowerCase()) {
+      setProdCatFilter('all');
+    }
+    showToast(`Catégorie « ${catName} » supprimée.`);
+  };
+
+  const handleAssignProductToDropCategory = async (
+    productId: string,
+    targetType: 'base' | 'custom' | 'clear_custom',
+    targetValue: string
+  ) => {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) return;
+    if (targetType === 'base') {
+      const nextCat = targetValue as ShopCollectionCategory;
+      if (prod.category === nextCat) return;
+      await onSaveProduct({
+        ...prod,
+        category: nextCat,
+        updatedAt: Date.now(),
+      });
+      showToast(
+        `« ${prod.name} » déplacé dans « ${SHOP_CATEGORY_LABELS[nextCat]?.shortLabel || nextCat} ».`
+      );
+    } else if (targetType === 'clear_custom') {
+      if (!prod.collectionName) return;
+      await onSaveProduct({
+        ...prod,
+        collectionName: undefined,
+        updatedAt: Date.now(),
+      });
+      showToast(`Catégorie personnalisée retirée de « ${prod.name} ».`);
+    } else {
+      if ((prod.collectionName || '').trim() === targetValue) return;
+      await onSaveProduct({
+        ...prod,
+        collectionName: targetValue,
+        updatedAt: Date.now(),
+      });
+      showToast(`« ${prod.name} » classé dans « ${targetValue} » !`);
+    }
+  };
+
+  const handleCreateCustomCategoryByName = async (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    const exists = customCategoryNames.some((c) => c.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      showToast(`La catégorie « ${clean} » existe déjà.`);
+      return;
+    }
+    const nextCats = Array.from(new Set([...(settings.customCategories || []), clean])).sort((a, b) =>
+      a.localeCompare(b, 'fr')
+    );
+    await onSaveSettings({
+      ...settings,
+      customCategories: nextCats,
+      updatedAt: Date.now(),
+    });
+    showToast(`Catégorie « ${clean} » créée !`);
+  };
+
+  const handleAssignMultipleProductsToCategory = async (
+    productIds: string[],
+    targetType: 'base' | 'custom' | 'clear_custom',
+    targetValue: string
+  ) => {
+    if (productIds.length === 0) return;
+    let movedCount = 0;
+    const now = Date.now();
+    for (const pid of productIds) {
+      const prod = products.find((p) => p.id === pid);
+      if (!prod) continue;
+      if (targetType === 'base') {
+        const nextCat = targetValue as ShopCollectionCategory;
+        if (prod.category === nextCat) continue;
+        await onSaveProduct({ ...prod, category: nextCat, updatedAt: now });
+        movedCount += 1;
+      } else if (targetType === 'clear_custom') {
+        if (!prod.collectionName) continue;
+        await onSaveProduct({ ...prod, collectionName: undefined, updatedAt: now });
+        movedCount += 1;
+      } else {
+        if ((prod.collectionName || '').trim() === targetValue) continue;
+        await onSaveProduct({ ...prod, collectionName: targetValue, updatedAt: now });
+        movedCount += 1;
+      }
+    }
+    if (movedCount === 0) return;
+    if (targetType === 'base') {
+      const label = SHOP_CATEGORY_LABELS[targetValue as ShopCollectionCategory]?.shortLabel || targetValue;
+      showToast(`${movedCount} produit${movedCount > 1 ? 's' : ''} déplacé${movedCount > 1 ? 's' : ''} dans « ${label} ».`);
+    } else if (targetType === 'clear_custom') {
+      showToast(`Catégorie personnalisée retirée de ${movedCount} produit${movedCount > 1 ? 's' : ''}.`);
+    } else {
+      showToast(`${movedCount} produit${movedCount > 1 ? 's' : ''} classé${movedCount > 1 ? 's' : ''} dans « ${targetValue} ».`);
+    }
+  };
+
+  const handleSaveBulkProductDates = async (updatedProducts: ShopProduct[]) => {
+    for (const prod of updatedProducts) {
+      await onSaveProduct(prod);
+    }
+    showToast(
+      `Dates chronologiques mises à jour pour ${updatedProducts.length} produit${
+        updatedProducts.length > 1 ? 's' : ''
+      } !`
+    );
+  };
 
   const editingProduct = useMemo(
     () => (editingProductId ? products.find((p) => p.id === editingProductId) || null : null),
@@ -1031,23 +1203,25 @@ L'Atelier Sticky & Kawaii`;
 
   const filteredProducts = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
-    return products.filter((p) => {
-      if (prodPhotoFilter === 'needs_photo' && !p.seo?.needsNewPhoto) {
-        return false;
-      }
-      if (
-        prodCatFilter !== 'all' &&
-        p.category !== prodCatFilter &&
-        (p.collectionName || '').trim() !== prodCatFilter
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''} ${p.collectionName || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return [...products]
+      .filter((p) => {
+        if (prodPhotoFilter === 'needs_photo' && !p.seo?.needsNewPhoto) {
+          return false;
+        }
+        if (
+          prodCatFilter !== 'all' &&
+          p.category !== prodCatFilter &&
+          (p.collectionName || '').trim() !== prodCatFilter
+        ) {
+          return false;
+        }
+        if (q) {
+          const hay = `${p.name} ${p.sku || ''} ${p.shortDescription || ''} ${p.collectionName || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0));
   }, [products, prodSearch, prodCatFilter, prodPhotoFilter]);
 
   const BV_PRODUCTS_PER_PAGE = 30;
@@ -1384,7 +1558,7 @@ L'Atelier Sticky & Kawaii`;
         {
           id: 'customers',
           label: 'Clients',
-          shortDesc: 'Fiches & historique',
+          shortDesc: 'Fiches, historique & relances',
           icon: <Users className="w-4 h-4" />,
           badge:
             customers.filter((c) => c.deletionRequested).length > 0
@@ -2914,6 +3088,24 @@ L'Atelier Sticky & Kawaii`;
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setCategoryOrganizerOpen(true)}
+                  className="px-4 py-2.5 bg-[#FFF4F2] hover:bg-[#FCE6E3] border border-[#C83E4D]/40 text-[#B82E3D] text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                  title="Ouvrir le module 2 colonnes : produits à gauche, catégories à droite"
+                >
+                  <FolderOpen className="w-4 h-4 text-[#B82E3D]" />
+                  <span>Classer par catégories</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkDatesOpen(true)}
+                  className="px-4 py-2.5 bg-[#EEF6F3] hover:bg-[#DCECE5] border border-[#21463A]/35 text-[#21463A] text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                  title="Modifier facilement la date et l’ordre chronologique de tous les produits"
+                >
+                  <Calendar className="w-4 h-4 text-[#B82E3D]" />
+                  <span>Modifier tous</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => (bulkJsonOpen ? setBulkJsonOpen(false) : handleOpenBulkJsonEditor())}
                   className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                 >
@@ -2932,6 +3124,212 @@ L'Atelier Sticky & Kawaii`;
                   <Plus className="w-4 h-4" />
                   <span>Créer un nouveau produit</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Category Creator & Drag-and-Drop Zones */}
+            <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#21463A] flex items-center gap-1.5">
+                    <FolderOpen className="w-4 h-4 text-[#B82E3D]" />
+                    <span>Catégories · Classement rapide</span>
+                  </h3>
+                  <p className="text-[11px] text-[#5C534A]">
+                    Cliquez sur une catégorie pour filtrer, ou ouvrez le module dédié (produits à gauche, catégories à droite) pour classer facilement même les produits tout en bas de la liste.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setCategoryOrganizerOpen(true)}
+                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFF4F2] border border-[#C83E4D]/45 text-[#B82E3D] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Module 2 colonnes</span>
+                  </button>
+                  <form
+                    onSubmit={handleCreateCustomCategory}
+                    className="flex items-center gap-1.5 flex-1 sm:flex-initial"
+                  >
+                    <input
+                      type="text"
+                      value={newCategoryInput}
+                      onChange={(e) => setNewCategoryInput(e.target.value)}
+                      placeholder="Nouvelle catégorie (ex : Stickers Noël)..."
+                      className="flex-1 sm:w-52 px-3 py-1.5 bg-white border border-[#D6CEC2] focus:border-[#21463A] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newCategoryInput.trim()}
+                      className="px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+                    >
+                      <FolderPlus className="w-3.5 h-3.5" />
+                      <span>Créer</span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProdCatFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    prodCatFilter === 'all'
+                      ? 'bg-[#21463A] text-white border-[#21463A]'
+                      : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#21463A]'
+                  }`}
+                >
+                  Tout ({products.length})
+                </button>
+
+                {(['collections_actuelles', 'anciennes_collections', 'hors_collections'] as ShopCollectionCategory[]).map(
+                  (baseCat) => {
+                    const dropKey = `base:${baseCat}`;
+                    const count = products.filter((p) => p.category === baseCat).length;
+                    const isOver = dragOverCategoryKey === dropKey;
+                    const isActive = prodCatFilter === baseCat;
+                    return (
+                      <div
+                        key={dropKey}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverCategoryKey !== dropKey) setDragOverCategoryKey(dropKey);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverCategoryKey === dropKey) setDragOverCategoryKey(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                          setDragOverCategoryKey(null);
+                          setDraggingProductId(null);
+                          if (pid) {
+                            handleAssignProductToDropCategory(pid, 'base', baseCat);
+                          }
+                        }}
+                        onClick={() => setProdCatFilter(isActive ? 'all' : baseCat)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
+                          isOver
+                            ? 'bg-[#EEF6F3] border-[#21463A] text-[#21463A] scale-[1.04] shadow-md'
+                            : isActive
+                            ? 'bg-[#21463A] text-white border-[#21463A]'
+                            : draggingProductId
+                            ? 'bg-white border-dashed border-[#21463A]/60 text-[#21463A]'
+                            : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#21463A]'
+                        }`}
+                      >
+                        <span>{SHOP_CATEGORY_LABELS[baseCat].shortLabel}</span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
+                            isActive ? 'bg-white/20 text-white' : 'bg-[#FAF7F2] text-[#5C534A]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  }
+                )}
+
+                {customCategoryNames.map((catName) => {
+                  const dropKey = `custom:${catName}`;
+                  const count = products.filter(
+                    (p) => (p.collectionName || '').trim().toLowerCase() === catName.toLowerCase()
+                  ).length;
+                  const isOver = dragOverCategoryKey === dropKey;
+                  const isActive = prodCatFilter === catName;
+                  return (
+                    <div
+                      key={dropKey}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverCategoryKey !== dropKey) setDragOverCategoryKey(dropKey);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverCategoryKey === dropKey) setDragOverCategoryKey(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                        setDragOverCategoryKey(null);
+                        setDraggingProductId(null);
+                        if (pid) {
+                          handleAssignProductToDropCategory(pid, 'custom', catName);
+                        }
+                      }}
+                      onClick={() => setProdCatFilter(isActive ? 'all' : catName)}
+                      className={`pl-3 pr-2 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
+                        isOver
+                          ? 'bg-[#FFF0F2] border-[#B82E3D] text-[#B82E3D] scale-[1.04] shadow-md'
+                          : isActive
+                          ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
+                          : draggingProductId
+                          ? 'bg-[#FFFDF9] border-dashed border-[#B82E3D]/60 text-[#B82E3D]'
+                          : 'bg-[#FFFDF9] border-[#E6C5C8] text-[#6B3A4B] hover:border-[#B82E3D]'
+                      }`}
+                    >
+                      <Tag className="w-3 h-3 shrink-0" />
+                      <span>{catName}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-[#FDF2F3] text-[#B82E3D]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteCustomCategory(catName);
+                        }}
+                        className={`p-0.5 rounded-md transition-colors cursor-pointer ${
+                          isActive
+                            ? 'hover:bg-white/20 text-white/80 hover:text-white'
+                            : 'hover:bg-rose-100 text-[#8E8478] hover:text-[#B82E3D]'
+                        }`}
+                        title={`Supprimer la catégorie « ${catName} »`}
+                        aria-label={`Supprimer la catégorie ${catName}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {draggingProductId && customCategoryNames.length > 0 && (
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverCategoryKey !== 'clear_custom') setDragOverCategoryKey('clear_custom');
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverCategoryKey === 'clear_custom') setDragOverCategoryKey(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                      setDragOverCategoryKey(null);
+                      setDraggingProductId(null);
+                      if (pid) {
+                        handleAssignProductToDropCategory(pid, 'clear_custom', '');
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1 select-none ${
+                      dragOverCategoryKey === 'clear_custom'
+                        ? 'bg-stone-200 border-stone-600 text-stone-900 scale-[1.04]'
+                        : 'bg-stone-50 border-stone-400 text-stone-600'
+                    }`}
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Retirer la catégorie perso</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -3106,11 +3504,33 @@ L'Atelier Sticky & Kawaii`;
                   {paginatedBvProducts.map((prod) => {
                     const stock = getEffectiveProductStock(prod);
                     const waitingNewPhoto = Boolean(prod.seo?.needsNewPhoto);
+                    const isDraggingThis = draggingProductId === prod.id;
                     return (
                       <div
                         key={prod.id}
-                        className="p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3.5 hover:bg-[#F3F8F6]/60 transition-colors"
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingProductId(prod.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', prod.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingProductId(null);
+                          setDragOverCategoryKey(null);
+                        }}
+                        className={`p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3 transition-all ${
+                          isDraggingThis
+                            ? 'bg-[#EEF6F3] opacity-60'
+                            : 'hover:bg-[#F3F8F6]/60'
+                        }`}
                       >
+                        <div
+                          className="text-[#8E8478] hover:text-[#21463A] cursor-grab active:cursor-grabbing shrink-0 p-1"
+                          title="Glissez ce produit vers une catégorie ci-dessus"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </div>
+
                         <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
                           {prod.imageUrl ? (
                             <img
@@ -3162,6 +3582,9 @@ L'Atelier Sticky & Kawaii`;
                               ? ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
                               : ''}
                             {prod.sku ? ` · Réf. ${prod.sku}` : ''}
+                            {prod.createdAt
+                              ? ` · ${new Date(prod.createdAt).toLocaleDateString('fr-FR')}`
+                              : ''}
                           </p>
                           {prod.shortDescription && (
                             <p className="text-[11px] text-[#7D746A] truncate">{prod.shortDescription}</p>
@@ -4663,6 +5086,11 @@ npx wrangler secret put SUMUP_CURRENCY`}
           products={products}
           settings={settings}
           onSaveSettings={onSaveSettings}
+          onOpenEmailTemplates={(key) => {
+            if (key) setInitialEmailTemplateKey(key);
+            setActiveTab('legal_emails');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           showToast={showToast}
         />
       )}
@@ -4675,7 +5103,20 @@ npx wrangler secret put SUMUP_CURRENCY`}
           customers={customers}
           orders={orders}
           newsletterSubscribers={newsletterSubscribers}
+          reminderLogs={reminderLogsList}
           settings={settings}
+          adminEmail={
+            currentUserEmail ||
+            settings.companySettings?.adminNotificationEmail ||
+            'stickyandkawaii@gmail.com'
+          }
+          onSaveSettings={onSaveSettings}
+          onSaveReminderLog={handleSaveReminderLog}
+          onOpenEmailTemplates={(key) => {
+            if (key) setInitialEmailTemplateKey(key);
+            setActiveTab('legal_emails');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           onSaveCustomer={onSaveCustomer}
           onDeleteCustomerData={onDeleteCustomerData}
           onOpenOrder={(orderId) => {
@@ -4835,6 +5276,7 @@ npx wrangler secret put SUMUP_CURRENCY`}
         <BVLegalAndEmailsTab
           settings={settings}
           onSaveSettings={onSaveSettings}
+          initialEmailKey={initialEmailTemplateKey}
           showToast={showToast}
         />
       )}
@@ -4868,6 +5310,23 @@ npx wrangler secret put SUMUP_CURRENCY`}
       )}
 
       <ShopInvoiceModal invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
+
+      <ShopBulkDatesModal
+        isOpen={bulkDatesOpen}
+        products={products}
+        onClose={() => setBulkDatesOpen(false)}
+        onSaveProducts={handleSaveBulkProductDates}
+      />
+
+      <ShopCategoryOrganizerModal
+        isOpen={categoryOrganizerOpen}
+        products={products}
+        customCategoryNames={customCategoryNames}
+        onClose={() => setCategoryOrganizerOpen(false)}
+        onCreateCategory={handleCreateCustomCategoryByName}
+        onDeleteCategory={handleDeleteCustomCategory}
+        onAssignProducts={handleAssignMultipleProductsToCategory}
+      />
     </div>
   );
 };

@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ShoppingCart, User, ChevronDown, Menu, X, Mail, ArrowRight } from 'lucide-react';
+import {
+  Search,
+  ShoppingCart,
+  User,
+  ChevronDown,
+  Menu,
+  X,
+  Mail,
+  ArrowRight,
+} from 'lucide-react';
 import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute } from '../utils/appRouter';
 import { ThemeBrandLogo } from './ThemeBrandLogo';
 import { useSiteTheme } from '../utils/siteTheme';
@@ -15,6 +24,7 @@ export interface OfficialShopHeaderProps {
   onOpenHome?: () => void;
   onOpenContact?: () => void;
   onOpenShop?: (tab?: ShopTabRoute) => void;
+  onOpenShopBV?: () => void;
   onOpenBlog?: () => void;
   onOpenFaq?: () => void;
   onOpenAccount?: () => void;

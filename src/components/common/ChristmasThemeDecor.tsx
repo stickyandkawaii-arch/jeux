@@ -478,9 +478,10 @@ export const ChaletAwningStrip: React.FC<{ className?: string; withScallops?: bo
   );
 };
 
-export const FestiveFormulaTopDecor: React.FC<{ theme?: 'crimson' | 'pine' }> = ({
-  theme = 'crimson',
-}) => {
+export const FestiveFormulaTopDecor: React.FC<{
+  theme?: 'crimson' | 'pine';
+  showSnow?: boolean;
+}> = ({ theme = 'crimson', showSnow = false }) => {
   const siteTheme = useSiteTheme();
   const isCrimson = theme === 'crimson';
 
@@ -535,20 +536,22 @@ export const FestiveFormulaTopDecor: React.FC<{ theme?: 'crimson' | 'pine' }> = 
   }
 
   if (siteTheme === 'hiver') {
-    // Winter snow cap + frost blue / glacier ribbon bow
+    // Frost blue / glacier ribbon bow
     return (
       <>
-        <svg
-          viewBox="0 0 420 22"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(140,180,210,0.5)]"
-        >
-          <path
-            d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
-            fill="#FFFFFF"
-          />
-        </svg>
+        {showSnow && (
+          <svg
+            viewBox="0 0 420 22"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(140,180,210,0.5)]"
+          >
+            <path
+              d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        )}
 
         <svg
           viewBox="0 0 96 64"
@@ -586,17 +589,19 @@ export const FestiveFormulaTopDecor: React.FC<{ theme?: 'crimson' | 'pine' }> = 
 
   return (
     <>
-      <svg
-        viewBox="0 0 420 22"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(195,212,208,0.6)]"
-      >
-        <path
-          d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
-          fill="#FFFFFF"
-        />
-      </svg>
+      {showSnow && (
+        <svg
+          viewBox="0 0 420 22"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute -top-[8px] left-5 right-5 w-[calc(100%-2.5rem)] h-[18px] z-10 drop-shadow-[0_2px_2px_rgba(195,212,208,0.6)]"
+        >
+          <path
+            d="M0 14 Q28 4 62 11 Q96 17 132 8 Q170 2 210 7 Q250 2 288 8 Q324 17 358 11 Q392 4 420 14 L420 19 Q360 15 300 18 Q210 14 120 18 Q60 15 0 19 Z"
+            fill="#FFFFFF"
+          />
+        </svg>
+      )}
 
       <svg
         viewBox="0 0 96 64"

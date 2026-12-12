@@ -412,15 +412,20 @@
         "paypalEnabled": { "type": "boolean" },
         "paypalMode": { "type": "string" },
         "shippingRules": { "type": "array", "required": true },
+        "packagingWeightGrams": { "type": "number" },
         "mailClubFormula1WeightGrams": { "type": "number" },
         "mailClubFormula2WeightGrams": { "type": "number" },
         "mailClubMonthlyWeights": { "type": "object" },
         "mailClubThreeMonthsShippingMultiplier": { "type": "number" },
         "promoCodes": { "type": "array", "required": true },
         "flashSales": { "type": "array" },
+        "customCategories": { "type": "array" },
         "companySettings": { "type": "object" },
         "legalPages": { "type": "object" },
         "newsletterBlock": { "type": "object" },
+        "inactiveCustomerReminderSettings": { "type": "object" },
+        "birthdayEmailSettings": { "type": "object" },
+        "faqSettings": { "type": "object" },
         "updatedAt": { "type": "number" }
       },
       "accessControl": {
@@ -488,6 +493,7 @@
         "fullName": { "type": "string" },
         "email": { "type": "string", "required": true },
         "phone": { "type": "string" },
+        "birthDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "shippingAddress": { "type": "object" },
         "billingAddress": { "type": "object" },
         "savedAddresses": { "type": "array" },
@@ -649,6 +655,25 @@
       "accessControl": {
         "read": "request.auth != null && (isAdmin() || resource.data.published == true)",
         "write": "isAdmin() (auto-purges expired months on rollover)"
+      }
+    },
+    "shop_flash_sale_alerts": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "flashSaleId": { "type": "string", "required": true },
+        "flashSaleName": { "type": "string", "required": true },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "productSlug": { "type": "string" },
+        "email": { "type": "string", "required": true },
+        "startAt": { "type": "number", "required": true },
+        "notifiedAt": { "type": "number" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin() || isOwner(email)",
+        "write": "public create (validated schema); update/delete isAdmin()"
       }
     }
   }

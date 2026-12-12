@@ -705,10 +705,14 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
-  // Prevent browser, Cloudflare & proxy caching of dynamic app files and responses
+  // Prevent browser, Cloudflare & proxy caching of dynamic app files and responses (allow fonts & static images to cache cleanly for email proxies)
   app.use((req, res, next) => {
     if (/\.(woff2?|ttf|otf|eot)(\?.*)?$/i.test(req.path)) {
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return next();
+    }
+    if (/\.(jpe?g|png|webp|gif|svg|ico)(\?.*)?$/i.test(req.path)) {
+      res.setHeader("Cache-Control", "public, max-age=86400");
       return next();
     }
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0");
@@ -2624,6 +2628,7 @@ async function startServer() {
   const SHARED_SHOP_LOYALTY_FILE = path.join(process.cwd(), "shared_shop_loyalty.json");
   const SHARED_SHOP_REVIEWS_FILE = path.join(process.cwd(), "shared_shop_reviews.json");
   const SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE = path.join(process.cwd(), "shared_shop_newsletter_campaigns.json");
+  const SHARED_SHOP_FLASH_SALE_ALERTS_FILE = path.join(process.cwd(), "shared_shop_flash_sale_alerts.json");
 
   function loadJsonArrayFile(filePath: string): any[] {
     try {
@@ -2693,6 +2698,808 @@ async function startServer() {
   registerCrudArrayRoute("/api/shop/loyalty", SHARED_SHOP_LOYALTY_FILE, "loyaltyAccounts", "loyaltyAccount");
   registerCrudArrayRoute("/api/shop/reviews", SHARED_SHOP_REVIEWS_FILE, "reviews", "review");
   registerCrudArrayRoute("/api/shop/newsletter-campaigns", SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE, "campaigns", "campaign");
+  registerCrudArrayRoute("/api/shop/flash-sale-alerts", SHARED_SHOP_FLASH_SALE_ALERTS_FILE, "alerts", "alert");
+
+  // =========================================================================
+  // FLASH SALE UPCOMING EMAIL ALERTS (Subscribe + Automatic Start Dispatcher)
+  // =========================================================================
+  const escapeFlashHtml = (raw: string): string =>
+    String(raw || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  app.post("/api/shop/flash-sale-alerts/subscribe", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const email = String(body.email || "").trim().toLowerCase();
+      const flashSaleId = String(body.flashSaleId || "").trim().slice(0, 128);
+      const flashSaleName = String(body.flashSaleName || "Vente Flash").trim().slice(0, 180);
+      const productId = body.productId ? String(body.productId).trim().slice(0, 128) : undefined;
+      const productName = body.productName ? String(body.productName).trim().slice(0, 220) : undefined;
+      const productSlug = body.productSlug ? String(body.productSlug).trim().slice(0, 160) : undefined;
+      const startAt = Number(body.startAt || 0);
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+        return res.status(400).json({ success: false, error: "Adresse e-mail invalide." });
+      }
+      if (!flashSaleId) {
+        return res.status(400).json({ success: false, error: "Vente flash introuvable." });
+      }
+
+      const list = loadJsonArrayFile(SHARED_SHOP_FLASH_SALE_ALERTS_FILE);
+      const existing = list.find(
+        (a: any) =>
+          String(a.flashSaleId || "") === flashSaleId &&
+          String(a.email || "").toLowerCase() === email &&
+          String(a.productId || "") === String(productId || "")
+      );
+
+      if (existing) {
+        return res.json({ success: true, alreadySubscribed: true, alert: existing });
+      }
+
+      const now = Date.now();
+      const alertRecord: Record<string, any> = {
+        id: `fsa_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        flashSaleId,
+        flashSaleName,
+        ...(productId ? { productId } : {}),
+        ...(productName ? { productName } : {}),
+        ...(productSlug ? { productSlug } : {}),
+        email,
+        startAt: Number.isFinite(startAt) && startAt > 0 ? startAt : now,
+        createdAt: now,
+        updatedAt: now,
+      };
+      list.unshift(alertRecord);
+      saveJsonArrayFile(SHARED_SHOP_FLASH_SALE_ALERTS_FILE, list.slice(0, 5000));
+
+      const settings = loadSharedShopSettings();
+      const baseSiteUrl = (
+        settings?.companySettings?.websiteUrl ||
+        process.env.APP_URL ||
+        "https://stickyandkawaii.eu"
+      ).replace(/\/+$/, "");
+      const matchedSale = Array.isArray(settings?.flashSales)
+        ? settings.flashSales.find((s: any) => s && String(s.id) === flashSaleId)
+        : undefined;
+      const discountLabel = matchedSale
+        ? matchedSale.discountType === "percent"
+          ? `−${matchedSale.discountValue}%`
+          : `−${(Number(matchedSale.discountValue || 0) / 100).toFixed(2).replace(".", ",")} €`
+        : "offre spéciale";
+      const targetLink = productSlug
+        ? `${baseSiteUrl}/#produit/${encodeURIComponent(productSlug)}`
+        : `${baseSiteUrl}/#boutique`;
+      const boutiqueName =
+        settings?.companySettings?.brandName || settings?.storeName || "Sticky & Kawaii";
+
+      const startLabel =
+        alertRecord.startAt > now
+          ? new Intl.DateTimeFormat("fr-FR", {
+              timeZone: "Europe/Paris",
+              day: "2-digit",
+              month: "long",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }).format(new Date(alertRecord.startAt))
+          : "très bientôt";
+
+      const tpl1 = settings?.companySettings?.emailTemplates?.flash_sale_alert_confirmation;
+      const tpl1Enabled = tpl1 ? tpl1.enabled !== false : true;
+      if (tpl1Enabled) {
+        const defaultSubject1 = "Alerte enregistrée · Vente Flash {nom_vente} · Sticky & Kawaii";
+        const defaultBody1 = `Coucou,
+
+Ton alerte est bien enregistrée ! Tu recevras un e-mail dès l’ouverture de la vente flash pour ne rien manquer.
+
+Opération : {nom_vente}
+Remise prévue : {remise}
+Création ciblée : {produit}
+Ouverture prévue : {date_debut}
+
+En attendant le lancement, tu peux déjà préparer tes coups de cœur sur la boutique :
+{lien_vente}
+
+À très vite à l’atelier,
+{boutique}`;
+
+        const vars1: Record<string, string> = {
+          nom_vente: flashSaleName,
+          remise: discountLabel,
+          produit: productName || "Toute la sélection de la vente flash",
+          date_debut: startLabel,
+          lien_vente: targetLink,
+          boutique: boutiqueName,
+        };
+        const applyVars = (str: string) =>
+          str.replace(/\{([a-zA-Z0-9_À-ÖØ-öø-ÿ]+)\}/g, (m, k) => (k in vars1 ? vars1[k] : m));
+
+        const subject1 = applyVars(tpl1?.subject || defaultSubject1);
+        const bodyText1 = applyVars(tpl1?.body || defaultBody1);
+        const siteTheme1 = normalizeServerSiteTheme(settings?.siteTheme);
+        const html1 = buildServerBrandedEmailHtml({
+          subject: subject1,
+          bodyText: bodyText1,
+          badge: "Vente Flash · Alerte enregistrée",
+          title: "Tu seras prévenu(e) dès l’ouverture !",
+          ctaLabel: productName ? "Voir cette création sur la boutique" : "Découvrir la boutique",
+          ctaUrl: targetLink,
+          siteTheme: siteTheme1,
+        });
+
+        dispatchShopEmail({
+          to: email,
+          subject: subject1,
+          html: html1,
+          text: bodyText1,
+          siteTheme: siteTheme1,
+        }).catch(() => {});
+      }
+
+      res.json({ success: true, alreadySubscribed: false, alert: alertRecord });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Erreur lors de l'inscription à l'alerte." });
+    }
+  });
+
+  let flashSaleDispatchRunning = false;
+  async function dispatchDueFlashSaleAlertEmails(): Promise<{ checked: number; sent: number }> {
+    if (flashSaleDispatchRunning) return { checked: 0, sent: 0 };
+    flashSaleDispatchRunning = true;
+    try {
+      const settings = loadSharedShopSettings();
+      const sales: any[] = Array.isArray(settings?.flashSales) ? settings.flashSales : [];
+      if (sales.length === 0) return { checked: 0, sent: 0 };
+
+      const now = Date.now();
+      const activeById = new Map<string, any>();
+      for (const s of sales) {
+        if (s && s.active && !s.cancelledAt && now >= Number(s.startAt || 0) && now <= Number(s.endAt || 0)) {
+          activeById.set(String(s.id), s);
+        }
+      }
+      if (activeById.size === 0) return { checked: 0, sent: 0 };
+
+      const alerts = loadJsonArrayFile(SHARED_SHOP_FLASH_SALE_ALERTS_FILE);
+      let checked = 0;
+      let sent = 0;
+      let dirty = false;
+      const baseSiteUrl = (
+        settings?.companySettings?.websiteUrl ||
+        process.env.APP_URL ||
+        "https://stickyandkawaii.eu"
+      ).replace(/\/+$/, "");
+      const boutiqueName =
+        settings?.companySettings?.brandName || settings?.storeName || "Sticky & Kawaii";
+      const siteTheme = normalizeServerSiteTheme(settings?.siteTheme);
+      const tpl2 = settings?.companySettings?.emailTemplates?.flash_sale_started;
+      const tpl2Enabled = tpl2 ? tpl2.enabled !== false : true;
+
+      const defaultSubject2 = "C’est parti ! Vente Flash {nom_vente} ({remise}) · Sticky & Kawaii";
+      const defaultBody2 = `Coucou,
+
+La vente flash que tu attendais vient tout juste de démarrer dans la boutique !
+
+Opération : {nom_vente}
+Remise immédiate : {remise}
+Création ciblée : {produit}
+Valable jusqu’au : {date_fin}
+
+Profite de l’offre avant la fin du compte à rebours ou épuisement du stock :
+{lien_vente}
+
+À très vite à l’atelier,
+{boutique}`;
+
+      for (const alert of alerts) {
+        if (!alert || alert.notifiedAt) continue;
+        const sale = activeById.get(String(alert.flashSaleId || ""));
+        if (!sale) continue;
+        checked += 1;
+
+        const discountLabel =
+          sale.discountType === "percent"
+            ? `−${sale.discountValue}%`
+            : `−${(Number(sale.discountValue || 0) / 100).toFixed(2).replace(".", ",")} €`;
+        const targetLink = alert.productSlug
+          ? `${baseSiteUrl}/#produit/${encodeURIComponent(alert.productSlug)}`
+          : `${baseSiteUrl}/#boutique`;
+        const endLabel = new Intl.DateTimeFormat("fr-FR", {
+          timeZone: "Europe/Paris",
+          day: "2-digit",
+          month: "long",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date(Number(sale.endAt)));
+
+        if (tpl2Enabled) {
+          const vars2: Record<string, string> = {
+            nom_vente: String(sale.name || "Vente Flash"),
+            remise: discountLabel,
+            produit: alert.productName ? String(alert.productName) : "Toute la sélection de la vente flash",
+            date_fin: endLabel,
+            lien_vente: targetLink,
+            boutique: boutiqueName,
+          };
+          const applyVars2 = (str: string) =>
+            str.replace(/\{([a-zA-Z0-9_À-ÖØ-öø-ÿ]+)\}/g, (m, k) => (k in vars2 ? vars2[k] : m));
+
+          const subject2 = applyVars2(tpl2?.subject || defaultSubject2);
+          const bodyText2 = applyVars2(tpl2?.body || defaultBody2);
+          const html2 = buildServerBrandedEmailHtml({
+            subject: subject2,
+            bodyText: bodyText2,
+            badge: "Vente Flash en cours",
+            title: "C’est parti ! Ta vente flash vient d’ouvrir !",
+            ctaLabel: "Profiter de la vente flash",
+            ctaUrl: targetLink,
+            siteTheme,
+          });
+
+          const result = await dispatchShopEmail({
+            to: String(alert.email),
+            subject: subject2,
+            html: html2,
+            text: bodyText2,
+            siteTheme,
+          });
+          if (result.sent) sent += 1;
+        }
+
+        alert.notifiedAt = Date.now();
+        alert.updatedAt = Date.now();
+        dirty = true;
+      }
+
+      if (dirty) {
+        saveJsonArrayFile(SHARED_SHOP_FLASH_SALE_ALERTS_FILE, alerts);
+      }
+      return { checked, sent };
+    } catch (e) {
+      console.warn("Flash sale alert dispatch error:", e);
+      return { checked: 0, sent: 0 };
+    } finally {
+      flashSaleDispatchRunning = false;
+    }
+  }
+
+  app.post("/api/shop/flash-sale-alerts/dispatch-due", async (_req, res) => {
+    const result = await dispatchDueFlashSaleAlertEmails();
+    res.json({ success: true, ...result });
+  });
+
+  setInterval(() => {
+    dispatchDueFlashSaleAlertEmails().catch(() => {});
+  }, 60_000);
+
+  // =========================================================================
+  // INACTIVE CUSTOMER REMINDERS (After X days without a real paid order)
+  // =========================================================================
+  let inactiveReminderDispatchRunning = false;
+  async function dispatchDueInactiveCustomerReminders(options?: {
+    forceEvenIfDisabled?: boolean;
+  }): Promise<{ eligible: number; sent: number; skipped: number }> {
+    if (inactiveReminderDispatchRunning) return { eligible: 0, sent: 0, skipped: 0 };
+    inactiveReminderDispatchRunning = true;
+    try {
+      const settings = loadSharedShopSettings();
+      const cfg = settings?.inactiveCustomerReminderSettings;
+      if (!cfg || (!cfg.enabled && !options?.forceEvenIfDisabled)) {
+        return { eligible: 0, sent: 0, skipped: 0 };
+      }
+
+      const tpl = settings?.companySettings?.emailTemplates?.inactive_customer_reminder;
+      if (tpl && tpl.enabled === false) {
+        return { eligible: 0, sent: 0, skipped: 0 };
+      }
+
+      const rawSteps = Array.isArray(cfg.steps) && cfg.steps.length > 0
+        ? cfg.steps
+        : [
+            {
+              id: "step_1",
+              label: "Relance 1",
+              enabled: true,
+              inactivityDays: Number(cfg.inactivityDays || 60),
+              promoCode: cfg.promoCode || "",
+              emailSubject: tpl?.subject,
+              emailBody: tpl?.body,
+            },
+          ];
+
+      const activeSteps = rawSteps
+        .filter((s: any) => s && s.enabled !== false)
+        .map((s: any, idx: number) => ({
+          id: String(s.id || `step_${idx + 1}`).trim(),
+          label: String(s.label || `Relance ${idx + 1}`).trim(),
+          inactivityDays: Math.min(730, Math.max(7, Number(s.inactivityDays || 60))),
+          promoCode: String(s.promoCode || "").trim().toUpperCase(),
+          emailSubject: String(s.emailSubject || "").trim(),
+          emailBody: String(s.emailBody || "").trim(),
+        }))
+        .sort((a: any, b: any) => a.inactivityDays - b.inactivityDays);
+
+      if (activeSteps.length === 0) {
+        return { eligible: 0, sent: 0, skipped: 0 };
+      }
+
+      const cooldownDays = Math.min(365, Math.max(1, Number(cfg.cooldownDays ?? 14)));
+      const requireOptIn = cfg.requireMarketingOptIn !== false;
+      const now = Date.now();
+      const cooldownMs = cooldownDays * 24 * 3600 * 1000;
+
+      const orders = loadJsonArrayFile(SHOP_ORDERS_FILE);
+      const customers = loadJsonArrayFile(SHARED_SHOP_CUSTOMERS_FILE);
+      const newsletterSubs = loadJsonArrayFile(SHARED_SHOP_NEWSLETTER_FILE);
+      const reminders = loadJsonArrayFile(SHARED_SHOP_REMINDERS_FILE);
+      const promoCodes = Array.isArray(settings?.promoCodes) ? settings.promoCodes : [];
+
+      const customerByEmail = new Map<string, any>();
+      for (const c of customers) {
+        const em = String(c?.email || "").trim().toLowerCase();
+        if (em) customerByEmail.set(em, c);
+      }
+
+      const newsletterByEmail = new Map<string, any>();
+      for (const s of newsletterSubs) {
+        const em = String(s?.email || "").trim().toLowerCase();
+        if (em) newsletterByEmail.set(em, s);
+      }
+
+      // Compute latest real paid order per customer email
+      const latestOrderByEmail = new Map<
+        string,
+        { email: string; name: string; lastOrderAt: number; lastOrderNumber: string }
+      >();
+      for (const o of orders) {
+        if (!o || o.isTestOrder || o.paymentStatus !== "PAID") continue;
+        if (o.fulfillmentStatus === "cancelled" || o.fulfillmentStatus === "refunded") continue;
+        const em = String(o.customer?.email || "").trim().toLowerCase();
+        if (!em) continue;
+        const ts = Number(o.createdAt || o.updatedAt || 0);
+        if (!ts) continue;
+        const existing = latestOrderByEmail.get(em);
+        if (!existing || ts > existing.lastOrderAt) {
+          latestOrderByEmail.set(em, {
+            email: em,
+            name: String(o.customer?.fullName || "").trim(),
+            lastOrderAt: ts,
+            lastOrderNumber: String(o.orderNumber || ""),
+          });
+        }
+      }
+
+      const baseSiteUrl = (
+        settings?.companySettings?.websiteUrl ||
+        process.env.APP_URL ||
+        "https://stickyandkawaii.eu"
+      ).replace(/\/+$/, "");
+      const boutiqueName =
+        settings?.companySettings?.brandName || settings?.storeName || "Sticky & Kawaii";
+      const siteTheme = normalizeServerSiteTheme(settings?.siteTheme);
+
+      const defaultSubject =
+        "Tu nous manques à l’atelier · Nouvelles créations sur {boutique}";
+      const defaultBody = `Coucou {prenom},
+
+Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({derniere_commande}), et de jolies nouveautés ont rejoint l’atelier depuis ton dernier passage !
+
+{bloc_code_promo}Découvre les dernières créations illustrées, stickers, papeterie et petits trésors faits main sur la boutique :
+{lien_boutique}
+
+À très vite à l’atelier,
+{boutique}`;
+
+      let eligible = 0;
+      let sent = 0;
+      let skipped = 0;
+      let dirty = false;
+
+      for (const entry of latestOrderByEmail.values()) {
+        const elapsedMs = Math.max(0, now - entry.lastOrderAt);
+        const daysSince = Math.floor(elapsedMs / (24 * 3600 * 1000));
+
+        const profile = customerByEmail.get(entry.email);
+        const nlSub = newsletterByEmail.get(entry.email);
+        if (profile?.deletionRequested) {
+          skipped += 1;
+          continue;
+        }
+        const isUnsubscribed =
+          nlSub?.status === "unsubscribed" || Boolean(profile?.newsletterUnsubscribedAt);
+        const isOptedIn =
+          !isUnsubscribed &&
+          Boolean(
+            nlSub?.status === "subscribed" ||
+              profile?.newsletterSubscribed ||
+              profile?.newsletterOptIn
+          );
+        if (requireOptIn && !isOptedIn) {
+          skipped += 1;
+          continue;
+        }
+
+        const pastLogs = reminders.filter(
+          (r: any) =>
+            r &&
+            r.templateKey === "inactive_customer_reminder" &&
+            String(r.customerEmail || "").trim().toLowerCase() === entry.email
+        );
+        const logsSinceLastOrder = pastLogs.filter(
+          (r: any) => Number(r.sentAt || 0) >= entry.lastOrderAt
+        );
+        const legacyLogs = logsSinceLastOrder.filter((r: any) => !r.metadata?.stepId);
+
+        let nextStep: any = null;
+        let nextStepIdx = -1;
+        for (let i = 0; i < activeSteps.length; i++) {
+          const st = activeSteps[i];
+          const alreadySentById = logsSinceLastOrder.some(
+            (r: any) => String(r.metadata?.stepId || "").trim() === st.id
+          );
+          const alreadySentLegacy =
+            legacyLogs.length > 0 &&
+            (legacyLogs.some(
+              (r: any) => Number(r.metadata?.inactivityDays || 0) === st.inactivityDays
+            ) ||
+              i < legacyLogs.length);
+          if (!alreadySentById && !alreadySentLegacy) {
+            nextStep = st;
+            nextStepIdx = i;
+            break;
+          }
+        }
+
+        if (!nextStep || daysSince < nextStep.inactivityDays) {
+          continue;
+        }
+
+        const lastReminderAt = pastLogs.reduce(
+          (max: number, r: any) => Math.max(max, Number(r.sentAt || 0)),
+          0
+        );
+        if (lastReminderAt > 0 && now - lastReminderAt < cooldownMs) {
+          skipped += 1;
+          continue;
+        }
+
+        eligible += 1;
+        const promoCode = String(nextStep.promoCode || "").trim().toUpperCase();
+        const matchedPromo = promoCode
+          ? promoCodes.find((p: any) => String(p?.code || "").trim().toUpperCase() === promoCode)
+          : null;
+        let avantagePromo = "";
+        if (matchedPromo) {
+          const dType = matchedPromo.discountType || matchedPromo.type || "percent";
+          const baseVal =
+            dType === "percent"
+              ? `−${matchedPromo.value}% sur ta commande`
+              : `${(Number(matchedPromo.value || 0) / 100).toFixed(2).replace(".", ",")} € offerts sur ta commande`;
+          avantagePromo =
+            matchedPromo.minSubtotalCents && Number(matchedPromo.minSubtotalCents) > 0
+              ? `${baseVal} (dès ${(Number(matchedPromo.minSubtotalCents) / 100).toFixed(2).replace(".", ",")} € d’achats)`
+              : baseVal;
+        }
+        const promoBlock = promoCode
+          ? `Pour fêter tes retrouvailles avec l’atelier, profite du code privilège ${promoCode}${
+              avantagePromo ? ` (${avantagePromo})` : ""
+            } sur ta prochaine commande !\n\n`
+          : "";
+
+        const firstName =
+          String(profile?.firstName || entry.name.split(/\s+/)[0] || "").trim() || "ami(e)";
+        const lastOrderDateStr = new Intl.DateTimeFormat("fr-FR", {
+          timeZone: "Europe/Paris",
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        }).format(new Date(entry.lastOrderAt));
+
+        const vars: Record<string, string> = {
+          prenom: firstName,
+          jours_inactivite: String(daysSince),
+          derniere_commande: entry.lastOrderNumber
+            ? `${entry.lastOrderNumber} du ${lastOrderDateStr}`
+            : lastOrderDateStr,
+          code_promo: promoCode,
+          avantage_promo: avantagePromo,
+          bloc_code_promo: promoBlock,
+          lien_boutique: `${baseSiteUrl}/#boutique`,
+          boutique: boutiqueName,
+        };
+        const applyVars = (str: string) =>
+          str.replace(/\{([a-zA-Z0-9_À-ÖØ-öø-ÿ]+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+
+        const subject = applyVars(nextStep.emailSubject || tpl?.subject || defaultSubject);
+        const bodyText = applyVars(nextStep.emailBody || tpl?.body || defaultBody);
+        const html = buildServerBrandedEmailHtml({
+          subject,
+          bodyText,
+          badge: "Nouvelles de l’atelier",
+          title: "Ça fait un moment ! Découvre les nouveautés",
+          ctaLabel: "Découvrir les nouveautés de la boutique",
+          ctaUrl: `${baseSiteUrl}/#boutique`,
+          siteTheme,
+        });
+
+        const result = await dispatchShopEmail({
+          to: entry.email,
+          subject,
+          html,
+          text: bodyText,
+          siteTheme,
+        });
+
+        if (result.sent) {
+          sent += 1;
+          reminders.unshift({
+            id: `rem_inact_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            orderNumber: entry.lastOrderNumber || undefined,
+            customerEmail: entry.email,
+            customerName: entry.name || firstName,
+            templateKey: "inactive_customer_reminder",
+            status: "sent",
+            sentAt: Date.now(),
+            metadata: {
+              stepId: nextStep.id,
+              stepIndex: nextStepIdx,
+              stepLabel: nextStep.label,
+              inactivityDays: nextStep.inactivityDays,
+              daysSinceLastOrder: daysSince,
+              promoCode: promoCode || undefined,
+              automatic: true,
+            },
+          });
+          dirty = true;
+        }
+      }
+
+      if (dirty) {
+        saveJsonArrayFile(SHARED_SHOP_REMINDERS_FILE, reminders.slice(0, 5000));
+      }
+      return { eligible, sent, skipped };
+    } catch (e) {
+      console.warn("Inactive customer reminder dispatch error:", e);
+      return { eligible: 0, sent: 0, skipped: 0 };
+    } finally {
+      inactiveReminderDispatchRunning = false;
+    }
+  }
+
+  app.post("/api/shop/inactive-reminders/dispatch-due", async (req, res) => {
+    const forceEvenIfDisabled = Boolean(req.body?.forceEvenIfDisabled);
+    const result = await dispatchDueInactiveCustomerReminders({ forceEvenIfDisabled });
+    res.json({ success: true, ...result });
+  });
+
+  // =========================================================================
+  // AUTOMATIC BIRTHDAY EMAILS (Promo code sent on customer's birthday)
+  // =========================================================================
+  let birthdayEmailDispatchRunning = false;
+
+  function formatPromoBenefitServer(promo: any, customDesc?: string): string {
+    if (customDesc && String(customDesc).trim()) return String(customDesc).trim();
+    if (!promo) return "";
+    const kind = promo.discountType || promo.type;
+    if (kind === "percent" && promo.value > 0) return `−${promo.value}% sur ta commande`;
+    if (kind === "fixed" && promo.value > 0) {
+      return `−${(promo.value / 100).toFixed(2).replace(".", ",")} € sur ta commande`;
+    }
+    return "";
+  }
+
+  function getParisYearMonthDay(nowMs: number): { year: number; month: number; day: number; mmdd: string } {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Paris",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date(nowMs));
+    const year = Number(parts.find((p) => p.type === "year")?.value || new Date(nowMs).getFullYear());
+    const month = Number(parts.find((p) => p.type === "month")?.value || new Date(nowMs).getMonth() + 1);
+    const day = Number(parts.find((p) => p.type === "day")?.value || new Date(nowMs).getDate());
+    const mmdd = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return { year, month, day, mmdd };
+  }
+
+  function isLeapYear(y: number): boolean {
+    return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  }
+
+  function doesBirthDateMatchParisToday(
+    birthDate: string | undefined,
+    today: { year: number; mmdd: string }
+  ): boolean {
+    if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate.trim())) return false;
+    const bMmDd = birthDate.trim().slice(5, 10);
+    if (bMmDd === today.mmdd) return true;
+    // Celebrate Feb 29 birthdays on Feb 28 in non-leap years
+    if (bMmDd === "02-29" && !isLeapYear(today.year) && today.mmdd === "02-28") return true;
+    return false;
+  }
+
+  async function dispatchDueBirthdayEmails(options?: {
+    forceEvenIfDisabled?: boolean;
+  }): Promise<{ eligible: number; sent: number; skipped: number }> {
+    if (birthdayEmailDispatchRunning) return { eligible: 0, sent: 0, skipped: 0 };
+    birthdayEmailDispatchRunning = true;
+    try {
+      const settings = loadSharedShopSettings() || {};
+      const cfg = settings.birthdayEmailSettings;
+      if (!cfg?.enabled && !options?.forceEvenIfDisabled) {
+        return { eligible: 0, sent: 0, skipped: 0 };
+      }
+
+      const now = Date.now();
+      const todayParis = getParisYearMonthDay(now);
+      const requireMarketingOptIn = Boolean(cfg?.requireMarketingOptIn);
+      const promoCode = String(cfg?.promoCode || "").trim().toUpperCase();
+      const promoObj = (Array.isArray(settings.promoCodes) ? settings.promoCodes : []).find(
+        (p: any) => String(p?.code || "").trim().toUpperCase() === promoCode
+      );
+      const promoBenefit = formatPromoBenefitServer(promoObj, cfg?.promoDescription);
+
+      const customers = loadJsonArrayFile(SHARED_SHOP_CUSTOMERS_FILE);
+      const newsletterSubs = loadJsonArrayFile(SHARED_SHOP_NEWSLETTER_FILE);
+      const reminders = loadJsonArrayFile(SHARED_SHOP_REMINDERS_FILE);
+
+      const subscribedSet = new Set<string>();
+      const unsubscribedSet = new Set<string>();
+      for (const n of newsletterSubs) {
+        const em = String(n?.email || "").trim().toLowerCase();
+        if (!em) continue;
+        if (n.status === "subscribed") subscribedSet.add(em);
+        if (n.status === "unsubscribed") unsubscribedSet.add(em);
+      }
+
+      const tpl = settings?.companySettings?.emailTemplates?.birthday_gift;
+      if (tpl && tpl.enabled === false) {
+        return { eligible: 0, sent: 0, skipped: 0 };
+      }
+
+      const siteTheme = settings?.siteTheme || "classique";
+      const boutiqueName = settings?.storeName || "Sticky & Kawaii";
+      const baseSiteUrl = String(
+        settings?.companySettings?.websiteUrl || "https://stickyandkawaii.eu"
+      ).replace(/\/$/, "");
+
+      const defaultSubject = "Joyeux anniversaire {prenom} ! Un cadeau t’attend sur {boutique}";
+      const defaultBody =
+        "Coucou {prenom},\n\nToute l’équipe de l’atelier te souhaite un merveilleux anniversaire !\n\n{bloc_code_promo}Fais-toi plaisir sur nos stickers, planches illustrées, porte-clés et créations faites main sur la boutique :\n{lien_boutique}\n\nPasse une très belle journée,\n{boutique}";
+
+      const promoBlock = promoCode
+        ? promoBenefit
+          ? `Pour fêter ton anniversaire, voici ton code privilège ${promoCode} (${promoBenefit}) à utiliser sur la boutique !\n\n`
+          : `Pour fêter ton anniversaire, voici ton code privilège ${promoCode} à utiliser sur ta prochaine commande !\n\n`
+        : "";
+
+      let eligible = 0;
+      let sent = 0;
+      let skipped = 0;
+      let dirty = false;
+      const seenEmails = new Set<string>();
+
+      for (const c of customers) {
+        const em = String(c?.email || "").trim().toLowerCase();
+        if (!em || seenEmails.has(em)) continue;
+        seenEmails.add(em);
+
+        if (!doesBirthDateMatchParisToday(c?.birthDate, todayParis)) continue;
+
+        if (c?.deletionRequested || unsubscribedSet.has(em)) {
+          skipped += 1;
+          continue;
+        }
+
+        const isOptIn = Boolean(
+          subscribedSet.has(em) || c?.newsletterSubscribed || c?.newsletterOptIn
+        );
+        if (requireMarketingOptIn && !isOptIn) {
+          skipped += 1;
+          continue;
+        }
+
+        // Deduplicate once per calendar year
+        const alreadySentThisYear = reminders.some((r: any) => {
+          if (r?.templateKey !== "birthday_gift" || r?.status !== "sent") return false;
+          if (String(r?.customerEmail || "").trim().toLowerCase() !== em) return false;
+          if (Number(r?.metadata?.birthdayYear) === todayParis.year) return true;
+          if (r?.sentAt) {
+            return getParisYearMonthDay(Number(r.sentAt)).year === todayParis.year;
+          }
+          return false;
+        });
+
+        if (alreadySentThisYear) {
+          skipped += 1;
+          continue;
+        }
+
+        eligible += 1;
+        const fullName =
+          String(c?.fullName || `${c?.firstName || ""} ${c?.lastName || ""}`).trim() ||
+          em.split("@")[0];
+        const firstName =
+          String(c?.firstName || fullName.split(/\s+/)[0] || "toi").trim() || "toi";
+
+        const vars: Record<string, string> = {
+          prenom: firstName,
+          code_promo: promoCode,
+          avantage_promo: promoBenefit,
+          bloc_code_promo: promoBlock,
+          lien_boutique: `${baseSiteUrl}/#boutique`,
+          boutique: boutiqueName,
+        };
+        const applyVars = (str: string) =>
+          str.replace(/\{([a-zA-Z0-9_À-ÖØ-öø-ÿ]+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+
+        const subject = applyVars(tpl?.subject || defaultSubject);
+        const bodyText = applyVars(tpl?.body || defaultBody);
+        const html = buildServerBrandedEmailHtml({
+          subject,
+          bodyText,
+          badge: "Joyeux anniversaire",
+          title: "Une petite attention rien que pour ton anniversaire !",
+          ctaLabel: "Profiter de mon cadeau sur la boutique",
+          ctaUrl: `${baseSiteUrl}/#boutique`,
+          siteTheme,
+        });
+
+        const result = await dispatchShopEmail({
+          to: em,
+          subject,
+          html,
+          text: bodyText,
+          siteTheme,
+        });
+
+        if (result.sent) {
+          sent += 1;
+          reminders.unshift({
+            id: `rem_bday_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            customerEmail: em,
+            customerName: fullName,
+            templateKey: "birthday_gift",
+            status: "sent",
+            sentAt: Date.now(),
+            metadata: {
+              birthdayYear: todayParis.year,
+              birthDate: c.birthDate,
+              promoCode: promoCode || undefined,
+              automatic: true,
+            },
+          });
+          dirty = true;
+        }
+      }
+
+      if (dirty) {
+        saveJsonArrayFile(SHARED_SHOP_REMINDERS_FILE, reminders.slice(0, 5000));
+      }
+      return { eligible, sent, skipped };
+    } catch (e) {
+      console.warn("Birthday email dispatch error:", e);
+      return { eligible: 0, sent: 0, skipped: 0 };
+    } finally {
+      birthdayEmailDispatchRunning = false;
+    }
+  }
+
+  app.post("/api/shop/birthday-emails/dispatch-due", async (req, res) => {
+    const forceEvenIfDisabled = Boolean(req.body?.forceEvenIfDisabled);
+    const result = await dispatchDueBirthdayEmails({ forceEvenIfDisabled });
+    res.json({ success: true, ...result });
+  });
+
+  setInterval(() => {
+    dispatchDueInactiveCustomerReminders().catch(() => {});
+    dispatchDueBirthdayEmails().catch(() => {});
+  }, 30 * 60_000);
 
   // =========================================================================
   // MAIL CLUB MONTHLY EXCLUSIVES (M+1 Showcase + M+2 Backup + Paid Gate)
@@ -3654,9 +4461,13 @@ Sticky & Kawaii`;
       }
       <tr>
         <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
-          <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
-            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" style="max-width:230px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
-          </a>
+          <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
+            <tr>
+              <td align="center" style="padding:0;">
+                <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="230" height="154" border="0" style="display:block;width:230px;height:154px;margin:0 auto;border:0;outline:none;text-decoration:none;" />
+              </td>
+            </tr>
+          </table>
           <div style="margin-top:14px;">
             <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.07em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
               ${escapeContactHtml(badge)}
@@ -3702,6 +4513,122 @@ Sticky & Kawaii`;
 </html>`;
   }
 
+  function isCleanSenderEmail(candidate?: string): boolean {
+    const val = String(candidate || "").trim().toLowerCase();
+    if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) return false;
+    // Never expose technical SMTP relay usernames as visible sender addresses
+    if (
+      /@(smtp-brevo\.com|smtp-relay\.|sendinblue\.com|mailgun\.org|sendgrid\.net|amazonaws\.com)/i.test(
+        val
+      )
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  let brevoSenderCache: {
+    key: string;
+    fetchedAt: number;
+    senders: Array<{ email: string; name: string; active: boolean }>;
+    authenticatedDomains: string[];
+  } | null = null;
+
+  async function resolveValidBrevoSender(
+    brevoKey: string,
+    requestedEmail: string,
+    requestedName: string,
+    forceRefresh = false
+  ): Promise<{
+    email: string;
+    name: string;
+    adjustedFrom?: string;
+    invalidSenderError?: string;
+  }> {
+    const cleanReqEmail = String(requestedEmail || "").trim();
+    const cleanReqName = String(requestedName || "Sticky & Kawaii").trim() || "Sticky & Kawaii";
+    try {
+      const now = Date.now();
+      let cached = brevoSenderCache;
+      if (!cached || forceRefresh || cached.key !== brevoKey || now - cached.fetchedAt > 20_000) {
+        const headers = { "api-key": brevoKey, Accept: "application/json" };
+        const [sndRes, domRes] = await Promise.all([
+          fetch("https://api.brevo.com/v3/senders", { headers }),
+          fetch("https://api.brevo.com/v3/senders/domains", { headers }),
+        ]);
+        const sndData: any = sndRes.ok ? await sndRes.json().catch(() => ({})) : {};
+        const domData: any = domRes.ok ? await domRes.json().catch(() => ({})) : {};
+        const senders = Array.isArray(sndData?.senders)
+          ? sndData.senders
+              .map((s: any) => ({
+                email: String(s.email || "").trim(),
+                name: String(s.name || "").trim(),
+                active: Boolean(s.active),
+              }))
+              .filter((s: any) => s.email.includes("@"))
+          : [];
+        const authenticatedDomains = Array.isArray(domData?.domains)
+          ? domData.domains
+              .filter((d: any) => Boolean(d.authenticated))
+              .map((d: any) => String(d.domain_name || d.domainName || "").trim().toLowerCase())
+              .filter(Boolean)
+          : [];
+        cached = { key: brevoKey, fetchedAt: now, senders, authenticatedDomains };
+        brevoSenderCache = cached;
+      }
+
+      const reqLower = cleanReqEmail.toLowerCase();
+      const reqDomain = reqLower.includes("@") ? reqLower.split("@")[1] : "";
+      const exactActiveSender = cached.senders.find(
+        (s) => s.active && s.email.toLowerCase() === reqLower
+      );
+      const isAuthenticatedDomain = Boolean(reqDomain && cached.authenticatedDomains.includes(reqDomain));
+
+      if (exactActiveSender || isAuthenticatedDomain) {
+        return {
+          email: cleanReqEmail,
+          name: exactActiveSender?.name || cleanReqName,
+        };
+      }
+
+      // Requested sender is NOT validated in Brevo (e.g. removed @gmail.com sender) -> pick active Brevo sender
+      const bestSender =
+        cached.senders.find((s) => {
+          const d = s.email.toLowerCase().split("@")[1] || "";
+          return s.active && cached!.authenticatedDomains.includes(d);
+        }) || cached.senders.find((s) => s.active);
+
+      if (bestSender) {
+        return {
+          email: bestSender.email,
+          name: bestSender.name || cleanReqName,
+          adjustedFrom: cleanReqEmail !== bestSender.email ? cleanReqEmail : undefined,
+        };
+      }
+
+      if (cached.authenticatedDomains.length > 0) {
+        const fallbackEmail = `contact@${cached.authenticatedDomains[0]}`;
+        return {
+          email: fallbackEmail,
+          name: cleanReqName,
+          adjustedFrom: cleanReqEmail !== fallbackEmail ? cleanReqEmail : undefined,
+        };
+      }
+
+      if (cached.senders.length === 0 && cached.authenticatedDomains.length === 0) {
+        return {
+          email: cleanReqEmail,
+          name: cleanReqName,
+          invalidSenderError:
+            "Aucun expéditeur ni domaine validé n'est actif dans votre compte Brevo.",
+        };
+      }
+    } catch {
+      // If Brevo lookup fails transiently, fall through with requested sender
+    }
+    return { email: cleanReqEmail, name: cleanReqName };
+  }
+
   async function dispatchShopEmail(params: {
     to: string;
     subject: string;
@@ -3709,6 +4636,8 @@ Sticky & Kawaii`;
     html?: string;
     bcc?: string[];
     replyTo?: string;
+    fromEmail?: string;
+    fromName?: string;
     siteTheme?: 'noel' | 'hiver' | 'classique';
   }): Promise<{ sent: boolean; provider: string; error?: string }> {
     const cleanTo = String(params.to || "").trim();
@@ -3718,19 +4647,41 @@ Sticky & Kawaii`;
       return { sent: false, provider: "none", error: "Destinataire ou objet manquant." };
     }
 
-    const fromEmail = (process.env.MAIL_FROM_EMAIL || process.env.SMTP_USER || "contact@stickyandkawaii.eu").trim();
-    const fromName = normalizeServerEmailWording((process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim());
+    const sharedSettings = loadSharedShopSettings();
+    const companyCfg = sharedSettings?.companySettings || {};
+    const senderCandidates = [
+      params.fromEmail,
+      companyCfg.senderEmail,
+      process.env.MAIL_FROM_EMAIL,
+      companyCfg.contactEmail,
+      "contact@stickyandkawaii.eu",
+    ];
+    const fromEmail = (
+      senderCandidates.find((c) => isCleanSenderEmail(c)) || "contact@stickyandkawaii.eu"
+    ).trim();
+    const fromName = normalizeServerEmailWording(
+      String(
+        params.fromName ||
+          companyCfg.senderName ||
+          process.env.MAIL_FROM_NAME ||
+          companyCfg.brandName ||
+          "Sticky & Kawaii"
+      ).trim()
+    );
+    const effectiveReplyTo =
+      params.replyTo ||
+      (isCleanSenderEmail(companyCfg.contactEmail) ? String(companyCfg.contactEmail).trim() : undefined);
+
+    const effectiveTheme = normalizeServerSiteTheme(params.siteTheme || sharedSettings?.siteTheme);
 
     const baseHtml = normalizeServerEmailWording(
       params.html ||
         buildServerBrandedEmailHtml({
           subject: cleanSubject,
           bodyText: cleanText || "",
-          siteTheme: params.siteTheme,
+          siteTheme: effectiveTheme,
         })
     );
-
-    const effectiveTheme = normalizeServerSiteTheme(params.siteTheme);
     const publicLogoUrl =
       effectiveTheme === "hiver"
         ? "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg"
@@ -3760,14 +4711,15 @@ Sticky & Kawaii`;
     const brevoKey = (process.env.BREVO_API_KEY || "").trim();
     if (brevoKey) {
       try {
+        const resolvedSender = await resolveValidBrevoSender(brevoKey, fromEmail, fromName);
         const payload: Record<string, any> = {
-          sender: { name: fromName, email: fromEmail },
+          sender: { name: resolvedSender.name, email: resolvedSender.email },
           to: [{ email: cleanTo }],
           subject: cleanSubject,
           htmlContent: brevoHtml,
           textContent: cleanText || undefined,
         };
-        if (params.replyTo) payload.replyTo = { email: params.replyTo };
+        if (effectiveReplyTo) payload.replyTo = { email: effectiveReplyTo };
         if (params.bcc && params.bcc.length > 0) {
           payload.bcc = params.bcc.filter((e) => e && e !== cleanTo).map((email) => ({ email }));
         }
@@ -3807,7 +4759,7 @@ Sticky & Kawaii`;
           from: `"${fromName}" <${fromEmail}>`,
           to: cleanTo,
           bcc: params.bcc && params.bcc.length > 0 ? Array.from(new Set(params.bcc.filter((e) => e && e !== cleanTo))).join(",") : undefined,
-          replyTo: params.replyTo || undefined,
+          replyTo: effectiveReplyTo || undefined,
           subject: cleanSubject,
           text: cleanText || undefined,
           html: smtpHtml,
@@ -4155,9 +5107,7 @@ Sticky & Kawaii`;
       </tr>
       <tr>
         <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
-          <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
-            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" style="max-width:220px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
-          </a>
+          <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" height="147" border="0" style="width:220px;height:147px;display:block;margin:0 auto;border:0;outline:none;text-decoration:none;" />
           <div style="margin-top:14px;">
             <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
               ${escapeWishlistHtml(badgeLabel)}
@@ -4477,9 +5427,7 @@ Sticky & Kawaii`;
       </tr>
       <tr>
         <td align="center" style="padding:26px 24px 18px 24px;background-color:${tokens.cardBg};border-bottom:1px dashed ${tokens.dividerDashed};">
-          <a href="${escapeWishlistHtml(storeUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
-            <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" style="max-width:220px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
-          </a>
+          <img src="${logoSrc}" alt="Sticky &amp; Kawaii" width="220" height="147" border="0" style="width:220px;height:147px;display:block;margin:0 auto;border:0;outline:none;text-decoration:none;" />
           <div style="margin-top:14px;">
             <span style="display:inline-block;background-color:${tokens.badgeBg};border:1px solid ${tokens.badgeBorder};color:${tokens.badgeText};font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;padding:5px 14px;border-radius:999px;">
               🎁 Carte Cadeau · ${safeAmount}
@@ -4750,6 +5698,7 @@ Sticky & Kawaii`;
           }))
         : [];
 
+      const activeBrevoSender = senders.find((s: any) => s.active) || senders[0];
       return res.json({
         success: true,
         configured: true,
@@ -4759,8 +5708,8 @@ Sticky & Kawaii`;
         activeListId: activeListId || (lists[0]?.id ?? null),
         lists,
         senders,
-        defaultSenderEmail,
-        defaultSenderName,
+        defaultSenderEmail: activeBrevoSender?.email || defaultSenderEmail,
+        defaultSenderName: activeBrevoSender?.name || defaultSenderName,
       });
     } catch (err: any) {
       return res.json({
@@ -4773,6 +5722,353 @@ Sticky & Kawaii`;
         defaultSenderEmail,
         defaultSenderName,
         message: err?.message || "Impossible de joindre l'API Brevo.",
+      });
+    }
+  });
+
+  app.get("/api/shop/brevo-events", async (req, res) => {
+    const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+    if (!brevoKey) {
+      return res.json({ success: true, configured: false, events: [], domains: [] });
+    }
+    try {
+      const headers = {
+        "api-key": brevoKey,
+        Accept: "application/json",
+      };
+      const limitRaw = Number(req.query?.limit || 10);
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(25, Math.round(limitRaw))) : 10;
+      const emailFilter = String(req.query?.email || "").trim().toLowerCase();
+
+      const eventsUrl = new URL("https://api.brevo.com/v3/smtp/statistics/events");
+      eventsUrl.searchParams.set("limit", String(limit));
+      eventsUrl.searchParams.set("sort", "desc");
+      if (emailFilter && emailFilter.includes("@")) {
+        eventsUrl.searchParams.set("email", emailFilter);
+      }
+
+      const [eventsRes, domainsRes] = await Promise.all([
+        fetch(eventsUrl.toString(), { headers }),
+        fetch("https://api.brevo.com/v3/senders/domains", { headers }),
+      ]);
+
+      const eventsData: any = await eventsRes.json().catch(() => ({}));
+      const domainsData: any = await domainsRes.json().catch(() => ({}));
+
+      const events = Array.isArray(eventsData?.events)
+        ? eventsData.events.map((ev: any) => ({
+            date: String(ev.date || ""),
+            email: String(ev.email || ""),
+            from: String(ev.from || ""),
+            subject: String(ev.subject || ""),
+            event: String(ev.event || ""),
+            reason: ev.reason ? String(ev.reason) : undefined,
+            messageId: String(ev.messageId || ""),
+          }))
+        : [];
+
+      const domains = Array.isArray(domainsData?.domains)
+        ? domainsData.domains.map((d: any) => ({
+            domainName: String(d.domain_name || d.domainName || ""),
+            authenticated: Boolean(d.authenticated),
+            verified: Boolean(d.verified),
+          }))
+        : [];
+
+      return res.json({
+        success: true,
+        configured: true,
+        events,
+        domains,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        events: [],
+        domains: [],
+        error: err?.message || "Impossible de lire les événements Brevo.",
+      });
+    }
+  });
+
+  app.get("/api/shop/brevo-campaigns-stats", async (_req, res) => {
+    const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+    const localCampaigns = loadJsonArrayFile(SHARED_SHOP_NEWSLETTER_CAMPAIGNS_FILE);
+
+    const round1 = (val: number) => Math.round(val * 10) / 10;
+    const computeRates = (raw: {
+      sent: number;
+      delivered: number;
+      hardBounces: number;
+      softBounces: number;
+      unsubscribed: number;
+      complaints: number;
+      uniqueOpens: number;
+      totalOpens: number;
+      uniqueClicks: number;
+      totalClicks: number;
+    }) => {
+      const sent = Math.max(0, raw.sent);
+      const delivered = Math.max(0, raw.delivered);
+      const failed = Math.max(0, raw.hardBounces + raw.softBounces);
+      const rateBaseOpen = delivered > 0 ? delivered : sent;
+      return {
+        sent,
+        delivered,
+        deliveryRate: sent > 0 ? round1((delivered / sent) * 100) : 0,
+        failed,
+        hardBounces: raw.hardBounces,
+        softBounces: raw.softBounces,
+        failureRate: sent > 0 ? round1((failed / sent) * 100) : 0,
+        unsubscribed: raw.unsubscribed,
+        unsubscribeRate: rateBaseOpen > 0 ? round1((raw.unsubscribed / rateBaseOpen) * 100) : 0,
+        complaints: raw.complaints,
+        uniqueOpens: raw.uniqueOpens,
+        totalOpens: raw.totalOpens,
+        openRate: rateBaseOpen > 0 ? round1((raw.uniqueOpens / rateBaseOpen) * 100) : 0,
+        uniqueClicks: raw.uniqueClicks,
+        totalClicks: raw.totalClicks,
+        clickRate: rateBaseOpen > 0 ? round1((raw.uniqueClicks / rateBaseOpen) * 100) : 0,
+      };
+    };
+
+    if (!brevoKey) {
+      const fallbackList = localCampaigns
+        .filter((c: any) => c.status === "sent" || c.status === "scheduled" || c.status === "brevo_draft")
+        .map((c: any) => ({
+          id: String(c.id),
+          brevoCampaignId: c.brevoCampaignId ? Number(c.brevoCampaignId) : undefined,
+          name: String(c.name || c.subject || "Campagne"),
+          subject: String(c.subject || ""),
+          status: String(c.status || "sent"),
+          source: c.brevoCampaignId ? "brevo_campaign" : "subscribers_batch",
+          sentAt: c.sentAt || c.scheduledAt || c.updatedAt || c.createdAt,
+          stats: computeRates({
+            sent: Number(c.sentCount || 0),
+            delivered: Number(c.sentCount || 0),
+            hardBounces: 0,
+            softBounces: 0,
+            unsubscribed: 0,
+            complaints: 0,
+            uniqueOpens: 0,
+            totalOpens: 0,
+            uniqueClicks: 0,
+            totalClicks: 0,
+          }),
+        }));
+      return res.json({
+        success: true,
+        configured: false,
+        connected: false,
+        campaigns: fallbackList,
+        summary: {
+          totalCampaigns: fallbackList.length,
+          sentCampaigns: fallbackList.filter((c: any) => c.status === "sent").length,
+          totalSent: 0,
+          totalDelivered: 0,
+          totalFailed: 0,
+          totalUnsubscribed: 0,
+          avgDeliveryRate: 0,
+          avgFailureRate: 0,
+          avgOpenRate: 0,
+          avgClickRate: 0,
+        },
+      });
+    }
+
+    try {
+      const headers = { "api-key": brevoKey, Accept: "application/json" };
+      const listRes = await fetch(
+        "https://api.brevo.com/v3/emailCampaigns?limit=50&offset=0&sort=desc&statistics=globalStats",
+        { headers }
+      );
+      const listData: any = await listRes.json().catch(() => ({}));
+      if (!listRes.ok) {
+        return res.status(400).json({
+          success: false,
+          connected: false,
+          campaigns: [],
+          error: listData?.message || `Erreur Brevo HTTP ${listRes.status}`,
+        });
+      }
+
+      const brevoRawList: any[] = (Array.isArray(listData?.campaigns) ? listData.campaigns : []).filter(
+        (camp: any) => String(camp?.name || "").trim() !== "__studio_test_draft__"
+      );
+
+      // Enrich sent campaigns missing globalStats in list payload
+      const enrichedBrevo = await Promise.all(
+        brevoRawList.map(async (camp: any, idx: number) => {
+          let gs = camp?.statistics?.globalStats;
+          if (!gs && idx < 15 && camp?.id && camp?.status === "sent") {
+            try {
+              const detailRes = await fetch(`https://api.brevo.com/v3/emailCampaigns/${camp.id}`, {
+                headers,
+              });
+              if (detailRes.ok) {
+                const detailData: any = await detailRes.json().catch(() => ({}));
+                gs = detailData?.statistics?.globalStats || gs;
+              }
+            } catch {
+              // ignore individual detail failure
+            }
+          }
+          const g = gs || {};
+          const sent = Number(g.sent || 0);
+          const delivered = Number(g.delivered || 0);
+          const hardBounces = Number(g.hardBounces || 0);
+          const softBounces = Number(g.softBounces || 0);
+          const unsubscribed = Number(g.unsubscriptions || 0);
+          const complaints = Number(g.complaints || 0);
+          const uniqueOpens = Number(g.uniqueViews ?? g.viewed ?? 0);
+          const totalOpens = Number(g.viewed ?? uniqueOpens);
+          const uniqueClicks = Number(g.uniqueClicks ?? g.clickers ?? 0);
+          const totalClicks = Number(g.clicksCount ?? uniqueClicks);
+
+          const localMatch = localCampaigns.find(
+            (lc: any) => Number(lc.brevoCampaignId) === Number(camp.id)
+          );
+          const rawStatus = String(camp.status || "draft").toLowerCase();
+          const normalizedStatus =
+            rawStatus === "sent"
+              ? "sent"
+              : rawStatus === "queued" || rawStatus === "in_process" || rawStatus === "inprocess"
+              ? "in_process"
+              : rawStatus === "scheduled"
+              ? "scheduled"
+              : rawStatus === "suspended"
+              ? "suspended"
+              : rawStatus === "archive"
+              ? "archive"
+              : "draft";
+
+          return {
+            id: `brevo_${camp.id}`,
+            brevoCampaignId: Number(camp.id),
+            name: String(camp.name || localMatch?.name || `Campagne #${camp.id}`),
+            subject: String(camp.subject || localMatch?.subject || ""),
+            status: normalizedStatus,
+            source: "brevo_campaign" as const,
+            sentAt: camp.sentDate || camp.scheduledAt || camp.createdAt || localMatch?.sentAt,
+            stats: computeRates({
+              sent,
+              delivered,
+              hardBounces,
+              softBounces,
+              unsubscribed,
+              complaints,
+              uniqueOpens,
+              totalOpens,
+              uniqueClicks,
+              totalClicks,
+            }),
+          };
+        })
+      );
+
+      // Include local subscribers_batch campaigns that aren't Brevo campaigns
+      const brevoIds = new Set(enrichedBrevo.map((c) => Number(c.brevoCampaignId)));
+      const localBatchCampaigns = localCampaigns.filter(
+        (c: any) =>
+          (!c.brevoCampaignId || !brevoIds.has(Number(c.brevoCampaignId))) &&
+          (c.status === "sent" || c.status === "scheduled")
+      );
+
+      const enrichedBatch = await Promise.all(
+        localBatchCampaigns.map(async (c: any, idx: number) => {
+          let raw = {
+            sent: Number(c.sentCount || 0),
+            delivered: Number(c.sentCount || 0),
+            hardBounces: 0,
+            softBounces: 0,
+            unsubscribed: 0,
+            complaints: 0,
+            uniqueOpens: 0,
+            totalOpens: 0,
+            uniqueClicks: 0,
+            totalClicks: 0,
+          };
+          if (idx < 10 && c.id) {
+            try {
+              const repRes = await fetch(
+                `https://api.brevo.com/v3/smtp/statistics/aggregatedReport?tag=${encodeURIComponent(
+                  `nl_${c.id}`
+                )}&days=90`,
+                { headers }
+              );
+              if (repRes.ok) {
+                const rep: any = await repRes.json().catch(() => ({}));
+                if (Number(rep?.requests || 0) > 0) {
+                  raw = {
+                    sent: Number(rep.requests || raw.sent),
+                    delivered: Number(rep.delivered || 0),
+                    hardBounces: Number(rep.hardBounces || 0),
+                    softBounces: Number(rep.softBounces || 0),
+                    unsubscribed: Number(rep.unsubscribed || 0),
+                    complaints: Number(rep.spamReports || 0),
+                    uniqueOpens: Number(rep.uniqueOpens || 0),
+                    totalOpens: Number(rep.opens || rep.uniqueOpens || 0),
+                    uniqueClicks: Number(rep.uniqueClicks || 0),
+                    totalClicks: Number(rep.clicks || rep.uniqueClicks || 0),
+                  };
+                }
+              }
+            } catch {
+              // keep local sentCount fallback
+            }
+          }
+          return {
+            id: String(c.id),
+            brevoCampaignId: undefined,
+            name: String(c.name || c.subject || "Envoi abonnés"),
+            subject: String(c.subject || ""),
+            status: String(c.status || "sent"),
+            source: "subscribers_batch" as const,
+            sentAt: c.sentAt || c.updatedAt || c.createdAt,
+            stats: computeRates(raw),
+          };
+        })
+      );
+
+      const allCampaigns = [...enrichedBrevo, ...enrichedBatch].sort((a, b) => {
+        const ta = a.sentAt ? new Date(a.sentAt).getTime() : 0;
+        const tb = b.sentAt ? new Date(b.sentAt).getTime() : 0;
+        return tb - ta;
+      });
+
+      const sentWithVolume = allCampaigns.filter((c) => c.stats.sent > 0);
+      const totalSent = sentWithVolume.reduce((acc, c) => acc + c.stats.sent, 0);
+      const totalDelivered = sentWithVolume.reduce((acc, c) => acc + c.stats.delivered, 0);
+      const totalFailed = sentWithVolume.reduce((acc, c) => acc + c.stats.failed, 0);
+      const totalUnsubscribed = sentWithVolume.reduce((acc, c) => acc + c.stats.unsubscribed, 0);
+      const totalUniqueOpens = sentWithVolume.reduce((acc, c) => acc + c.stats.uniqueOpens, 0);
+      const totalUniqueClicks = sentWithVolume.reduce((acc, c) => acc + c.stats.uniqueClicks, 0);
+      const rateDenom = totalDelivered > 0 ? totalDelivered : totalSent;
+
+      return res.json({
+        success: true,
+        configured: true,
+        connected: true,
+        campaigns: allCampaigns,
+        summary: {
+          totalCampaigns: allCampaigns.length,
+          sentCampaigns: allCampaigns.filter((c) => c.status === "sent").length,
+          totalSent,
+          totalDelivered,
+          totalFailed,
+          totalUnsubscribed,
+          avgDeliveryRate: totalSent > 0 ? round1((totalDelivered / totalSent) * 100) : 0,
+          avgFailureRate: totalSent > 0 ? round1((totalFailed / totalSent) * 100) : 0,
+          avgOpenRate: rateDenom > 0 ? round1((totalUniqueOpens / rateDenom) * 100) : 0,
+          avgClickRate: rateDenom > 0 ? round1((totalUniqueClicks / rateDenom) * 100) : 0,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        connected: false,
+        campaigns: [],
+        error: err?.message || "Impossible de récupérer les statistiques de campagnes Brevo.",
       });
     }
   });
@@ -4862,16 +6158,35 @@ Sticky & Kawaii`;
         "contact@stickyandkawaii.eu"
       ).trim();
       const defaultSenderName = (process.env.MAIL_FROM_NAME || "Sticky & Kawaii").trim();
-      const senderEmail = String(req.body?.senderEmail || defaultSenderEmail).trim();
-      const senderName = String(req.body?.senderName || defaultSenderName).trim();
-      const replyToEmail = String(req.body?.replyTo || senderEmail).trim();
+      const requestedSenderEmail = String(req.body?.senderEmail || defaultSenderEmail).trim();
+      const requestedSenderName = String(req.body?.senderName || defaultSenderName).trim();
 
-      if (!senderEmail || !senderEmail.includes("@")) {
+      if (!requestedSenderEmail || !requestedSenderEmail.includes("@")) {
         return res.status(400).json({
           success: false,
           error: "Adresse e-mail d'expéditeur invalide.",
         });
       }
+
+      const senderCheck = await resolveValidBrevoSender(
+        brevoKey,
+        requestedSenderEmail,
+        requestedSenderName,
+        true
+      );
+      if (senderCheck.invalidSenderError) {
+        return res.status(400).json({
+          success: false,
+          error: senderCheck.invalidSenderError,
+        });
+      }
+      const senderEmail = senderCheck.email;
+      const senderName = String(req.body?.senderName || senderCheck.name || defaultSenderName).trim();
+      const rawReplyTo = String(req.body?.replyTo || "").trim();
+      const replyToEmail =
+        rawReplyTo && (!senderCheck.adjustedFrom || rawReplyTo.toLowerCase() !== senderCheck.adjustedFrom.toLowerCase())
+          ? rawReplyTo
+          : senderEmail;
 
       const saveCampaignRecord = (patch: Record<string, any>) => {
         const campaignId = String(req.body?.campaignId || `nl_${Date.now()}`);
@@ -4893,6 +6208,82 @@ Sticky & Kawaii`;
         return nextRecord;
       };
 
+      // Include clean plain-text fallback so Gmail/Outlook receive valid multipart/alternative emails
+      const htmlToPlainText = (rawHtml: string) =>
+        rawHtml
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<(br|\/p|\/div|\/h[1-6]|\/tr|\/li)[^>]*>/gi, "\n")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&nbsp;/gi, " ")
+          .replace(/&amp;/gi, "&")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">")
+          .replace(/&quot;/gi, '"')
+          .replace(/&#39;/gi, "'")
+          .replace(/[ \t]{2,}/g, " ")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+
+      // Ensure transparent PNG logos render in sent emails even before the user republishes to stickyandkawaii.eu
+      const LOGO_ASSET_FALLBACKS: Array<{
+        transparentUrl: string;
+        localFile: string;
+        liveJpgFallback: string;
+      }> = [
+        {
+          transparentUrl: "https://stickyandkawaii.eu/assets/images/sticky_kawaii_noel_logo_transparent.png",
+          localFile: path.join(process.cwd(), "public/assets/images/sticky_kawaii_noel_logo_transparent.png"),
+          liveJpgFallback: "https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg",
+        },
+        {
+          transparentUrl: "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_transparent.png",
+          localFile: path.join(process.cwd(), "public/assets/images/sticky_kawaii_winter_logo_transparent.png"),
+          liveJpgFallback: "https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg",
+        },
+        {
+          transparentUrl: "https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_transparent.png",
+          localFile: path.join(process.cwd(), "public/assets/images/sticky_kawaii_violet_logo_transparent.png"),
+          liveJpgFallback: "https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg",
+        },
+      ];
+
+      const resolveLiveLogoUrlsInHtml = async (
+        rawHtml: string,
+        allowDataUriForCampaign: boolean
+      ): Promise<{ html: string; usedJpgFallback: boolean }> => {
+        let out = rawHtml;
+        let usedJpgFallback = false;
+        for (const item of LOGO_ASSET_FALLBACKS) {
+          if (!out.includes(item.transparentUrl)) continue;
+          let isLive = false;
+          try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 2000);
+            const headRes = await fetch(item.transparentUrl, { method: "HEAD", signal: ctrl.signal });
+            clearTimeout(t);
+            const contentType = String(headRes.headers.get("content-type") || "").toLowerCase();
+            // stickyandkawaii.eu is an SPA and returns HTTP 200 text/html for unpublished asset paths
+            isLive = headRes.ok && contentType.startsWith("image/");
+          } catch {
+            isLive = false;
+          }
+          if (isLive) continue;
+          if (allowDataUriForCampaign && fs.existsSync(item.localFile)) {
+            try {
+              const b64 = fs.readFileSync(item.localFile).toString("base64");
+              out = out.split(item.transparentUrl).join(`data:image/png;base64,${b64}`);
+              continue;
+            } catch {
+              // fall back to live jpg below
+            }
+          }
+          out = out.split(item.transparentUrl).join(item.liveJpgFallback);
+          usedJpgFallback = true;
+        }
+        return { html: out, usedJpgFallback };
+      };
+
       // MODE 1: TEST EMAIL TO A SINGLE ADDRESS
       if (mode === "test") {
         const testEmail = String(req.body?.testEmail || "").trim().toLowerCase();
@@ -4902,17 +6293,130 @@ Sticky & Kawaii`;
             error: "Renseigne une adresse e-mail de test valide.",
           });
         }
-        const personalizedHtml = htmlContentRaw
+        const testSubject =
+          subject.startsWith("[TEST]") || subject.startsWith("[Test]") ? subject : `[Test] ${subject}`;
+
+        // Prefer Brevo's native Campaign sendTest + inlineImageActivation so transparent PNGs
+        // are embedded/hosted directly by Brevo (bypasses domain Cloudflare/proxy restrictions).
+        try {
+          const resolvedInline = await resolveLiveLogoUrlsInHtml(htmlContentRaw, true);
+          let inlineCampaignHtml = resolvedInline.html
+            .replace(/\{prenom\}/gi, "Karine")
+            .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
+          if (!/\{\{\s*unsubscribe\s*\}\}/i.test(inlineCampaignHtml)) {
+            inlineCampaignHtml = inlineCampaignHtml.replace(
+              /<\/body>/i,
+              `<p style="text-align:center;font-size:11px;color:#78716C;margin:12px 0 24px 0;"><a href="{{ unsubscribe }}" style="color:#78716C;text-decoration:underline;">Se désinscrire</a></p></body>`
+            );
+          }
+
+          const brHeaders = {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          };
+          const envListId = process.env.BREVO_LIST_ID ? parseInt(process.env.BREVO_LIST_ID, 10) : NaN;
+          const bodyListIds: number[] = Array.isArray(req.body?.listIds)
+            ? req.body.listIds.map((v: any) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)
+            : Number.isFinite(envListId) && envListId > 0
+            ? [envListId]
+            : [];
+
+          let testCampaignId: number | null = null;
+          const draftsRes = await fetch(
+            "https://api.brevo.com/v3/emailCampaigns?status=draft&limit=50&offset=0",
+            { headers: { "api-key": brevoKey, Accept: "application/json" } }
+          );
+          if (draftsRes.ok) {
+            const draftsData: any = await draftsRes.json().catch(() => ({}));
+            const existingDraft = (Array.isArray(draftsData?.campaigns) ? draftsData.campaigns : []).find(
+              (c: any) => String(c?.name || "").trim() === "__studio_test_draft__"
+            );
+            if (existingDraft?.id) testCampaignId = Number(existingDraft.id);
+          }
+
+          const draftPayload: Record<string, any> = {
+            name: "__studio_test_draft__",
+            subject: testSubject,
+            previewText: previewText || undefined,
+            sender: { name: senderName, email: senderEmail },
+            replyTo: replyToEmail,
+            type: "classic",
+            htmlContent: inlineCampaignHtml,
+            inlineImageActivation: true,
+            mirrorActive: true,
+          };
+          if (bodyListIds.length > 0) {
+            draftPayload.recipients = { listIds: bodyListIds };
+          }
+
+          if (testCampaignId) {
+            const putRes = await fetch(`https://api.brevo.com/v3/emailCampaigns/${testCampaignId}`, {
+              method: "PUT",
+              headers: brHeaders,
+              body: JSON.stringify(draftPayload),
+            });
+            if (!putRes.ok) {
+              testCampaignId = null;
+            }
+          }
+          if (!testCampaignId) {
+            const postRes = await fetch("https://api.brevo.com/v3/emailCampaigns", {
+              method: "POST",
+              headers: brHeaders,
+              body: JSON.stringify(draftPayload),
+            });
+            const postData: any = await postRes.json().catch(() => ({}));
+            if (postRes.ok && postData?.id) {
+              testCampaignId = Number(postData.id);
+            }
+          }
+
+          if (testCampaignId) {
+            const sendTestRes = await fetch(
+              `https://api.brevo.com/v3/emailCampaigns/${testCampaignId}/sendTest`,
+              {
+                method: "POST",
+                headers: brHeaders,
+                body: JSON.stringify({ emailTo: [testEmail] }),
+              }
+            );
+            if (sendTestRes.ok) {
+              return res.json({
+                success: true,
+                mode: "test",
+                messageId: `campaign_test_${testCampaignId}_${Date.now()}`,
+                sentTo: testEmail,
+                senderEmail,
+                adjustedSenderFrom: senderCheck.adjustedFrom,
+                deliveryStatus: "delivered",
+                usedLogoFallback: false,
+                inlineEmbedded: true,
+                provider: "brevo",
+              });
+            }
+            const sendTestErr: any = await sendTestRes.json().catch(() => ({}));
+            console.warn("Brevo campaign sendTest fallback to /smtp/email:", sendTestRes.status, sendTestErr);
+          }
+        } catch (campTestErr: any) {
+          console.warn("Brevo campaign sendTest exception, falling back to /smtp/email:", campTestErr?.message || campTestErr);
+        }
+
+        // Fallback: transactional /v3/smtp/email
+        const resolvedLogo = await resolveLiveLogoUrlsInHtml(htmlContentRaw, false);
+        const personalizedHtml = resolvedLogo.html
           .replace(/\{prenom\}/gi, "Karine")
           .replace(/\{\{\s*unsubscribe\s*\}\}/gi, "https://stickyandkawaii.eu/#mon-compte")
           .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
+        const plainText = textContent || htmlToPlainText(personalizedHtml);
         const payload: Record<string, any> = {
           sender: { name: senderName, email: senderEmail },
           to: [{ email: testEmail }],
           replyTo: { email: replyToEmail },
-          subject: subject.startsWith("[TEST]") ? subject : `[TEST] ${subject}`,
+          subject: subject.startsWith("[TEST]") || subject.startsWith("[Test]") ? subject : `[Test] ${subject}`,
           htmlContent: personalizedHtml,
-          textContent: textContent || undefined,
+          textContent: plainText || undefined,
+          tags: ["newsletter-test"],
         };
         const brRes = await fetch("https://api.brevo.com/v3/smtp/email", {
           method: "POST",
@@ -4932,10 +6436,52 @@ Sticky & Kawaii`;
               `Brevo a refusé l'envoi test (HTTP ${brRes.status}). Vérifie que l'expéditeur "${senderEmail}" est validé dans Brevo.`,
           });
         }
+
+        // Wait briefly and check Brevo's real SMTP pipeline event (catches async sender/domain rejections)
+        const sentMessageId = String(brData?.messageId || "").trim();
+        let deliveryStatus = "requests";
+        try {
+          await new Promise((r) => setTimeout(r, 1400));
+          const evUrl = new URL("https://api.brevo.com/v3/smtp/statistics/events");
+          evUrl.searchParams.set("email", testEmail);
+          evUrl.searchParams.set("limit", "10");
+          evUrl.searchParams.set("sort", "desc");
+          const evRes = await fetch(evUrl.toString(), {
+            headers: { "api-key": brevoKey, Accept: "application/json" },
+          });
+          if (evRes.ok) {
+            const evData: any = await evRes.json().catch(() => ({}));
+            const matching = (Array.isArray(evData?.events) ? evData.events : []).filter(
+              (ev: any) => !sentMessageId || String(ev.messageId || "") === sentMessageId
+            );
+            const failureEv = matching.find((ev: any) =>
+              ["error", "blocked", "hardBounce", "softBounce", "invalid"].includes(String(ev.event || ""))
+            );
+            if (failureEv) {
+              return res.status(400).json({
+                success: false,
+                messageId: sentMessageId,
+                senderEmail,
+                error: `Brevo a rejeté l'envoi (${failureEv.event}) : ${failureEv.reason || "expéditeur refusé"}`,
+              });
+            }
+            if (matching.some((ev: any) => ev.event === "delivered")) {
+              deliveryStatus = "delivered";
+            }
+          }
+        } catch {
+          // Non-fatal check
+        }
+
         return res.json({
           success: true,
           mode: "test",
-          messageId: brData?.messageId,
+          messageId: sentMessageId,
+          sentTo: testEmail,
+          senderEmail,
+          adjustedSenderFrom: senderCheck.adjustedFrom,
+          deliveryStatus,
+          usedLogoFallback: resolvedLogo.usedJpgFallback,
           provider: "brevo",
         });
       }
@@ -4964,7 +6510,8 @@ Sticky & Kawaii`;
         }
 
         // Ensure Brevo's required {{ unsubscribe }} tag is present in the HTML footer
-        let campaignHtml = htmlContentRaw.replace(/\{prenom\}/gi, "{{ contact.PRENOM | default : \"toi\" }}");
+        const resolvedCampaignLogo = await resolveLiveLogoUrlsInHtml(htmlContentRaw, true);
+        let campaignHtml = resolvedCampaignLogo.html.replace(/\{prenom\}/gi, "{{ contact.PRENOM | default : \"toi\" }}");
         if (!/\{\{\s*unsubscribe\s*\}\}/i.test(campaignHtml)) {
           campaignHtml = campaignHtml.replace(
             /<\/body>/i,
@@ -4984,7 +6531,7 @@ Sticky & Kawaii`;
           type: "classic",
           htmlContent: campaignHtml,
           recipients: { listIds: targetListIds },
-          inlineImageActivation: false,
+          inlineImageActivation: true,
           mirrorActive: true,
         };
         if (scheduleAt && !saveAsBrevoDraft) {
@@ -5089,12 +6636,15 @@ Sticky & Kawaii`;
         });
       }
 
+      const resolvedBatchLogo = await resolveLiveLogoUrlsInHtml(htmlContentRaw, false);
+      const safeBatchLogoHtml = resolvedBatchLogo.html;
+      const batchCampaignId = String(req.body?.campaignId || `nl_${Date.now()}`);
       let sentCount = 0;
       let failedCount = 0;
       let lastError = "";
       for (const recipient of activeRecipients) {
         const unsubUrl = `https://stickyandkawaii.eu/#mon-compte`;
-        const personalizedHtml = htmlContentRaw
+        const personalizedHtml = safeBatchLogoHtml
           .replace(/\{prenom\}/gi, recipient.firstName || "toi")
           .replace(/\{\{\s*unsubscribe\s*\}\}/gi, unsubUrl)
           .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
@@ -5112,7 +6662,8 @@ Sticky & Kawaii`;
             replyTo: { email: replyToEmail },
             subject: personalizedSubject,
             htmlContent: personalizedHtml,
-            textContent: textContent || undefined,
+            textContent: textContent || htmlToPlainText(personalizedHtml) || undefined,
+            tags: ["newsletter-batch", `nl_${batchCampaignId}`],
           }),
         });
         if (brRes.ok) {

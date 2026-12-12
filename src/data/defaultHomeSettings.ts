@@ -8,6 +8,8 @@ import stampsImg from '../assets/images/product_vintage_stamps_1796659008104.jpg
 import discoveryPouchImg from '../assets/images/product_discovery_pouch_1796659009225.jpg';
 import afterChristmasImg from '../assets/images/product_after_christmas_calendar_1796659009160.jpg';
 
+import atelierLetterImg from '../assets/images/atelier_contact_letter_1796814329092.jpg';
+
 export const DEFAULT_HOME_SECTION_ORDER: HomeSectionId[] = [
   'vitrine',
   'advent',
@@ -15,8 +17,83 @@ export const DEFAULT_HOME_SECTION_ORDER: HomeSectionId[] = [
   'club_formulas',
   'hero',
   'pillars',
+  'community_wall',
   'universes',
 ];
+
+export const DEFAULT_COMMUNITY_WALL_BLOCK: HomeCustomBlock = {
+  id: 'community_wall',
+  type: 'community_wall',
+  adminLabel: 'Vos petits mots, photos & vidéos',
+  communityWallEyebrow: 'Arrivé dans vos boîtes aux lettres',
+  communityWallTitle: 'Vos petits mots, photos & déballages',
+  communityWallSubtitle:
+    'Tes retours, photos d’ouverture et vidéos d’unboxing illuminent l’atelier chaque semaine.',
+  communityWallAutoScroll: true,
+  communityWallSpeed: 'normal',
+  communityWallItems: [
+    {
+      id: 'cw-1',
+      type: 'text',
+      author: 'Camille L.',
+      subtitle: 'Planches de stickers & papeterie',
+      quote:
+        'Un vrai petit bonheur à l’ouverture ! Le papier de soie, les couleurs des stickers et la petite carte glissée dans l’enveloppe font toute la différence.',
+      rating: 5,
+      tapeColor: 'crimson',
+    },
+    {
+      id: 'cw-2',
+      type: 'image',
+      author: 'Léa M.',
+      subtitle: 'Pochette Découverte',
+      caption: 'Mon petit coin carnet prêt pour le mois',
+      mediaUrl: discoveryPouchImg,
+      tapeColor: 'pine',
+    },
+    {
+      id: 'cw-3',
+      type: 'text',
+      author: 'Solène R.',
+      subtitle: 'Le Courrier du Mois',
+      quote:
+        'Ça vient de refaire ma journée. Les illustrations sont encore plus belles en vrai et la qualité d’impression est impeccable.',
+      rating: 5,
+      tapeColor: 'gold',
+    },
+    {
+      id: 'cw-4',
+      type: 'video',
+      author: 'Chloé B.',
+      subtitle: 'Unboxing · Courrier d’atelier',
+      caption: 'Ouverture de mon enveloppe illustrée',
+      mediaUrl: '',
+      posterUrl: atelierLetterImg,
+      quote:
+        'Ajoute ici le lien d’une vidéo d’ouverture (.mp4, YouTube, Shorts ou Vimeo) depuis l’éditeur de la page d’accueil.',
+      tapeColor: 'crimson',
+    },
+    {
+      id: 'cw-5',
+      type: 'image',
+      author: 'Manon D.',
+      subtitle: 'Timbres & Cachets d’Atelier',
+      caption: 'Parfaits pour décorer mon journal',
+      mediaUrl: stampsImg,
+      tapeColor: 'rose',
+    },
+    {
+      id: 'cw-6',
+      type: 'text',
+      author: 'Inès P.',
+      subtitle: 'Calendrier d’Après Noël',
+      quote:
+        'Tout est tellement bien pensé et soigné ! On sent tout le cœur mis derrière chaque dessin et chaque enveloppe.',
+      rating: 5,
+      tapeColor: 'pine',
+    },
+  ],
+};
 
 export const DEFAULT_CLUB_FORMULAS_BLOCK: HomeCustomBlock = {
   id: 'club_formulas',
@@ -213,7 +290,7 @@ export const DEFAULT_HOME_SETTINGS: HomePageSettings = {
       hideImage: false,
     },
   ],
-  customBlocks: [DEFAULT_CLUB_FORMULAS_BLOCK],
+  customBlocks: [DEFAULT_CLUB_FORMULAS_BLOCK, DEFAULT_COMMUNITY_WALL_BLOCK],
   adventBlockBadge: 'CALENDRIER DE L’AVENT',
   adventBlockTitle: 'C’est le calendrier de l’Avent ! Ouvre la boule du jour sur le sapin pour découvrir ta surprise.',
   adventBlockCtaLabel: '',

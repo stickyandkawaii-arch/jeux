@@ -726,7 +726,7 @@ export function buildCompleteExampleAdventBundle(
             question: 'Quelle matière permet de fermer une enveloppe de façon traditionnelle ?',
             options: ['Le scotch de chantier', 'Le cachet de cire', 'La colle à bois'],
             correctIndex: 1,
-            explanation: 'Le cachet de cire apporte une touche authentique et féerique au courrier.',
+            explanation: 'Le cachet de cire apporte une touche authentique et élégante au courrier.',
           },
           {
             id: 'ex-q3',

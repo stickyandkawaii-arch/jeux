@@ -601,10 +601,12 @@ service cloud.firestore {
           'storeName', 'currency', 'siteTheme', 'lowStockDefaultThreshold',
           'freeShippingGlobalThresholdCents', 'orderConfirmationNote',
           'sumupStatementDescriptor', 'sumupTestMode', 'paypalEnabled', 'paypalMode',
-          'shippingRules', 'mailClubFormula1WeightGrams', 'mailClubFormula2WeightGrams',
-          'mailClubMonthlyWeights', 'mailClubThreeMonthsShippingMultiplier', 'promoCodes',
-          'flashSales', 'companySettings', 'legalPages', 'newsletterBlock',
-          'loyaltySettings', 'reviewSettings', 'googleAnalytics', 'updatedAt'
+          'shippingRules', 'packagingWeightGrams', 'mailClubFormula1WeightGrams',
+          'mailClubFormula2WeightGrams', 'mailClubMonthlyWeights',
+          'mailClubThreeMonthsShippingMultiplier', 'promoCodes', 'flashSales',
+          'customCategories', 'companySettings', 'legalPages', 'newsletterBlock',
+          'loyaltySettings', 'reviewSettings', 'inactiveCustomerReminderSettings',
+          'birthdayEmailSettings', 'googleAnalytics', 'faqSettings', 'updatedAt'
         ]) &&
         data.storeName is string && data.storeName.size() > 0 && data.storeName.size() <= 160 &&
         data.currency is string && data.currency.size() == 3 &&
@@ -612,6 +614,7 @@ service cloud.firestore {
         data.lowStockDefaultThreshold is number && data.lowStockDefaultThreshold >= 0 &&
         data.shippingRules is list && data.shippingRules.size() <= 30 &&
         data.promoCodes is list && data.promoCodes.size() <= 100 &&
+        (!('packagingWeightGrams' in data) || (data.packagingWeightGrams is number && data.packagingWeightGrams >= 0 && data.packagingWeightGrams <= 100000)) &&
         (!('mailClubFormula1WeightGrams' in data) || (data.mailClubFormula1WeightGrams is number && data.mailClubFormula1WeightGrams >= 0 && data.mailClubFormula1WeightGrams <= 100000)) &&
         (!('mailClubFormula2WeightGrams' in data) || (data.mailClubFormula2WeightGrams is number && data.mailClubFormula2WeightGrams >= 0 && data.mailClubFormula2WeightGrams <= 100000)) &&
         (!('mailClubMonthlyWeights' in data) || data.mailClubMonthlyWeights is map) &&
@@ -623,12 +626,16 @@ service cloud.firestore {
         (!('paypalEnabled' in data) || data.paypalEnabled is bool) &&
         (!('paypalMode' in data) || data.paypalMode in ['sandbox', 'live']) &&
         (!('flashSales' in data) || (data.flashSales is list && data.flashSales.size() <= 60)) &&
+        (!('customCategories' in data) || (data.customCategories is list && data.customCategories.size() <= 60)) &&
         (!('companySettings' in data) || data.companySettings is map) &&
         (!('legalPages' in data) || data.legalPages is map) &&
         (!('newsletterBlock' in data) || data.newsletterBlock is map) &&
         (!('loyaltySettings' in data) || data.loyaltySettings is map) &&
         (!('reviewSettings' in data) || data.reviewSettings is map) &&
+        (!('inactiveCustomerReminderSettings' in data) || data.inactiveCustomerReminderSettings is map) &&
+        (!('birthdayEmailSettings' in data) || data.birthdayEmailSettings is map) &&
         (!('googleAnalytics' in data) || data.googleAnalytics is map) &&
+        (!('faqSettings' in data) || data.faqSettings is map) &&
         (!('updatedAt' in data) || data.updatedAt is number);
     }
 
@@ -743,7 +750,7 @@ service cloud.firestore {
           'id', 'firstName', 'lastName', 'email', 'newsletterSubscribed', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'uid', 'firstName', 'lastName', 'fullName', 'email', 'phone',
+          'id', 'uid', 'firstName', 'lastName', 'fullName', 'email', 'phone', 'birthDate',
           'shippingAddress', 'billingAddress', 'savedAddresses', 'newsletterSubscribed',
           'newsletterOptIn', 'abandonedCartEmailOptIn', 'newsletterSource',
           'newsletterConsentAt', 'newsletterUnsubscribedAt', 'adminNotes',
@@ -760,6 +767,7 @@ service cloud.firestore {
         data.updatedAt is number &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10 && (data.birthDate == '' || data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
         (!('shippingAddress' in data) || data.shippingAddress is map) &&
         (!('billingAddress' in data) || data.billingAddress is map) &&
         (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 15)) &&
@@ -1102,6 +1110,47 @@ service cloud.firestore {
       allow delete: if isAdmin() &&
         monthId is string &&
         monthId.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    // Upcoming Flash Sale Email Alerts (PII protected: admin or owner read; validated public create; admin update/delete)
+    function isValidShopFlashSaleAlert(data) {
+      return data.keys().hasAll([
+          'id', 'flashSaleId', 'flashSaleName', 'email', 'startAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'flashSaleId', 'flashSaleName', 'productId', 'productName',
+          'productSlug', 'email', 'startAt', 'notifiedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.flashSaleId is string && data.flashSaleId.size() > 0 && data.flashSaleId.size() <= 128 &&
+        data.flashSaleName is string && data.flashSaleName.size() > 0 && data.flashSaleName.size() <= 180 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.startAt is number && data.startAt > 0 &&
+        data.createdAt is number &&
+        data.updatedAt is number &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() <= 128)) &&
+        (!('productName' in data) || (data.productName is string && data.productName.size() <= 220)) &&
+        (!('productSlug' in data) || (data.productSlug is string && data.productSlug.size() <= 160)) &&
+        (!('notifiedAt' in data) || data.notifiedAt is number);
+    }
+
+    match /shop_flash_sale_alerts/{alertId} {
+      allow read: if isAdmin() ||
+        (request.auth != null &&
+         resource.data.email.lower() == request.auth.token.email.lower());
+      allow create: if alertId is string &&
+        alertId.size() > 0 &&
+        alertId.size() <= 128 &&
+        alertId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopFlashSaleAlert(request.resource.data) &&
+        request.resource.data.id == alertId &&
+        !('notifiedAt' in request.resource.data);
+      allow update: if isAdmin() &&
+        alertId is string &&
+        alertId.size() <= 128 &&
+        alertId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopFlashSaleAlert(request.resource.data);
+      allow delete: if isAdmin();
     }
   }
 }

@@ -1442,7 +1442,7 @@ export const NewsletterPageView: React.FC<
     <PageShell {...nav}>
       <div className="relative max-w-xl mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
         <HollySprigCorner className="top-3 right-3 opacity-85" />
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 pr-12">
           <div className="inline-flex items-center gap-2">
             <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center">
               <Mail className="w-5 h-5" />
@@ -1560,6 +1560,7 @@ export const CustomerAccountView: React.FC<
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [fullNameInput, setFullNameInput] = useState('');
+  const [signupBirthDate, setSignupBirthDate] = useState('');
   const [signupNewsletter, setSignupNewsletter] = useState(false);
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -1602,6 +1603,7 @@ export const CustomerAccountView: React.FC<
 
   const [profileName, setProfileName] = useState(existingProfile?.fullName || fbUser?.displayName || '');
   const [profilePhone, setProfilePhone] = useState(existingProfile?.phone || '');
+  const [profileBirthDate, setProfileBirthDate] = useState(existingProfile?.birthDate || '');
   const [addr1, setAddr1] = useState(existingProfile?.shippingAddress?.addressLine1 || '');
   const [postalCode, setPostalCode] = useState(existingProfile?.shippingAddress?.postalCode || '');
   const [city, setCity] = useState(existingProfile?.shippingAddress?.city || '');
@@ -1961,13 +1963,19 @@ export const CustomerAccountView: React.FC<
       }
       const cleanEmail = emailInput.trim().toLowerCase();
       const now = Date.now();
+      const cleanFullName = fullNameInput.trim() || cleanEmail.split('@')[0];
+      const nameParts = cleanFullName.split(/\s+/);
       await onSaveCustomer({
         id: `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
         uid: cred.user.uid,
+        firstName: nameParts[0] || cleanFullName,
+        lastName: nameParts.slice(1).join(' ') || '',
         email: cleanEmail,
-        fullName: fullNameInput.trim() || cleanEmail.split('@')[0],
+        fullName: cleanFullName,
+        ...(signupBirthDate.trim() ? { birthDate: signupBirthDate.trim() } : {}),
+        newsletterSubscribed: signupNewsletter,
         newsletterOptIn: signupNewsletter,
-        newsletterConsentAt: signupNewsletter ? now : undefined,
+        ...(signupNewsletter ? { newsletterConsentAt: now } : {}),
         createdAt: now,
         updatedAt: now,
       });
@@ -2014,15 +2022,24 @@ export const CustomerAccountView: React.FC<
     e.preventDefault();
     if (!loggedEmail) return;
     const now = Date.now();
+    const resolvedFullName = profileName.trim() || existingProfile?.fullName || loggedEmail.split('@')[0];
+    const nameParts = resolvedFullName.split(/\s+/);
     await onSaveCustomer({
       ...(existingProfile || {
         id: `cust_${loggedEmail.replace(/[^a-z0-9]/g, '_')}`,
         email: loggedEmail,
+        newsletterSubscribed: Boolean(existingNewsletter?.status === 'subscribed'),
         createdAt: now,
       }),
       uid: fbUser?.uid || existingProfile?.uid,
-      fullName: profileName.trim() || existingProfile?.fullName || loggedEmail.split('@')[0],
+      firstName: existingProfile?.firstName || nameParts[0] || resolvedFullName,
+      lastName: existingProfile?.lastName ?? (nameParts.slice(1).join(' ') || ''),
+      fullName: resolvedFullName,
       phone: profilePhone.trim() || undefined,
+      birthDate: profileBirthDate.trim(),
+      newsletterSubscribed: Boolean(
+        existingProfile?.newsletterSubscribed ?? existingNewsletter?.status === 'subscribed'
+      ),
       shippingAddress: addr1.trim()
         ? {
             fullName: profileName.trim(),
@@ -2068,6 +2085,7 @@ export const CustomerAccountView: React.FC<
         ...(existingProfile?.phone || profilePhone.trim()
           ? { phone: profilePhone.trim() || existingProfile?.phone }
           : {}),
+        ...(existingProfile?.birthDate ? { birthDate: existingProfile.birthDate } : {}),
         ...(existingProfile?.shippingAddress ? { shippingAddress: existingProfile.shippingAddress } : {}),
         ...(existingProfile?.billingAddress ? { billingAddress: existingProfile.billingAddress } : {}),
         newsletterSubscribed: Boolean(
@@ -2135,7 +2153,7 @@ export const CustomerAccountView: React.FC<
       {!loggedEmail ? (
         <div className="relative max-w-md mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
           <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-          <div className="text-center space-y-1">
+          <div className="text-center space-y-1 px-9">
             <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center mx-auto">
               <User className="w-5 h-5" />
             </div>
@@ -2238,6 +2256,19 @@ export const CustomerAccountView: React.FC<
                 placeholder="Mot de passe (6 caractères min.)"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
               />
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">
+                  Date d’anniversaire{' '}
+                  <span className="font-normal text-[#7D746A]">(facultatif · pour recevoir un code promo cadeau ce jour-là)</span>
+                </span>
+                <input
+                  type="date"
+                  value={signupBirthDate}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setSignupBirthDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm tabular-nums"
+                />
+              </label>
               <label className="flex items-start gap-2 text-xs text-[#5C534A] cursor-pointer">
                 <input
                   type="checkbox"
@@ -2289,7 +2320,7 @@ export const CustomerAccountView: React.FC<
         </div>
       ) : (
         <div className="space-y-6 min-w-0 max-w-full">
-          <div className="relative flex flex-wrap items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-5 overflow-hidden">
+          <div className="relative flex flex-wrap items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-5 pr-14 overflow-hidden">
             <HollySprigCorner className="top-2 right-2 opacity-75" />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#B82E3D]">Mon espace client</p>
@@ -2330,7 +2361,7 @@ export const CustomerAccountView: React.FC<
           {/* Mon abonnement Mail Club (Self-service SumUp) */}
           <section className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-5 overflow-hidden min-w-0 max-w-full">
             <HollySprigCorner className="top-2.5 right-2.5 opacity-70" />
-            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 pr-11">
               <h2 className="font-editorial text-xl font-bold text-[#21463A] flex items-center gap-2 min-w-0">
                 <Sparkles className="w-5 h-5 text-[#B82E3D] shrink-0" />
                 <span className="[overflow-wrap:anywhere]">Mon abonnement Mail Club ({mySubscriptions.length})</span>
@@ -3007,6 +3038,19 @@ export const CustomerAccountView: React.FC<
                 placeholder="Téléphone"
                 className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
               />
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#1E1B18]">
+                  Date d’anniversaire{' '}
+                  <span className="font-normal text-[#7D746A]">(pour recevoir ton cadeau promo le jour J)</span>
+                </span>
+                <input
+                  type="date"
+                  value={profileBirthDate}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setProfileBirthDate(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm tabular-nums"
+                />
+              </label>
               <input
                 type="text"
                 value={addr1}

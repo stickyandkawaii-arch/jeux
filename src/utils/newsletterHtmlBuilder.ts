@@ -63,15 +63,71 @@ export const NEWSLETTER_TYPE_META: Record<
 export const NEWSLETTER_SHOP_THEME_ORDER: SiteThemeMode[] = ['noel', 'hiver', 'classique'];
 
 const THEME_LOGO_URLS: Record<SiteThemeMode, string> = {
-  noel: 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg',
-  hiver: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg',
-  classique: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg',
+  noel: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_noel_logo_transparent.png',
+  hiver: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_transparent.png',
+  classique: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_transparent.png',
+};
+
+const THEME_PREVIEW_LOGO_URLS: Record<SiteThemeMode, string> = {
+  noel: '/assets/images/sticky_kawaii_noel_logo_transparent.png',
+  hiver: '/assets/images/sticky_kawaii_winter_logo_transparent.png',
+  classique: '/assets/images/sticky_kawaii_violet_logo_transparent.png',
+};
+
+const THEME_DECORATION_TOKENS: Record<
+  SiteThemeMode,
+  {
+    bannerBg: string;
+    bannerText: string;
+    bannerLabel: string;
+    heroStageBg: string;
+    heroStageBorder: string;
+    letterLabel: string;
+    promoRibbonLabel: string;
+    signatureTitle: string;
+    signatureLine: string;
+  }
+> = {
+  noel: {
+    bannerBg: '#1D3B31',
+    bannerText: '#F8E7B9',
+    bannerLabel: 'STICKY &amp; KAWAII · ÉDITION DE NOËL',
+    heroStageBg: '#F6EDE0',
+    heroStageBorder: '#D4AF37',
+    letterLabel: 'Lettre de l’atelier de Noël',
+    promoRibbonLabel: 'Cadeau de Noël Exclusif',
+    signatureTitle: 'Douces fêtes depuis mon atelier',
+    signatureLine: 'Chaque création, sticker et enveloppe est préparé à la main avec magie et tendresse.',
+  },
+  hiver: {
+    bannerBg: '#2B5B7A',
+    bannerText: '#E8F4FC',
+    bannerLabel: 'STICKY &amp; KAWAII · ÉDITION D’HIVER',
+    heroStageBg: '#EAF4FA',
+    heroStageBorder: '#8BB8D4',
+    letterLabel: 'Nouvelles givrées de l’atelier',
+    promoRibbonLabel: 'Douceur d’Hiver Exclusive',
+    signatureTitle: 'Préparé bien au chaud à l’atelier',
+    signatureLine: 'Chaque illustration et commande est emballée avec soin pour égayer votre hiver.',
+  },
+  classique: {
+    bannerBg: '#5D3B82',
+    bannerText: '#F5ECFF',
+    bannerLabel: 'STICKY &amp; KAWAII · ATELIER ILLUSTRÉ',
+    heroStageBg: '#F4ECFA',
+    heroStageBorder: '#B896D8',
+    letterLabel: 'Un petit mot de l’atelier',
+    promoRibbonLabel: 'Avantage Abonné(e)',
+    signatureTitle: 'Merci pour votre soutien créatif',
+    signatureLine: 'Chaque sticker, marque-page et carte est imaginé et préparé à la main avec amour.',
+  },
 };
 
 export function getNewsletterThemePalette(theme?: unknown) {
   const mode = normalizeSiteThemeMode(theme);
   const tokens = getEmailThemeTokens(mode);
   const meta = SITE_THEMES_META[mode];
+  const decor = THEME_DECORATION_TOKENS[mode];
   return {
     id: mode,
     label: meta.label,
@@ -94,6 +150,8 @@ export function getNewsletterThemePalette(theme?: unknown) {
     footerAccent: tokens.footerAccentText,
     footerMuted: tokens.footerMutedText,
     logoUrl: THEME_LOGO_URLS[mode],
+    previewLogoUrl: THEME_PREVIEW_LOGO_URLS[mode],
+    decor,
   };
 }
 
@@ -422,7 +480,7 @@ export function buildNewsletterCampaignHtml(
 ): string {
   const palette = getNewsletterThemePalette(campaign.visualTheme);
   const isPreview = Boolean(options?.isPreview);
-  const logoSrc = resolvePublicEmailAssetUrl(palette.logoUrl, { isPreview }) || palette.logoUrl;
+  const logoSrc = isPreview ? palette.previewLogoUrl : palette.logoUrl;
   const heroImg = resolvePublicEmailAssetUrl(campaign.heroImageUrl, { isPreview });
 
   const personalize = (txt: string) => {
@@ -480,8 +538,8 @@ export function buildNewsletterCampaignHtml(
                   imgUrl
                     ? `<tr>
                   <td style="padding:0;">
-                    <a href="${prodUrl}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;">
-                      <img src="${escHtml(imgUrl)}" alt="${escHtml(prod.name)}" width="260" style="width:100%;height:175px;object-fit:cover;display:block;border:0;" />
+                    <a href="${prodUrl}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;border:0;">
+                      <img src="${escHtml(imgUrl)}" alt="${escHtml(prod.name)}" width="260" height="175" style="width:100%;max-width:260px;height:175px;object-fit:cover;display:block;border:0;outline:none;text-decoration:none;" />
                     </a>
                   </td>
                 </tr>`
@@ -538,42 +596,40 @@ export function buildNewsletterCampaignHtml(
   let promoHtml = '';
   if (campaign.showPromoSection && (campaign.promoCode || campaign.promoTitle)) {
     promoHtml = `
-      <div style="margin:22px 0;background-color:${palette.softBoxBg};border:2px dashed ${palette.accentColor};border-radius:18px;padding:20px 18px;text-align:center;">
-        ${
-          campaign.promoBadge
-            ? `<div style="font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:${palette.accentColor};margin-bottom:6px;">
-                ${escHtml(campaign.promoBadge)}
-              </div>`
-            : ''
-        }
-        ${
-          campaign.promoTitle
-            ? `<div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:bold;color:${palette.primaryText};margin-bottom:10px;">
-                ${escHtml(campaign.promoTitle)}
-              </div>`
-            : ''
-        }
-        ${
-          campaign.promoCode
-            ? `<div style="display:inline-block;background-color:#FFFFFF;border:2px solid ${palette.goldTrim};border-radius:12px;padding:10px 22px;font-family:'Courier New',monospace;font-size:22px;font-weight:bold;letter-spacing:0.12em;color:${palette.accentColor};margin:6px 0 10px 0;">
-                ${escHtml(campaign.promoCode)}
-              </div>`
-            : ''
-        }
-        ${
-          campaign.promoDescription
-            ? `<p style="margin:8px 0 0 0;font-size:13px;line-height:1.5;color:${palette.bodyText};">
-                ${escHtml(campaign.promoDescription)}
-              </p>`
-            : ''
-        }
-        ${
-          campaign.promoExpiryText
-            ? `<p style="margin:6px 0 0 0;font-size:12px;font-weight:bold;color:${palette.mutedText};">
-                ${escHtml(campaign.promoExpiryText)}
-              </p>`
-            : ''
-        }
+      <div style="margin:24px 0;background-color:${palette.decor.heroStageBg};border:2px dashed ${palette.accentColor};border-radius:18px;overflow:hidden;text-align:center;">
+        <div style="background-color:${palette.accentColor};color:#FFFFFF;font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;padding:7px 14px;">
+          ${escHtml(campaign.promoBadge || palette.decor.promoRibbonLabel)}
+        </div>
+        <div style="padding:18px 18px 20px 18px;">
+          ${
+            campaign.promoTitle
+              ? `<div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:bold;color:${palette.primaryText};margin-bottom:10px;">
+                  ${escHtml(campaign.promoTitle)}
+                </div>`
+              : ''
+          }
+          ${
+            campaign.promoCode
+              ? `<div style="display:inline-block;background-color:#FFFFFF;border:2px solid ${palette.goldTrim};border-radius:12px;padding:10px 24px;font-family:'Courier New',monospace;font-size:22px;font-weight:bold;letter-spacing:0.12em;color:${palette.accentColor};margin:6px 0 10px 0;">
+                  ${escHtml(campaign.promoCode)}
+                </div>`
+              : ''
+          }
+          ${
+            campaign.promoDescription
+              ? `<p style="margin:8px 0 0 0;font-size:13px;line-height:1.5;color:${palette.bodyText};">
+                  ${escHtml(campaign.promoDescription)}
+                </p>`
+              : ''
+          }
+          ${
+            campaign.promoExpiryText
+              ? `<p style="margin:6px 0 0 0;font-size:12px;font-weight:bold;color:${palette.mutedText};">
+                  ${escHtml(campaign.promoExpiryText)}
+                </p>`
+              : ''
+          }
+        </div>
       </div>
     `;
   }
@@ -635,6 +691,8 @@ export function buildNewsletterCampaignHtml(
   const unsubHref = isPreview ? '#desinscription' : '{{ unsubscribe }}';
   const mirrorHref = isPreview ? '#apercu-navigateur' : '{{ mirror }}';
 
+  const introBlockHtml = formatParagraphs(campaign.introParagraph);
+
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -645,46 +703,60 @@ export function buildNewsletterCampaignHtml(
 <body style="margin:0;padding:0;background-color:${palette.pageBg};font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${palette.bodyText};">
   ${
     campaign.previewText
-      ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">
+      ? `<div style="display:none;max-height:0px;max-width:0px;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${palette.pageBg};">
           ${escHtml(campaign.previewText)}
         </div>`
       : ''
   }
   <div style="background-color:${palette.pageBg};padding:24px 12px;">
-    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${palette.cardBg};border:2px solid ${palette.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.08);">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:${palette.cardBg};border:2px solid ${palette.borderColor};border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(40,30,60,0.10);">
       <tr>
         <td style="padding:0;">
           <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
             <tr>${awningCells}</tr>
           </table>
           <div style="height:4px;background-color:${palette.goldTrim};font-size:0;line-height:0;">&nbsp;</div>
+          <div style="background-color:${palette.decor.bannerBg};color:${palette.decor.bannerText};padding:10px 16px;text-align:center;font-size:11px;font-weight:bold;letter-spacing:0.08em;border-bottom:2px solid ${palette.goldTrim};">
+            ${palette.decor.bannerLabel}
+          </div>
         </td>
       </tr>
 
       <tr>
-        <td align="center" style="padding:26px 24px 18px 24px;background-color:${palette.cardBg};border-bottom:1px solid ${palette.softBoxBorder};">
-          <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;">
-            <img src="${escHtml(logoSrc)}" alt="Sticky &amp; Kawaii" width="215" style="max-width:215px;width:100%;height:auto;display:block;margin:0 auto;border:0;" />
-          </a>
-          ${
-            campaign.eyebrow
-              ? `<div style="margin-top:14px;font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:${palette.accentColor};">
-                  ${escHtml(campaign.eyebrow)}
-                </div>`
-              : ''
-          }
-          <h1 style="margin:10px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;color:${palette.primaryText};font-weight:bold;">
-            ${escHtml(campaign.headline || campaign.subject)}
-          </h1>
+        <td align="center" style="padding:22px 22px 20px 22px;background-color:${palette.decor.heroStageBg};border-bottom:2px dashed ${palette.decor.heroStageBorder};">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:${palette.cardBg};border:1px solid ${palette.decor.heroStageBorder};border-radius:18px;">
+            <tr>
+              <td align="center" style="padding:20px 18px 18px 18px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
+                  <tr>
+                    <td align="center" style="padding:0;">
+                      <img src="${escHtml(logoSrc)}" alt="Sticky &amp; Kawaii" width="230" height="154" border="0" style="display:block;width:230px;height:154px;margin:0 auto;border:0;outline:none;text-decoration:none;" />
+                    </td>
+                  </tr>
+                </table>
+                ${
+                  campaign.eyebrow
+                    ? `<div style="margin-top:14px;display:inline-block;background-color:${palette.decor.heroStageBg};border:1px solid ${palette.decor.heroStageBorder};border-radius:999px;padding:4px 14px;font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;color:${palette.accentColor};">
+                        ${escHtml(campaign.eyebrow)}
+                      </div>`
+                    : ''
+                }
+                <h1 style="margin:12px 0 4px 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;color:${palette.primaryText};font-weight:bold;">
+                  ${escHtml(campaign.headline || campaign.subject)}
+                </h1>
+                <div style="width:90px;height:2px;background-color:${palette.goldTrim};margin:12px auto 0 auto;font-size:0;line-height:0;">&nbsp;</div>
+              </td>
+            </tr>
+          </table>
         </td>
       </tr>
 
       ${
         heroImg
           ? `<tr>
-        <td style="padding:18px 24px 0 24px;">
-          <a href="${escHtml(campaign.heroImageLink || campaign.ctaUrl || 'https://stickyandkawaii.eu')}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;">
-            <img src="${escHtml(heroImg)}" alt="${escHtml(campaign.heroImageAlt || campaign.headline)}" width="572" style="width:100%;max-height:290px;object-fit:cover;border-radius:16px;display:block;border:1px solid ${palette.borderColor};" />
+        <td style="padding:20px 24px 0 24px;background-color:${palette.cardBg};">
+          <a href="${escHtml(campaign.heroImageLink || campaign.ctaUrl || 'https://stickyandkawaii.eu')}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;border:0;">
+            <img src="${escHtml(heroImg)}" alt="${escHtml(campaign.heroImageAlt || campaign.headline)}" width="572" style="width:100%;max-width:572px;height:auto;max-height:290px;object-fit:cover;border-radius:16px;display:block;border:2px solid ${palette.decor.heroStageBorder};outline:none;text-decoration:none;" />
           </a>
         </td>
       </tr>`
@@ -692,33 +764,62 @@ export function buildNewsletterCampaignHtml(
       }
 
       <tr>
-        <td style="padding:22px 28px 18px 28px;background-color:${palette.cardBg};">
-          ${formatParagraphs(campaign.introParagraph)}
+        <td style="padding:22px 26px 20px 26px;background-color:${palette.cardBg};">
+          ${
+            introBlockHtml
+              ? `<div style="background-color:${palette.softBoxBg};border:1px solid ${palette.softBoxBorder};border-radius:16px;padding:18px 20px 6px 20px;margin-bottom:20px;">
+                  <div style="font-size:11px;font-weight:bold;letter-spacing:0.06em;text-transform:uppercase;color:${palette.accentColor};margin-bottom:10px;border-bottom:1px dashed ${palette.softBoxBorder};padding-bottom:8px;">
+                    ${palette.decor.letterLabel}
+                  </div>
+                  ${introBlockHtml}
+                </div>`
+              : ''
+          }
           ${promoHtml}
           ${productsHtml}
           ${highlightsHtml}
           ${
             campaign.closingNote
-              ? `<p style="margin:16px 0 0 0;font-size:14px;line-height:1.65;color:${palette.mutedText};font-style:italic;">
-                  ${escHtml(personalize(campaign.closingNote))}
-                </p>`
+              ? `<div style="margin:18px 0 0 0;background-color:${palette.decor.heroStageBg};border:1px dashed ${palette.decor.heroStageBorder};border-radius:14px;padding:14px 18px;text-align:center;">
+                  <p style="margin:0;font-size:14px;line-height:1.65;color:${palette.primaryText};font-style:italic;font-weight:600;">
+                    ${escHtml(personalize(campaign.closingNote))}
+                  </p>
+                </div>`
               : ''
           }
 
           ${
             campaign.ctaLabel && campaign.ctaUrl
-              ? `<div style="text-align:center;margin:26px 0 12px 0;">
+              ? `<div style="text-align:center;margin:24px 0 14px 0;">
                   <a href="${escHtml(campaign.ctaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${palette.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${palette.accentDark};box-shadow:0 4px 12px rgba(0,0,0,0.12);">
                     ${escHtml(campaign.ctaLabel)}
                   </a>
                 </div>`
               : ''
           }
+
+          <div style="margin-top:20px;padding:14px 18px;background-color:${palette.softBoxBg};border:1px solid ${palette.decor.heroStageBorder};border-radius:14px;text-align:center;">
+            <div style="font-size:12px;font-weight:bold;color:${palette.primaryText};margin-bottom:4px;">
+              ${palette.decor.signatureTitle}
+            </div>
+            <div style="font-size:12px;line-height:1.5;color:${palette.mutedText};">
+              ${palette.decor.signatureLine}
+            </div>
+          </div>
         </td>
       </tr>
 
       <tr>
-        <td style="background-color:${palette.footerBg};color:#FFFDF9;padding:20px 24px;text-align:center;border-top:3px solid ${palette.goldTrim};">
+        <td style="padding:0;">
+          <div style="height:4px;background-color:${palette.goldTrim};font-size:0;line-height:0;">&nbsp;</div>
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>${awningCells}</tr>
+          </table>
+        </td>
+      </tr>
+
+      <tr>
+        <td style="background-color:${palette.footerBg};color:#FFFDF9;padding:20px 24px;text-align:center;border-top:2px solid ${palette.goldTrim};">
           <p style="margin:0 0 8px 0;font-size:12px;font-weight:bold;letter-spacing:0.05em;color:${palette.footerAccent};">
             STICKY &amp; KAWAII · ATELIER DE PAPETERIE ILLUSTRÉE
           </p>

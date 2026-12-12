@@ -42,6 +42,7 @@ import {
   HomeCustomBlock,
   HomeFeaturedProduct,
   HomeNoveltyProduct,
+  HomeCommunityWallItem,
   HomePageSettings,
   HomeSeasonalTheme,
   HomeSectionId,
@@ -50,10 +51,12 @@ import {
   MailClubFormula,
   MailClubPageSettings,
   ShopSubscriptionPlanType,
+  SiteThemeMode,
   ThumbnailCropSettings,
 } from '../../types';
 import {
   DEFAULT_CLUB_FORMULAS_BLOCK,
+  DEFAULT_COMMUNITY_WALL_BLOCK,
   DEFAULT_HOME_IMAGES,
   DEFAULT_HOME_SECTION_ORDER,
   DEFAULT_HOME_SETTINGS,
@@ -89,6 +92,8 @@ import {
   getEffectiveProductStock,
 } from '../../data/defaultShopSettings';
 import {
+  findUpcomingFlashSaleForProduct,
+  getFlashSaleStatus,
   isProductNewActive,
   resolveProductCardPricing,
 } from '../../utils/shopPricingEngine';
@@ -102,7 +107,12 @@ import {
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
 import { ProductQuickEditModal } from '../shop/ProductQuickEditModal';
+import { ProductCardFlashNotice } from '../shop/FlashSaleCountdown';
 import { HomeGiftFinderCard } from './HomeGiftFinderCard';
+import {
+  HomeCommunityWallEditor,
+  HomeCommunityWallSection,
+} from './HomeCommunityWallSection';
 
 interface HomePageProps {
   settings: HomePageSettings;
@@ -141,6 +151,7 @@ const CORE_SECTION_IDS: HomeBaseBlockType[] = [
   'club_formulas',
   'hero',
   'pillars',
+  'community_wall',
   'universes',
 ];
 
@@ -170,6 +181,8 @@ const inferCustomBlockType = (
   if (b.clubFormulas !== undefined || b.clubFormulasTitle !== undefined) return 'club_formulas';
   if (b.adventBlockTitle !== undefined || b.adventBlockBadge !== undefined) return 'advent';
   if (b.pillars !== undefined || b.pillarsTitle !== undefined) return 'pillars';
+  if (b.communityWallItems !== undefined || b.communityWallTitle !== undefined)
+    return 'community_wall';
   if (b.universeCards !== undefined || b.spacesTitle !== undefined) return 'universes';
   return null;
 };
@@ -203,6 +216,13 @@ const ensureHomeOrder = (
         const pillarsIdx = res.indexOf('pillars');
         if (pillarsIdx >= 0) {
           res.splice(pillarsIdx, 0, id);
+          return;
+        }
+      }
+      if (id === 'community_wall') {
+        const pillarsIdx = res.indexOf('pillars');
+        if (pillarsIdx >= 0) {
+          res.splice(pillarsIdx + 1, 0, id);
           return;
         }
       }
@@ -345,6 +365,95 @@ const TAG_COLOR_STYLES: Record<
   },
 };
 
+const THEME_ALTERNATING_PRICE_TAGS: Record<
+  SiteThemeMode,
+  Array<{ bg: string; border: string; text: string; cord: string }>
+> = {
+  noel: [
+    {
+      bg: 'bg-white',
+      border: 'border-[#C62839]',
+      text: 'text-[#B01F2F]',
+      cord: 'bg-[#C62839]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#21463A]',
+      text: 'text-[#1B3C31]',
+      cord: 'bg-[#21463A]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#C99A3B]',
+      text: 'text-[#8C6314]',
+      cord: 'bg-[#C99A3B]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#2E7D5B]',
+      text: 'text-[#1E5C41]',
+      cord: 'bg-[#2E7D5B]',
+    },
+  ],
+  hiver: [
+    {
+      bg: 'bg-white',
+      border: 'border-[#3B7EA1]',
+      text: 'text-[#1F5370]',
+      cord: 'bg-[#3B7EA1]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#546B8C]',
+      text: 'text-[#314563]',
+      cord: 'bg-[#546B8C]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#2F7F87]',
+      text: 'text-[#1D5A61]',
+      cord: 'bg-[#2F7F87]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#2B4C7E]',
+      text: 'text-[#1D355C]',
+      cord: 'bg-[#2B4C7E]',
+    },
+  ],
+  classique: [
+    {
+      bg: 'bg-white',
+      border: 'border-[#7D55A8]',
+      text: 'text-[#523078]',
+      cord: 'bg-[#7D55A8]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#C84B73]',
+      text: 'text-[#962B4E]',
+      cord: 'bg-[#C84B73]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#C9963A]',
+      text: 'text-[#855C12]',
+      cord: 'bg-[#C9963A]',
+    },
+    {
+      bg: 'bg-white',
+      border: 'border-[#4E8C75]',
+      text: 'text-[#285E49]',
+      cord: 'bg-[#4E8C75]',
+    },
+  ],
+};
+
+const getAlternatingPriceTagStyle = (idx: number, theme: SiteThemeMode) => {
+  const palette = THEME_ALTERNATING_PRICE_TAGS[theme] || THEME_ALTERNATING_PRICE_TAGS.noel;
+  return palette[Math.abs(idx) % palette.length];
+};
+
 const LEGACY_VOUVOIEMENT_HOME_MAP: Record<string, string> = {
   'Des créations papier douces et joyeuses, dessinées à l’atelier pour illuminer votre quotidien.':
     'Des créations papier douces et joyeuses, dessinées à l’atelier pour illuminer ton quotidien.',
@@ -430,6 +539,11 @@ const SECTION_META: Record<
     label: 'Pourquoi commander chez Sticky & Kawaii',
     description:
       'Trois arguments clés pour rassurer et donner envie de passer commande.',
+  },
+  community_wall: {
+    label: 'Avis, photos & vidéos clients (Défilant)',
+    description:
+      'Bandeau défilant chaleureux présentant les avis textes, photos reçues et vidéos d’unboxing.',
   },
   universes: {
     label: 'Les espaces complémentaires',
@@ -1028,6 +1142,18 @@ export const HomePage: React.FC<HomePageProps> = ({
     Record<string, boolean>
   >({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [flashNowMs, setFlashNowMs] = useState<number>(() => Date.now());
+  const storeFlashSales = storeSettings?.flashSales || [];
+
+  useEffect(() => {
+    const hasLiveOrUpcoming = storeFlashSales.some((fs) => {
+      const st = getFlashSaleStatus(fs, Date.now());
+      return st === 'active' || st === 'upcoming';
+    });
+    if (!hasLiveOrUpcoming) return;
+    const timer = window.setInterval(() => setFlashNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [storeFlashSales]);
   const [disableModalState, setDisableModalState] = useState<{
     secId: string;
     mode: 'manual' | 'scheduled';
@@ -1308,10 +1434,20 @@ export const HomePage: React.FC<HomePageProps> = ({
     const baseCustom = Array.isArray(base.customBlocks)
       ? base.customBlocks
       : [];
-    if (!baseCustom.some((b) => b.id === 'club_formulas')) {
+    const nextCustom = [...baseCustom];
+    let changed = false;
+    if (!nextCustom.some((b) => b.id === 'club_formulas')) {
+      nextCustom.push(defaultClubFormulasBlock);
+      changed = true;
+    }
+    if (!nextCustom.some((b) => b.id === 'community_wall')) {
+      nextCustom.push(DEFAULT_COMMUNITY_WALL_BLOCK);
+      changed = true;
+    }
+    if (changed) {
       return {
         ...base,
-        customBlocks: [...baseCustom, defaultClubFormulasBlock],
+        customBlocks: nextCustom,
       };
     }
     return base;
@@ -1380,6 +1516,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               ? b.clubFormulas.map((f, idx) => cloneClubFormulaItem(f, idx))
               : undefined,
             pillars: b.pillars ? b.pillars.map((p) => ({ ...p })) : undefined,
+            communityWallItems: b.communityWallItems
+              ? b.communityWallItems.map((it) => ({ ...it }))
+              : undefined,
             universeCards: b.universeCards
               ? b.universeCards.map((c, idx) => cloneUniverseCardItem(c, idx))
               : undefined,
@@ -1391,6 +1530,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         ...defaultClubFormulasBlock,
         clubFormulas: (defaultClubFormulasBlock.clubFormulas || []).map(
           (f, idx) => cloneClubFormulaItem(f, idx)
+        ),
+      });
+    }
+    if (!customBlocks.some((b) => b.id === 'community_wall')) {
+      customBlocks.push({
+        ...DEFAULT_COMMUNITY_WALL_BLOCK,
+        communityWallItems: (DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []).map(
+          (it) => ({ ...it })
         ),
       });
     }
@@ -1529,11 +1676,15 @@ export const HomePage: React.FC<HomePageProps> = ({
     const rawCustomList = Array.isArray(raw.customBlocks)
       ? raw.customBlocks.filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
       : [];
-    const customWithClub = rawCustomList.some((b) => b.id === 'club_formulas')
-      ? rawCustomList
-      : [...rawCustomList, defaultClubFormulasBlock];
+    const customWithDefaults = [...rawCustomList];
+    if (!customWithDefaults.some((b) => b.id === 'club_formulas')) {
+      customWithDefaults.push(defaultClubFormulasBlock);
+    }
+    if (!customWithDefaults.some((b) => b.id === 'community_wall')) {
+      customWithDefaults.push(DEFAULT_COMMUNITY_WALL_BLOCK);
+    }
 
-    const cleanedCustomBlocks: HomeCustomBlock[] = customWithClub.map((b) => ({
+    const cleanedCustomBlocks: HomeCustomBlock[] = customWithDefaults.map((b) => ({
       ...b,
       products: b.products
         ? b.products.map((p, idx) => ({
@@ -1573,6 +1724,24 @@ export const HomePage: React.FC<HomePageProps> = ({
             defaultClubFormulasBlock.clubFormulas,
             `cclub-${b.id}`
           )
+        : undefined,
+      communityWallItems: b.communityWallItems
+        ? b.communityWallItems.map((it: HomeCommunityWallItem, idx: number) => ({
+            id: (it.id || '').trim() || `cw-${Date.now()}-${idx}`,
+            type:
+              it.type === 'image' || it.type === 'video' ? it.type : 'text',
+            author: (it.author || '').trim() || 'Client·e',
+            subtitle: (it.subtitle || '').trim(),
+            quote: (it.quote || '').trim(),
+            rating:
+              typeof it.rating === 'number' && Number.isFinite(it.rating)
+                ? Math.min(5, Math.max(0, Math.round(it.rating)))
+                : 5,
+            mediaUrl: (it.mediaUrl || '').trim(),
+            posterUrl: (it.posterUrl || '').trim(),
+            caption: (it.caption || '').trim(),
+            tapeColor: it.tapeColor || 'crimson',
+          }))
         : undefined,
       universeCards: b.universeCards
         ? cleanUniverseCardsList(b.universeCards, `cuniv-${b.id}`)
@@ -1703,6 +1872,17 @@ export const HomePage: React.FC<HomePageProps> = ({
         label: SECTION_META.club_formulas.label,
       };
     }
+    if (secId === 'community_wall') {
+      const foundWall = (source.customBlocks || []).find(
+        (b) => b?.id === 'community_wall'
+      );
+      return {
+        type: 'community_wall',
+        isDuplicate: false,
+        customBlock: foundWall || DEFAULT_COMMUNITY_WALL_BLOCK,
+        label: SECTION_META.community_wall.label,
+      };
+    }
     if (secId === 'universes') {
       return {
         type: 'universes',
@@ -1734,6 +1914,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       found.vitrineTitle ||
       found.adventBlockTitle ||
       found.pillarsTitle ||
+      found.communityWallTitle ||
       found.spacesTitle ||
       '';
     const shortTitle =
@@ -1869,6 +2050,30 @@ export const HomePage: React.FC<HomePageProps> = ({
         pillarsTitle: srcObj.pillarsTitle ?? source.pillarsTitle,
         pillars: pil.map((p) => ({ ...p })),
       };
+    } else if (resolved.type === 'community_wall') {
+      const items =
+        srcObj.communityWallItems ||
+        DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems ||
+        [];
+      newBlock = {
+        ...newBlock,
+        adminLabel: `Copie Avis & Médias`,
+        communityWallEyebrow:
+          srcObj.communityWallEyebrow ??
+          DEFAULT_COMMUNITY_WALL_BLOCK.communityWallEyebrow,
+        communityWallTitle:
+          srcObj.communityWallTitle ??
+          DEFAULT_COMMUNITY_WALL_BLOCK.communityWallTitle,
+        communityWallSubtitle:
+          srcObj.communityWallSubtitle ??
+          DEFAULT_COMMUNITY_WALL_BLOCK.communityWallSubtitle,
+        communityWallAutoScroll: srcObj.communityWallAutoScroll !== false,
+        communityWallSpeed: srcObj.communityWallSpeed || 'normal',
+        communityWallItems: items.map((it, i) => ({
+          ...it,
+          id: `${newId}-cw-${i}`,
+        })),
+      };
     } else if (resolved.type === 'advent') {
       newBlock = {
         ...newBlock,
@@ -1945,6 +2150,24 @@ export const HomePage: React.FC<HomePageProps> = ({
             : [...list, updated],
         };
       }
+      if (secId === 'community_wall') {
+        const list = Array.isArray(prev.customBlocks) ? prev.customBlocks : [];
+        const exists = list.some((b) => b.id === 'community_wall');
+        const baseBlock =
+          list.find((b) => b.id === 'community_wall') ||
+          DEFAULT_COMMUNITY_WALL_BLOCK;
+        const updated = {
+          ...(updater(baseBlock) as HomeCustomBlock),
+          id: 'community_wall',
+          type: 'community_wall' as const,
+        };
+        return {
+          ...prev,
+          customBlocks: exists
+            ? list.map((b) => (b.id === 'community_wall' ? updated : b))
+            : [...list, updated],
+        };
+      }
       if (secId === 'universes') {
         const list = Array.isArray(prev.customBlocks) ? prev.customBlocks : [];
         const exists = list.some((b) => b.id === 'universes');
@@ -1983,6 +2206,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       return (
         (source.customBlocks || []).find((b) => b.id === 'club_formulas') ||
         defaultClubFormulasBlock
+      );
+    }
+    if (secId === 'community_wall') {
+      return (
+        (source.customBlocks || []).find((b) => b.id === 'community_wall') ||
+        DEFAULT_COMMUNITY_WALL_BLOCK
       );
     }
     if (secId === 'universes') {
@@ -2345,7 +2574,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       return fallbackProducts.slice(0, maxItems);
     }
 
-    const nowTs = Date.now();
+    const nowTs = flashNowMs;
     const sorted = [...activeOnline].sort((a, b) => {
       const aNew = isProductNewActive(a, nowTs) ? 1 : 0;
       const bNew = isProductNewActive(b, nowTs) ? 1 : 0;
@@ -2367,7 +2596,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     return sorted.slice(0, Math.max(1, maxItems)).map((product, idx) => {
       const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
-        flashSales: storeSettings?.flashSales || [],
+        flashSales: storeFlashSales,
         nowMs: nowTs,
       });
       const priceLabel = `${hasVariablePrices ? 'dès ' : ''}${formatPriceCents(
@@ -2566,9 +2795,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               className={`grid ${gridColsClass} gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-7 items-end`}
             >
               {products.map((product, idx) => {
-                const tagStyle =
-                  TAG_COLOR_STYLES[product.tagColor || 'emerald'] ||
-                  TAG_COLOR_STYLES.emerald;
+                const tagStyle = getAlternatingPriceTagStyle(idx, siteTheme);
                 const imgKey = `product-${secId}-${idx}`;
                 const productImgSrc =
                   !product.hideImage && !brokenImages[imgKey] && product.imageUrl
@@ -2587,7 +2814,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="relative w-full max-w-[225px] mx-auto px-2">
                       {product.priceLabel && (
                         <div
-                          className={`absolute -top-3 right-0 sm:-top-3.5 sm:right-1 z-20 flex flex-col items-center pointer-events-none ${
+                          className={`absolute -top-1 right-3 sm:-top-1 sm:right-3.5 z-20 flex flex-col items-center pointer-events-none ${
                             swingActive ? 'animate-price-tag-swing' : ''
                           }`}
                           style={
@@ -2600,16 +2827,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                           }
                         >
                           <span
-                            className={`w-2 h-2 rounded-full bg-white border-2 ${tagStyle.border} shadow-2xs`}
+                            className={`w-2 h-2 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
                           />
                           <span
-                            className={`w-[2px] h-1.5 sm:h-2 -mt-0.5 ${tagStyle.cord}`}
+                            className={`w-[1.5px] h-2 -mt-0.5 ${tagStyle.cord}`}
                           />
                           <span
-                            className={`-mt-0.5 bg-white border-2 ${tagStyle.border} ${tagStyle.text} px-3 sm:px-3.5 py-0.5 sm:py-1 rounded-xl shadow-md font-editorial font-bold tabular-nums text-sm sm:text-base whitespace-nowrap ${
+                            className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 sm:px-3 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap ${
                               swingActive
                                 ? ''
-                                : 'rotate-[3deg] group-hover:rotate-0 transition-transform duration-200'
+                                : 'rotate-[2.5deg] group-hover:rotate-0 transition-transform duration-200'
                             }`}
                           >
                             {product.priceLabel}
@@ -3365,9 +3592,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         ) : (
           <div className={`grid ${gridColsClass} gap-2.5 sm:gap-4 items-stretch pt-1`}>
             {novelties.map((item, idx) => {
-              const tagStyle =
-                TAG_COLOR_STYLES[item.tagColor || 'rose'] ||
-                TAG_COLOR_STYLES.rose;
+              const tagStyle = getAlternatingPriceTagStyle(idx, siteTheme);
               const imgKey = `novelty-${secId}-${idx}`;
               const showPhoto =
                 !item.hideImage && !brokenImages[imgKey] && Boolean(item.imageUrl);
@@ -3388,9 +3613,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                       : 'border border-[#E5DDD0]'
                   }`}
                 >
-                  {item.priceLabel && (
+                  {item.priceLabel && !showPhoto && (
                     <div
-                      className={`hidden sm:flex absolute -top-3.5 -right-1.5 z-20 flex-col items-center pointer-events-none ${
+                      className={`hidden sm:flex absolute sm:top-3.5 sm:right-3 z-20 flex-col items-center pointer-events-none ${
                         swingActive ? 'animate-price-tag-swing' : ''
                       }`}
                       style={
@@ -3403,14 +3628,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                       }
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
+                        className={`w-2 h-2 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
                       />
                       <span
-                        className={`w-[1.5px] h-1 -mt-0.5 ${tagStyle.cord}`}
+                        className={`w-[1.5px] h-1.5 -mt-0.5 ${tagStyle.cord}`}
                       />
                       <span
-                        className={`-mt-0.5 bg-white border-2 ${tagStyle.border} ${tagStyle.text} px-3 py-0.5 rounded-xl shadow-md font-editorial font-bold tabular-nums text-xs whitespace-nowrap ${
-                          swingActive ? '' : 'rotate-[3deg]'
+                        className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-[11.5px] whitespace-nowrap ${
+                          swingActive ? '' : 'rotate-[2.5deg]'
                         }`}
                       >
                         {item.priceLabel}
@@ -3418,7 +3643,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  {/* Full-height inner rounded clip so CandyCaneRibbonTrim curves seamlessly along card corners just like Boutique, while hanging price tag stays unclipped */}
+                  {/* Full-height inner rounded clip so CandyCaneRibbonTrim curves seamlessly along card corners just like Boutique */}
                   <div
                     className={`relative overflow-hidden flex flex-col flex-1 w-full h-full ${
                       isNoelTheme ? 'rounded-[20px]' : 'rounded-[21px]'
@@ -3433,15 +3658,45 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between">
                     <div className="flex-1 flex flex-col">
                       {showPhoto && (
-                        <div
-                          className={`group/img mb-2.5 sm:mb-3 aspect-square w-full overflow-hidden rounded-xl border relative ${
-                            isNoelTheme
-                              ? 'bg-[#FAF6F4] border-[#F0E5E2]'
-                              : isWinter
-                              ? 'bg-[#F3F7FA] border-[#DCE4E8]'
-                              : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                          }`}
-                        >
+                        <div className="relative mb-2.5 sm:mb-3">
+                          {item.priceLabel && (
+                            <div
+                              className={`hidden sm:flex absolute -top-1 right-2 z-20 flex-col items-center pointer-events-none ${
+                                swingActive ? 'animate-price-tag-swing' : ''
+                              }`}
+                              style={
+                                swingActive
+                                  ? {
+                                      animationDelay: `${0.25 + (idx % 4) * 0.45}s`,
+                                      animationDuration: `${3.0 + (idx % 3) * 0.4}s`,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
+                              />
+                              <span
+                                className={`w-[1.5px] h-2 -mt-0.5 ${tagStyle.cord}`}
+                              />
+                              <span
+                                className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-[11.5px] leading-tight whitespace-nowrap ${
+                                  swingActive ? '' : 'rotate-[2.5deg]'
+                                }`}
+                              >
+                                {item.priceLabel}
+                              </span>
+                            </div>
+                          )}
+                          <div
+                            className={`group/img aspect-square w-full overflow-hidden rounded-xl border relative ${
+                              isNoelTheme
+                                ? 'bg-[#FAF6F4] border-[#F0E5E2]'
+                                : isWinter
+                                ? 'bg-[#F3F7FA] border-[#DCE4E8]'
+                                : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                            }`}
+                          >
                           <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                             <img
                               src={item.imageUrl}
@@ -3527,6 +3782,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                               </div>
                             );
                           })()}
+                          </div>
                         </div>
                       )}
 
@@ -3534,7 +3790,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="flex flex-col items-start gap-1 sm:block">
                           {item.priceLabel && (
                             <span
-                              className={`sm:hidden inline-block bg-white border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
+                              className={`sm:hidden inline-block ${tagStyle.bg} border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
                             >
                               {item.priceLabel}
                             </span>
@@ -3549,6 +3805,46 @@ export const HomePage: React.FC<HomePageProps> = ({
                             {item.name}
                           </h3>
                         </div>
+
+                        {(() => {
+                          const linkedSlug = resolveInternalProductSlug(item.productUrl);
+                          const backingProd = (shopProducts || []).find(
+                            (p) =>
+                              p.id === item.id ||
+                              (linkedSlug &&
+                                (p.slug === linkedSlug || p.id === linkedSlug))
+                          );
+                          if (!backingProd || storeFlashSales.length === 0) return null;
+                          const { pricing, hasVariablePrices } = resolveProductCardPricing(
+                            backingProd,
+                            { flashSales: storeFlashSales, nowMs: flashNowMs }
+                          );
+                          const activeFs =
+                            pricing.promoSource === 'flash_sale' && pricing.flashSale
+                              ? pricing.flashSale
+                              : undefined;
+                          const upcomingFs =
+                            !pricing.hasPromo && !pricing.isNewActive
+                              ? findUpcomingFlashSaleForProduct(
+                                  backingProd,
+                                  storeFlashSales,
+                                  flashNowMs
+                                )
+                              : undefined;
+                          if (!activeFs && !upcomingFs) return null;
+                          return (
+                            <div className="mt-2">
+                              <ProductCardFlashNotice
+                                sale={(activeFs || upcomingFs)!}
+                                mode={activeFs ? 'active' : 'upcoming'}
+                                nowMs={flashNowMs}
+                                currency={storeSettings?.currency || 'EUR'}
+                                normalPriceCents={pricing.normalPriceCents}
+                                hasVariablePrices={hasVariablePrices}
+                              />
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -3885,107 +4181,129 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     return (
       <section
-        className={`relative rounded-3xl sm:rounded-[28px] border px-3 py-4 sm:px-7 sm:py-7 lg:px-9 lg:py-8 space-y-4 sm:space-y-6 shadow-sm overflow-hidden scroll-mt-8 ${
-          isWinter
-            ? 'bg-gradient-to-b from-[#F4F9F7] via-[#FFFFFF] to-[#EDF4F0] border-[#D4E0DC]'
-            : 'bg-gradient-to-b from-[#FCF7F1] to-[#F7EFE6] border-[#E5DDD0]'
+        className={`relative rounded-3xl sm:rounded-[28px] overflow-hidden scroll-mt-8 ${
+          isNoelTheme
+            ? 'bg-gradient-to-b from-[#FCF6EC] via-[#FFFDF9] to-[#F3F8F5] border-2 border-[#C99A3B]/60 shadow-[0_14px_34px_rgba(33,70,58,0.10)]'
+            : isWinter
+            ? 'bg-gradient-to-b from-[#F4F9F7] via-[#FFFFFF] to-[#EDF4F0] border border-[#D4E0DC] shadow-sm'
+            : 'bg-gradient-to-b from-[#FCF7F1] to-[#F7EFE6] border border-[#E5DDD0] shadow-sm'
         }`}
       >
-        {hasHeader && (
-          <div className="relative z-10 space-y-1.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="min-w-0 space-y-0.5">
-                {blockData.clubFormulasEyebrow && (
-                  <p
-                    className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.07em] ${
-                      isWinter ? 'text-[#21463A]' : 'text-[#B5354B]'
-                    }`}
-                  >
-                    {blockData.clubFormulasEyebrow}
-                  </p>
-                )}
-                {blockData.clubFormulasTitle && (
-                  <h2
-                    className={`font-editorial text-2xl sm:text-[28px] font-bold leading-tight ${
-                      isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
-                    }`}
-                  >
-                    {blockData.clubFormulasTitle}
-                  </h2>
+        {isNoelTheme && <ChaletAwningStrip />}
+        {isNoelTheme && (
+          <>
+            <HollySprigCorner className="top-12 sm:top-14 right-3 sm:right-5 opacity-95 z-10" />
+            <HollySprigCorner className="bottom-2.5 left-3 opacity-75 -scale-x-100 z-10" />
+          </>
+        )}
+
+        <div className="px-3 py-4 sm:px-7 sm:py-7 lg:px-9 lg:py-8 space-y-5 sm:space-y-6 relative z-10">
+          {hasHeader && (
+            <div className="space-y-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pr-8 sm:pr-10">
+                <div className="min-w-0 space-y-0.5">
+                  {blockData.clubFormulasEyebrow && (
+                    <p
+                      className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.07em] ${
+                        isNoelTheme
+                          ? 'text-[#B82E3D]'
+                          : isWinter
+                          ? 'text-[#21463A]'
+                          : 'text-[#B5354B]'
+                      }`}
+                    >
+                      {blockData.clubFormulasEyebrow}
+                    </p>
+                  )}
+                  {blockData.clubFormulasTitle && (
+                    <h2
+                      className={`font-editorial text-2xl sm:text-[28px] font-bold leading-tight ${
+                        isNoelTheme
+                          ? 'text-[#1D3B31]'
+                          : isWinter
+                          ? 'text-[#21463A]'
+                          : 'text-[#1E1B18]'
+                      }`}
+                    >
+                      {blockData.clubFormulasTitle}
+                    </h2>
+                  )}
+                </div>
+
+                {blockData.clubFormulasCtaLabel && (
+                  <div className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={onSwitchToMailClub}
+                      className={`px-4 py-2 text-[13px] font-bold rounded-full shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
+                        isNoelTheme
+                          ? 'bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/60 shadow-sm'
+                          : isWinter
+                          ? 'bg-white hover:bg-[#FAF7F2] border border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                          : 'bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+                      }`}
+                    >
+                      <span>{blockData.clubFormulasCtaLabel}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {blockData.clubFormulasCtaLabel && (
-                <div className="shrink-0">
-                  <button
-                    type="button"
-                    onClick={onSwitchToMailClub}
-                    className={`px-4 py-2 bg-white hover:bg-[#FAF7F2] border text-[13px] font-bold rounded-full shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
-                      isWinter
-                        ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
-                        : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
-                    }`}
-                  >
-                    <span>{blockData.clubFormulasCtaLabel}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+              {blockData.clubFormulasSubtitle && (
+                <p className="w-full text-sm text-[#5C534A] leading-relaxed">
+                  {blockData.clubFormulasSubtitle}
+                </p>
               )}
             </div>
+          )}
 
-            {blockData.clubFormulasSubtitle && (
-              <p className="w-full text-sm text-[#5C534A] leading-relaxed">
-                {blockData.clubFormulasSubtitle}
-              </p>
-            )}
+          <div>
+            <MailClubFormulasGrid
+              mailClubSettings={effectiveMailClub}
+              storeSettings={storeSettings}
+              isAdmin={isAdmin}
+              onUpdateFormulaImage={
+                onSaveMailClubSettings
+                  ? async (formulaId, formulaIndex, nextImageUrl) => {
+                      const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
+                        f.id === formulaId || i === formulaIndex
+                          ? {
+                              ...f,
+                              imageUrl: nextImageUrl,
+                              hideImage: !nextImageUrl,
+                              noPopupImage: !nextImageUrl,
+                              thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
+                            }
+                          : f
+                      );
+                      await onSaveMailClubSettings({
+                        ...baseMailClub,
+                        formulas: nextFormulas,
+                        updatedAt: Date.now(),
+                      });
+                    }
+                  : undefined
+              }
+              onUpdateFormulaCrop={
+                onSaveMailClubSettings
+                  ? async (formulaId, formulaIndex, nextCrop) => {
+                      const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
+                        f.id === formulaId || i === formulaIndex
+                          ? { ...f, thumbnailCrop: nextCrop }
+                          : f
+                      );
+                      await onSaveMailClubSettings({
+                        ...baseMailClub,
+                        formulas: nextFormulas,
+                        updatedAt: Date.now(),
+                      });
+                    }
+                  : undefined
+              }
+              onSubscribeFormula={onSubscribeFormula}
+            />
           </div>
-        )}
-
-        <div className="relative z-10">
-          <MailClubFormulasGrid
-            mailClubSettings={effectiveMailClub}
-            storeSettings={storeSettings}
-            isAdmin={isAdmin}
-            onUpdateFormulaImage={
-              onSaveMailClubSettings
-                ? async (formulaId, formulaIndex, nextImageUrl) => {
-                    const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
-                      f.id === formulaId || i === formulaIndex
-                        ? {
-                            ...f,
-                            imageUrl: nextImageUrl,
-                            hideImage: !nextImageUrl,
-                            noPopupImage: !nextImageUrl,
-                            thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
-                          }
-                        : f
-                    );
-                    await onSaveMailClubSettings({
-                      ...baseMailClub,
-                      formulas: nextFormulas,
-                      updatedAt: Date.now(),
-                    });
-                  }
-                : undefined
-            }
-            onUpdateFormulaCrop={
-              onSaveMailClubSettings
-                ? async (formulaId, formulaIndex, nextCrop) => {
-                    const nextFormulas = (baseMailClub.formulas || []).map((f, i) =>
-                      f.id === formulaId || i === formulaIndex
-                        ? { ...f, thumbnailCrop: nextCrop }
-                        : f
-                    );
-                    await onSaveMailClubSettings({
-                      ...baseMailClub,
-                      formulas: nextFormulas,
-                      updatedAt: Date.now(),
-                    });
-                  }
-                : undefined
-            }
-            onSubscribeFormula={onSubscribeFormula}
-          />
         </div>
       </section>
     );
@@ -4009,6 +4327,36 @@ export const HomePage: React.FC<HomePageProps> = ({
         return renderHeroSection(secId, blockData);
       case 'pillars':
         return renderPillarsSection(blockData);
+      case 'community_wall': {
+        const wallData = resolved.customBlock || DEFAULT_COMMUNITY_WALL_BLOCK;
+        return (
+          <HomeCommunityWallSection
+            eyebrow={
+              wallData.communityWallEyebrow ??
+              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallEyebrow
+            }
+            title={
+              wallData.communityWallTitle ??
+              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallTitle
+            }
+            subtitle={
+              wallData.communityWallSubtitle ??
+              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallSubtitle
+            }
+            autoScroll={wallData.communityWallAutoScroll !== false}
+            speed={wallData.communityWallSpeed || 'normal'}
+            items={
+              Array.isArray(wallData.communityWallItems) &&
+              wallData.communityWallItems.length > 0
+                ? wallData.communityWallItems
+                : DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []
+            }
+            isWinter={isWinter}
+            isAdmin={isAdmin}
+            onEditSection={() => startEditing(secId)}
+          />
+        );
+      }
       case 'universes':
         return renderUniversesSection(blockData);
       default:
@@ -6107,30 +6455,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={handleQuickToggleWinterLive}
-                      className={`px-3 py-1.5 border text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                        isWinter
-                          ? 'bg-[#21463A] hover:bg-[#19372D] border-[#21463A] text-white'
-                          : 'bg-white hover:bg-[#EFEAE1] border-[#D6CEC2] text-[#37322D]'
-                      }`}
-                    >
-                      <Snowflake className="w-3.5 h-3.5" />
-                      <span>
-                        {isWinter
-                          ? 'Déco : Noël & Hiver (active)'
-                          : 'Activer déco Noël & Hiver'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEditing()}
-                      className="px-3.5 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Personnaliser &amp; réorganiser la page</span>
-                    </button>
                     {onOpenShopBV && (
                       <button
                         type="button"
@@ -6429,6 +6753,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                         renderClubFormulasEditor(secId)}
                       {info.type === 'hero' && renderHeroEditor(secId)}
                       {info.type === 'pillars' && renderPillarsEditor(secId)}
+                      {info.type === 'community_wall' && (
+                        <HomeCommunityWallEditor
+                          blockData={getBlockFields(secId, draft)}
+                          onChange={(updater) => updateBlock(secId, updater)}
+                        />
+                      )}
                       {info.type === 'universes' && renderUniversesEditor(secId)}
                     </div>
                   )}

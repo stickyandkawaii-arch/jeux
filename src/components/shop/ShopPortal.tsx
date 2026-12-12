@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Package,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   MailClubPageSettings,
@@ -308,50 +307,19 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         onOpenShop={(tab) => onChangeTab(tab || 'all', null)}
       />
 
-      {/* SLIM SINGLE-ROW UTILITY BAR (hidden on checkout/confirmation; no duplicate Account/Cart/Heart) */}
-      {activeTab !== 'checkout' && (!isCatalogGrid || Boolean(onOpenTracking) || isAdmin) && (
+      {/* SLIM SINGLE-ROW UTILITY BAR (hidden on catalog grid & checkout; BV lives in the universal sub-menu) */}
+      {activeTab !== 'checkout' && !isCatalogGrid && (
         <div className="bg-white/95 backdrop-blur-sm border-b border-[#E5DDD0] sticky top-0 z-30 w-full">
           <div className="max-w-[1440px] mx-auto px-2 sm:px-8 lg:px-10 h-11 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
-            {/* Left quiet utility links */}
             <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar min-w-0 py-1">
-              {!isCatalogGrid && (
-                <button
-                  type="button"
-                  onClick={() => onChangeTab('all', null)}
-                  className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#21463A] hover:text-[#B82E3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                  <span>Boutique</span>
-                </button>
-              )}
-
-              {onOpenTracking && (
-                <button
-                  type="button"
-                  onClick={onOpenTracking}
-                  className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-medium text-[#5C534A] hover:text-[#1E1B18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  title="Suivre ma commande"
-                >
-                  <Package className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                  <span>Suivi</span>
-                </button>
-              )}
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => openBVTab('orders')}
-                  className={`inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeTab === 'bv'
-                      ? 'text-[#B82E3D] underline underline-offset-4'
-                      : 'text-[#21463A] hover:text-[#B82E3D]'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span className="sm:hidden">BV</span>
-                  <span className="hidden sm:inline">Bureau Admin (BV)</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => onChangeTab('all', null)}
+                className="inline-flex items-center gap-1 text-[11px] sm:text-[13px] font-semibold text-[#21463A] hover:text-[#B82E3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Boutique</span>
+              </button>
             </div>
           </div>
         </div>
@@ -434,6 +402,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
           <ShopCatalogView
             products={products}
             flashSales={settings.flashSales || []}
+            customCategories={settings.customCategories || []}
             orders={orders}
             wishlist={wishlist}
             currentUserEmail={currentUserEmail}

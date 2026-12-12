@@ -113,7 +113,6 @@ import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
   ChaletAwningStrip,
-  FestivePineGarland,
   HollySprigCorner,
 } from './components/common/ChristmasThemeDecor';
 import { applySiteThemeToDom } from './utils/siteTheme';
@@ -5706,40 +5705,39 @@ export default function App() {
 
             {/* MAIN GAMES LIST CARD */}
             <div className="relative bg-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
-              <ChaletAwningStrip />
-              <div className="-mt-1">
-                <FestivePineGarland />
-              </div>
+              <div className="relative bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-[#F5EFE2] border-b border-[#C99A3B]/35">
+                <ChaletAwningStrip />
 
-              <HollySprigCorner className="top-24 right-4 opacity-90" />
+                <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-90" />
 
-              <div className="p-5 sm:px-7 sm:py-6 border-b border-[#C99A3B]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-[#F5EFE2]">
-                <div className="min-w-0 pr-12">
-                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <span className="text-[11px] px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
-                      <span>Studio Créateur · Mode Administrateur</span>
-                    </span>
-                    <span className="text-[11px] px-3 py-1 rounded-full bg-[#B82E3D]/10 text-[#B82E3D] border border-[#B82E3D]/25 font-bold">
-                      {games.length} jeu{games.length > 1 ? 'x' : ''} au catalogue
-                    </span>
+                <div className="p-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="min-w-0 pr-12">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className="text-[11px] px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                        <span>Studio Créateur · Mode Administrateur</span>
+                      </span>
+                      <span className="text-[11px] px-3 py-1 rounded-full bg-[#B82E3D]/10 text-[#B82E3D] border border-[#B82E3D]/25 font-bold">
+                        {games.length} jeu{games.length > 1 ? 'x' : ''} au catalogue
+                      </span>
+                    </div>
+                    <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl">
+                      Studio Créateur · Salon des Jeux
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed">
+                      Gérez vos jeux illustrés, modifiez les paramètres ou copiez les liens publics pour vos publications et courriers du Mail Club Sticky.
+                    </p>
                   </div>
-                  <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl">
-                    Studio Créateur · Salon des Jeux
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed">
-                    Gérez vos jeux illustrés, modifiez les paramètres ou copiez les liens publics pour vos publications et courriers du Mail Club Sticky.
-                  </p>
+                  <button
+                    onClick={() => {
+                      setEditingGame(null);
+                      setActiveTab('create');
+                    }}
+                    className="w-full sm:w-auto bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/50 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 shrink-0"
+                  >
+                    <PlusCircle className="w-4 h-4 text-[#F3D27A]" />
+                    <span>Créer un nouveau jeu</span>
+                  </button>
                 </div>
-                <button
-                  onClick={() => {
-                    setEditingGame(null);
-                    setActiveTab('create');
-                  }}
-                  className="w-full sm:w-auto bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/50 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 shrink-0"
-                >
-                  <PlusCircle className="w-4 h-4 text-[#F3D27A]" />
-                  <span>Créer un nouveau jeu</span>
-                </button>
               </div>
 
               {/* GAME TYPE FILTER & SEARCH BAR (FESTIVE CHRISTMAS EDITION) */}

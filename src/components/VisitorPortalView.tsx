@@ -226,16 +226,13 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
         {/* HERO ÉDITORIAL & JEU À LA UNE — CHALET DE NOËL */}
-        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white border-2 border-[#C99A3B]/50 rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)]">
-          {/* Christmas Chalet Striped Awning (seamless scalloped tips) */}
-          <div className="lg:col-span-12">
+        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#FAF6EE] border-2 border-[#C99A3B]/50 rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)]">
+          {/* Christmas Chalet Striped Awning (transparent scallops over card backgrounds) */}
+          <div className="absolute top-0 inset-x-0 z-20 pointer-events-none">
             <ChaletAwningStrip />
-            <div className="-mt-1">
-              <FestivePineGarland />
-            </div>
           </div>
-          <HollySprigCorner className="top-24 right-4 opacity-85 z-10" />
-          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between gap-8 bg-gradient-to-b from-[#FAF6EE]/80 to-white">
+          <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-85 z-10" />
+          <div className="lg:col-span-7 px-6 pb-6 pt-14 sm:px-10 sm:pb-10 sm:pt-16 lg:px-12 lg:pb-12 lg:pt-16 flex flex-col justify-between gap-8 bg-gradient-to-b from-[#FAF6EE] to-white">
             <div className="space-y-4">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
                 <span>🎄</span>
@@ -315,7 +312,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0] p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-5">
+          <div className="lg:col-span-5 bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0] p-6 sm:p-8 lg:px-10 lg:pb-10 lg:pt-16 flex flex-col justify-between gap-5">
             {spotlightGame ? (
               <>
                 <div className="space-y-3">
