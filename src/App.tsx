@@ -576,9 +576,9 @@ export default function App() {
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string>(() => {
     try {
-      return localStorage.getItem('gazette_user_email') || '';
+      return localStorage.getItem('gazette_user_email') || auth.currentUser?.email || '';
     } catch (e) {
-      return '';
+      return auth.currentUser?.email || '';
     }
   });
 
@@ -1490,6 +1490,18 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setIsFirebaseAuthed(!!user);
+      if (user && user.email) {
+        const clean = user.email.trim().toLowerCase();
+        setCurrentUserEmail((prev) => {
+          if (prev !== clean) {
+            try {
+              localStorage.setItem('gazette_user_email', clean);
+            } catch (e) {}
+            return clean;
+          }
+          return prev;
+        });
+      }
     });
     return () => unsubscribe();
   }, []);

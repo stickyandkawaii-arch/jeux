@@ -1,14 +1,11 @@
 import { GameItem, GameCategory, GameType } from '../types';
+import { auth } from '../firebase';
 
 export function isAdminEmail(email?: string | null): boolean {
-  if (!email) return false;
-  const clean = email.toLowerCase().trim();
-  return (
-    clean === 'stickyandkawaii@gmail.com' ||
-    clean === 'karinecrea@gmail.com' ||
-    clean === 'karinecrea62@gmail.com' ||
-    clean === 'gruyere59@gmail.com'
-  );
+  const target = email || (typeof window !== 'undefined' ? auth.currentUser?.email : null);
+  if (!target) return false;
+  const clean = target.toLowerCase().trim();
+  return clean === 'stickyandkawaii@gmail.com' || clean === 'gruyere59@gmail.com';
 }
 
 export function getGameCategory(game: GameItem): GameCategory {

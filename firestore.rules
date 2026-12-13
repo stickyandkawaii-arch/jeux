@@ -5,8 +5,6 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null && 
         (request.auth.token.email == 'stickyandkawaii@gmail.com' || 
-         request.auth.token.email == 'karinecrea@gmail.com' ||
-         request.auth.token.email == 'karinecrea62@gmail.com' ||
          request.auth.token.email == 'gruyere59@gmail.com');
     }
 

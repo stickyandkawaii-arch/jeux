@@ -5188,8 +5188,7 @@ L'Atelier Sticky & Kawaii`;
                           </div>
                         )}
                       </div>
-                      <input
-                        type="text"
+                      <select
                         value={draft.collectionName || ''}
                         onChange={(e) =>
                           setImportedDrafts((prev) =>
@@ -5198,10 +5197,16 @@ L'Atelier Sticky & Kawaii`;
                             )
                           )
                         }
-                        placeholder="Catégorie SumUp…"
-                        className="w-40 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
-                        aria-label="Catégorie personnalisée SumUp"
-                      />
+                        className="w-44 px-2.5 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold cursor-pointer"
+                        aria-label="Collection du produit"
+                      >
+                        <option value="">(Aucune collection)</option>
+                        {customCategoryNames.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
                       <select
                         value={draft.category}
                         onChange={(e) =>
