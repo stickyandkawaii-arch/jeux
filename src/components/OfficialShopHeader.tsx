@@ -424,26 +424,14 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       <div className="max-w-7xl mx-auto px-3 sm:px-12 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between gap-2 relative">
         
         {/* MOBILE MENU TOGGLE / LEFT SPACER */}
-        <div className="flex-1 flex items-center justify-start min-w-0 gap-1.5 sm:gap-2">
+        <div className="flex-1 flex items-center justify-start min-w-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-1.5 text-[#21463A] hover:text-[#B82E3D] rounded-lg hover:bg-[#EEF6F3] transition-colors cursor-pointer shrink-0"
+            className="md:hidden p-1.5 text-[#21463A] hover:text-[#B82E3D] rounded-lg hover:bg-[#EEF6F3] transition-colors cursor-pointer"
             aria-label="Menu"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
-          {isAdminState && (
-            <button
-              type="button"
-              onClick={handleGoBV}
-              className="md:hidden px-2.5 py-1 bg-[#532989] hover:bg-[#411E6E] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 shadow-xs shrink-0 cursor-pointer transition-colors"
-              title="Bureau Admin (BV)"
-              aria-label="Bureau Admin (BV)"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-              <span>BV</span>
-            </button>
-          )}
         </div>
 
         {/* CENTER MASCOT LOGO */}
@@ -599,40 +587,11 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         >
           ME CONTACTER
         </a>
-
-        {isAdminState && (
-          <button
-            type="button"
-            onClick={handleGoBV}
-            className="px-3 py-1 bg-[#532989] hover:bg-[#411E6E] text-white text-[12px] lg:text-[13px] font-bold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shadow-2xs"
-            title="Bureau Admin (BV)"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-            <span>BV ADMIN</span>
-          </button>
-        )}
       </nav>
 
       {/* 4. MOBILE DROPDOWN MENU */}
       {mobileMenuOpen && (
         <nav className="md:hidden bg-[#F3F8F6] border-t border-[#D4E0DC] p-4 space-y-2 animate-fade-in font-menu-jost text-[15px] font-bold text-[#1E3A30]">
-          {/* BUREAU ADMIN (BV) SHORTCUT HIGHLIGHTED AT TOP FOR ADMIN */}
-          {isAdminState && (
-            <button
-              type="button"
-              onClick={handleGoBV}
-              className="w-full text-left flex items-center justify-between py-2.5 px-3 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white font-extrabold shadow-sm transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#F3D27A] shrink-0" />
-                <span>BUREAU ADMIN (BV)</span>
-              </div>
-              <span className="text-[10px] uppercase tracking-wider bg-white/20 text-[#FAF6EE] px-2 py-0.5 rounded-full font-bold">
-                Admin
-              </span>
-            </button>
-          )}
-
           <a
             href={MAIN_HOME_URL}
             onClick={handleGoHome}
@@ -724,6 +683,22 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           >
             ME CONTACTER
           </a>
+
+          {isAdminState && (
+            <a
+              href="#bv"
+              onClick={handleGoBV}
+              className="block py-2 px-3 rounded-lg hover:bg-white text-[#532989] font-bold flex items-center justify-between"
+            >
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#532989]" />
+                <span>BUREAU ADMIN (BV)</span>
+              </div>
+              <span className="text-[10px] font-bold text-[#532989] bg-[#532989]/10 px-2 py-0.5 rounded-full">
+                Admin
+              </span>
+            </a>
+          )}
 
           <a
             href="#mon-compte"
