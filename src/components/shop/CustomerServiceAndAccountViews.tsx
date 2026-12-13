@@ -2366,7 +2366,11 @@ export const CustomerAccountView: React.FC<
             </div>
             <button
               type="button"
-              onClick={() => firebaseSignOut(auth)}
+              onClick={async () => {
+                try { await firebaseSignOut(auth); } catch (e) {}
+                try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
+                window.location.reload();
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />

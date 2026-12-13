@@ -3635,7 +3635,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         className={`w-[1.5px] h-1.5 -mt-0.5 ${tagStyle.cord}`}
                       />
                       <span
-                        className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-[11.5px] whitespace-nowrap ${
+                        className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-3 py-1 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap ${
                           swingActive ? '' : 'rotate-[2.5deg]'
                         }`}
                       >
@@ -3659,36 +3659,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between">
                     <div className="flex-1 flex flex-col">
                       {showPhoto && (
-                        <div className="relative mb-2.5 sm:mb-3">
-                          {item.priceLabel && (
-                            <div
-                              className={`hidden sm:flex absolute -top-1 right-2 z-20 flex-col items-center pointer-events-none ${
-                                swingActive ? 'animate-price-tag-swing' : ''
-                              }`}
-                              style={
-                                swingActive
-                                  ? {
-                                      animationDelay: `${0.25 + (idx % 4) * 0.45}s`,
-                                      animationDuration: `${3.0 + (idx % 3) * 0.4}s`,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              <span
-                                className={`w-2 h-2 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
-                              />
-                              <span
-                                className={`w-[1.5px] h-2 -mt-0.5 ${tagStyle.cord}`}
-                              />
-                              <span
-                                className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-[11.5px] leading-tight whitespace-nowrap ${
-                                  swingActive ? '' : 'rotate-[2.5deg]'
-                                }`}
-                              >
-                                {item.priceLabel}
-                              </span>
-                            </div>
-                          )}
                           <div
                             className={`group/img aspect-square w-full overflow-hidden rounded-xl border relative ${
                               isNoelTheme
@@ -3698,7 +3668,36 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 : 'bg-[#FAF7F2] border-[#E5DDD0]'
                             }`}
                           >
-                          <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
+                            {item.priceLabel && (
+                              <div
+                                className={`hidden sm:flex absolute top-0 right-3 z-20 flex-col items-center pointer-events-none ${
+                                  swingActive ? 'animate-price-tag-swing' : ''
+                                }`}
+                                style={
+                                  swingActive
+                                    ? {
+                                        animationDelay: `${0.25 + (idx % 4) * 0.45}s`,
+                                        animationDuration: `${3.0 + (idx % 3) * 0.4}s`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full bg-white border-[1.5px] ${tagStyle.border} shadow-2xs`}
+                                />
+                                <span
+                                  className={`w-[1.5px] h-2 -mt-0.5 ${tagStyle.cord}`}
+                                />
+                                <span
+                                  className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-[11.5px] leading-tight whitespace-nowrap ${
+                                    swingActive ? '' : 'rotate-[2.5deg]'
+                                  }`}
+                                >
+                                  {item.priceLabel}
+                                </span>
+                              </div>
+                            )}
+                            <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                             <img
                               src={item.imageUrl}
                               alt={item.name}
@@ -3784,7 +3783,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                             );
                           })()}
                           </div>
-                        </div>
                       )}
 
                       <div className={!showPhoto ? 'pt-3 sm:pt-8 pb-2' : 'pb-2'}>

@@ -573,15 +573,6 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           >
             ACCUEIL
           </a>
-          <a
-            href="#boutique/collections-actuelles"
-            onClick={(e) => handleGoShop(e, 'collections_actuelles')}
-            className="block py-2 px-3 rounded-lg hover:bg-white text-[#B82E3D]"
-          >
-            NOUVEAUTÉS
-          </a>
-          
-          {/* MOBILE BOUTIQUE ACCORDION / LINKS */}
           <div className="rounded-lg bg-white/80 border border-[#D4E0DC] p-2 space-y-1">
             <div className="flex items-center justify-between px-2 py-1">
               <a

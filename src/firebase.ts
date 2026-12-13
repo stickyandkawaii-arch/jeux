@@ -109,10 +109,10 @@ const safeUpdateDoc = (reference: any, data: any) => {
 // Initialize Firebase App safely
 const isCustomAuthHost =
   typeof window !== 'undefined' &&
-  (window.location.hostname.endsWith('run.app') ||
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1' ||
-    window.location.hostname.includes('stickyandkawaii.eu'));
+  (window.location.hostname === 'stickyandkawaii.eu' ||
+    window.location.hostname === 'www.stickyandkawaii.eu' ||
+    window.location.hostname === 'jeux.stickyandkawaii.eu' ||
+    window.location.hostname === 'www.jeux.stickyandkawaii.eu');
 
 const effectiveFirebaseConfig = isCustomAuthHost
   ? { ...firebaseConfig, authDomain: window.location.hostname }

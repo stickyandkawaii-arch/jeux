@@ -726,7 +726,11 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
           )}
           <button
             type="button"
-            onClick={() => firebaseSignOut(auth)}
+            onClick={async () => {
+              try { await firebaseSignOut(auth); } catch (e) {}
+              try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
+              window.location.reload();
+            }}
             className="px-4 py-2 bg-white hover:bg-rose-50 border border-[#D6CEC2] text-[#C83E4D] text-xs font-semibold rounded-full cursor-pointer inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />

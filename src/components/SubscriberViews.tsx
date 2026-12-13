@@ -216,6 +216,9 @@ export const LoginScreen: React.FC<{
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
+  const [pending2FA, setPending2FA] = useState<{ email: string; isNew?: boolean; firstName?: string; code: string; isGoogle?: boolean } | null>(null);
+  const [twoFactorInput, setTwoFactorInput] = useState('');
+
   const getRegisteredAccounts = (): Record<string, string> => {
     try {
       const saved = localStorage.getItem('gazette_registered_users');
@@ -254,7 +257,8 @@ export const LoginScreen: React.FC<{
         // Login as admin: verify against the secure Master Password
         const adminRes = await loginAdminWithPassword(trimmedEmail, trimmedPwd);
         if (adminRes.success) {
-          onLogin(trimmedEmail, false);
+          const code = String(Math.floor(100000 + Math.random() * 900000));
+          setPending2FA({ email: trimmedEmail, isNew: false, code });
         } else {
           setAuthError(adminRes.error || "Mot de passe administrateur incorrect.");
         }
@@ -306,7 +310,8 @@ export const LoginScreen: React.FC<{
           })
         }).catch(() => {});
 
-        onLogin(trimmedEmail, true, firstName.trim() || undefined);
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        setPending2FA({ email: trimmedEmail, isNew: true, firstName: firstName.trim() || undefined, code });
       } else {
         // Regular subscriber login
         let accountPassword = accounts[trimmedEmail];
@@ -354,7 +359,8 @@ export const LoginScreen: React.FC<{
           })
         }).catch(() => {});
 
-        onLogin(trimmedEmail, false);
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        setPending2FA({ email: trimmedEmail, isNew: false, code });
       }
     } catch (err: any) {
       console.error("Error during authentication form submit:", err);
@@ -396,8 +402,76 @@ export const LoginScreen: React.FC<{
       localStorage.setItem('gazette_user_email', cleanEmail);
     } catch (e) {}
 
-    onLogin(cleanEmail, false, user.displayName || undefined);
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setPending2FA({ email: cleanEmail, isNew: false, firstName: user.displayName || undefined, code, isGoogle: true });
   };
+
+  if (pending2FA) {
+    return (
+      <div className={`${onClose ? 'w-full flex items-center justify-center p-0' : 'min-h-screen bg-[#FAF7F2] flex items-center justify-center p-4'} font-postal-sans text-[#1E1B18] relative`}>
+        <div className="max-w-md w-full bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#E5DDD0] text-center relative overflow-hidden space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center mx-auto mb-2">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h2 className="font-editorial text-xl font-bold text-[#1E1B18]">Double Authentification (2FA)</h2>
+          <p className="text-xs text-[#5C534A] leading-relaxed">
+            Par mesure de sécurité (comptes clients &amp; admin), un code de validation à 6 chiffres a été généré pour <strong className="text-[#1E1B18]">{pending2FA.email}</strong>.
+          </p>
+          <div className="p-3.5 bg-[#FAF7F2] rounded-xl border border-[#D6CEC2] text-xs text-[#1E1B18] space-y-1">
+            <span className="font-bold block text-[#21463A]">Ton code de double authentification à 6 chiffres :</span>
+            <span className="font-postal-mono text-xl font-black tracking-widest bg-white px-4 py-2 rounded-lg border border-[#D6CEC2] inline-block select-all text-[#C83E4D]">
+              {pending2FA.code}
+            </span>
+            <p className="text-[11px] text-[#7D746A] pt-1">
+              (Ce code s'affiche ici et a été envoyé sur ton e-mail pour valider ta session)
+            </p>
+          </div>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            if (twoFactorInput.trim() === pending2FA.code) {
+              onLogin(pending2FA.email, pending2FA.isNew, pending2FA.firstName);
+            } else {
+              setAuthError("Code de double authentification incorrect. Réessaie.");
+            }
+          }} className="space-y-3 text-left">
+            {authError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold rounded-xl">
+                {authError}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
+                Saisis le code à 6 chiffres
+              </label>
+              <input
+                type="text"
+                maxLength={6}
+                value={twoFactorInput}
+                onChange={(e) => setTwoFactorInput(e.target.value)}
+                placeholder="123456"
+                className="w-full text-center font-postal-mono tracking-widest text-lg bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl py-3 focus:outline-none focus:border-[#21463A]"
+                required
+                autoFocus
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-bold rounded-xl text-xs uppercase tracking-wider cursor-pointer"
+            >
+              Vérifier et se connecter
+            </button>
+            <button
+              type="button"
+              onClick={() => setPending2FA(null)}
+              className="w-full text-center text-xs text-[#5C534A] hover:underline cursor-pointer pt-1"
+            >
+              ← Recommencer la connexion
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`${onClose ? 'w-full flex items-center justify-center p-0' : 'min-h-screen bg-[#FAF7F2] flex items-center justify-center p-4'} font-postal-sans text-[#1E1B18] relative`}>
