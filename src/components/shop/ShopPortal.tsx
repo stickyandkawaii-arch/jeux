@@ -330,17 +330,19 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
               )}
             </div>
 
-            <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onChangeTab('bv', null)}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
-            </div>
+            {isAdmin && (
+              <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('bv', null)}
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+                  title="Bureau Admin (BV)"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                  <span>Bureau Admin (BV)</span>
+                </button>
+              </div>
+            )}
 
             <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-2 sm:gap-x-6 pt-2.5 lg:pt-0 border-t border-[#D4E0DC]/70 lg:border-t-0 lg:overflow-x-auto no-scrollbar text-xs sm:text-sm font-medium text-[#5C534A]">
               <button

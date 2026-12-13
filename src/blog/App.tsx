@@ -920,24 +920,26 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (onSwitchToShop) {
-                  onSwitchToShop('bv');
-                } else if (typeof (window as any).__onOpenShopBV === 'function') {
-                  (window as any).__onOpenShopBV();
-                } else {
-                  window.location.hash = '#bv';
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
-              title="Bureau Admin (BV)"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-              <span>Bureau Admin (BV)</span>
-            </button>
+            {isAdminLoggedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onSwitchToShop) {
+                    onSwitchToShop('bv');
+                  } else if (typeof (window as any).__onOpenShopBV === 'function') {
+                    (window as any).__onOpenShopBV();
+                  } else {
+                    window.location.hash = '#bv';
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+                title="Bureau Admin (BV)"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                <span>Bureau Admin (BV)</span>
+              </button>
+            )}
             {isAdminLoggedIn && (
               <button
                 type="button"

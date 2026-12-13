@@ -29,7 +29,7 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from './common/ChristmasThemeDecor';
-import { getGameCategory } from '../utils/categoriesAndUrls';
+import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
 
 interface MemberDashboardViewProps {
   currentUserEmail: string;
@@ -305,24 +305,26 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof (window as any).__onOpenShopBV === 'function') {
-                  (window as any).__onOpenShopBV();
-                } else if (typeof (window as any).__onOpenShop === 'function') {
-                  (window as any).__onOpenShop('bv');
-                } else {
-                  window.location.hash = '#bv';
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-              }}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-              title="Bureau Admin (BV)"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-              <span>Bureau Admin (BV)</span>
-            </button>
+            {isAdminEmail(currentUserEmail) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof (window as any).__onOpenShopBV === 'function') {
+                    (window as any).__onOpenShopBV();
+                  } else if (typeof (window as any).__onOpenShop === 'function') {
+                    (window as any).__onOpenShop('bv');
+                  } else {
+                    window.location.hash = '#bv';
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+                title="Bureau Admin (BV)"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                <span>Bureau Admin (BV)</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowAccountModal(true)}
