@@ -12,7 +12,7 @@ service cloud.firestore {
 
     // Helper function to check if the user is the owner of the document
     function isOwner(email) {
-      return request.auth != null && request.auth.token.email.lower() == email.lower();
+      return request.auth != null && request.auth.token.email == email;
     }
 
     // Games collection
@@ -742,7 +742,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         resource.data.customer.email.lower() == request.auth.token.email.lower());
+         resource.data.customer.email == request.auth.token.email);
       allow create: if orderId is string &&
         orderId.size() > 0 &&
         orderId.size() <= 128 &&
@@ -802,7 +802,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         (resource.data.email.lower() == request.auth.token.email.lower() ||
+         (resource.data.email == request.auth.token.email ||
           ('uid' in resource.data && resource.data.uid == request.auth.uid)));
       allow create: if customerId is string &&
         customerId.size() > 0 &&
@@ -812,7 +812,7 @@ service cloud.firestore {
           (isAdmin() && true) ||
           (request.auth != null &&
            true &&
-           request.resource.data.email.lower() == request.auth.token.email.lower() &&
+           request.resource.data.email == request.auth.token.email &&
            !('adminNotes' in request.resource.data))
         );
       allow update: if customerId is string &&
@@ -822,8 +822,8 @@ service cloud.firestore {
           (isAdmin() && true) ||
           (request.auth != null &&
            true &&
-           resource.data.email.lower() == request.auth.token.email.lower() &&
-           request.resource.data.email.lower() == resource.data.email.lower() &&
+           resource.data.email == request.auth.token.email &&
+           request.resource.data.email == resource.data.email &&
            request.resource.data.createdAt == resource.data.createdAt &&
            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminNotes', 'createdAt']))
         );
@@ -855,7 +855,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         resource.data.email.lower() == request.auth.token.email.lower());
+         resource.data.email == request.auth.token.email);
       allow create, update: if subId is string &&
         subId.size() > 0 &&
         subId.size() <= 128 &&
@@ -899,7 +899,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         resource.data.customerEmail.lower() == request.auth.token.email.lower());
+         resource.data.customerEmail == request.auth.token.email);
       allow create: if ticketId is string &&
         ticketId.size() > 0 &&
         ticketId.size() <= 128 &&
@@ -961,7 +961,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         resource.data.customerEmail.lower() == request.auth.token.email.lower());
+         resource.data.customerEmail == request.auth.token.email);
       allow create: if caseId is string &&
         caseId.size() > 0 &&
         caseId.size() <= 128 &&
@@ -1059,7 +1059,7 @@ service cloud.firestore {
       allow read: if (isAdmin() && true) ||
         (request.auth != null &&
          true &&
-         (resource.data.customerEmail.lower() == request.auth.token.email.lower() ||
+         (resource.data.customerEmail == request.auth.token.email ||
           ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)));
       allow create: if subId is string &&
         subId.size() > 0 &&
@@ -1081,7 +1081,7 @@ service cloud.firestore {
           (isAdmin() && true) ||
           (request.auth != null &&
            true &&
-           (resource.data.customerEmail.lower() == request.auth.token.email.lower() ||
+           (resource.data.customerEmail == request.auth.token.email ||
             ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)) &&
            resource.data.status != 'cancelled' &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -1153,7 +1153,7 @@ service cloud.firestore {
     match /shop_flash_sale_alerts/{alertId} {
       allow read: if isAdmin() ||
         (request.auth != null &&
-         resource.data.email.lower() == request.auth.token.email.lower());
+         resource.data.email == request.auth.token.email);
       allow create: if alertId is string &&
         alertId.size() > 0 &&
         alertId.size() <= 128 &&
