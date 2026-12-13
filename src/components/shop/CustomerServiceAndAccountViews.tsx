@@ -2391,18 +2391,39 @@ export const CustomerAccountView: React.FC<
               </h1>
               <p className="text-xs text-[#5C534A] [overflow-wrap:anywhere]">{loggedEmail}</p>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                try { await firebaseSignOut(auth); } catch (e) {}
-                try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
-                window.location.reload();
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Déconnexion</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {isAdminEmail(loggedEmail) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof (window as any).__onOpenShopBV === 'function') {
+                      (window as any).__onOpenShopBV();
+                    } else if (typeof (window as any).__onOpenShop === 'function') {
+                      (window as any).__onOpenShop('bv');
+                    } else {
+                      window.location.hash = '#bv';
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
+                  <span>Bureau Admin (BV)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await firebaseSignOut(auth); } catch (e) {}
+                  try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
+                  window.location.reload();
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Déconnexion</span>
+              </button>
+            </div>
           </div>
 
           {fbUser && !fbUser.emailVerified && (

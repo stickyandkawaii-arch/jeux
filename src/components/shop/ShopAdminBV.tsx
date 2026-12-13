@@ -3328,163 +3328,175 @@ L'Atelier Sticky & Kawaii`;
               </div>
 
               {/* Right Panel: Collections (Storefront, Promos, Breadcrumb & SEO) */}
-              <div className="bg-[#FFF9F8] border border-[#E6C5C8] rounded-2xl p-4 space-y-3 flex flex-col">
+              <div className="bg-[#FFF9F8] border border-[#E6C5C8] rounded-2xl p-4 space-y-3 flex flex-col justify-between">
                 <div className="space-y-0.5 min-w-0">
                   <h3 className="text-xs sm:text-sm font-bold text-[#992230] flex items-center gap-1.5">
                     <Tag className="w-4 h-4 text-[#B82E3D] shrink-0" />
-                    <span>Collections (boutique, promos, fil d’Ariane &amp; SEO)</span>
+                    <span>
+                      Collections ({customCategoryNames.length}) · boutique, promos, fil d’Ariane &amp; SEO
+                    </span>
                   </h3>
                   <p className="text-[11px] text-[#5C534A]">
-                    Utilisées pour la boutique, les ventes flash / codes promo, le fil d’Ariane et Google.
+                    Sélectionnez une collection dans la liste pour filtrer ou en créer une nouvelle.
                   </p>
                 </div>
-                <form
-                  onSubmit={handleCreateCustomCategory}
-                  className="flex items-center gap-1.5 w-full"
-                >
-                  <input
-                    type="text"
-                    value={newCategoryInput}
-                    onChange={(e) => setNewCategoryInput(e.target.value)}
-                    placeholder="Nouvelle collection (ex : Chats, Noël cosys, Holos…)"
-                    className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-[#E6C5C8] focus:border-[#B82E3D] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newCategoryInput.trim()}
-                    className="px-3 py-1.5 rounded-xl bg-[#B82E3D] hover:bg-[#992230] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5" />
-                    <span>Créer</span>
-                  </button>
-                </form>
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setProdCollectionFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      prodCollectionFilter === 'all'
-                        ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
-                        : 'bg-white text-[#1E1B18] border-[#E6C5C8] hover:border-[#B82E3D]'
-                    }`}
+                <div className="space-y-2.5">
+                  <form
+                    onSubmit={handleCreateCustomCategory}
+                    className="flex items-center gap-1.5 w-full"
                   >
-                    Toutes ({products.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setProdCollectionFilter(prodCollectionFilter === '__none__' ? 'all' : '__none__')
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      prodCollectionFilter === '__none__'
-                        ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
-                        : 'bg-white text-[#5C534A] border-[#E6C5C8] hover:border-[#B82E3D]'
-                    }`}
-                  >
-                    Sans collection (
-                    {products.filter((p) => !(p.collectionName || p.subCategory || '').trim()).length})
-                  </button>
+                    <input
+                      type="text"
+                      value={newCategoryInput}
+                      onChange={(e) => setNewCategoryInput(e.target.value)}
+                      placeholder="Nouvelle collection (ex : Chats, Noël cosys, Holos…)"
+                      className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-[#E6C5C8] focus:border-[#B82E3D] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newCategoryInput.trim()}
+                      className="px-3 py-1.5 rounded-xl bg-[#B82E3D] hover:bg-[#992230] disabled:opacity-45 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+                    >
+                      <FolderPlus className="w-3.5 h-3.5" />
+                      <span>Créer</span>
+                    </button>
+                  </form>
 
-                  {customCategoryNames.map((catName) => {
-                    const dropKey = `custom:${catName}`;
-                    const count = products.filter(
-                      (p) =>
-                        (p.collectionName || p.subCategory || '').trim().toLowerCase() ===
-                        catName.toLowerCase()
+                  {(() => {
+                    const selectedCustomCollection = customCategoryNames.find(
+                      (c) => c.toLowerCase() === prodCollectionFilter.toLowerCase()
+                    );
+                    const selectValue =
+                      selectedCustomCollection ||
+                      (prodCollectionFilter === '__none__' ? '__none__' : 'all');
+                    const noCollectionCount = products.filter(
+                      (p) => !(p.collectionName || p.subCategory || '').trim()
                     ).length;
-                    const isOver = dragOverCategoryKey === dropKey;
-                    const isActive =
-                      prodCollectionFilter.toLowerCase() === catName.toLowerCase();
+
                     return (
-                      <div
-                        key={dropKey}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = 'move';
-                          if (dragOverCategoryKey !== dropKey) setDragOverCategoryKey(dropKey);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverCategoryKey === dropKey) setDragOverCategoryKey(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
-                          setDragOverCategoryKey(null);
-                          setDraggingProductId(null);
-                          if (pid) {
-                            handleAssignProductToDropCategory(pid, 'custom', catName);
-                          }
-                        }}
-                        onClick={() => setProdCollectionFilter(isActive ? 'all' : catName)}
-                        className={`pl-3 pr-2 py-1.5 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer inline-flex items-center gap-1.5 select-none ${
-                          isOver
-                            ? 'bg-[#FFF0F2] border-[#B82E3D] text-[#B82E3D] scale-[1.04] shadow-md'
-                            : isActive
-                            ? 'bg-[#B82E3D] text-white border-[#B82E3D]'
-                            : draggingProductId
-                            ? 'bg-white border-dashed border-[#B82E3D]/60 text-[#B82E3D]'
-                            : 'bg-white border-[#E6C5C8] text-[#6B3A4B] hover:border-[#B82E3D]'
-                        }`}
-                      >
-                        <Tag className="w-3 h-3 shrink-0" />
-                        <span>{catName}</span>
-                        <span
-                          className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
-                            isActive ? 'bg-white/20 text-white' : 'bg-[#FDF2F3] text-[#B82E3D]'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteCustomCategory(catName);
-                          }}
-                          className={`p-0.5 rounded-md transition-colors cursor-pointer ${
-                            isActive
-                              ? 'hover:bg-white/20 text-white/80 hover:text-white'
-                              : 'hover:bg-rose-100 text-[#8E8478] hover:text-[#B82E3D]'
-                          }`}
-                          title={`Supprimer la collection « ${catName} »`}
-                          aria-label={`Supprimer la collection ${catName}`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2 w-full">
+                          <select
+                            value={selectValue}
+                            onChange={(e) => setProdCollectionFilter(e.target.value)}
+                            aria-label="Filtrer par collection"
+                            className="flex-1 min-w-0 px-3 py-2 bg-white border-2 border-[#E6C5C8] focus:border-[#B82E3D] rounded-xl text-xs font-bold text-[#6B3A4B] focus:outline-none cursor-pointer"
+                          >
+                            <option value="all">
+                              Toutes les collections ({products.length})
+                            </option>
+                            <option value="__none__">
+                              Sans collection ({noCollectionCount})
+                            </option>
+                            {customCategoryNames.map((catName) => {
+                              const count = products.filter(
+                                (p) =>
+                                  (p.collectionName || p.subCategory || '').trim().toLowerCase() ===
+                                  catName.toLowerCase()
+                              ).length;
+                              return (
+                                <option key={catName} value={catName}>
+                                  {catName} ({count})
+                                </option>
+                              );
+                            })}
+                          </select>
+
+                          {selectedCustomCollection && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomCategory(selectedCustomCollection)}
+                              className="px-2.5 py-2 rounded-xl bg-white hover:bg-rose-50 border border-[#E6C5C8] hover:border-[#B82E3D] text-[#B82E3D] text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+                              title={`Supprimer la collection « ${selectedCustomCollection} »`}
+                              aria-label={`Supprimer la collection ${selectedCustomCollection}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Supprimer</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {draggingProductId && (
+                          <div className="flex flex-wrap gap-2">
+                            {selectedCustomCollection && (
+                              <div
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  const dropKey = `custom:${selectedCustomCollection}`;
+                                  if (dragOverCategoryKey !== dropKey) {
+                                    setDragOverCategoryKey(dropKey);
+                                  }
+                                }}
+                                onDragLeave={() => {
+                                  const dropKey = `custom:${selectedCustomCollection}`;
+                                  if (dragOverCategoryKey === dropKey) {
+                                    setDragOverCategoryKey(null);
+                                  }
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                                  setDragOverCategoryKey(null);
+                                  setDraggingProductId(null);
+                                  if (pid) {
+                                    handleAssignProductToDropCategory(
+                                      pid,
+                                      'custom',
+                                      selectedCustomCollection
+                                    );
+                                  }
+                                }}
+                                className={`flex-1 min-w-[180px] px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1.5 select-none ${
+                                  dragOverCategoryKey === `custom:${selectedCustomCollection}`
+                                    ? 'bg-[#FFF0F2] border-[#B82E3D] text-[#B82E3D] scale-[1.02] shadow-md'
+                                    : 'bg-white border-[#B82E3D]/60 text-[#B82E3D]'
+                                }`}
+                              >
+                                <Tag className="w-3.5 h-3.5 shrink-0" />
+                                <span>Déposer dans « {selectedCustomCollection} »</span>
+                              </div>
+                            )}
+
+                            {customCategoryNames.length > 0 && (
+                              <div
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  if (dragOverCategoryKey !== 'clear_custom') {
+                                    setDragOverCategoryKey('clear_custom');
+                                  }
+                                }}
+                                onDragLeave={() => {
+                                  if (dragOverCategoryKey === 'clear_custom') {
+                                    setDragOverCategoryKey(null);
+                                  }
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
+                                  setDragOverCategoryKey(null);
+                                  setDraggingProductId(null);
+                                  if (pid) {
+                                    handleAssignProductToDropCategory(pid, 'clear_custom', '');
+                                  }
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1 select-none ${
+                                  dragOverCategoryKey === 'clear_custom'
+                                    ? 'bg-stone-200 border-stone-600 text-stone-900 scale-[1.02]'
+                                    : 'bg-white border-stone-400 text-stone-600'
+                                }`}
+                              >
+                                <X className="w-3 h-3" />
+                                <span>Retirer la collection</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
-                  })}
-
-                  {draggingProductId && customCategoryNames.length > 0 && (
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dragOverCategoryKey !== 'clear_custom') setDragOverCategoryKey('clear_custom');
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverCategoryKey === 'clear_custom') setDragOverCategoryKey(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const pid = e.dataTransfer.getData('text/plain') || draggingProductId;
-                        setDragOverCategoryKey(null);
-                        setDraggingProductId(null);
-                        if (pid) {
-                          handleAssignProductToDropCategory(pid, 'clear_custom', '');
-                        }
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-dashed transition-all inline-flex items-center gap-1 select-none ${
-                        dragOverCategoryKey === 'clear_custom'
-                          ? 'bg-stone-200 border-stone-600 text-stone-900 scale-[1.04]'
-                          : 'bg-white border-stone-400 text-stone-600'
-                      }`}
-                    >
-                      <X className="w-3 h-3" />
-                      <span>Retirer la collection</span>
-                    </div>
-                  )}
+                  })()}
                 </div>
               </div>
             </div>

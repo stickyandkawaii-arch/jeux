@@ -272,14 +272,34 @@ export const Footer: React.FC<FooterProps> = () => {
                 return false;
               }
             })() && (
-              <button
-                type="button"
-                onClick={(e) => openLegal(e, 'mentions-legales')}
-                className="px-3 py-1 rounded-full bg-[#C99A3B]/25 hover:bg-[#C99A3B]/40 text-[#F3D27A] border border-[#C99A3B]/50 text-[11px] font-bold transition-colors cursor-pointer"
-                title="Modifier facilement les Mentions légales, CGV, Confidentialité, Cookies, Livraison et Paiement"
-              >
-                ✏️ Modifier les pages du footer
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof (window as any).__onOpenShopBV === 'function') {
+                      (window as any).__onOpenShopBV();
+                    } else if (typeof (window as any).__onOpenShop === 'function') {
+                      (window as any).__onOpenShop('bv');
+                    } else {
+                      window.location.hash = '#bv';
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                  className="px-3 py-1 rounded-full bg-[#532989] hover:bg-[#411E6E] text-white border border-[#F3D27A]/50 text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                  title="Accéder au Bureau de Vente (BV)"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
+                  <span>Bureau Admin (BV)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => openLegal(e, 'mentions-legales')}
+                  className="px-3 py-1 rounded-full bg-[#C99A3B]/25 hover:bg-[#C99A3B]/40 text-[#F3D27A] border border-[#C99A3B]/50 text-[11px] font-bold transition-colors cursor-pointer"
+                  title="Modifier facilement les Mentions légales, CGV, Confidentialité, Cookies, Livraison et Paiement"
+                >
+                  ✏️ Modifier les pages du footer
+                </button>
+              </div>
             )}
         </div>
       </div>
