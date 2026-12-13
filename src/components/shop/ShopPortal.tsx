@@ -251,6 +251,16 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   }, [activeTab, isAdmin, onChangeTab]);
 
   useEffect(() => {
+    const handleOpenSlideCart = () => setIsCartDrawerOpen(true);
+    (window as any).__onOpenSlideCart = handleOpenSlideCart;
+    window.addEventListener('sk-open-slide-cart', handleOpenSlideCart);
+    return () => {
+      delete (window as any).__onOpenSlideCart;
+      window.removeEventListener('sk-open-slide-cart', handleOpenSlideCart);
+    };
+  }, []);
+
+  useEffect(() => {
     const openGiftCard = () => {
       (window as any).__pendingOpenGiftCard = false;
       setIsGiftCardModalOpen(true);
@@ -307,6 +317,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         cartCount={cartItemsCount}
         onOpenShop={(tab) => onChangeTab(tab || 'all', null)}
         onOpenShopBV={() => onChangeTab('bv', null)}
+        onOpenSlideCart={() => setIsCartDrawerOpen(true)}
       />
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (BOUTIQUE / COLLECTIONS / BV) */}
@@ -440,6 +451,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             products={productsWithGiftCard}
             settings={settings}
             orders={orders}
+            customers={customers}
             prefillEmail={currentUserEmail}
             isAdmin={isAdmin}
             onUpdateQty={onUpdateCartQty}
@@ -466,6 +478,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             onOpenLegalPage={onOpenLegalPage}
             onOpenTracking={onOpenTracking}
             onOpenRetraction={onOpenRetraction}
+           onSaveSettings={onSaveSettings}
           />
         ) : (
           <ShopCatalogView

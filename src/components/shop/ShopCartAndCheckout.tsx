@@ -7,6 +7,7 @@ import {
   Heart,
   Lock,
   Mail,
+  MapPin,
   Package,
   ShieldCheck,
   ShoppingBag,
@@ -53,6 +54,7 @@ import {
 import { triggerAdventSnowBurst } from '../../utils/confetti';
 import { isGiftCardProductId } from '../../data/giftCardProduct';
 import {
+  DEFAULT_SHOP_SETTINGS,
   computeRuleShippingCents,
   formatPriceCents,
   getEffectiveProductStock,
@@ -66,11 +68,13 @@ import {
 import {
   buildOrderEmailVariables,
   getEffectiveCompanySettings,
+  loadShopCustomerForUser,
   saveShopCart,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
 import { buildOrderInvoiceData } from '../../utils/shopInvoiceGenerator';
 import { ShopInvoiceModal } from './ShopInvoiceModal';
+import { calculateOrderEarnedPoints, getOrCreateLoyaltyAccount, redeemReward } from '../../utils/loyaltyService';
 import { useSiteTheme } from '../../utils/siteTheme';
 import {
   DEFAULT_LEGAL_PAGES,
@@ -86,10 +90,11 @@ declare global {
         checkoutId: string;
         locale?: string;
         showFooter?: boolean;
+        showSubmitButton?: boolean;
         amount?: string;
         currency?: string;
         onResponse?: (type: string, body?: any) => void;
-      }) => { unmount?: () => void };
+      }) => { unmount?: () => void; submit?: () => void };
     };
     paypal?: {
       Buttons: (config: any) => { render: (selector: string | HTMLElement) => Promise<void>; close?: () => void };
@@ -113,6 +118,7 @@ interface ShopCartAndCheckoutProps {
   products: ShopProduct[];
   settings: ShopStoreSettings;
   orders?: ShopOrder[];
+  customers?: ShopCustomerProfile[];
   prefillEmail?: string;
   isAdmin: boolean;
   onUpdateQty: (productId: string, variantId: string | undefined, quantity: number) => void;
@@ -134,6 +140,7 @@ interface ShopCartAndCheckoutProps {
   onOpenLegalPage?: (slug: ShopLegalPageSlug) => void;
   onOpenTracking?: () => void;
   onOpenRetraction?: () => void;
+  onSaveSettings?: (settings: ShopStoreSettings) => Promise<void> | void;
 }
 
 let sumupSdkLoader: Promise<void> | null = null;
@@ -210,6 +217,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   wishlist = [],
   products,
   settings,
+  orders = [],
+  customers = [],
   prefillEmail,
   isAdmin,
   onUpdateQty,
@@ -231,6 +240,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   onOpenLegalPage,
   onOpenTracking,
   onOpenRetraction,
+  onSaveSettings,
 }) => {
   const siteTheme = useSiteTheme();
   const isNoel = siteTheme === 'noel';
@@ -247,6 +257,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const [accountBirthDate, setAccountBirthDate] = useState('');
   const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const [legalModalSlug, setLegalModalSlug] = useState<ShopLegalPageSlug | null>(null);
+  const [forceRenderKey, setForceRenderKey] = useState(0);
+  const [loyaltyMessage, setLoyaltyMessage] = useState<string | null>(null);
+  const [selectedLoyaltyRewardId, setSelectedLoyaltyRewardId] = useState<string>('');
+  const [checkoutLoyaltyFeedback, setCheckoutLoyaltyFeedback] = useState<string | null>(null);
+  const [redeemedCheckoutGifts, setRedeemedCheckoutGifts] = useState<
+    { id: string; title: string; code: string; pointsCost: number }[]
+  >([]);
 
   const persistCheckoutNewsletterOptIn = async (emailRaw?: string, fullNameRaw?: string) => {
     if (!newsletterOptIn || !onSaveNewsletterSubscriber) return;
@@ -351,12 +368,181 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     countryCode: 'FR',
     customerNote: '',
   });
+  const [fetchedUserProfile, setFetchedUserProfile] = useState<ShopCustomerProfile | null>(null);
+  const [addressAutoFilledSource, setAddressAutoFilledSource] = useState<string | null>(null);
+  const lastAutoFilledSignatureRef = useRef<string>('');
 
+  const activeAccountEmail = useMemo(
+    () => (liveAuthUser?.email || prefillEmail || '').trim().toLowerCase(),
+    [liveAuthUser?.email, prefillEmail]
+  );
+
+  // Ensure non-admin logged-in customers always fetch their own saved profile & address from Firestore/cache
   useEffect(() => {
-    if (prefillEmail && !customer.email) {
-      setCustomer((prev) => ({ ...prev, email: prefillEmail }));
+    let cancelled = false;
+    if (!activeAccountEmail && !liveAuthUser?.uid) {
+      setFetchedUserProfile(null);
+      return;
     }
-  }, [prefillEmail, customer.email]);
+    void loadShopCustomerForUser(activeAccountEmail, liveAuthUser?.uid).then((prof) => {
+      if (!cancelled && prof) {
+        setFetchedUserProfile(prof);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAccountEmail, liveAuthUser?.uid]);
+
+  const activeCustomerProfile = useMemo<ShopCustomerProfile | null>(() => {
+    if (!activeAccountEmail && !liveAuthUser?.uid) return null;
+    const fromProp =
+      customers.find(
+        (c) =>
+          (activeAccountEmail && c.email.trim().toLowerCase() === activeAccountEmail) ||
+          (liveAuthUser?.uid && c.uid === liveAuthUser.uid)
+      ) || null;
+    if (!fromProp) return fetchedUserProfile;
+    if (!fetchedUserProfile) return fromProp;
+    const propHasAddr = Boolean(fromProp.shippingAddress?.addressLine1 || fromProp.savedAddresses?.length);
+    const fetchedHasAddr = Boolean(
+      fetchedUserProfile.shippingAddress?.addressLine1 || fetchedUserProfile.savedAddresses?.length
+    );
+    if (fetchedHasAddr && !propHasAddr) return fetchedUserProfile;
+    if (propHasAddr && !fetchedHasAddr) return fromProp;
+    return Number(fetchedUserProfile.updatedAt || 0) > Number(fromProp.updatedAt || 0)
+      ? fetchedUserProfile
+      : fromProp;
+  }, [customers, fetchedUserProfile, activeAccountEmail, liveAuthUser?.uid]);
+
+  const resolvedSavedAddress = useMemo(() => {
+    if (!activeAccountEmail) return null;
+    const prof = activeCustomerProfile;
+    const defaultSaved =
+      prof?.savedAddresses?.find((a) => a.isDefault && a.addressLine1?.trim()) ||
+      prof?.savedAddresses?.find((a) => a.addressLine1?.trim());
+    if (defaultSaved) {
+      return {
+        source: 'carnet' as const,
+        fullName:
+          defaultSaved.fullName?.trim() ||
+          prof?.fullName?.trim() ||
+          `${prof?.firstName || ''} ${prof?.lastName || ''}`.trim(),
+        phone: defaultSaved.phone?.trim() || prof?.phone?.trim() || '',
+        addressLine1: defaultSaved.addressLine1?.trim() || '',
+        addressLine2: defaultSaved.addressLine2?.trim() || '',
+        postalCode: defaultSaved.postalCode?.trim() || '',
+        city: defaultSaved.city?.trim() || '',
+        countryCode: (defaultSaved.countryCode || 'FR') as ShopCustomerAddress['countryCode'],
+      };
+    }
+    if (prof?.shippingAddress?.addressLine1?.trim()) {
+      return {
+        source: 'compte' as const,
+        fullName:
+          prof.shippingAddress.fullName?.trim() ||
+          prof.fullName?.trim() ||
+          `${prof.firstName || ''} ${prof.lastName || ''}`.trim(),
+        phone: prof.shippingAddress.phone?.trim() || prof.phone?.trim() || '',
+        addressLine1: prof.shippingAddress.addressLine1?.trim() || '',
+        addressLine2: prof.shippingAddress.addressLine2?.trim() || '',
+        postalCode: prof.shippingAddress.postalCode?.trim() || '',
+        city: prof.shippingAddress.city?.trim() || '',
+        countryCode: (prof.shippingAddress.countryCode || 'FR') as ShopCustomerAddress['countryCode'],
+      };
+    }
+    const prevOrder = orders
+      .filter(
+        (o) =>
+          o.customer?.email?.trim().toLowerCase() === activeAccountEmail &&
+          Boolean(o.customer?.addressLine1?.trim())
+      )
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
+    if (prevOrder?.customer?.addressLine1?.trim()) {
+      return {
+        source: 'commande' as const,
+        fullName:
+          prevOrder.customer.fullName?.trim() ||
+          prof?.fullName?.trim() ||
+          `${prof?.firstName || ''} ${prof?.lastName || ''}`.trim(),
+        phone: prevOrder.customer.phone?.trim() || prof?.phone?.trim() || '',
+        addressLine1: prevOrder.customer.addressLine1?.trim() || '',
+        addressLine2: prevOrder.customer.addressLine2?.trim() || '',
+        postalCode: prevOrder.customer.postalCode?.trim() || '',
+        city: prevOrder.customer.city?.trim() || '',
+        countryCode: (prevOrder.customer.countryCode || 'FR') as ShopCustomerAddress['countryCode'],
+      };
+    }
+    if (prof) {
+      return {
+        source: 'profil' as const,
+        fullName: prof.fullName?.trim() || `${prof.firstName || ''} ${prof.lastName || ''}`.trim(),
+        phone: prof.phone?.trim() || '',
+        addressLine1: '',
+        addressLine2: '',
+        postalCode: '',
+        city: '',
+        countryCode: 'FR' as ShopCustomerAddress['countryCode'],
+      };
+    }
+    return null;
+  }, [activeAccountEmail, activeCustomerProfile, orders]);
+
+  // Automatically populate checkout shipping coordinates from the signed-in customer's saved profile/address
+  useEffect(() => {
+    const targetEmail = activeAccountEmail;
+    if (!targetEmail) return;
+    const sig = resolvedSavedAddress
+      ? `${targetEmail}|${resolvedSavedAddress.addressLine1}|${resolvedSavedAddress.postalCode}|${resolvedSavedAddress.city}|${resolvedSavedAddress.fullName}|${resolvedSavedAddress.phone}`
+      : `${targetEmail}|email-only`;
+    if (lastAutoFilledSignatureRef.current === sig) return;
+
+    setCustomer((prev) => {
+      const switchedAccount =
+        Boolean(prev.email.trim()) && prev.email.trim().toLowerCase() !== targetEmail;
+      const next: ShopCustomerAddress = {
+        ...prev,
+        email: prev.email.trim() && !switchedAccount ? prev.email : targetEmail,
+      };
+      if (resolvedSavedAddress) {
+        if (switchedAccount || !prev.fullName.trim()) {
+          if (resolvedSavedAddress.fullName) next.fullName = resolvedSavedAddress.fullName;
+        }
+        if (switchedAccount || !(prev.phone || '').trim()) {
+          if (resolvedSavedAddress.phone) next.phone = resolvedSavedAddress.phone;
+        }
+        if (switchedAccount || !prev.addressLine1.trim()) {
+          if (resolvedSavedAddress.addressLine1) next.addressLine1 = resolvedSavedAddress.addressLine1;
+        }
+        if (switchedAccount || !(prev.addressLine2 || '').trim()) {
+          if (resolvedSavedAddress.addressLine2) next.addressLine2 = resolvedSavedAddress.addressLine2;
+        }
+        if (switchedAccount || !prev.postalCode.trim()) {
+          if (resolvedSavedAddress.postalCode) next.postalCode = resolvedSavedAddress.postalCode;
+        }
+        if (switchedAccount || !prev.city.trim()) {
+          if (resolvedSavedAddress.city) next.city = resolvedSavedAddress.city;
+        }
+        if (
+          (switchedAccount || !prev.addressLine1.trim()) &&
+          resolvedSavedAddress.countryCode &&
+          COUNTRY_OPTIONS.some((c) => c.code === resolvedSavedAddress.countryCode)
+        ) {
+          next.countryCode = resolvedSavedAddress.countryCode;
+        }
+      }
+      return next;
+    });
+
+    if (resolvedSavedAddress?.addressLine1) {
+      setAddressAutoFilledSource(
+        resolvedSavedAddress.source === 'commande'
+          ? 'Adresse pré-remplie depuis ta dernière commande (modifiable ci-dessous).'
+          : 'Adresse pré-remplie automatiquement depuis ton compte (modifiable ci-dessous).'
+      );
+    }
+    lastAutoFilledSignatureRef.current = sig;
+  }, [activeAccountEmail, resolvedSavedAddress]);
 
   const resolvedLines = useMemo<ResolvedCartLine[]>(() => {
     const out: ResolvedCartLine[] = [];
@@ -603,11 +789,11 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   }>({
     checked: false,
     configured: false,
-    mode: 'sandbox_simulator',
+    mode: settings.sumupTestMode ? 'sandbox_simulator' : 'live',
     blocked: false,
-    safeTestGuaranteed: true,
+    safeTestGuaranteed: Boolean(settings.sumupTestMode),
     currency,
-    testMode: true,
+    testMode: Boolean(settings.sumupTestMode),
   });
 
   const [paymentMethod, setPaymentMethod] = useState<'sumup' | 'paypal' | 'googlepay' | 'applepay'>('sumup');
@@ -639,8 +825,30 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const [pendingOrderDraft, setPendingOrderDraft] = useState<ShopOrder | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<ShopOrder | null>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
-  const sumupMountRef = useRef<{ unmount?: () => void } | null>(null);
+  const sumupMountRef = useRef<{ unmount?: () => void; submit?: () => void } | null>(null);
+  const pendingOrderDraftRef = useRef<ShopOrder | null>(null);
   const paypalMountRef = useRef<HTMLDivElement | null>(null);
+
+  // Shopify-style inline SumUp card widget state (live/official API mode)
+  const [inlineSumupCheckoutId, setInlineSumupCheckoutId] = useState<string | null>(null);
+  const [inlineSumupReference, setInlineSumupReference] = useState<string>('');
+  const [inlineSumupLoading, setInlineSumupLoading] = useState(false);
+  const [inlineSumupReady, setInlineSumupReady] = useState(false);
+  const [inlineSumupError, setInlineSumupError] = useState<string | null>(null);
+  const [inlineSumupRetryNonce, setInlineSumupRetryNonce] = useState(0);
+
+  // Isolated sandbox simulator test card fields (NEVER transmitted or persisted)
+  const [testCardNumber, setTestCardNumber] = useState('');
+  const [testCardExpiry, setTestCardExpiry] = useState('');
+  const [testCardCvc, setTestCardCvc] = useState('');
+  const [testCardHolder, setTestCardHolder] = useState('');
+  const [testCardOutcome, setTestCardOutcome] = useState<'PAID' | 'FAILED' | 'CANCELLED'>('PAID');
+
+  useEffect(() => {
+    if (customer.fullName && !testCardHolder) {
+      setTestCardHolder(customer.fullName);
+    }
+  }, [customer.fullName, testCardHolder]);
 
   useEffect(() => {
     if (mode !== 'checkout') return;
@@ -981,6 +1189,140 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePayPalOrderId]);
 
+  // Pre-create & mount official SumUp Card SDK v2 inline directly under "Carte bancaire" (Shopify-style)
+  const isOfficialSumupLive =
+    sumupStatus.checked &&
+    sumupStatus.configured &&
+    !sumupStatus.blocked &&
+    sumupStatus.mode !== 'sandbox_simulator';
+
+  useEffect(() => {
+    if (
+      mode !== 'checkout' ||
+      !isOfficialSumupLive ||
+      totalCents <= 0 ||
+      confirmedOrder ||
+      activeCheckoutId
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setInlineSumupReady(false);
+    setInlineSumupError(null);
+    setInlineSumupLoading(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const now = Date.now();
+        const d = new Date(now);
+        const ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+        const refCode = `SK-${ym}-${suffix}`;
+
+        const res = await fetch('/api/sumup/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amountCents: totalCents,
+            currency: currency || 'EUR',
+            checkoutReference: refCode,
+            orderNumber: refCode,
+            description: `${settings.storeName || 'Sticky & Kawaii'} · ${refCode}`,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+
+        if (!res.ok || !data?.checkoutId || String(data.checkoutId).startsWith('chk_test_')) {
+          setInlineSumupCheckoutId(null);
+          setInlineSumupReference('');
+          setInlineSumupError(
+            data?.error ||
+              'Impossible d’initialiser le formulaire carte SumUp. Vérifie la configuration SUMUP_API_KEY / SUMUP_MERCHANT_CODE.'
+          );
+          setInlineSumupLoading(false);
+          return;
+        }
+
+        const chkId = String(data.checkoutId);
+        setInlineSumupCheckoutId(chkId);
+        setInlineSumupReference(String(data.checkoutReference || refCode));
+
+        await loadSumUpSdk();
+        if (cancelled) return;
+
+        // Wait one animation frame to guarantee the container node is committed in the DOM
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        if (cancelled) return;
+
+        const container = document.getElementById('sumup-card-inline');
+        if (!container || !window.SumUpCard) {
+          setInlineSumupError('Le conteneur de paiement SumUp est indisponible. Clique sur Réessayer.');
+          setInlineSumupLoading(false);
+          return;
+        }
+        try {
+          sumupMountRef.current?.unmount?.();
+        } catch {
+          // ignore
+        }
+        container.innerHTML = '';
+
+        const instance = window.SumUpCard.mount({
+          id: 'sumup-card-inline',
+          checkoutId: chkId,
+          locale: 'fr-FR',
+          showSubmitButton: false,
+          showFooter: true,
+          amount: (totalCents / 100).toFixed(2),
+          currency: currency || 'EUR',
+          onResponse: (type: string, body: any) => {
+            if (cancelled) return;
+            if (type === 'success') {
+              const draft = pendingOrderDraftRef.current;
+              if (draft) {
+                verifyCheckoutOnServer(chkId, draft, 'PAID');
+              }
+            } else if (type === 'error' || type === 'invalid') {
+              setCreatingCheckout(false);
+              setCheckoutError(
+                body?.message ||
+                  'Vérifie les informations de ta carte bancaire (numéro, date d’expiration, CVV).'
+              );
+            } else if (type === 'fail') {
+              setCreatingCheckout(false);
+              setCheckoutError('La transaction a été refusée ou annulée.');
+            } else if (type === 'sent') {
+              setVerifyingPayment(true);
+            }
+          },
+        });
+        sumupMountRef.current = instance;
+        setInlineSumupReady(true);
+      } catch (err: any) {
+        if (!cancelled) {
+          setInlineSumupError(err?.message || 'Impossible de charger le module sécurisé SumUp.');
+        }
+      } finally {
+        if (!cancelled) setInlineSumupLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      try {
+        sumupMountRef.current?.unmount?.();
+      } catch {
+        // ignore
+      }
+      sumupMountRef.current = null;
+      setInlineSumupReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, isOfficialSumupLive, totalCents, currency, Boolean(confirmedOrder), Boolean(activeCheckoutId), inlineSumupRetryNonce]);
+
   useEffect(() => {
     if (!activeCheckoutId || !pendingOrderDraft || confirmedOrder) return;
     if (activeCheckoutId.startsWith('chk_test_')) return;
@@ -1111,6 +1453,17 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       );
       return;
     }
+    if (paymentMethod === 'sumup' && sumupStatus.mode === 'sandbox_simulator') {
+      const digitsOnly = testCardNumber.replace(/\D/g, '');
+      const expiryOk = /^(0[1-9]|1[0-2])\s*\/\s*\d{2}$/.test(testCardExpiry.trim());
+      const cvcOk = /^\d{3,4}$/.test(testCardCvc.trim());
+      if (digitsOnly.length < 12 || !expiryOk || !cvcOk) {
+        setCheckoutError(
+          'Merci de saisir les informations de ta carte bancaire (ou clique sur « Remplir carte test » dans le bloc Carte bancaire).'
+        );
+        return;
+      }
+    }
     if (paymentMethod === 'paypal' && paypalStatus.blocked) {
       setCheckoutError(
         'Le paiement PayPal nécessite PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET en production.'
@@ -1227,7 +1580,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           postalCode: customer.postalCode.trim() || (isDigitalOnlyCart ? '00000' : ''),
           city: customer.city.trim() || (isDigitalOnlyCart ? 'En ligne' : ''),
           countryCode: customer.countryCode,
-          ...(customer.customerNote?.trim() ? { customerNote: customer.customerNote.trim() } : {}),
+          ...( (() => {
+            const giftLines = redeemedCheckoutGifts.map(
+              (g) => `🎁 Cadeau fidélité échangé : ${g.title} (${g.pointsCost} pts · Code ${g.code})`
+            );
+            const combinedNote = [customer.customerNote?.trim(), ...giftLines].filter(Boolean).join('\n');
+            return combinedNote ? { customerNote: combinedNote } : {};
+          })() ),
         },
         paymentProvider: paymentMethod === 'paypal' ? 'paypal' : 'sumup',
         paymentStatus: 'PENDING',
@@ -1311,6 +1670,28 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         return;
       }
 
+      // 1) Live / official SumUp Card SDK v2 already mounted inline right under "Carte bancaire"
+      if (
+        paymentMethod === 'sumup' &&
+        isOfficialSumupLive &&
+        inlineSumupCheckoutId &&
+        inlineSumupReady &&
+        sumupMountRef.current?.submit
+      ) {
+        const inlineOrderNumber = inlineSumupReference || orderNumber;
+        const inlineDraft: ShopOrder = {
+          ...draftOrderBase,
+          orderNumber: inlineOrderNumber,
+          invoiceNumber: `FAC-${inlineOrderNumber}`,
+          sumupCheckoutId: inlineSumupCheckoutId,
+          sumupCheckoutReference: inlineOrderNumber,
+        };
+        pendingOrderDraftRef.current = inlineDraft;
+        setPendingOrderDraft(inlineDraft);
+        sumupMountRef.current.submit();
+        return;
+      }
+
       const res = await fetch('/api/sumup/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1323,13 +1704,37 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      const checkoutId = (!res.ok || res.status === 429 || !data?.checkoutId) ? `chk_test_${Date.now()}` : data.checkoutId;
+      if (!res.ok || !data?.checkoutId) {
+        setCheckoutError(
+          data?.error ||
+            'Impossible de créer la session de paiement SumUp en production. Vérifie tes clés SumUp côté serveur.'
+        );
+        return;
+      }
+      const checkoutId = String(data.checkoutId);
 
-      setPendingOrderDraft({
+      // Never allow simulated checkout IDs when production mode is active
+      if (!sumupStatus.testMode && checkoutId.startsWith('chk_test_')) {
+        setCheckoutError(
+          'Le mode production SumUp est actif : le paiement simulé est bloqué. Vérifie ta clé SUMUP_API_KEY.'
+        );
+        return;
+      }
+
+      const nextDraft: ShopOrder = {
         ...draftOrderBase,
         sumupCheckoutId: checkoutId,
         sumupCheckoutReference: data?.checkoutReference || orderNumber,
-      });
+      };
+      pendingOrderDraftRef.current = nextDraft;
+      setPendingOrderDraft(nextDraft);
+
+      // 2) Sandbox simulator (ONLY when testMode is explicitly enabled in BV)
+      if (paymentMethod === 'sumup' && sumupStatus.testMode && checkoutId.startsWith('chk_test_')) {
+        await verifyCheckoutOnServer(checkoutId, nextDraft, testCardOutcome);
+        return;
+      }
+
       setActiveCheckoutId(checkoutId);
     } catch (err: any) {
       setCheckoutError(err?.message || 'Erreur lors de la préparation du paiement.');
@@ -1518,6 +1923,111 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 ))}
               </div>
             </div>
+
+            {confirmedOrder?.customer?.email && (() => {
+              const loyaltyConfig = settings.loyaltySettings || DEFAULT_SHOP_SETTINGS.loyaltySettings!;
+              if (loyaltyConfig.enabled === false) return null;
+
+              const eligibleCentsExclShipping = Math.max(
+                0,
+                (confirmedOrder.totalCents || 0) - (confirmedOrder.shippingCents || 0)
+              );
+              const earnedPoints = calculateOrderEarnedPoints(eligibleCentsExclShipping, loyaltyConfig);
+              const loyaltyAcc = getOrCreateLoyaltyAccount(
+                confirmedOrder.customer.email,
+                confirmedOrder.customer.fullName,
+                loyaltyConfig.welcomeBonusPoints
+              );
+              const availablePoints = loyaltyAcc.points || 0;
+              const activeRewards = [...(loyaltyConfig.rewardsCatalog || [])]
+                .filter((r) => r.active && Number(r.pointsCost) > 0)
+                .sort((a, b) => a.pointsCost - b.pointsCost);
+              const minPointsCost =
+                activeRewards.length > 0 ? Math.min(...activeRewards.map((r) => r.pointsCost)) : 0;
+
+              return (
+                <div key={forceRenderKey} className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-[#FFF9F5] via-white to-[#FDF4F5] border-2 border-[#DFB342]/60 space-y-4 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E5DDD0]">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                          Programme Fidélité Sticky &amp; Kawaii
+                        </h3>
+                        <p className="text-xs text-[#5C534A]">
+                          Grâce à cette commande, tu gagnes <strong className="text-[#C83E4D]">+{earnedPoints} points fidélité</strong> !
+                        </p>
+                      </div>
+                    </div>
+                    <div className="bg-white px-4 py-2 rounded-xl border border-[#E5DDD0] text-right shadow-2xs shrink-0">
+                      <span className="block text-[10px] uppercase font-bold text-[#5C534A]">Total de points disponibles</span>
+                      <span className="font-editorial text-2xl font-bold text-[#C83E4D] tabular-nums">
+                        {availablePoints} <span className="text-xs font-sans font-semibold text-[#8E8478]">pts</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {loyaltyMessage && (
+                    <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+                      <span>{loyaltyMessage}</span>
+                      <button type="button" onClick={() => setLoyaltyMessage(null)} className="text-emerald-700 hover:text-emerald-900 font-bold cursor-pointer">✕</button>
+                    </div>
+                  )}
+
+                  {activeRewards.length > 0 && (
+                    <div className="space-y-3">
+                      <p className="text-xs font-bold text-[#21463A]">
+                        Convertis tes points en récompenses exclusives pour ta prochaine commande (à partir de {minPointsCost} points) :
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {activeRewards.map((rew) => {
+                          const canRedeem = availablePoints >= rew.pointsCost;
+                          return (
+                            <button
+                              key={rew.id}
+                              type="button"
+                              disabled={!canRedeem}
+                              onClick={() => {
+                                const res = redeemReward(
+                                  confirmedOrder.customer.email,
+                                  rew.rewardType,
+                                  rew.pointsCost,
+                                  rew.title,
+                                  rew.discountCents
+                                );
+                                if (res.success) {
+                                  setLoyaltyMessage(
+                                    `Félicitations ! ${rew.pointsCost} points convertis en « ${rew.title} » (valable 60 jours dans ton espace client).`
+                                  );
+                                  setForceRenderKey((k) => k + 1);
+                                } else {
+                                  setLoyaltyMessage(res.error || 'Solde insuffisant.');
+                                }
+                              }}
+                              className="p-3.5 rounded-xl bg-white hover:bg-amber-50 border border-[#E5DDD0] hover:border-amber-300 disabled:opacity-50 text-left transition-all cursor-pointer flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs text-[#1E1B18]">
+                                  {rew.title} ({rew.pointsCost} pts)
+                                </p>
+                                <p className="text-[11px] text-[#5C534A]">
+                                  {canRedeem ? 'Disponible' : `Il manque ${rew.pointsCost - availablePoints} pts`}
+                                </p>
+                              </div>
+                              <span className="px-3 py-1.5 rounded-lg bg-[#21463A] text-white text-xs font-bold shrink-0">
+                                Convertir
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {Array.isArray(confirmedOrder.giftCards) && confirmedOrder.giftCards.length > 0 && (
               <div className="p-5 rounded-2xl bg-gradient-to-br from-[#FFFDF9] to-[#FAF4E8] border-2 border-[#C99A3B]/70 space-y-3">
@@ -2160,6 +2670,62 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     )}
                   </h2>
 
+                  {!isDigitalOnlyCart && addressAutoFilledSource && (
+                    <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#EEF6F2] border border-[#21463A]/20 text-xs text-[#21463A]">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span className="font-medium">{addressAutoFilledSource}</span>
+                    </div>
+                  )}
+
+                  {!isDigitalOnlyCart &&
+                    activeCustomerProfile?.savedAddresses &&
+                    activeCustomerProfile.savedAddresses.length > 1 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-[#5C534A]">
+                          Choisir une adresse enregistrée :
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {activeCustomerProfile.savedAddresses.map((addr) => {
+                            const isSelected =
+                              customer.addressLine1.trim() === (addr.addressLine1 || '').trim() &&
+                              customer.postalCode.trim() === (addr.postalCode || '').trim() &&
+                              customer.city.trim() === (addr.city || '').trim();
+                            return (
+                              <button
+                                key={addr.id}
+                                type="button"
+                                disabled={Boolean(activeCheckoutId)}
+                                onClick={() => {
+                                  setCustomer((p) => ({
+                                    ...p,
+                                    fullName: addr.fullName || p.fullName,
+                                    phone: addr.phone || p.phone,
+                                    addressLine1: addr.addressLine1 || '',
+                                    addressLine2: addr.addressLine2 || '',
+                                    postalCode: addr.postalCode || '',
+                                    city: addr.city || '',
+                                    countryCode: (COUNTRY_OPTIONS.some((c) => c.code === addr.countryCode)
+                                      ? addr.countryCode
+                                      : 'FR') as ShopCustomerAddress['countryCode'],
+                                  }));
+                                  setAddressAutoFilledSource(
+                                    `Adresse « ${addr.label || addr.city} » sélectionnée.`
+                                  );
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
+                                  isSelected
+                                    ? 'bg-[#21463A] text-white border-[#21463A]'
+                                    : 'bg-[#FAF7F2] text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
+                                }`}
+                              >
+                                {addr.label || addr.city} — {addr.postalCode} {addr.city}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-[#1E1B18]">Nom complet *</span>
@@ -2526,92 +3092,348 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     </h2>
                   </div>
 
-                {/* Security Guarantee Banner */}
-                <div className="p-3.5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-[#5C534A]">
-                  <div className="inline-flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#21463A] shrink-0" />
-                    <span><strong>Paiement 100% sécurisé</strong> · Chiffrement SSL 256-bit, authentification 3D Secure &amp; PCI-DSS.</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 font-bold text-[#1E1B18]">
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px]">CB</span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px]">VISA</span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px]">MC</span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px]">GPay</span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px]">ApplePay</span>
-                  </div>
-                </div>
-
                 {!activeCheckoutId && !activePayPalOrderId && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('sumup')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                        paymentMethod === 'sumup'
-                          ? 'bg-[#FFF9F6] border-[#C83E4D] ring-2 ring-[#C83E4D]/15'
-                          : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#E5DDD0]'
-                      }`}
-                    >
-                      <CreditCard className="w-5 h-5 text-[#C83E4D] shrink-0" />
-                      <div>
-                        <p className="text-xs font-bold text-[#1E1B18]">Carte bancaire</p>
-                        <p className="text-[11px] text-[#5C534A]">SumUp (CB, Visa, MC)</p>
-                      </div>
-                    </button>
+                  <div className="rounded-2xl border border-[#D6CEC2] overflow-hidden divide-y divide-[#E5DDD0] bg-white">
+                    {/* 1. CARTE BANCAIRE (SHOPIFY-STYLE ACCORDION WITH INLINE CARD FIELDS) */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethod('sumup');
+                          setCheckoutError(null);
+                        }}
+                        className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                          paymentMethod === 'sumup'
+                            ? 'bg-[#FFF9F6]'
+                            : 'bg-white hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentMethod === 'sumup' ? 'border-[#C83E4D]' : 'border-[#C4B9AA]'
+                            }`}
+                          >
+                            {paymentMethod === 'sumup' && (
+                              <span className="w-2 h-2 rounded-full bg-[#C83E4D]" />
+                            )}
+                          </span>
+                          <CreditCard className="w-4 h-4 text-[#C83E4D] shrink-0" />
+                          <div>
+                            <p className="text-sm font-bold text-[#1E1B18]">Carte bancaire</p>
+                            <p className="text-[11px] text-[#5C534A]">Paiement chiffré SSL · SumUp</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px] font-bold text-[#1E1B18]">
+                            CB
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px] font-bold text-[#1A1F71]">
+                            VISA
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-white border border-[#D6CEC2] text-[10px] font-bold text-[#EB001B]">
+                            MC
+                          </span>
+                        </div>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('paypal')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                        paymentMethod === 'paypal'
-                          ? 'bg-[#F0F6FD] border-[#0070BA] ring-2 ring-[#0070BA]/15'
-                          : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#E5DDD0]'
-                      }`}
-                    >
-                      <span className="px-2 py-1 rounded bg-[#0070BA] text-white text-[10px] font-black shrink-0">
-                        PayPal
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#1E1B18]">PayPal</p>
-                        <p className="text-[11px] text-[#5C534A]">Compte ou 4×</p>
-                      </div>
-                    </button>
+                      {/* Keep the SumUp card drawer mounted in the DOM (hidden when another payment method is selected) so switching CB -> PayPal -> CB stays instant and never breaks the iframe */}
+                      <div
+                        className={`bg-[#FAF7F2] border-t border-[#E5DDD0] p-4 sm:p-5 space-y-3 ${
+                          paymentMethod === 'sumup' ? 'block' : 'hidden'
+                        }`}
+                      >
+                          {!sumupStatus.checked ? (
+                            <div className="flex items-center gap-2 text-xs text-[#5C534A] py-2">
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C83E4D]" />
+                              <span>Connexion au terminal sécurisé SumUp…</span>
+                            </div>
+                          ) : sumupStatus.blocked || !sumupStatus.configured ? (
+                            <p className="text-xs text-[#C83E4D] font-semibold">
+                              Le module carte bancaire SumUp est momentanément indisponible.
+                            </p>
+                          ) : !sumupStatus.testMode || isOfficialSumupLive ? (
+                            /* Official PCI-DSS SumUp Card SDK v2 embedded right beneath "Carte bancaire" */
+                            <div className="space-y-2.5">
+                              {inlineSumupLoading && (
+                                <div className="flex items-center gap-2 text-xs text-[#5C534A] py-2">
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C83E4D]" />
+                                  <span>Chargement du formulaire carte sécurisé SumUp…</span>
+                                </div>
+                              )}
+                              {inlineSumupError && (
+                                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-950 space-y-2">
+                                  <p className="font-bold flex items-center gap-1.5 text-[#C83E4D]">
+                                    <AlertCircle className="w-4 h-4 shrink-0" />
+                                    <span>Formulaire SumUp production non initialisé</span>
+                                  </p>
+                                  <p className="leading-relaxed">{inlineSumupError}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setInlineSumupRetryNonce((n) => n + 1)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-100 border border-rose-300 text-[#C83E4D] font-bold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    <RefreshCw className="w-3 h-3" />
+                                    <span>Réessayer</span>
+                                  </button>
+                                </div>
+                              )}
+                              <div
+                                id="sumup-card-inline"
+                                className={`min-h-[180px] bg-white border border-[#D6CEC2] rounded-xl p-3 ${
+                                  inlineSumupError ? 'hidden' : 'block'
+                                }`}
+                              />
+                              {!inlineSumupError && (
+                                <div className="space-y-2">
+                                  <p className="text-[11px] text-[#5C534A] flex items-center gap-1.5">
+                                    <Lock className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                                    <span>
+                                      Saisis tes numéros de carte ci-dessus, coche les CGV puis clique sur « Confirmer et payer ».
+                                    </span>
+                                  </p>
+                                  <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[#EEF6F2] border border-[#21463A]/20 text-[11px] text-[#21463A] leading-relaxed">
+                                    <ShieldCheck className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
+                                    <span>
+                                      <strong>Paiement ultra-sécurisé (Sécurité +++) :</strong> tes coordonnées bancaires sont chiffrées de bout en bout, ne sont <strong>jamais enregistrées ni stockées sur notre site</strong>, et <strong>seul SumUp</strong> (établissement de paiement certifié PCI-DSS &amp; 3D Secure) y a accès.
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            /* Sandbox Simulator Shopify-style inline card entry (ONLY when testMode is explicitly enabled in BV) */
+                            <div className="space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-[#5C534A] flex items-center gap-1.5">
+                                  <Lock className="w-3.5 h-3.5 text-[#21463A]" />
+                                  <span>Saisis tes informations de carte bancaire</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTestCardNumber('4242 4242 4242 4242');
+                                    setTestCardExpiry('12 / 29');
+                                    setTestCardCvc('123');
+                                    if (!testCardHolder) {
+                                      setTestCardHolder(customer.fullName || 'Client Test');
+                                    }
+                                    setCheckoutError(null);
+                                  }}
+                                  className="text-[11px] font-bold text-[#21463A] bg-white hover:bg-[#EEF6F2] border border-[#21463A]/30 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+                                >
+                                  Remplir carte test
+                                </button>
+                              </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('googlepay')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                        paymentMethod === 'googlepay'
-                          ? 'bg-[#E8F0FE] border-[#1A73E8] ring-2 ring-[#1A73E8]/15'
-                          : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#E5DDD0]'
-                      }`}
-                    >
-                      <span className="w-6 h-6 rounded bg-black text-white text-xs font-bold flex items-center justify-center shrink-0">
-                        G
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#1E1B18]">Google Pay</p>
-                        <p className="text-[11px] text-[#5C534A]">En 1 clic</p>
-                      </div>
-                    </button>
+                              <div className="space-y-2.5">
+                                <div className="relative">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    value={testCardNumber}
+                                    onChange={(e) => {
+                                      const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
+                                      const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                                      setTestCardNumber(formatted);
+                                    }}
+                                    placeholder="Numéro de carte"
+                                    aria-label="Numéro de carte"
+                                    className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm font-postal-mono tracking-wider focus:outline-none select-text"
+                                  />
+                                  <Lock className="w-4 h-4 text-[#8E8478] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('applepay')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                        paymentMethod === 'applepay'
-                          ? 'bg-[#F2F2F7] border-[#000000] ring-2 ring-[#000000]/15'
-                          : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#E5DDD0]'
-                      }`}
-                    >
-                      <span className="w-6 h-6 rounded bg-black text-white text-xs font-bold flex items-center justify-center shrink-0">
-                        
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#1E1B18]">Apple Pay</p>
-                        <p className="text-[11px] text-[#5C534A]">Sécurisé iOS</p>
-                      </div>
-                    </button>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    value={testCardExpiry}
+                                    onChange={(e) => {
+                                      const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                      const formatted =
+                                        digits.length > 2
+                                          ? `${digits.slice(0, 2)} / ${digits.slice(2)}`
+                                          : digits;
+                                      setTestCardExpiry(formatted);
+                                    }}
+                                    placeholder="Date d’expiration (MM / AA)"
+                                    aria-label="Date d'expiration"
+                                    className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm font-postal-mono focus:outline-none select-text"
+                                  />
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    value={testCardCvc}
+                                    onChange={(e) =>
+                                      setTestCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))
+                                    }
+                                    placeholder="Code de sécurité (CVV)"
+                                    aria-label="Code de sécurité"
+                                    className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm font-postal-mono focus:outline-none select-text"
+                                  />
+                                </div>
+
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={testCardHolder}
+                                  onChange={(e) => setTestCardHolder(e.target.value)}
+                                  placeholder="Nom sur la carte"
+                                  aria-label="Nom sur la carte"
+                                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text"
+                                />
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-amber-900">
+                                <span>Mode test isolé (aucun débit réel) — résultat simulé :</span>
+                                <div className="flex items-center gap-1.5">
+                                  {(
+                                    [
+                                      { id: 'PAID', label: 'Accepté' },
+                                      { id: 'FAILED', label: 'Refusé' },
+                                      { id: 'CANCELLED', label: 'Annulé' },
+                                    ] as const
+                                  ).map((opt) => (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      onClick={() => setTestCardOutcome(opt.id)}
+                                      className={`px-2 py-0.5 rounded-md font-bold border cursor-pointer transition-colors ${
+                                        testCardOutcome === opt.id
+                                          ? 'bg-[#21463A] text-white border-[#21463A]'
+                                          : 'bg-white text-[#5C534A] border-[#D6CEC2] hover:border-[#21463A]'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                    </div>
+
+                    {/* 2. PAYPAL */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethod('paypal');
+                          setCheckoutError(null);
+                        }}
+                        className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                          paymentMethod === 'paypal'
+                            ? 'bg-[#F0F6FD]'
+                            : 'bg-white hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentMethod === 'paypal' ? 'border-[#0070BA]' : 'border-[#C4B9AA]'
+                            }`}
+                          >
+                            {paymentMethod === 'paypal' && (
+                              <span className="w-2 h-2 rounded-full bg-[#0070BA]" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-[#1E1B18]">PayPal</p>
+                            <p className="text-[11px] text-[#5C534A]">Compte PayPal ou paiement en 4×</p>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded bg-[#0070BA] text-white text-[10px] font-black shrink-0">
+                          PayPal
+                        </span>
+                      </button>
+
+                      {paymentMethod === 'paypal' && (
+                        <div className="bg-[#F8FBFF] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A]">
+                          Après avoir cliqué sur « Payer avec PayPal », la fenêtre sécurisée PayPal s’ouvrira pour finaliser ta commande.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3. GOOGLE PAY */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('googlepay')}
+                        className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                          paymentMethod === 'googlepay'
+                            ? 'bg-[#E8F0FE]/60'
+                            : 'bg-white hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentMethod === 'googlepay' ? 'border-[#1A73E8]' : 'border-[#C4B9AA]'
+                            }`}
+                          >
+                            {paymentMethod === 'googlepay' && (
+                              <span className="w-2 h-2 rounded-full bg-[#1A73E8]" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-[#1E1B18]">Google Pay</p>
+                            <p className="text-[11px] text-[#5C534A]">Règlement rapide en 1 clic</p>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-black text-white text-[11px] font-bold shrink-0">
+                          G Pay
+                        </span>
+                      </button>
+
+                      {paymentMethod === 'googlepay' && (
+                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A]">
+                          Règle ta commande en un clic via ton portefeuille Google Pay dès que tu cliques sur « Confirmer et payer ».
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 4. APPLE PAY */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('applepay')}
+                        className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                          paymentMethod === 'applepay'
+                            ? 'bg-[#F2F2F7]'
+                            : 'bg-white hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentMethod === 'applepay' ? 'border-black' : 'border-[#C4B9AA]'
+                            }`}
+                          >
+                            {paymentMethod === 'applepay' && (
+                              <span className="w-2 h-2 rounded-full bg-black" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-[#1E1B18]">Apple Pay</p>
+                            <p className="text-[11px] text-[#5C534A]">Paiement sécurisé Apple / iOS</p>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-black text-white text-[11px] font-bold shrink-0">
+                           Pay
+                        </span>
+                      </button>
+
+                      {paymentMethod === 'applepay' && (
+                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A]">
+                          Règle ta commande instantanément avec Face ID / Touch ID via Apple Pay dès que tu cliques sur « Confirmer et payer ».
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -2991,6 +3813,249 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
               {isNoel && <Gift className="w-5 h-5 text-[#C83E4D] shrink-0" />}
               <span>Récapitulatif de la commande</span>
             </h2>
+
+          {(() => {
+            const loyaltyConfig = settings.loyaltySettings || DEFAULT_SHOP_SETTINGS.loyaltySettings!;
+            if (loyaltyConfig.enabled === false) return null;
+
+            const checkoutEmail = (customer.email || prefillEmail || '').trim().toLowerCase();
+            if (!checkoutEmail) return null;
+
+            const pointsPerEur = Math.max(1, Number(loyaltyConfig.pointsPerEur) || 10);
+            const estimatedEarnedPoints = calculateOrderEarnedPoints(subtotalAfterDiscount, loyaltyConfig);
+            const loyaltyAcc = getOrCreateLoyaltyAccount(
+              checkoutEmail,
+              customer.fullName,
+              loyaltyConfig.welcomeBonusPoints
+            );
+            const availablePoints = loyaltyAcc.points || 0;
+
+            // Include ALL active rewards from BV (both discounts AND gifts), sorted by pointsCost
+            const activeRewards = [...(loyaltyConfig.rewardsCatalog || [])]
+              .filter((r) => r.active && Number(r.pointsCost) > 0)
+              .sort((a, b) => a.pointsCost - b.pointsCost);
+
+            const unlockedRewards = activeRewards.filter((r) => availablePoints >= r.pointsCost);
+            const lockedRewards = activeRewards.filter((r) => availablePoints < r.pointsCost);
+            const minPointsCost =
+              activeRewards.length > 0 ? Math.min(...activeRewards.map((r) => r.pointsCost)) : 0;
+
+            // When >2 rewards are unlocked, show a dropdown with ALL possible gains; otherwise show the 2 closest tiers
+            const useDropdown = unlockedRewards.length > 2;
+            const twoClosestRewards = activeRewards.slice(0, 2);
+
+            const isDiscountReward = (rew: (typeof activeRewards)[number]) =>
+              (typeof rew.discountCents === 'number' && rew.discountCents > 0) ||
+              rew.rewardType === 'discount_5' ||
+              rew.rewardType === 'discount_10';
+
+            const getRewardDiscountCents = (rew: (typeof activeRewards)[number]) =>
+              typeof rew.discountCents === 'number' && rew.discountCents > 0
+                ? rew.discountCents
+                : rew.rewardType === 'discount_10'
+                ? 1000
+                : rew.rewardType === 'discount_5'
+                ? 500
+                : 0;
+
+            const getRewardShortLabel = (rew: (typeof activeRewards)[number]) => {
+              if (isDiscountReward(rew)) {
+                const cents = getRewardDiscountCents(rew);
+                return `-${formatPriceCents(cents, currency)}`;
+              }
+              return `🎁 ${rew.title}`;
+            };
+
+            const handleRedeemCheckoutReward = async (rew: (typeof activeRewards)[number]) => {
+              if (activeCheckoutId) return;
+              const isDiscount = isDiscountReward(rew);
+              const discCents = isDiscount ? getRewardDiscountCents(rew) : undefined;
+              const res = redeemReward(
+                checkoutEmail,
+                rew.rewardType,
+                rew.pointsCost,
+                rew.title,
+                discCents
+              );
+              if (!res.success) {
+                setCheckoutLoyaltyFeedback(res.error || 'Solde insuffisant.');
+                return;
+              }
+
+              if (isDiscount && discCents && discCents > 0) {
+                const discountEurLabel = formatPriceCents(discCents, currency);
+                const code = `FID${Math.round(discCents / 100)}-${Math.random()
+                  .toString(36)
+                  .substring(2, 8)
+                  .toUpperCase()}`;
+                const newPromo: ShopPromoCode = {
+                  id: `promo_${Date.now()}`,
+                  code,
+                  discountType: 'fixed',
+                  value: discCents,
+                  active: true,
+                  usedCount: 0,
+                  maxUses: 1,
+                  assignedCustomerEmail: checkoutEmail,
+                  createdAt: Date.now(),
+                };
+                const nextSettings = {
+                  ...settings,
+                  promoCodes: [...(settings.promoCodes || []), newPromo],
+                  updatedAt: Date.now(),
+                };
+                if (onSaveSettings) {
+                  await onSaveSettings(nextSettings);
+                }
+                setPromoInput(code);
+                setAppliedPromoCode(code);
+                const msg = `Félicitations ! ${rew.pointsCost} pts convertis en -${discountEurLabel} (Code ${code} appliqué).`;
+                setPromoFeedback(msg);
+                setCheckoutLoyaltyFeedback(msg);
+              } else {
+                const giftCode =
+                  res.reward?.code ||
+                  `KAW-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+                setRedeemedCheckoutGifts((prev) => [
+                  ...prev,
+                  {
+                    id: `${rew.id}_${Date.now()}`,
+                    title: rew.title,
+                    code: giftCode,
+                    pointsCost: rew.pointsCost,
+                  },
+                ]);
+                setCheckoutLoyaltyFeedback(
+                  `Félicitations ! ${rew.pointsCost} pts échangés contre « ${rew.title} » (ajouté automatiquement à ta commande).`
+                );
+              }
+              setSelectedLoyaltyRewardId('');
+              setForceRenderKey((k) => k + 1);
+            };
+
+            const effectiveDropdownId =
+              selectedLoyaltyRewardId && unlockedRewards.some((r) => r.id === selectedLoyaltyRewardId)
+                ? selectedLoyaltyRewardId
+                : unlockedRewards[0]?.id || '';
+            const selectedDropdownReward =
+              unlockedRewards.find((r) => r.id === effectiveDropdownId) || null;
+
+            return (
+              <div key={forceRenderKey} className="p-3.5 rounded-2xl bg-gradient-to-br from-[#FFF9F5] via-white to-[#FDF4F5] border border-[#DFB342]/70 space-y-2.5 text-xs mb-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#1E1B18] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Mes points fidélité</span>
+                  </span>
+                  <span className="font-editorial text-base font-bold text-[#C83E4D] tabular-nums">
+                    {availablePoints} pts
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#21463A] font-medium">
+                  Cette commande te rapportera <strong className="text-[#C83E4D]">+{estimatedEarnedPoints} pts</strong> ({pointsPerEur} pts / € hors frais de port).
+                </p>
+
+                {redeemedCheckoutGifts.length > 0 && (
+                  <div className="space-y-1">
+                    {redeemedCheckoutGifts.map((g) => (
+                      <div
+                        key={g.id}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#EEF6F2] border border-[#21463A]/20 text-[11px] font-semibold text-[#21463A]"
+                      >
+                        <Gift className="w-3.5 h-3.5 shrink-0 text-[#C83E4D]" />
+                        <span>Cadeau ajouté à ta commande : {g.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeRewards.length > 0 && (
+                  <>
+                    <p className="text-[11px] text-[#5C534A] leading-relaxed">
+                      {useDropdown
+                        ? `Tu as débloqué ${unlockedRewards.length} récompenses ! Choisis ton gain (réduction ou cadeau) :`
+                        : `Échange tes points contre une réduction ou un cadeau (dès ${minPointsCost} pts) :`}
+                    </p>
+
+                    {useDropdown ? (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <select
+                          disabled={Boolean(activeCheckoutId)}
+                          value={effectiveDropdownId}
+                          onChange={(e) => setSelectedLoyaltyRewardId(e.target.value)}
+                          aria-label="Choisir une récompense fidélité"
+                          className="flex-1 px-3 py-2 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-lg text-xs font-semibold text-[#1E1B18] focus:outline-none cursor-pointer disabled:opacity-60"
+                        >
+                          <optgroup label={`Disponibles maintenant (${unlockedRewards.length})`}>
+                            {unlockedRewards.map((rew) => (
+                              <option key={rew.id} value={rew.id}>
+                                {getRewardShortLabel(rew)} — {rew.pointsCost} pts
+                              </option>
+                            ))}
+                          </optgroup>
+                          {lockedRewards.length > 0 && (
+                            <optgroup label="Prochains paliers">
+                              {lockedRewards.map((rew) => (
+                                <option key={rew.id} value={rew.id} disabled>
+                                  {getRewardShortLabel(rew)} — {rew.pointsCost} pts (Manque {rew.pointsCost - availablePoints} pts)
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!selectedDropdownReward || Boolean(activeCheckoutId)}
+                          onClick={() => {
+                            if (selectedDropdownReward) {
+                              void handleRedeemCheckoutReward(selectedDropdownReward);
+                            }
+                          }}
+                          className="px-3.5 py-2 bg-[#21463A] hover:bg-[#1A382E] disabled:bg-stone-300 disabled:text-stone-600 text-white font-bold rounded-lg cursor-pointer transition-colors text-[11px] shrink-0"
+                        >
+                          Échanger
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {twoClosestRewards.map((rew, idx) => {
+                          const canRedeem = availablePoints >= rew.pointsCost && !activeCheckoutId;
+                          return (
+                            <button
+                              key={rew.id}
+                              type="button"
+                              disabled={!canRedeem}
+                              onClick={() => void handleRedeemCheckoutReward(rew)}
+                              className={`py-2 px-2.5 text-white font-bold rounded-lg cursor-pointer transition-colors text-center text-[11px] disabled:bg-stone-300 disabled:text-stone-600 disabled:cursor-not-allowed ${
+                                idx % 2 === 0
+                                  ? 'bg-[#21463A] hover:bg-[#1A382E]'
+                                  : 'bg-[#C83E4D] hover:bg-[#A9313F]'
+                              }`}
+                            >
+                              <span className="block leading-snug">
+                                {getRewardShortLabel(rew)} ({rew.pointsCost} pts)
+                              </span>
+                              {availablePoints < rew.pointsCost && (
+                                <span className="block text-[10px] font-medium opacity-90 mt-0.5">
+                                  Manque {rew.pointsCost - availablePoints} pts
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {checkoutLoyaltyFeedback && (
+                  <p className="text-[11px] font-semibold text-[#21463A] leading-snug">
+                    {checkoutLoyaltyFeedback}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           <form onSubmit={handleApplyPromo} className="space-y-2">
             <label className="block text-xs font-semibold text-[#5C534A]">Code promo boutique</label>

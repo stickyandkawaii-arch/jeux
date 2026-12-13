@@ -389,8 +389,9 @@ service cloud.firestore {
           'vitrineEyebrow', 'vitrineTitle', 'vitrineSubtitle', 'showGarland',
           'enablePriceTagSwing', 'products', 'shopAllLabel', 'shopAllUrl',
           'noveltiesEyebrow', 'noveltiesTitle', 'noveltiesSubtitle',
-          'noveltiesColumns', 'noveltiesCtaLabel', 'noveltiesCtaUrl', 'noveltiesProducts',
+          'noveltiesColumns', 'noveltiesMaxItems', 'noveltiesCtaLabel', 'noveltiesCtaUrl', 'noveltiesProducts',
           'adventBlockBadge', 'adventBlockTitle', 'adventBlockCtaLabel', 'adventDoorSequence',
+          'giftFinderByTheme',
           'pillarsTitle', 'pillars', 'spacesTitle', 'spacesSubtitle', 'universeCards',
           'customBlocks', 'sectionsOrder', 'hiddenSections', 'sectionSchedules', 'updatedAt'
         ]) &&
@@ -420,6 +421,7 @@ service cloud.firestore {
         (!('noveltiesTitle' in data) || (data.noveltiesTitle is string && data.noveltiesTitle.size() <= 240)) &&
         (!('noveltiesSubtitle' in data) || (data.noveltiesSubtitle is string && data.noveltiesSubtitle.size() <= 600)) &&
         (!('noveltiesColumns' in data) || (data.noveltiesColumns is number && data.noveltiesColumns >= 2 && data.noveltiesColumns <= 4)) &&
+        (!('noveltiesMaxItems' in data) || (data.noveltiesMaxItems is number && data.noveltiesMaxItems >= 1 && data.noveltiesMaxItems <= 24)) &&
         (!('noveltiesCtaLabel' in data) || (data.noveltiesCtaLabel is string && data.noveltiesCtaLabel.size() <= 160)) &&
         (!('noveltiesCtaUrl' in data) || (data.noveltiesCtaUrl is string && data.noveltiesCtaUrl.size() <= 600)) &&
         (!('noveltiesProducts' in data) || (data.noveltiesProducts is list && data.noveltiesProducts.size() <= 12)) &&
@@ -427,6 +429,7 @@ service cloud.firestore {
         (!('adventBlockTitle' in data) || (data.adventBlockTitle is string && data.adventBlockTitle.size() <= 300)) &&
         (!('adventBlockCtaLabel' in data) || (data.adventBlockCtaLabel is string && data.adventBlockCtaLabel.size() <= 160)) &&
         (!('adventDoorSequence' in data) || data.adventDoorSequence in ['sequential', 'scrambled']) &&
+        (!('giftFinderByTheme' in data) || data.giftFinderByTheme is map) &&
         (!('pillarsTitle' in data) || (data.pillarsTitle is string && data.pillarsTitle.size() <= 240)) &&
         (!('pillars' in data) || (data.pillars is list && data.pillars.size() <= 6)) &&
         (!('spacesTitle' in data) || (data.spacesTitle is string && data.spacesTitle.size() <= 240)) &&
@@ -538,7 +541,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'slug', 'sku', 'name', 'collectionName', 'subCategory', 'shortDescription', 'description',
-          'category', 'isNew', 'newUntil', 'newUntilAt', 'featured', 'status', 'priceCents',
+          'category', 'isNew', 'newUntil', 'newUntilAt', 'featured', 'status', 'scheduledPublishAt', 'priceCents',
           'compareAtPriceCents', 'promotion', 'promoMode', 'promoPercent', 'promoPriceCents',
           'promoStartsAt', 'promoEndsAt', 'promoActive', 'priceHistory', 'tagColor', 'badgeLabel',
           'imageUrl', 'imageAlt', 'mainImageAlt', 'galleryUrls', 'galleryAlts', 'galleryItems',
@@ -550,7 +553,8 @@ service cloud.firestore {
         data.name is string && data.name.size() > 0 && data.name.size() <= 240 &&
         data.description is string && data.description.size() <= 24000 &&
         data.category in ['collections_actuelles', 'anciennes_collections', 'hors_collections'] &&
-        data.status in ['active', 'draft', 'archived'] &&
+        data.status in ['active', 'draft', 'archived', 'scheduled'] &&
+        (!('scheduledPublishAt' in data) || data.scheduledPublishAt is number) &&
         data.priceCents is number && data.priceCents >= 0 && data.priceCents <= 10000000 &&
         data.imageUrl is string && data.imageUrl.size() <= 800000 &&
         data.stock is number && data.stock >= 0 && data.stock <= 1000000 &&
@@ -612,7 +616,7 @@ service cloud.firestore {
           'storeName', 'currency', 'siteTheme', 'lowStockDefaultThreshold',
           'freeShippingGlobalThresholdCents', 'orderConfirmationNote',
           'sumupStatementDescriptor', 'sumupTestMode', 'paypalEnabled', 'paypalMode',
-          'shippingRules', 'packagingWeightGrams', 'mailClubFormula1WeightGrams',
+          'shippingRules', 'packagingWeightGrams', 'formatWeights', 'mailClubFormula1WeightGrams',
           'mailClubFormula2WeightGrams', 'mailClubMonthlyWeights',
           'mailClubThreeMonthsShippingMultiplier', 'promoCodes', 'flashSales',
           'customCategories', 'customSubCategories', 'subCategoriesMigratedToCollectionsAt',
@@ -627,6 +631,7 @@ service cloud.firestore {
         data.shippingRules is list && data.shippingRules.size() <= 30 &&
         data.promoCodes is list && data.promoCodes.size() <= 100 &&
         (!('packagingWeightGrams' in data) || (data.packagingWeightGrams is number && data.packagingWeightGrams >= 0 && data.packagingWeightGrams <= 100000)) &&
+        (!('formatWeights' in data) || data.formatWeights is map) &&
         (!('mailClubFormula1WeightGrams' in data) || (data.mailClubFormula1WeightGrams is number && data.mailClubFormula1WeightGrams >= 0 && data.mailClubFormula1WeightGrams <= 100000)) &&
         (!('mailClubFormula2WeightGrams' in data) || (data.mailClubFormula2WeightGrams is number && data.mailClubFormula2WeightGrams >= 0 && data.mailClubFormula2WeightGrams <= 100000)) &&
         (!('mailClubMonthlyWeights' in data) || data.mailClubMonthlyWeights is map) &&
@@ -675,14 +680,16 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'orderNumber', 'items', 'subtotalCents', 'discountCents',
           'promoCode', 'shippingRuleId', 'shippingLabel', 'shippingCents',
-          'totalCents', 'currency', 'customer', 'paymentProvider',
+          'totalCents', 'currency', 'customer', 'customerUid', 'isGuest', 'paymentProvider',
           'sumupCheckoutId', 'sumupCheckoutReference', 'sumupTransactionId',
           'sumupTransactionCode', 'paypalOrderId', 'paypalCaptureId', 'paypalPayerEmail',
           'invoiceNumber', 'paymentStatus', 'fulfillmentStatus',
-          'shippingCarrier', 'trackingNumber', 'trackingUrl', 'shippedAt',
+          'shippingCarrier', 'trackingNumber', 'trackingUrl', 'trackingAnomaly',
+          'trackingAnomalyNote', 'trackingLastCheckedAt', 'trackingLastStatusText', 'shippedAt',
           'shippingEmailSentAt', 'deliveredAt', 'deliveryDate', 'adminNotes',
           'isTestOrder', 'testModeType', 'cgvAcceptedAt', 'cgvVersion',
-          'cancellationRequestedAt', 'refundStatus', 'refundedCents', 'refunds',
+          'cancellationRequestedAt', 'cancellationReason', 'cancellationMessage', 'cancelledAt',
+          'refundStatus', 'refundedCents', 'refunds',
           'giftCards', 'createdAt', 'updatedAt', 'paidAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
@@ -697,6 +704,8 @@ service cloud.firestore {
         data.currency is string && data.currency.size() == 3 &&
         data.customer is map &&
         data.customer.keys().hasAll(['fullName', 'email', 'addressLine1', 'postalCode', 'city', 'countryCode']) &&
+        (!('customerUid' in data) || (data.customerUid is string && data.customerUid.size() <= 128)) &&
+        (!('isGuest' in data) || data.isGuest is bool) &&
         data.paymentProvider in ['sumup', 'paypal'] &&
         data.paymentStatus in ['PENDING', 'PAID', 'FAILED'] &&
         data.fulfillmentStatus in [
@@ -719,6 +728,10 @@ service cloud.firestore {
         (!('shippingCarrier' in data) || (data.shippingCarrier is string && data.shippingCarrier.size() <= 120)) &&
         (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 160)) &&
         (!('trackingUrl' in data) || (data.trackingUrl is string && data.trackingUrl.size() <= 500)) &&
+        (!('trackingAnomaly' in data) || data.trackingAnomaly is bool) &&
+        (!('trackingAnomalyNote' in data) || (data.trackingAnomalyNote is string && data.trackingAnomalyNote.size() <= 500)) &&
+        (!('trackingLastCheckedAt' in data) || data.trackingLastCheckedAt is number) &&
+        (!('trackingLastStatusText' in data) || (data.trackingLastStatusText is string && data.trackingLastStatusText.size() <= 300)) &&
         (!('shippedAt' in data) || data.shippedAt is number) &&
         (!('shippingEmailSentAt' in data) || data.shippingEmailSentAt is number) &&
         (!('deliveredAt' in data) || data.deliveredAt is number) &&
@@ -729,6 +742,9 @@ service cloud.firestore {
         (!('cgvAcceptedAt' in data) || data.cgvAcceptedAt is number) &&
         (!('cgvVersion' in data) || data.cgvVersion is number) &&
         (!('cancellationRequestedAt' in data) || data.cancellationRequestedAt is number) &&
+        (!('cancellationReason' in data) || (data.cancellationReason is string && data.cancellationReason.size() <= 300)) &&
+        (!('cancellationMessage' in data) || (data.cancellationMessage is string && data.cancellationMessage.size() <= 2000)) &&
+        (!('cancelledAt' in data) || data.cancelledAt is number) &&
         (!('refundStatus' in data) || data.refundStatus in ['none', 'partial', 'full']) &&
         (!('refundedCents' in data) || (data.refundedCents is number && data.refundedCents >= 0)) &&
         (!('refunds' in data) || (data.refunds is list && data.refunds.size() <= 20)) &&
@@ -840,7 +856,7 @@ service cloud.firestore {
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
         data.status in ['subscribed', 'unsubscribed'] &&
-        data.source in ['footer', 'signup', 'newsletter_page', 'admin'] &&
+        data.source in ['footer', 'signup', 'newsletter_page', 'checkout', 'admin'] &&
         data.consentText is string && data.consentText.size() > 0 && data.consentText.size() <= 600 &&
         data.consentedAt is number &&
         data.updatedAt is number &&
@@ -1164,6 +1180,234 @@ service cloud.firestore {
         alertId.size() <= 128 &&
         alertId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidShopFlashSaleAlert(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // E-Commerce Loyalty Accounts & Points (PII protected: admin or authenticated owner)
+    function isValidShopLoyalty(data) {
+      return data.keys().hasAll([
+          'id', 'email', 'points', 'totalPointsEarned', 'tier', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'email', 'customerName', 'points', 'totalPointsEarned',
+          'tier', 'activeRewards', 'history', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 160)) &&
+        data.points is number && data.points >= 0 && data.points <= 10000000 &&
+        data.totalPointsEarned is number && data.totalPointsEarned >= 0 && data.totalPointsEarned <= 10000000 &&
+        data.tier in ['Curieux', 'Explorateur', 'Émérite'] &&
+        (!('activeRewards' in data) || (data.activeRewards is list && data.activeRewards.size() <= 100)) &&
+        (!('history' in data) || (data.history is list && data.history.size() <= 300)) &&
+        data.createdAt is number &&
+        data.updatedAt is number;
+    }
+
+    match /shop_loyalty/{loyaltyId} {
+      allow read: if isAdmin() ||
+        (request.auth != null && resource.data.email == request.auth.token.email);
+      allow create: if loyaltyId is string &&
+        loyaltyId.size() > 0 &&
+        loyaltyId.size() <= 128 &&
+        loyaltyId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopLoyalty(request.resource.data) && (
+          isAdmin() ||
+          (request.auth != null && request.resource.data.email == request.auth.token.email)
+        );
+      allow update: if loyaltyId is string &&
+        loyaltyId.size() > 0 &&
+        loyaltyId.size() <= 128 &&
+        loyaltyId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopLoyalty(request.resource.data) && (
+          isAdmin() ||
+          (request.auth != null &&
+           resource.data.email == request.auth.token.email &&
+           request.resource.data.email == resource.data.email &&
+           request.resource.data.createdAt == resource.data.createdAt)
+        );
+      allow delete: if isAdmin();
+    }
+
+    // E-Commerce Product Reviews (public read on published reviews; admin full CRUD; validated create)
+    function isValidShopReview(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'customerEmail', 'customerName', 'rating',
+          'comment', 'status', 'isVerifiedBuyer', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'productId', 'productName', 'orderId', 'orderNumber',
+          'customerEmail', 'customerName', 'rating', 'title', 'comment',
+          'status', 'isVerifiedBuyer', 'replyFromAdmin', 'replyAt',
+          'scheduledFor', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.productId is string && data.productId.size() > 0 && data.productId.size() <= 128 &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200 &&
+        data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 120 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() > 0 && data.comment.size() <= 4000 &&
+        data.status in ['published', 'pending', 'rejected'] &&
+        data.isVerifiedBuyer is bool &&
+        data.createdAt is number &&
+        data.updatedAt is number &&
+        (!('productName' in data) || (data.productName is string && data.productName.size() <= 240)) &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 80)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        (!('replyFromAdmin' in data) || (data.replyFromAdmin is string && data.replyFromAdmin.size() <= 2000)) &&
+        (!('replyAt' in data) || data.replyAt is number) &&
+        (!('scheduledFor' in data) || data.scheduledFor is number);
+    }
+
+    match /shop_reviews/{reviewId} {
+      allow read: if resource.data.status == 'published' ||
+        isAdmin() ||
+        (request.auth != null && resource.data.customerEmail == request.auth.token.email);
+      allow create: if reviewId is string &&
+        reviewId.size() > 0 &&
+        reviewId.size() <= 128 &&
+        reviewId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopReview(request.resource.data) && (
+          isAdmin() ||
+          (request.resource.data.status in ['pending', 'published'] && !('replyFromAdmin' in request.resource.data))
+        );
+      allow update: if isAdmin() &&
+        reviewId is string &&
+        reviewId.size() <= 128 &&
+        reviewId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopReview(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // E-Commerce Abandoned Carts (PII protected on read)
+    function isValidShopCart(data) {
+      return data.keys().hasAll([
+          'id', 'items', 'subtotalCents', 'currency', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'customerEmail', 'customerName', 'customerFirstName', 'customerLastName',
+          'items', 'subtotalCents', 'currency', 'createdAt', 'updatedAt', 'recovered'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.items is list && data.items.size() <= 80 &&
+        data.subtotalCents is number && data.subtotalCents >= 0 &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.createdAt is number &&
+        data.updatedAt is number &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 200)) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 160)) &&
+        (!('customerFirstName' in data) || (data.customerFirstName is string && data.customerFirstName.size() <= 120)) &&
+        (!('customerLastName' in data) || (data.customerLastName is string && data.customerLastName.size() <= 120)) &&
+        (!('recovered' in data) || data.recovered is bool);
+    }
+
+    match /shop_carts/{cartId} {
+      allow read: if isAdmin() ||
+        (request.auth != null && 'customerEmail' in resource.data && resource.data.customerEmail == request.auth.token.email);
+      allow create, update: if cartId is string &&
+        cartId.size() > 0 &&
+        cartId.size() <= 128 &&
+        cartId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopCart(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // E-Commerce Reminder Email Logs (Admin only)
+    function isValidShopReminder(data) {
+      return data.keys().hasAll(['id', 'customerEmail', 'templateKey', 'sentAt']) &&
+        data.keys().hasOnly([
+          'id', 'cartId', 'orderNumber', 'customerName', 'customerEmail',
+          'templateKey', 'status', 'sentAt', 'metadata'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200 &&
+        data.templateKey is string && data.templateKey.size() > 0 && data.templateKey.size() <= 120 &&
+        data.sentAt is number &&
+        (!('cartId' in data) || (data.cartId is string && data.cartId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 80)) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 160)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 80)) &&
+        (!('metadata' in data) || data.metadata is map);
+    }
+
+    match /shop_reminders/{reminderId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() &&
+        reminderId is string &&
+        reminderId.size() > 0 &&
+        reminderId.size() <= 128 &&
+        reminderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopReminder(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // E-Commerce Daily Analytics Aggregates (Admin read; validated create/update)
+    function isValidShopAnalyticsDaily(data) {
+      return data.keys().hasAll(['id', 'date', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'date', 'sessions', 'uniqueVisitors', 'newVisitors', 'returningVisitors',
+          'pageViews', 'engagedSessions', 'bounces', 'totalDurationSeconds',
+          'sourceCounts', 'deviceCounts', 'osCounts', 'browserCounts',
+          'entryPages', 'exitPages', 'pageCounts', 'categoryViews',
+          'productViews', 'productClicks', 'productAddToCarts',
+          'searchTerms', 'zeroResultSearchTerms', 'funnel', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.date is string && data.date.size() > 0 && data.date.size() <= 32 &&
+        data.updatedAt is number;
+    }
+
+    match /shop_analytics_daily/{docId} {
+      allow read: if isAdmin();
+      allow create, update: if docId is string &&
+        docId.size() > 0 &&
+        docId.size() <= 64 &&
+        docId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopAnalyticsDaily(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Blog Sync & Cloud Backups (blog_sync public read for published blog; admin-only writes & backups)
+    function isValidBlogBackup(data) {
+      return data.keys().hasAll([
+          'id', 'createdAt', 'timestamp', 'articlesCount', 'categoriesCount',
+          'commentsCount', 'subscribersCount', 'data'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'createdAt', 'timestamp', 'articlesCount', 'categoriesCount',
+          'commentsCount', 'subscribersCount', 'note', 'data', 'serverUpdatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+        data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64 &&
+        data.articlesCount is number && data.articlesCount >= 0 &&
+        data.categoriesCount is number && data.categoriesCount >= 0 &&
+        data.commentsCount is number && data.commentsCount >= 0 &&
+        data.subscribersCount is number && data.subscribersCount >= 0 &&
+        data.data is map &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    match /blog_sync/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        docId is string &&
+        docId.size() > 0 &&
+        docId.size() <= 64 &&
+        docId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidBlogBackup(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /blog_backups/{backupId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() &&
+        backupId is string &&
+        backupId.size() > 0 &&
+        backupId.size() <= 128 &&
+        backupId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidBlogBackup(request.resource.data);
       allow delete: if isAdmin();
     }
   }

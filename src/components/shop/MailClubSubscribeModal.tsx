@@ -67,10 +67,11 @@ declare global {
         checkoutId: string;
         locale?: string;
         showFooter?: boolean;
+        showSubmitButton?: boolean;
         amount?: string;
         currency?: string;
         onResponse?: (type: string, body?: any) => void;
-      }) => { unmount?: () => void };
+      }) => { unmount?: () => void; submit?: () => void };
     };
     paypal?: {
       Buttons: (config: any) => { render: (selector: string | HTMLElement) => Promise<void>; close?: () => void };

@@ -1639,9 +1639,36 @@ export const CustomerAccountView: React.FC<
   const [profileName, setProfileName] = useState(existingProfile?.fullName || fbUser?.displayName || '');
   const [profilePhone, setProfilePhone] = useState(existingProfile?.phone || '');
   const [profileBirthDate, setProfileBirthDate] = useState(existingProfile?.birthDate || '');
-  const [addr1, setAddr1] = useState(existingProfile?.shippingAddress?.addressLine1 || '');
-  const [postalCode, setPostalCode] = useState(existingProfile?.shippingAddress?.postalCode || '');
-  const [city, setCity] = useState(existingProfile?.shippingAddress?.city || '');
+  const [addr1, setAddr1] = useState(
+    existingProfile?.shippingAddress?.addressLine1 ||
+      existingProfile?.savedAddresses?.[0]?.addressLine1 ||
+      ''
+  );
+  const [postalCode, setPostalCode] = useState(
+    existingProfile?.shippingAddress?.postalCode ||
+      existingProfile?.savedAddresses?.[0]?.postalCode ||
+      ''
+  );
+  const [city, setCity] = useState(
+    existingProfile?.shippingAddress?.city ||
+      existingProfile?.savedAddresses?.[0]?.city ||
+      ''
+  );
+  const lastSyncedProfileIdRef = React.useRef<string>('');
+
+  useEffect(() => {
+    if (!existingProfile) return;
+    const primaryAddr = existingProfile.shippingAddress || existingProfile.savedAddresses?.[0];
+    const sig = `${existingProfile.id}|${existingProfile.updatedAt || 0}|${primaryAddr?.addressLine1 || ''}`;
+    if (lastSyncedProfileIdRef.current === sig) return;
+    setProfileName((prev) => prev || existingProfile.fullName || fbUser?.displayName || '');
+    setProfilePhone((prev) => prev || existingProfile.phone || primaryAddr?.phone || '');
+    setProfileBirthDate((prev) => prev || existingProfile.birthDate || '');
+    setAddr1((prev) => prev || primaryAddr?.addressLine1 || '');
+    setPostalCode((prev) => prev || primaryAddr?.postalCode || '');
+    setCity((prev) => prev || primaryAddr?.city || '');
+    lastSyncedProfileIdRef.current = sig;
+  }, [existingProfile, fbUser?.displayName]);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [showDeletionForm, setShowDeletionForm] = useState(false);
   const [deletionReason, setDeletionReason] = useState('');

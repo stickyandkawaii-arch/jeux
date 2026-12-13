@@ -30,6 +30,7 @@ export interface OfficialShopHeaderProps {
   onOpenFaq?: () => void;
   onOpenAccount?: () => void;
   cartCount?: number;
+  onOpenSlideCart?: () => void;
 }
 
 function readStoredCartCount(): number {
@@ -114,6 +115,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
   onOpenFaq,
   onOpenAccount,
   cartCount,
+  onOpenSlideCart,
 }) => {
   const siteTheme = useSiteTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -449,7 +451,16 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </a>
           <a
             href="#panier"
-            onClick={(e) => handleGoShop(e, 'cart')}
+            onClick={(e) => {
+              e.preventDefault();
+              if (onOpenSlideCart) {
+                onOpenSlideCart();
+              } else if (typeof (window as any).__onOpenSlideCart === 'function') {
+                (window as any).__onOpenSlideCart();
+              } else {
+                window.dispatchEvent(new CustomEvent('sk-open-slide-cart'));
+              }
+            }}
             className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors relative cursor-pointer"
             title={
               displayCartCount > 0

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   GameItem,
   PlayerScore,
@@ -53,6 +53,9 @@ import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { ContactPage } from './components/contact/ContactPage';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopPortal } from './components/shop/ShopPortal';
+import { ShopSlideCartDrawer } from './components/shop/ShopSlideCartDrawer';
+import { SantaWishlistModal } from './components/shop/SantaWishlistModal';
+import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from './data/giftCardProduct';
 import { ShopBVTab } from './components/shop/ShopAdminBV';
 import { MailClubSubscribeModal } from './components/shop/MailClubSubscribeModal';
 import { BlogPortal } from './blog/App';
@@ -81,7 +84,12 @@ import {
   saveShopTicket,
   sendShopTemplateEmail,
 } from './utils/shopDataService';
-import { creditOrderLoyalty, removeLoyaltyAccountByEmail } from './utils/loyaltyService';
+import {
+  creditOrderLoyalty,
+  fetchCloudLoyaltyAccounts,
+  getLoyaltyDocId,
+  removeLoyaltyAccountByEmail,
+} from './utils/loyaltyService';
 import { formatParisDateTime } from './utils/shopPricingEngine';
 import {
   normalizeFormulaVoyageurWording,
@@ -1154,6 +1162,30 @@ export default function App() {
       localStorage.setItem('sticky_shop_wishlist', JSON.stringify(shopWishlist));
     } catch (e) {}
   }, [shopWishlist]);
+
+  const [isGlobalCartDrawerOpen, setIsGlobalCartDrawerOpen] = useState<boolean>(false);
+  const [globalLastAddedProductId, setGlobalLastAddedProductId] = useState<string | null>(null);
+  const [isGlobalSantaWishlistOpen, setIsGlobalSantaWishlistOpen] = useState<boolean>(false);
+  const shopProductsWithGiftCard = useMemo(
+    () => withGiftCardProduct(shopProducts),
+    [shopProducts]
+  );
+
+  useEffect(() => {
+    if (subApp === 'shop') {
+      setIsGlobalCartDrawerOpen(false);
+      return;
+    }
+    const handleOpenSlideCart = () => setIsGlobalCartDrawerOpen(true);
+    (window as any).__onOpenSlideCart = handleOpenSlideCart;
+    window.addEventListener('sk-open-slide-cart', handleOpenSlideCart);
+    return () => {
+      if ((window as any).__onOpenSlideCart === handleOpenSlideCart) {
+        delete (window as any).__onOpenSlideCart;
+      }
+      window.removeEventListener('sk-open-slide-cart', handleOpenSlideCart);
+    };
+  }, [subApp]);
   const [adventDays, setAdventDays] = useState<AdventDay[]>(() => loadInitialAdventDays());
   const [adventSettings, setAdventSettings] = useState<AdventCalendarSettings>(() => {
     try {
@@ -2300,6 +2332,11 @@ export default function App() {
             }
           }
         })());
+
+        // 5b. Hydrate authenticated user's (or admin's all) loyalty accounts from Firestore
+        if (isFirebaseAuthed) {
+          tasks.push(fetchCloudLoyaltyAccounts().then(() => undefined).catch(() => undefined));
+        }
 
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
         if (isAdmin && isFirebaseAuthed) {
@@ -3835,7 +3872,7 @@ export default function App() {
     if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
       await Promise.allSettled([
         deleteDoc(doc(db, 'subscribers', normEmail)),
-        deleteDoc(doc(db, 'shop_loyalty', normEmail)),
+        deleteDoc(doc(db, 'shop_loyalty', getLoyaltyDocId(normEmail))),
       ]);
     }
 
@@ -4609,6 +4646,85 @@ export default function App() {
     } catch (e) {}
   };
 
+  const renderGlobalCartDrawer = () => {
+    const matchedCust = currentUserEmail
+      ? shopCustomers.find((c) => c.email.toLowerCase() === currentUserEmail.toLowerCase())
+      : undefined;
+    const customerFirstName =
+      matchedCust?.firstName?.trim() ||
+      matchedCust?.fullName?.trim().split(/\s+/)[0] ||
+      userFirstName ||
+      '';
+
+    return (
+      <>
+        <ShopSlideCartDrawer
+          isOpen={isGlobalCartDrawerOpen}
+          cart={shopCart}
+          wishlist={shopWishlist}
+          products={shopProductsWithGiftCard}
+          settings={shopSettings}
+          lastAddedProductId={globalLastAddedProductId}
+          hideFloatingHandle={false}
+          onOpen={() => setIsGlobalCartDrawerOpen(true)}
+          onClose={() => setIsGlobalCartDrawerOpen(false)}
+          onAddToCart={(productId, variantId, qty) => {
+            handleAddToShopCart(productId, variantId, qty);
+            setGlobalLastAddedProductId(productId);
+            setIsGlobalCartDrawerOpen(true);
+          }}
+          onUpdateQty={handleUpdateShopCartQty}
+          onRemoveItem={handleRemoveFromShopCart}
+          onToggleWishlist={handleToggleShopWishlist}
+          onAddCartToWishlist={handleAddCartToShopWishlist}
+          onRemoveFromWishlist={handleRemoveFromShopWishlist}
+          onOpenSantaWishlist={() => {
+            if (shopWishlist.length === 0 && shopCart.length > 0) {
+              handleAddCartToShopWishlist();
+            }
+            setIsGlobalCartDrawerOpen(false);
+            setIsGlobalSantaWishlistOpen(true);
+          }}
+          onSelectProduct={(prod) => {
+            setIsGlobalCartDrawerOpen(false);
+            if (prod.isGiftCard || prod.id === GIFT_CARD_PRODUCT_ID) {
+              (window as any).__pendingOpenGiftCard = true;
+              handleOpenShop('all');
+              return;
+            }
+            handleChangeShopTab('product', prod.slug || prod.id);
+          }}
+          onOpenFullCart={() => {
+            setIsGlobalCartDrawerOpen(false);
+            handleOpenShop('cart');
+          }}
+          onProceedToCheckout={() => {
+            setIsGlobalCartDrawerOpen(false);
+            handleOpenShop('checkout');
+          }}
+        />
+        <SantaWishlistModal
+          isOpen={isGlobalSantaWishlistOpen}
+          wishlist={shopWishlist}
+          cart={shopCart}
+          products={shopProductsWithGiftCard}
+          settings={shopSettings}
+          defaultFirstName={customerFirstName}
+          defaultEmail={currentUserEmail}
+          initialRecipientType="other"
+          onClose={() => setIsGlobalSantaWishlistOpen(false)}
+          onRemoveWishlistItem={(productId, variantId) =>
+            handleRemoveFromShopWishlist(productId, variantId)
+          }
+          onAddCartToWishlist={handleAddCartToShopWishlist}
+          onMoveWishlistToCart={(productId, variantId) => {
+            handleAddToShopCart(productId, variantId, 1);
+          }}
+        />
+      </>
+    );
+  };
+
   if (subApp === 'avent') {
     return (
       <>
@@ -4640,6 +4756,7 @@ export default function App() {
             window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
           }}
         />
+        {renderGlobalCartDrawer()}
         {showPostLoginModal && (
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
@@ -4729,6 +4846,7 @@ export default function App() {
           }
         />
         {renderSubscribeModal()}
+        {renderGlobalCartDrawer()}
       </>
     );
   }
@@ -4772,6 +4890,7 @@ export default function App() {
           }
         />
         {renderSubscribeModal()}
+        {renderGlobalCartDrawer()}
         {showPostLoginModal && (
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
@@ -4806,164 +4925,188 @@ export default function App() {
 
   if (subApp === 'contact') {
     return (
-      <ContactPage
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        settings={contactSettings}
-        shopSettings={shopSettings}
-        onSaveSettings={handleSaveContactSettings}
-        onCreateSupportTicket={handleSaveShopTicket}
-        onOpenRetraction={handleOpenRetraction}
-        onOpenTracking={handleOpenTracking}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-      />
+      <>
+        <ContactPage
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          settings={contactSettings}
+          shopSettings={shopSettings}
+          onSaveSettings={handleSaveContactSettings}
+          onCreateSupportTicket={handleSaveShopTicket}
+          onOpenRetraction={handleOpenRetraction}
+          onOpenTracking={handleOpenTracking}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'blog') {
     return (
-      <BlogPortal
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        initialArticleSlug={activeBlogSlug}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-      />
+      <>
+        <BlogPortal
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          initialArticleSlug={activeBlogSlug}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'faq') {
     return (
-      <ShopFaqPage
-        settings={shopSettings}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToBlog={() => handleOpenBlog(null)}
-        onSwitchToAccount={handleOpenAccount}
-        onOpenAdminFaq={() => handleOpenShopBV('faq')}
-      />
+      <>
+        <ShopFaqPage
+          settings={shopSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToBlog={() => handleOpenBlog(null)}
+          onSwitchToAccount={handleOpenAccount}
+          onOpenAdminFaq={() => handleOpenShopBV('faq')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'legal') {
     return (
-      <LegalPageView
-        slug={activeLegalSlug}
-        settings={shopSettings}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onSaveSettings={handleSaveShopSettings}
-        onSelectLegalSlug={handleOpenLegalPage}
-        onOpenShopBV={handleOpenShopBV}
-        onOpenRetraction={handleOpenRetraction}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToShop={() => handleOpenShop('all')}
-      />
+      <>
+        <LegalPageView
+          slug={activeLegalSlug}
+          settings={shopSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveShopSettings}
+          onSelectLegalSlug={handleOpenLegalPage}
+          onOpenShopBV={handleOpenShopBV}
+          onOpenRetraction={handleOpenRetraction}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToShop={() => handleOpenShop('all')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'retraction') {
     return (
-      <RetractionPageView
-        orders={shopOrders}
-        settings={shopSettings}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onCreateReturnCase={handleSaveShopReturnCase}
-        onUpdateOrder={handleUpdateShopOrder}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToShop={() => handleOpenShop('all')}
-      />
+      <>
+        <RetractionPageView
+          orders={shopOrders}
+          settings={shopSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onCreateReturnCase={handleSaveShopReturnCase}
+          onUpdateOrder={handleUpdateShopOrder}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToShop={() => handleOpenShop('all')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'tracking') {
     return (
-      <OrderTrackingView
-        orders={shopOrders}
-        settings={shopSettings}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onRequestCancellation={handleRequestOrderCancellation}
-        onOpenRetraction={handleOpenRetraction}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToShop={() => handleOpenShop('all')}
-      />
+      <>
+        <OrderTrackingView
+          orders={shopOrders}
+          settings={shopSettings}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onRequestCancellation={handleRequestOrderCancellation}
+          onOpenRetraction={handleOpenRetraction}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToShop={() => handleOpenShop('all')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'newsletter') {
     return (
-      <NewsletterPageView
-        subscribers={shopNewsletter}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onSaveSubscriber={handleSaveShopNewsletter}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToShop={() => handleOpenShop('all')}
-      />
+      <>
+        <NewsletterPageView
+          subscribers={shopNewsletter}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSubscriber={handleSaveShopNewsletter}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToShop={() => handleOpenShop('all')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
   if (subApp === 'account') {
     return (
-      <CustomerAccountView
-        orders={shopOrders}
-        subscriptions={shopSubscriptions}
-        shopSettings={shopSettings}
-        customers={shopCustomers}
-        newsletterSubscribers={shopNewsletter}
-        currentUserEmail={currentUserEmail}
-        isSubscriber={isUserSubscriber(currentUserEmail)}
-        onSaveCustomer={handleSaveShopCustomer}
-        onSaveSubscription={handleSaveShopSubscription}
-        onSaveNewsletterSubscriber={handleSaveShopNewsletter}
-        onRequestCancellation={handleRequestOrderCancellation}
-        onOpenRetraction={handleOpenRetraction}
-        onSwitchToHome={handleOpenHome}
-        onSwitchToMailClub={handleOpenMailClub}
-        onSwitchToPostOffice={handleOpenPostOffice}
-        onSwitchToGames={handleOpenGames}
-        onSwitchToAdvent={handleOpenAdvent}
-        onSwitchToContact={handleOpenContact}
-        onSwitchToShop={() => handleOpenShop('all')}
-      />
+      <>
+        <CustomerAccountView
+          orders={shopOrders}
+          subscriptions={shopSubscriptions}
+          shopSettings={shopSettings}
+          customers={shopCustomers}
+          newsletterSubscribers={shopNewsletter}
+          currentUserEmail={currentUserEmail}
+          isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveCustomer={handleSaveShopCustomer}
+          onSaveSubscription={handleSaveShopSubscription}
+          onSaveNewsletterSubscriber={handleSaveShopNewsletter}
+          onRequestCancellation={handleRequestOrderCancellation}
+          onOpenRetraction={handleOpenRetraction}
+          onSwitchToHome={handleOpenHome}
+          onSwitchToMailClub={handleOpenMailClub}
+          onSwitchToPostOffice={handleOpenPostOffice}
+          onSwitchToGames={handleOpenGames}
+          onSwitchToAdvent={handleOpenAdvent}
+          onSwitchToContact={handleOpenContact}
+          onSwitchToShop={() => handleOpenShop('all')}
+        />
+        {renderGlobalCartDrawer()}
+      </>
     );
   }
 
@@ -4997,7 +5140,7 @@ export default function App() {
         onRemoveFromWishlist={handleRemoveFromShopWishlist}
         onOrderConfirmed={async (ord) => {
           await handleOrderConfirmed(ord);
-          try { creditOrderLoyalty(ord); } catch (e) {}
+          try { creditOrderLoyalty(ord, shopSettings.loyaltySettings); } catch (e) {}
           const cleanEmail = ord.customer.email.trim().toLowerCase();
           if (cleanEmail) {
             const existing = shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail);
@@ -5076,6 +5219,7 @@ export default function App() {
           onSwitchToAdvent={handleOpenAdvent}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
         />
+        {renderGlobalCartDrawer()}
         {showPostLoginModal && (
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
@@ -5514,6 +5658,7 @@ export default function App() {
         onOpenPostOffice={handleOpenPostOffice}
         onOpenAdvent={handleOpenAdvent}
       />
+      {renderGlobalCartDrawer()}
     </>
     );
   }
@@ -5594,6 +5739,7 @@ export default function App() {
         lastSyncTime={lastSyncTime}
         gamesCount={games.length}
       />
+      {renderGlobalCartDrawer()}
     </>
     );
   }
@@ -6266,6 +6412,8 @@ export default function App() {
 
       {/* BOUTON REVENIR EN HAUT DE PAGE */}
       <ScrollToTopButton />
+
+      {renderGlobalCartDrawer()}
 
       {syncToast && (
         <div className={`fixed bottom-6 right-4 sm:right-8 z-50 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2 animate-bounce ${

@@ -153,6 +153,21 @@ export const ShopBVLoyaltyTab: React.FC<ShopBVLoyaltyTabProps> = ({
     showToast('Catalogue des récompenses mis à jour.');
   };
 
+  const handleUpdateReward = async (
+    rewId: string,
+    patch: { pointsCost?: number; discountCents?: number; title?: string }
+  ) => {
+    const nextRewards = loyaltyConfig.rewardsCatalog.map((r) =>
+      r.id === rewId ? { ...r, ...patch } : r
+    );
+    await onSaveSettings({
+      ...settings,
+      loyaltySettings: { ...loyaltyConfig, rewardsCatalog: nextRewards },
+      updatedAt: Date.now(),
+    });
+    showToast('Récompense mise à jour (synchronisée avec le récapitulatif commande).');
+  };
+
   const handleApplyPoints = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAcc) return;
@@ -215,7 +230,7 @@ export const ShopBVLoyaltyTab: React.FC<ShopBVLoyaltyTabProps> = ({
           <p className="font-editorial text-lg font-bold text-[#21463A]">
             1 € = {loyaltyConfig.pointsPerEur || 10} pts
           </p>
-          <p className="text-[11px] text-[#8E8478]">+50 pts offerts dès inscription</p>
+          <p className="text-[11px] text-[#8E8478]">+{loyaltyConfig.welcomeBonusPoints ?? 50} pts offerts dès inscription · hors frais de port</p>
         </div>
       </div>
 
@@ -254,7 +269,7 @@ export const ShopBVLoyaltyTab: React.FC<ShopBVLoyaltyTabProps> = ({
                 onChange={(e) => setPointsPerEur(Number(e.target.value))}
                 className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl font-bold"
               />
-              <span className="text-[11px] text-[#8E8478]">Ex : 10 points pour 1 € dépensé</span>
+              <span className="text-[11px] text-[#8E8478]">Ex : 10 points pour 1 € dépensé (hors frais de port)</span>
             </label>
 
             <div className="grid grid-cols-2 gap-3">
@@ -335,33 +350,82 @@ export const ShopBVLoyaltyTab: React.FC<ShopBVLoyaltyTabProps> = ({
           </div>
 
           <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
-            {loyaltyConfig.rewardsCatalog.map((rew) => (
-              <div
-                key={rew.id}
-                className="p-4 bg-[#FAF7F2] flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-[#1E1B18]">{rew.title}</span>
-                    <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-900 text-[11px]">
-                      {rew.pointsCost} pts
-                    </span>
-                  </div>
-                  <p className="text-[#5C534A]">{rew.description}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleReward(rew.id)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                    rew.active
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-stone-100 border-stone-200 text-stone-500'
-                  }`}
+            {loyaltyConfig.rewardsCatalog.map((rew) => {
+              const isDiscount =
+                typeof rew.discountCents === 'number' ||
+                rew.rewardType === 'discount_5' ||
+                rew.rewardType === 'discount_10';
+              const discountEur = Math.round(
+                (rew.discountCents ?? (rew.rewardType === 'discount_10' ? 1000 : 500)) / 100
+              );
+              return (
+                <div
+                  key={rew.id}
+                  className="p-4 bg-[#FAF7F2] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                 >
-                  {rew.active ? 'Actif' : 'Inactif'}
-                </button>
-              </div>
-            ))}
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-[#1E1B18]">{rew.title}</span>
+                      <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-900 text-[11px]">
+                        <input
+                          type="number"
+                          min={10}
+                          step={10}
+                          defaultValue={rew.pointsCost}
+                          key={`${rew.id}-pts-${rew.pointsCost}`}
+                          onBlur={(e) => {
+                            const nextPts = Math.max(10, parseInt(e.target.value, 10) || rew.pointsCost);
+                            if (nextPts !== rew.pointsCost) {
+                              void handleUpdateReward(rew.id, { pointsCost: nextPts });
+                            }
+                          }}
+                          className="w-14 bg-white/90 border border-amber-300 rounded px-1 py-0.5 text-center font-bold text-amber-950 focus:outline-none focus:border-amber-600"
+                          title="Nombre de points requis"
+                        />
+                        <span>pts</span>
+                      </label>
+                      {isDiscount && (
+                        <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 text-[11px]">
+                          <span>-</span>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            defaultValue={discountEur}
+                            key={`${rew.id}-eur-${discountEur}`}
+                            onBlur={(e) => {
+                              const nextEur = Math.max(1, parseFloat(e.target.value) || discountEur);
+                              const nextCents = Math.round(nextEur * 100);
+                              if (nextCents !== rew.discountCents) {
+                                void handleUpdateReward(rew.id, {
+                                  discountCents: nextCents,
+                                  title: `Bon d’achat de ${nextEur} €`,
+                                });
+                              }
+                            }}
+                            className="w-12 bg-white/90 border border-emerald-300 rounded px-1 py-0.5 text-center font-bold text-emerald-950 focus:outline-none focus:border-emerald-600"
+                            title="Montant de la réduction en €"
+                          />
+                          <span>€</span>
+                        </label>
+                      )}
+                    </div>
+                    <p className="text-[#5C534A]">{rew.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReward(rew.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer shrink-0 ${
+                      rew.active
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-stone-100 border-stone-200 text-stone-500'
+                    }`}
+                  >
+                    {rew.active ? 'Actif' : 'Inactif'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

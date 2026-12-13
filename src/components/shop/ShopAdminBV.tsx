@@ -3743,12 +3743,28 @@ L'Atelier Sticky & Kawaii`;
                                   <span>Photo attendue</span>
                                 </span>
                               )}
-                              {(prod.collectionName || prod.subCategory) && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#FFF9F8] text-[#B82E3D] border border-[#E6C5C8] inline-flex items-center gap-1">
-                                  <Tag className="w-2.5 h-2.5 shrink-0" />
-                                  <span>{prod.collectionName || prod.subCategory}</span>
-                                </span>
-                              )}
+                              <select
+                                value={prod.collectionName || prod.subCategory || ''}
+                                onChange={async (e) => {
+                                  const val = e.target.value.trim();
+                                  await onSaveProduct({
+                                    ...prod,
+                                    collectionName: val || undefined,
+                                    subCategory: undefined,
+                                    updatedAt: Date.now(),
+                                  });
+                                  showToast(`Collection de « ${prod.name} » mise à jour : ${val || 'Aucune'}`);
+                                }}
+                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#21463A] border border-[#D6CEC2] cursor-pointer"
+                                title="Modifier la collection"
+                              >
+                                <option value="">(Sans collection)</option>
+                                {customCategoryNames.map((c) => (
+                                  <option key={c} value={c}>
+                                    {c}
+                                  </option>
+                                ))}
+                              </select>
                               {prod.promotion?.active && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
                                   Promo

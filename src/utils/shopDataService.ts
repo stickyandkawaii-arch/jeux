@@ -17,13 +17,17 @@ import {
   ShopSupportTicket,
 } from '../types';
 import {
+  auth,
   collection,
   db,
   deleteDoc,
   deserializeFromFirestore,
   doc,
+  getDoc,
   getDocs,
+  query,
   setDoc,
+  where,
 } from '../firebase';
 import {
   DEFAULT_COMPANY_SETTINGS,
@@ -99,15 +103,127 @@ async function deleteCloudRecord(
   ]);
 }
 
-export const loadShopCustomers = () =>
-  fetchCloudCollection<ShopCustomerProfile>(
+const LOCAL_CUSTOMER_PROFILE_PREFIX = 'sticky_shop_customer_profile_v1:';
+
+function readLocalCustomerProfile(email: string): ShopCustomerProfile | null {
+  try {
+    const clean = email.trim().toLowerCase();
+    if (!clean) return null;
+    const raw = localStorage.getItem(`${LOCAL_CUSTOMER_PROFILE_PREFIX}${clean}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ShopCustomerProfile;
+    return parsed && parsed.email ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalCustomerProfile(customer: ShopCustomerProfile): void {
+  try {
+    const clean = (customer.email || '').trim().toLowerCase();
+    if (!clean) return;
+    localStorage.setItem(`${LOCAL_CUSTOMER_PROFILE_PREFIX}${clean}`, JSON.stringify(customer));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export async function loadShopCustomerForUser(
+  email?: string | null,
+  uid?: string | null
+): Promise<ShopCustomerProfile | null> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanUid = (uid || '').trim();
+  if (!cleanEmail && !cleanUid) return null;
+
+  const candidates: ShopCustomerProfile[] = [];
+
+  if (cleanEmail) {
+    const localCached = readLocalCustomerProfile(cleanEmail);
+    if (localCached) candidates.push(localCached);
+
+    const expectedDocId = `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`;
+    try {
+      const snap = await getDoc(doc(db, 'shop_customers', expectedDocId));
+      if (snap.exists()) {
+        const val = deserializeFromFirestore(snap.data()) as ShopCustomerProfile;
+        if (val) candidates.push({ ...val, id: val.id || snap.id });
+      }
+    } catch {
+      // ignore if permission or offline
+    }
+
+    try {
+      const qSnap = await getDocs(
+        query(collection(db, 'shop_customers'), where('email', '==', cleanEmail))
+      );
+      qSnap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as ShopCustomerProfile;
+        if (val) candidates.push({ ...val, id: val.id || d.id });
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  if (cleanUid) {
+    try {
+      const uSnap = await getDocs(
+        query(collection(db, 'shop_customers'), where('uid', '==', cleanUid))
+      );
+      uSnap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as ShopCustomerProfile;
+        if (val) candidates.push({ ...val, id: val.id || d.id });
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  // Prefer the record with an address and the latest updatedAt
+  candidates.sort((a, b) => {
+    const aHasAddr = Boolean(a.shippingAddress?.addressLine1 || a.savedAddresses?.length) ? 1 : 0;
+    const bHasAddr = Boolean(b.shippingAddress?.addressLine1 || b.savedAddresses?.length) ? 1 : 0;
+    if (bHasAddr !== aHasAddr) return bHasAddr - aHasAddr;
+    return Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0);
+  });
+  const best = candidates[0];
+  writeLocalCustomerProfile(best);
+  return best;
+}
+
+export const loadShopCustomers = async (): Promise<ShopCustomerProfile[]> => {
+  const list = await fetchCloudCollection<ShopCustomerProfile>(
     'shop_customers',
     '/api/shop/customers',
     'customers'
   );
+  const currentUser = auth.currentUser;
+  if (currentUser?.email || currentUser?.uid) {
+    const own = await loadShopCustomerForUser(currentUser.email, currentUser.uid);
+    if (own) {
+      const cleanOwnEmail = (own.email || '').trim().toLowerCase();
+      const idx = list.findIndex(
+        (c) => c.id === own.id || (cleanOwnEmail && c.email.trim().toLowerCase() === cleanOwnEmail)
+      );
+      if (idx >= 0) {
+        const existing = list[idx];
+        if (Number(own.updatedAt || 0) >= Number(existing.updatedAt || 0)) {
+          list[idx] = { ...existing, ...own };
+        }
+      } else {
+        list.push(own);
+      }
+    }
+  }
+  return list;
+};
 
-export const saveShopCustomer = (customer: ShopCustomerProfile) =>
-  upsertCloudRecord('shop_customers', '/api/shop/customers', 'customer', customer);
+export const saveShopCustomer = (customer: ShopCustomerProfile) => {
+  writeLocalCustomerProfile(customer);
+  return upsertCloudRecord('shop_customers', '/api/shop/customers', 'customer', customer);
+};
 
 export const deleteShopCustomer = (id: string) =>
   deleteCloudRecord('shop_customers', '/api/shop/customers', id);

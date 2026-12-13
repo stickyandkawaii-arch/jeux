@@ -13,3 +13,8 @@ tmp/
 bun.lock
 bun.lockb
 
+# Local dynamic JSON data files (live production data is stored in Firebase Firestore)
+shared_*.json
+deleted_*.json
+*.db
+*.sqlite*

@@ -6,7 +6,10 @@ import crypto from "crypto";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ override: true });
+if (fs.existsSync(path.join(process.cwd(), ".env.local"))) {
+  dotenv.config({ path: path.join(process.cwd(), ".env.local"), override: true });
+}
 
 process.on("unhandledRejection", (reason) => {
   console.error("[Server] Unhandled promise rejection:", reason);
@@ -6734,8 +6737,8 @@ Sticky & Kawaii`;
       blocked: false,
       safeTestGuaranteed: false,
       isOfficialApi: hasLive,
-      activeApiKey: prodApiKey || "sup_sk_OIw82WQ8ajHmuJrGsynONbqRYJQrvI8yP",
-      activeMerchantCode: prodMerchantCode || "MCL27AZN",
+      activeApiKey: prodApiKey,
+      activeMerchantCode: prodMerchantCode,
       hasRealCredentials: hasLive,
       hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
       currency,
@@ -6798,7 +6801,16 @@ Sticky & Kawaii`;
         });
       }
 
-      // Official SumUp API (official_sandbox with dedicated sandbox keys OR live production when SUMUP_TEST_MODE=false)
+      // Official SumUp API (official_sandbox with dedicated sandbox keys OR live production when sumupTestMode=false)
+      if (!m.activeApiKey || !m.activeMerchantCode) {
+        return res.status(503).json({
+          success: false,
+          code: "SUMUP_CREDENTIALS_MISSING",
+          error:
+            "Clés SumUp de production manquantes côté serveur (SUMUP_API_KEY et SUMUP_MERCHANT_CODE).",
+        });
+      }
+
       const amount = Number((amountCents / 100).toFixed(2));
       const currency = String(body.currency || m.currency).toUpperCase().slice(0, 3);
       const description = String(
@@ -6827,12 +6839,16 @@ Sticky & Kawaii`;
 
       const sumupData: any = await sumupRes.json().catch(() => ({}));
       if (!sumupRes.ok || !sumupData?.id) {
+        const isUnauthorized = sumupRes.status === 401 || sumupRes.status === 403;
         return res.status(sumupRes.status || 502).json({
           success: false,
-          error:
-            sumupData?.message ||
-            sumupData?.error_message ||
-            "Impossible de créer la session de paiement SumUp.",
+          code: isUnauthorized ? "SUMUP_UNAUTHORIZED" : "SUMUP_API_ERROR",
+          error: isUnauthorized
+            ? "Clé API SumUp refusée (401 Unauthorized) : vérifie ou régénère ta clé secrète SumUp de production (SUMUP_API_KEY) et ton code marchand (SUMUP_MERCHANT_CODE)."
+            : sumupData?.message ||
+              sumupData?.error_message ||
+              sumupData?.detail ||
+              "Impossible de créer la session de paiement SumUp.",
           details: sumupData,
         });
       }
