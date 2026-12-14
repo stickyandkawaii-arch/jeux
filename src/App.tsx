@@ -162,6 +162,7 @@ import {
   fetchBlogSyncViaRestAndCache,
   fetchFastShopSettingsViaRest,
   fetchFirestoreDocViaRest,
+  getOptimizedProductImageUrl,
   getPrimaryProductImage,
   preloadImagesAndDecode,
   preloadImagesInBackground,
@@ -967,7 +968,7 @@ export default function App() {
         setIsHomeSettingsHydrated(true);
         setIsInitialAppReady(true);
       }
-    }, 2400);
+    }, 5500);
 
     const bootstrapFirstPage = async () => {
       const initRoute = resolveAppRoute();
@@ -1009,7 +1010,7 @@ export default function App() {
         }
       })();
 
-      // 2. Fetch live public Firestore data in parallel via ultra-fast REST (~200ms) + local IndexedDB fallback
+      // 2. Fetch live public Firestore data in parallel via ultra-fast REST (~200-450ms) + local IndexedDB fallback
       const [
         cachedProds,
         fsHome,
@@ -1022,17 +1023,17 @@ export default function App() {
       ] = await Promise.all([
         idbGet<ShopProduct[]>('sticky_shop_products').catch(() => null),
         fetchFreshHomeSettingsFromCloud().catch(() => null),
-        fetchFastShopSettingsViaRest(2200).catch(() => null),
-        fetchActiveShopProductsViaRest(2200).catch(() => null),
-        initRoute.subApp === 'blog' ? fetchBlogSyncViaRestAndCache(2200).catch(() => null) : Promise.resolve(null),
+        fetchFastShopSettingsViaRest(7000).catch(() => null),
+        fetchActiveShopProductsViaRest(7500).catch(() => null),
+        initRoute.subApp === 'blog' ? fetchBlogSyncViaRestAndCache(7000).catch(() => null) : Promise.resolve(null),
         initRoute.subApp === 'mailclub'
-          ? fetchFirestoreDocViaRest<MailClubPageSettings>('mail_club_settings', 'default', { timeoutMs: 2200 }).catch(() => null)
+          ? fetchFirestoreDocViaRest<MailClubPageSettings>('mail_club_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
         initRoute.subApp === 'contact'
-          ? fetchFirestoreDocViaRest<ContactPageSettings>('contact_settings', 'default', { timeoutMs: 2200 }).catch(() => null)
+          ? fetchFirestoreDocViaRest<ContactPageSettings>('contact_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
         initRoute.subApp === 'avent'
-          ? fetchFirestoreDocViaRest<AdventCalendarSettings>('advent_settings', 'global', { timeoutMs: 2200 }).catch(() => null)
+          ? fetchFirestoreDocViaRest<AdventCalendarSettings>('advent_settings', 'global', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
       ]);
 
@@ -1153,7 +1154,7 @@ export default function App() {
 
       await Promise.all([
         initialChunkPromise,
-        preloadImagesAndDecode(criticalImageUrls, 1300),
+        preloadImagesAndDecode(criticalImageUrls, 2200),
       ]);
 
       if (!active) return;
@@ -1273,13 +1274,13 @@ export default function App() {
         const snap = latestCatalogForPrefetchRef.current;
         const activeProdImages = (snap.products || [])
           .filter((p) => p && p.status === 'active' && !p.isGiftCard)
-          .slice(0, 40)
-          .map((p) => getPrimaryProductImage(p))
+          .slice(0, 16)
+          .map((p) => getOptimizedProductImageUrl(getPrimaryProductImage(p), 480))
           .filter(Boolean);
 
         const extraHeroImages = [snap.homeHero, snap.mailClubHero].filter(Boolean);
 
-        preloadImagesInBackground([...activeProdImages, ...extraHeroImages], 6);
+        preloadImagesInBackground([...activeProdImages, ...extraHeroImages], 4);
       }, 1200)
     );
 
@@ -2370,7 +2371,7 @@ export default function App() {
           const locallyRecoveredProductIds: string[] = [];
           let resolvedProductsList: ShopProduct[] = localProductsBeforeCloud;
 
-          if (isMounted && (prodMap.size > 0 || (dataProds && Array.isArray(dataProds.products)))) {
+          if (isMounted && prodMap.size > 0) {
             // Deduplicate by normalized product name: keep the newest / richest version (with variants/price)
             const byNameMap = new Map<string, ShopProduct>();
             const staleIdsToDelete: string[] = [];

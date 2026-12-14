@@ -302,7 +302,7 @@ const fetchHomeSettingsViaRest = async (): Promise<HomePageSettings | null> => {
 
     const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/home_settings/default${apiKey ? `?key=${encodeURIComponent(apiKey)}` : ''}`;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? window.setTimeout(() => controller.abort(), 2200) : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 7000) : null;
 
     try {
       const res = await fetch(url, {

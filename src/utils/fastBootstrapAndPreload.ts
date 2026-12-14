@@ -66,7 +66,7 @@ export async function fetchFirestoreDocViaRest<T>(
   const url = `${base}/${encodeURIComponent(collectionId)}/${encodeURIComponent(docId)}${keyParam}`;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller
-    ? window.setTimeout(() => controller.abort(), options?.timeoutMs ?? 3000)
+    ? window.setTimeout(() => controller.abort(), options?.timeoutMs ?? 7000)
     : null;
 
   try {
@@ -82,7 +82,7 @@ export async function fetchFirestoreDocViaRest<T>(
 }
 
 export async function fetchActiveShopProductsViaRest(
-  timeoutMs: number = 3200
+  timeoutMs: number = 7500
 ): Promise<ShopProduct[] | null> {
   const cfg = mainFirebaseConfig as FirebaseRestConfig;
   if (!cfg?.projectId) return null;
@@ -194,12 +194,50 @@ export function fetchBlogSyncViaRestAndCache(
   return blogPrefetchPromise;
 }
 
+/**
+ * Converts heavy (~1 MB uncompressed PNG) images.sumup.com product photos into
+ * lightweight (~25-35 KB) WebP thumbnails cached on Cloudflare's edge via wsrv.nl.
+ * Non-SumUp URLs, data URLs, and relative paths are returned untouched.
+ */
+export function getOptimizedProductImageUrl(
+  url: string | undefined | null,
+  width: number = 480
+): string {
+  const clean = typeof url === 'string' ? url.trim() : '';
+  if (!clean) return '';
+  if (clean.startsWith('https://images.sumup.com/') || clean.startsWith('http://images.sumup.com/')) {
+    const safeWidth = Math.max(120, Math.min(1400, Math.round(width)));
+    return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=${safeWidth}&output=webp&q=80&we`;
+  }
+  return clean;
+}
+
+/**
+ * Automatic fallback handler for <img> tags using getOptimizedProductImageUrl:
+ * if the WebP CDN ever fails, transparently falls back once to the original raw URL.
+ */
+export function handleOptimizedImageError(
+  event: { currentTarget: HTMLImageElement },
+  rawUrl?: string | null,
+  onFinalError?: () => void
+): void {
+  const img = event.currentTarget;
+  const cleanRaw = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (cleanRaw && img.dataset.rawFallback !== '1' && img.src !== cleanRaw) {
+    img.dataset.rawFallback = '1';
+    img.src = cleanRaw;
+    return;
+  }
+  if (onFinalError) onFinalError();
+}
+
 const decodedImagesSet = new Set<string>();
 
 function preloadSingleImage(url: string): Promise<void> {
   if (!url || decodedImagesSet.has(url)) return Promise.resolve();
   return new Promise<void>((resolve) => {
     const img = new Image();
+    img.referrerPolicy = 'no-referrer';
     img.decoding = 'async';
     const done = () => {
       decodedImagesSet.add(url);
@@ -369,18 +407,18 @@ export function extractHomeCriticalImageUrls(
     if (sortedNovelties.length > 0) {
       sortedNovelties.slice(0, maxItems).forEach((p) => {
         const img = getPrimaryProductImage(p);
-        if (img) urls.push(img);
+        if (img) urls.push(getOptimizedProductImageUrl(img, 480));
       });
     } else if (Array.isArray(home.noveltiesProducts)) {
       home.noveltiesProducts.slice(0, maxItems).forEach((p) => {
-        if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+        if (!p.hideImage && p.imageUrl) urls.push(getOptimizedProductImageUrl(p.imageUrl, 480));
       });
     }
   }
 
   if (isVisible('vitrine') && Array.isArray(home.products)) {
     home.products.slice(0, 4).forEach((p) => {
-      if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+      if (!p.hideImage && p.imageUrl) urls.push(getOptimizedProductImageUrl(p.imageUrl, 480));
     });
   }
 
@@ -394,13 +432,13 @@ export function extractHomeCriticalImageUrls(
         if (sortedNovelties.length > 0) {
           sortedNovelties.slice(0, maxItems).forEach((p) => {
             const img = getPrimaryProductImage(p);
-            if (img) urls.push(img);
+            if (img) urls.push(getOptimizedProductImageUrl(img, 480));
           });
         }
       }
       if (Array.isArray(block.products)) {
         block.products.slice(0, 4).forEach((p) => {
-          if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+          if (!p.hideImage && p.imageUrl) urls.push(getOptimizedProductImageUrl(p.imageUrl, 480));
         });
       }
     }
@@ -422,23 +460,24 @@ export function extractShopCriticalImageUrls(
     if (matched) {
       const imgs: string[] = [];
       const primary = getPrimaryProductImage(matched);
-      if (primary) imgs.push(primary);
+      if (primary) imgs.push(getOptimizedProductImageUrl(primary, 900));
       if (Array.isArray(matched.galleryUrls)) {
         matched.galleryUrls.slice(0, 3).forEach((u) => {
-          if (u && !imgs.includes(u)) imgs.push(u);
+          const opt = getOptimizedProductImageUrl(u, 200);
+          if (opt && !imgs.includes(opt)) imgs.push(opt);
         });
       }
       return imgs;
     }
   }
   return active
-    .slice(0, 8)
-    .map((p) => getPrimaryProductImage(p))
+    .slice(0, 12)
+    .map((p) => getOptimizedProductImageUrl(getPrimaryProductImage(p), 480))
     .filter(Boolean);
 }
 
 export async function fetchFastShopSettingsViaRest(
-  timeoutMs: number = 3000
+  timeoutMs: number = 7000
 ): Promise<ShopStoreSettings | null> {
   return fetchFirestoreDocViaRest<ShopStoreSettings>('shop_settings', 'default', { timeoutMs });
 }

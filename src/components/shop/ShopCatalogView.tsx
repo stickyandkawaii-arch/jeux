@@ -57,6 +57,10 @@ import {
   getThumbnailCropStyle,
   withShopProductThumbnailCrop,
 } from '../../utils/thumbnailCrop';
+import {
+  getOptimizedProductImageUrl,
+  handleOptimizedImageError,
+} from '../../utils/fastBootstrapAndPreload';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
 import { ProductQuickEditModal } from './ProductQuickEditModal';
@@ -580,9 +584,12 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             >
               {activeImg ? (
                 <img
-                  src={activeImg.url}
+                  src={getOptimizedProductImageUrl(activeImg.url, 900)}
                   alt={activeImg.alt}
                   referrerPolicy="no-referrer"
+                  loading="eager"
+                  fetchPriority="high"
+                  onError={(e) => handleOptimizedImageError(e, activeImg.url)}
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               ) : (
@@ -636,9 +643,10 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     }`}
                   >
                     <img
-                      src={img.url}
+                      src={getOptimizedProductImageUrl(img.url, 200)}
                       alt={img.alt}
                       referrerPolicy="no-referrer"
+                      onError={(e) => handleOptimizedImageError(e, img.url)}
                       className="w-full h-full object-cover"
                     />
                   </button>
@@ -1418,9 +1426,11 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     <div className="aspect-square w-full max-w-[155px] mx-auto rounded-lg overflow-hidden bg-[#F7F3EE] border border-[#EFE7DC] mb-2">
                       {rel.imageUrl ? (
                         <img
-                          src={rel.imageUrl}
+                          src={getOptimizedProductImageUrl(rel.imageUrl, 360)}
                           alt={rel.imageAlt || rel.name}
                           referrerPolicy="no-referrer"
+                          loading="lazy"
+                          onError={(e) => handleOptimizedImageError(e, rel.imageUrl)}
                           className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                         />
                       ) : (
@@ -1996,12 +2006,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   {product.imageUrl ? (
                     <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                       <img
-                        src={product.imageUrl}
+                        src={getOptimizedProductImageUrl(product.imageUrl, 480)}
                         alt={product.imageAlt || product.name}
                         referrerPolicy="no-referrer"
-                        loading={productIdx < 6 ? 'eager' : 'lazy'}
-                        fetchPriority={productIdx < 4 ? 'high' : 'auto'}
+                        loading={productIdx < 12 ? 'eager' : 'lazy'}
+                        fetchPriority={productIdx < 8 ? 'high' : 'auto'}
                         decoding="async"
+                        onError={(e) => handleOptimizedImageError(e, product.imageUrl)}
                         style={getThumbnailCropStyle(getShopProductThumbnailCrop(product))}
                         className={`w-full h-full object-cover ${
                           isOut ? 'opacity-60 grayscale-[35%]' : ''

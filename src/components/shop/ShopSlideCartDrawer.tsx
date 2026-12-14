@@ -28,6 +28,10 @@ import {
   getEligibleShippingRules,
 } from '../../data/defaultShopSettings';
 import {
+  getOptimizedProductImageUrl,
+  handleOptimizedImageError,
+} from '../../utils/fastBootstrapAndPreload';
+import {
   getEffectiveProductWeightGrams,
   resolveProductPricing,
 } from '../../utils/shopPricingEngine';
@@ -509,9 +513,10 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                       >
                         {entry.imageUrl ? (
                           <img
-                            src={entry.imageUrl}
+                            src={getOptimizedProductImageUrl(entry.imageUrl, 160)}
                             alt={entry.product.name}
                             referrerPolicy="no-referrer"
+                            onError={(e) => handleOptimizedImageError(e, entry.imageUrl)}
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -629,9 +634,10 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                       >
                         {line.imageUrl ? (
                           <img
-                            src={line.imageUrl}
+                            src={getOptimizedProductImageUrl(line.imageUrl, 160)}
                             alt={line.product.name}
                             referrerPolicy="no-referrer"
+                            onError={(e) => handleOptimizedImageError(e, line.imageUrl)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
                         ) : (
@@ -806,9 +812,10 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                       >
                         {thumbUrl ? (
                           <img
-                            src={thumbUrl}
+                            src={getOptimizedProductImageUrl(thumbUrl, 160)}
                             alt={product.name}
                             referrerPolicy="no-referrer"
+                            onError={(e) => handleOptimizedImageError(e, thumbUrl)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
                         ) : (

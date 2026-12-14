@@ -1,6 +1,10 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { triggerAdventSnowBurst } from '../../utils/confetti';
 import {
+  getOptimizedProductImageUrl,
+  handleOptimizedImageError,
+} from '../../utils/fastBootstrapAndPreload';
+import {
   ShoppingBag,
   Sparkles,
   Mail,
@@ -2884,14 +2888,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {productImgSrc ? (
                           <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                             <img
-                              src={productImgSrc}
+                              src={getOptimizedProductImageUrl(productImgSrc, 480)}
                               alt={product.name}
                               referrerPolicy="no-referrer"
-                              onError={() =>
-                                setBrokenImages((prev) => ({
-                                  ...prev,
-                                  [imgKey]: true,
-                                }))
+                              loading="eager"
+                              decoding="sync"
+                              onError={(e) =>
+                                handleOptimizedImageError(e, productImgSrc, () =>
+                                  setBrokenImages((prev) => ({
+                                    ...prev,
+                                    [imgKey]: true,
+                                  }))
+                                )
                               }
                               style={getThumbnailCropStyle(product.thumbnailCrop)}
                               className="w-full h-full object-cover"
@@ -3740,14 +3748,19 @@ export const HomePage: React.FC<HomePageProps> = ({
                             )}
                             <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]">
                             <img
-                              src={item.imageUrl}
+                              src={getOptimizedProductImageUrl(item.imageUrl, 480)}
                               alt={item.name}
                               referrerPolicy="no-referrer"
-                              onError={() =>
-                                setBrokenImages((prev) => ({
-                                  ...prev,
-                                  [imgKey]: true,
-                                }))
+                              loading="eager"
+                              decoding="sync"
+                              fetchPriority="high"
+                              onError={(e) =>
+                                handleOptimizedImageError(e, item.imageUrl, () =>
+                                  setBrokenImages((prev) => ({
+                                    ...prev,
+                                    [imgKey]: true,
+                                  }))
+                                )
                               }
                               style={getThumbnailCropStyle(item.thumbnailCrop, {
                                 x: 50,
