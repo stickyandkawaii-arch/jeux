@@ -8,6 +8,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import App from './App.tsx';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { consumeEarlyBootData } from './utils/fastBootstrapAndPreload';
 import './index.css';
 
 interface ErrorBoundaryProps {
@@ -138,21 +139,50 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
 } else {
   const rootEl = document.getElementById('root');
   if (rootEl) {
-    createRoot(rootEl).render(
-      <StrictMode>
-        <AppErrorBoundary>
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-[#FAF6EE] flex items-center justify-center p-6">
-                <div className="w-8 h-8 rounded-full border-2 border-[#C83E4D] border-t-transparent animate-spin" />
-              </div>
-            }
-          >
-            <App />
-          </Suspense>
-          <CookieConsentBanner />
-        </AppErrorBoundary>
-      </StrictMode>,
-    );
+    const mountApp = () => {
+      createRoot(rootEl).render(
+        <StrictMode>
+          <AppErrorBoundary>
+            <Suspense fallback={null}>
+              <App />
+            </Suspense>
+            <CookieConsentBanner />
+          </AppErrorBoundary>
+        </StrictMode>,
+      );
+    };
+
+    let hasWarmLocalCache = false;
+    try {
+      const rawHome = localStorage.getItem('mailclub_home_settings');
+      const rawShop = localStorage.getItem('sticky_shop_settings');
+      const rawProds = localStorage.getItem('sticky_shop_products');
+      if (rawHome && rawShop && rawProds) {
+        const parsedHome = JSON.parse(rawHome);
+        const parsedProds = JSON.parse(rawProds);
+        hasWarmLocalCache = Boolean(
+          parsedHome &&
+            typeof parsedHome === 'object' &&
+            Number(parsedHome.updatedAt) > 0 &&
+            Array.isArray(parsedProds) &&
+            parsedProds.length > 0
+        );
+      }
+    } catch {
+      hasWarmLocalCache = false;
+    }
+
+    if (hasWarmLocalCache) {
+      // Returning visitor: 0 ms synchronous mount, parallel <head> fetches still refresh silently
+      consumeEarlyBootData().catch(() => null);
+      mountApp();
+    } else {
+      // Brand-new visitor: parallel <head> fetches started before JS even downloaded;
+      // wait at most 750ms for them to finish so Frame 1 already has live theme, blocks & products
+      Promise.race([
+        consumeEarlyBootData().catch(() => null),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 750)),
+      ]).finally(mountApp);
+    }
   }
 }

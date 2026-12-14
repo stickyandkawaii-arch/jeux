@@ -53,11 +53,103 @@ const getRestBaseUrl = (cfg: FirebaseRestConfig): string => {
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/${encodeURIComponent(dbId)}/documents`;
 };
 
+interface EarlyBootWindow extends Window {
+  __SK_EARLY_BOOT__?: {
+    homePromise?: Promise<any>;
+    shopSettingsPromise?: Promise<any>;
+    productsPromise?: Promise<any>;
+  };
+  __SK_BOOT_HYDRATED__?: {
+    homeSettings: HomePageSettings | null;
+    shopSettings: ShopStoreSettings | null;
+    shopProducts: ShopProduct[] | null;
+  };
+}
+
+let earlyBootConsumedPromise: Promise<{
+  homeSettings: HomePageSettings | null;
+  shopSettings: ShopStoreSettings | null;
+  shopProducts: ShopProduct[] | null;
+}> | null = null;
+
+export function getHydratedBootSnapshot(): {
+  homeSettings: HomePageSettings | null;
+  shopSettings: ShopStoreSettings | null;
+  shopProducts: ShopProduct[] | null;
+} | null {
+  if (typeof window === 'undefined') return null;
+  return (window as EarlyBootWindow).__SK_BOOT_HYDRATED__ || null;
+}
+
+/**
+ * Decodes the parallel Firestore REST fetches started in <head> (0 ms) and stores
+ * them synchronously on window.__SK_BOOT_HYDRATED__ so React mounts with live data on frame 1.
+ */
+export function consumeEarlyBootData(): Promise<{
+  homeSettings: HomePageSettings | null;
+  shopSettings: ShopStoreSettings | null;
+  shopProducts: ShopProduct[] | null;
+}> {
+  if (earlyBootConsumedPromise) return earlyBootConsumedPromise;
+
+  earlyBootConsumedPromise = (async () => {
+    const win = typeof window !== 'undefined' ? (window as EarlyBootWindow) : null;
+    const early = win?.__SK_EARLY_BOOT__;
+    if (!early) {
+      return { homeSettings: null, shopSettings: null, shopProducts: null };
+    }
+
+    const [rawHome, rawShopSet, rawProds] = await Promise.all([
+      early.homePromise?.catch(() => null) ?? Promise.resolve(null),
+      early.shopSettingsPromise?.catch(() => null) ?? Promise.resolve(null),
+      early.productsPromise?.catch(() => null) ?? Promise.resolve(null),
+    ]);
+
+    const homeSettings = rawHome?.fields ? decodeRestFields<HomePageSettings>(rawHome.fields) : null;
+    const shopSettings = rawShopSet?.fields ? decodeRestFields<ShopStoreSettings>(rawShopSet.fields) : null;
+
+    let shopProducts: ShopProduct[] | null = null;
+    if (Array.isArray(rawProds)) {
+      const parsed: ShopProduct[] = [];
+      for (const row of rawProds) {
+        if (row?.document?.fields) {
+          const item = decodeRestFields<ShopProduct>(row.document.fields);
+          if (item && item.id) parsed.push(item);
+        }
+      }
+      if (parsed.length > 0) {
+        shopProducts = dedupeAndSortShopProducts(parsed);
+      }
+    }
+
+    const hydrated = { homeSettings, shopSettings, shopProducts };
+    if (win) {
+      win.__SK_BOOT_HYDRATED__ = hydrated;
+    }
+    return hydrated;
+  })();
+
+  return earlyBootConsumedPromise;
+}
+
 export async function fetchFirestoreDocViaRest<T>(
   collectionId: string,
   docId: string,
   options?: { config?: FirebaseRestConfig; timeoutMs?: number }
 ): Promise<T | null> {
+  // Reuse parallel <head> fetch when requesting shop_settings/default or home_settings/default
+  if (!options?.config && typeof window !== 'undefined') {
+    const early = (window as EarlyBootWindow).__SK_EARLY_BOOT__;
+    if (early && collectionId === 'shop_settings' && docId === 'default' && early.shopSettingsPromise) {
+      const json = await early.shopSettingsPromise.catch(() => null);
+      if (json?.fields) return decodeRestFields<T>(json.fields);
+    }
+    if (early && collectionId === 'home_settings' && docId === 'default' && early.homePromise) {
+      const json = await early.homePromise.catch(() => null);
+      if (json?.fields) return decodeRestFields<T>(json.fields);
+    }
+  }
+
   const cfg = (options?.config || mainFirebaseConfig) as FirebaseRestConfig;
   if (!cfg?.projectId) return null;
 
@@ -84,6 +176,23 @@ export async function fetchFirestoreDocViaRest<T>(
 export async function fetchActiveShopProductsViaRest(
   timeoutMs: number = 7500
 ): Promise<ShopProduct[] | null> {
+  if (typeof window !== 'undefined') {
+    const early = (window as EarlyBootWindow).__SK_EARLY_BOOT__;
+    if (early?.productsPromise) {
+      const rows = await early.productsPromise.catch(() => null);
+      if (Array.isArray(rows)) {
+        const products: ShopProduct[] = [];
+        for (const row of rows) {
+          if (row?.document?.fields) {
+            const parsed = decodeRestFields<ShopProduct>(row.document.fields);
+            if (parsed && parsed.id) products.push(parsed);
+          }
+        }
+        if (products.length > 0) return products;
+      }
+    }
+  }
+
   const cfg = mainFirebaseConfig as FirebaseRestConfig;
   if (!cfg?.projectId) return null;
 

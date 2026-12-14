@@ -1074,33 +1074,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
 
             {/* Articles Grid */}
             {isLoadingCloud && articles.length === 0 ? (
-              <div
-                className={`relative rounded-3xl overflow-hidden text-center max-w-lg mx-auto shadow-xs ${
-                  isNoel
-                    ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
-                    : 'bg-white border border-[#D4E0DC]'
-                }`}
-              >
-                {siteTheme !== 'classique' && <CandyCaneRibbonTrim />}
-                <HollySprigCorner className="top-3 right-3 opacity-85" />
-                <div className="p-12">
-                  <div
-                    className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 border ${
-                      isNoel
-                        ? 'bg-[#FFF5F5] text-[#C62839] border-[#EAC8CB]'
-                        : 'bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
-                    }`}
-                  >
-                    <Sparkles className="w-8 h-8 animate-spin text-[#C99A3B]" />
-                  </div>
-                  <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
-                    Synchronisation avec le Cloud... ✨
-                  </h4>
-                  <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                    Chargement des derniers articles publiés en direct...
-                  </p>
-                </div>
-              </div>
+              <div className="min-h-[320px] w-full" aria-hidden="true" />
             ) : filteredArticles.length === 0 ? (
               <div
                 className={`relative rounded-3xl overflow-hidden text-center max-w-lg mx-auto shadow-xs ${

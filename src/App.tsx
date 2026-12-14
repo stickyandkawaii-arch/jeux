@@ -162,6 +162,7 @@ import {
   fetchBlogSyncViaRestAndCache,
   fetchFastShopSettingsViaRest,
   fetchFirestoreDocViaRest,
+  getHydratedBootSnapshot,
   getOptimizedProductImageUrl,
   getPrimaryProductImage,
   preloadImagesAndDecode,
@@ -930,6 +931,12 @@ export default function App() {
 
   const [homeSettings, setHomeSettings] = useState<HomePageSettings>(() => {
     try {
+      const boot = getHydratedBootSnapshot();
+      if (boot?.homeSettings && typeof boot.homeSettings === 'object') {
+        const chosen = normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...boot.homeSettings });
+        try { localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen)); } catch {}
+        return chosen;
+      }
       const saved = localStorage.getItem('mailclub_home_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -943,6 +950,7 @@ export default function App() {
 
   const [isHomeSettingsHydrated, setIsHomeSettingsHydrated] = useState<boolean>(() => {
     try {
+      if (getHydratedBootSnapshot()?.homeSettings) return true;
       const saved = localStorage.getItem('mailclub_home_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -954,21 +962,18 @@ export default function App() {
     return false;
   });
 
-  // Single-shot atomic reveal flag: stays false until the landing route's chunk,
-  // live Firestore settings/products, active theme/logo, and critical above-the-fold
-  // images are all loaded & decoded (capped at 2.4s max so it can never hang).
-  const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(false);
+  // Never block rendering behind any loading screen or blank veil; used purely to schedule background prefetching right after first paint
+  const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(true);
   const hasStartedBgPrefetchRef = useRef<boolean>(false);
 
-  // Atomic first-page bootstrap: load landing route chunk + live Firestore data + decode critical images in parallel
+  // Silent live sync on mount: consumes the already-in-flight parallel <head> REST requests (0 duplicate traffic)
   useEffect(() => {
     let active = true;
     const hardCapTimer = window.setTimeout(() => {
       if (active) {
         setIsHomeSettingsHydrated(true);
-        setIsInitialAppReady(true);
       }
-    }, 5500);
+    }, 2500);
 
     const bootstrapFirstPage = async () => {
       const initRoute = resolveAppRoute();
@@ -1154,7 +1159,7 @@ export default function App() {
 
       await Promise.all([
         initialChunkPromise,
-        preloadImagesAndDecode(criticalImageUrls, 2200),
+        preloadImagesAndDecode(criticalImageUrls, 1400),
       ]);
 
       if (!active) return;
@@ -1231,7 +1236,7 @@ export default function App() {
 
     const timers: number[] = [];
 
-    // Batch 1 (+250ms): Most-visited visitor pages + blog data cache
+    // Batch 1 (+100ms): Most-visited visitor pages + blog data cache
     timers.push(
       schedule(() => {
         loadShopPortal().catch(() => null);
@@ -1249,20 +1254,20 @@ export default function App() {
             }
           })
           .catch(() => null);
-      }, 250)
+      }, 100)
     );
 
-    // Batch 2 (+700ms): Secondary visitor pages
+    // Batch 2 (+350ms): Secondary visitor pages
     timers.push(
       schedule(() => {
         loadContactPage().catch(() => null);
         loadShopFaqPage().catch(() => null);
         loadCustomerViews().catch(() => null);
         loadAdventCalendarPortal().catch(() => null);
-      }, 700)
+      }, 350)
     );
 
-    // Batch 3 (+1200ms): Games & Post Office visitor views + warm product photo cache
+    // Batch 3 (+650ms): Games & Post Office visitor views + warm lightweight WebP product photo cache
     timers.push(
       schedule(() => {
         hasStartedBgPrefetchRef.current = true;
@@ -1281,7 +1286,7 @@ export default function App() {
         const extraHeroImages = [snap.homeHero, snap.mailClubHero].filter(Boolean);
 
         preloadImagesInBackground([...activeProdImages, ...extraHeroImages], 4);
-      }, 1200)
+      }, 650)
     );
 
     return () => {
@@ -1358,6 +1363,11 @@ export default function App() {
   // E-COMMERCE SHOP & SUMUP BV STATE
   const [shopProducts, setShopProducts] = useState<ShopProduct[]>(() => {
     try {
+      const boot = getHydratedBootSnapshot();
+      if (Array.isArray(boot?.shopProducts) && boot.shopProducts.length > 0) {
+        try { localStorage.setItem('sticky_shop_products', JSON.stringify(boot.shopProducts)); } catch {}
+        return boot.shopProducts;
+      }
       const savedProds = localStorage.getItem('sticky_shop_products');
       const savedSet = localStorage.getItem('sticky_shop_settings');
       if (savedProds) {
@@ -1402,6 +1412,18 @@ export default function App() {
 
   const [shopSettings, setShopSettings] = useState<ShopStoreSettings>(() => {
     try {
+      const boot = getHydratedBootSnapshot();
+      if (boot?.shopSettings && typeof boot.shopSettings === 'object') {
+        const merged = upgradeLegacyDefaultShippingIfNeeded({
+          ...DEFAULT_SHOP_SETTINGS,
+          ...boot.shopSettings,
+        });
+        if (typeof document !== 'undefined') {
+          document.documentElement.dataset.skTheme = merged.siteTheme || 'noel';
+        }
+        try { localStorage.setItem('sticky_shop_settings', JSON.stringify(merged)); } catch {}
+        return merged;
+      }
       const saved = localStorage.getItem('sticky_shop_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -5190,27 +5212,6 @@ export default function App() {
       </>
     );
   };
-
-  if (!isInitialAppReady) {
-    return (
-      <div
-        className="min-h-screen w-full bg-[#FAF6EE] flex flex-col items-center justify-center p-6 select-none"
-        aria-busy="true"
-        aria-label="Chargement de Sticky & Kawaii"
-      >
-        <div className="flex flex-col items-center gap-4">
-          <p className="text-lg sm:text-xl font-extrabold tracking-tight text-[#37322D]">
-            Sticky &amp; Kawaii
-          </p>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#C83E4D] animate-bounce [animation-delay:-0.25s]" />
-            <span className="w-2 h-2 rounded-full bg-[#D9822B] animate-bounce [animation-delay:-0.12s]" />
-            <span className="w-2 h-2 rounded-full bg-[#2E7D5B] animate-bounce" />
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   if (subApp === 'avent') {
     return (

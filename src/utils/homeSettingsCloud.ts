@@ -295,6 +295,20 @@ const decodeFirestoreRestValue = (val: Record<string, any>): unknown => {
 
 const fetchHomeSettingsViaRest = async (): Promise<HomePageSettings | null> => {
   try {
+    if (typeof window !== 'undefined') {
+      const earlyHome = (window as any).__SK_EARLY_BOOT__?.homePromise;
+      if (earlyHome) {
+        const json = await earlyHome.catch(() => null);
+        if (json && typeof json === 'object' && json.fields) {
+          const decoded: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(json.fields)) {
+            decoded[k] = decodeFirestoreRestValue(v as Record<string, any>);
+          }
+          return deserializeFromFirestore(decoded) as unknown as HomePageSettings;
+        }
+      }
+    }
+
     const projectId = (firebaseConfig as any).projectId;
     const databaseId = (firebaseConfig as any).firestoreDatabaseId || '(default)';
     const apiKey = (firebaseConfig as any).apiKey;
