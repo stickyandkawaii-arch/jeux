@@ -200,7 +200,11 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
             <div className="lg:col-span-5 bg-[#FAF7F2] rounded-2xl p-6 border border-[#E5DDD0] space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#C83E4D] flex items-center gap-2">
                 <Sparkles className="w-4 h-4" />
-                <span>Pourquoi rejoindre le Mail Club ?</span>
+                <span>
+                  {settings.whatIsHighlightsTitle ||
+                    DEFAULT_MAIL_CLUB_SETTINGS.whatIsHighlightsTitle ||
+                    'Ce que tu aimes dans le courrier du mois'}
+                </span>
               </h3>
               <ul className="space-y-2.5 text-xs sm:text-sm font-medium text-[#37322D]">
                 {settings.whatIsHighlights.map((h, i) => (

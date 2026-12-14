@@ -28,6 +28,7 @@ export const DEFAULT_MAIL_CLUB_SETTINGS: MailClubPageSettings = {
   whatIsTitle: 'Qu’est-ce qu’un Mail Club ?',
   whatIsText:
     'Un Mail Club est un abonnement de courrier postal créatif. Plutôt que de tout recevoir uniquement sur écran, tu reçois chaque mois une véritable enveloppe affranchie contenant des créations papier inédites : planches de stickers, cartes illustrées, gazette imprimée et petits trésors exclusifs introuvables ailleurs.',
+  whatIsHighlightsTitle: 'Ce que tu aimes dans le courrier du mois',
   whatIsHighlights: [
     'Un courrier réel expédié chaque mois directement chez toi',
     'Des illustrations inédites et séries limitées pensées autour d’un thème mensuel',

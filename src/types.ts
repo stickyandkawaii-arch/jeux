@@ -492,6 +492,7 @@ export interface MailClubPageSettings {
   hideHeroImage?: boolean;
   whatIsTitle: string;
   whatIsText: string;
+  whatIsHighlightsTitle?: string;
   whatIsHighlights: string[];
   principleTitle: string;
   principleSubtitle?: string;

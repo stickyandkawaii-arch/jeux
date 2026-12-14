@@ -228,6 +228,7 @@
         "hideHeroImage": { "type": "boolean" },
         "whatIsTitle": { "type": "string", "required": true },
         "whatIsText": { "type": "string", "required": true },
+        "whatIsHighlightsTitle": { "type": "string" },
         "whatIsHighlights": { "type": "array" },
         "principleTitle": { "type": "string", "required": true },
         "principleSubtitle": { "type": "string" },

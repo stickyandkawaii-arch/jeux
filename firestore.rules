@@ -304,7 +304,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'heroEyebrow', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'hideHeroImage',
-          'whatIsTitle', 'whatIsText', 'whatIsHighlights',
+          'whatIsTitle', 'whatIsText', 'whatIsHighlightsTitle', 'whatIsHighlights',
           'principleTitle', 'principleSubtitle', 'principleSteps',
           'formulasTitle', 'formulasSubtitle', 'formulas',
           'spacesTitle', 'spacesSubtitle', 'sectionsOrder', 'hiddenSections',
@@ -323,6 +323,7 @@ service cloud.firestore {
         (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160)) &&
         (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
         (!('hideHeroImage' in data) || data.hideHeroImage is bool) &&
+        (!('whatIsHighlightsTitle' in data) || (data.whatIsHighlightsTitle is string && data.whatIsHighlightsTitle.size() <= 240)) &&
         (!('whatIsHighlights' in data) || (data.whatIsHighlights is list && data.whatIsHighlights.size() <= 12)) &&
         (!('principleSubtitle' in data) || (data.principleSubtitle is string && data.principleSubtitle.size() <= 600)) &&
         (!('principleSteps' in data) || (data.principleSteps is list && data.principleSteps.size() <= 8)) &&
