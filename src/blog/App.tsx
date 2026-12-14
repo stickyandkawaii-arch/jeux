@@ -142,7 +142,9 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
         name: art.author?.name === 'Sticky' ? 'Karine' : art.author?.name || 'Karine',
       },
     }));
-    localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(defaultArticles));
+    if (defaultArticles.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(defaultArticles));
+    }
     return defaultArticles;
   });
 

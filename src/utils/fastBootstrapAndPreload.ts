@@ -1,0 +1,444 @@
+import mainFirebaseConfig from '../../firebase-applet-config.json';
+import blogFirebaseConfig from '../blog/firebase-blog-config.json';
+import { deserializeFromFirestore } from '../firebase';
+import {
+  HomePageSettings,
+  ShopProduct,
+  ShopStoreSettings,
+} from '../types';
+import { isProductNewActive } from './shopPricingEngine';
+import { getEffectiveProductStock } from '../data/defaultShopSettings';
+import { isObsoleteDemoArticle, isObsoleteDemoComment } from '../blog/data/initialArticles';
+
+interface FirebaseRestConfig {
+  projectId: string;
+  firestoreDatabaseId?: string;
+  apiKey?: string;
+}
+
+export const decodeFirestoreRestValue = (val: Record<string, any>): unknown => {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return String(val.stringValue);
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return String(val.timestampValue);
+  if ('arrayValue' in val) {
+    const items = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+    return items.map((item: Record<string, any>) => decodeFirestoreRestValue(item));
+  }
+  if ('mapValue' in val) {
+    const fields = val.mapValue?.fields || {};
+    const obj: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      obj[k] = decodeFirestoreRestValue(v as Record<string, any>);
+    }
+    return obj;
+  }
+  return null;
+};
+
+const decodeRestFields = <T>(fields: Record<string, any> | undefined): T | null => {
+  if (!fields || typeof fields !== 'object') return null;
+  const decoded: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    decoded[k] = decodeFirestoreRestValue(v as Record<string, any>);
+  }
+  return deserializeFromFirestore(decoded) as unknown as T;
+};
+
+const getRestBaseUrl = (cfg: FirebaseRestConfig): string => {
+  const dbId = cfg.firestoreDatabaseId || '(default)';
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/${encodeURIComponent(dbId)}/documents`;
+};
+
+export async function fetchFirestoreDocViaRest<T>(
+  collectionId: string,
+  docId: string,
+  options?: { config?: FirebaseRestConfig; timeoutMs?: number }
+): Promise<T | null> {
+  const cfg = (options?.config || mainFirebaseConfig) as FirebaseRestConfig;
+  if (!cfg?.projectId) return null;
+
+  const base = getRestBaseUrl(cfg);
+  const keyParam = cfg.apiKey ? `?key=${encodeURIComponent(cfg.apiKey)}` : '';
+  const url = `${base}/${encodeURIComponent(collectionId)}/${encodeURIComponent(docId)}${keyParam}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller
+    ? window.setTimeout(() => controller.abort(), options?.timeoutMs ?? 3000)
+    : null;
+
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: controller?.signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return decodeRestFields<T>(json?.fields);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+export async function fetchActiveShopProductsViaRest(
+  timeoutMs: number = 3200
+): Promise<ShopProduct[] | null> {
+  const cfg = mainFirebaseConfig as FirebaseRestConfig;
+  if (!cfg?.projectId) return null;
+
+  const base = getRestBaseUrl(cfg);
+  const keyParam = cfg.apiKey ? `?key=${encodeURIComponent(cfg.apiKey)}` : '';
+  const url = `${base}:runQuery${keyParam}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller?.signal,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'shop_products' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'active' },
+            },
+          },
+        },
+      }),
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return null;
+
+    const products: ShopProduct[] = [];
+    for (const row of rows) {
+      if (row?.document?.fields) {
+        const parsed = decodeRestFields<ShopProduct>(row.document.fields);
+        if (parsed && parsed.id) {
+          products.push(parsed);
+        }
+      }
+    }
+    return products;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+export interface FastBlogSyncResult {
+  articles: Array<{ id?: string; coverImage?: string; imageUrl?: string }>;
+}
+
+let blogPrefetchPromise: Promise<FastBlogSyncResult | null> | null = null;
+
+export function fetchBlogSyncViaRestAndCache(
+  timeoutMs: number = 3500
+): Promise<FastBlogSyncResult | null> {
+  if (blogPrefetchPromise) return blogPrefetchPromise;
+
+  blogPrefetchPromise = (async () => {
+    try {
+      const cloudData = await fetchFirestoreDocViaRest<any>('blog_sync', 'latest', {
+        config: blogFirebaseConfig as FirebaseRestConfig,
+        timeoutMs,
+      });
+      const backupData = cloudData?.data;
+      if (!backupData || typeof backupData !== 'object') return null;
+
+      const cloudArticles = Array.isArray(backupData.articles)
+        ? backupData.articles.filter((a: any) => a && !isObsoleteDemoArticle(a))
+        : [];
+
+      try {
+        localStorage.setItem('sticky_kawaii_blog_articles_v2', JSON.stringify(cloudArticles));
+        if (Array.isArray(backupData.categories) && backupData.categories.length > 0) {
+          localStorage.setItem('sticky_kawaii_blog_categories_v2', JSON.stringify(backupData.categories));
+        }
+        if (Array.isArray(backupData.comments)) {
+          const cleanComments = backupData.comments.filter((c: any) => c && !isObsoleteDemoComment(c));
+          localStorage.setItem('sticky_kawaii_blog_comments_v2', JSON.stringify(cleanComments));
+        }
+        if (Array.isArray(backupData.subscribers)) {
+          localStorage.setItem('sticky_kawaii_blog_subscribers_v2', JSON.stringify(backupData.subscribers));
+        }
+        if (Array.isArray(backupData.polls)) {
+          localStorage.setItem('sticky_kawaii_blog_polls_v2', JSON.stringify(backupData.polls));
+        }
+        if (backupData.userPollVotes) {
+          localStorage.setItem('sticky_kawaii_blog_user_poll_votes_v2', JSON.stringify(backupData.userPollVotes));
+        }
+        if (backupData.userReactions) {
+          localStorage.setItem('sticky_kawaii_blog_user_reactions_v2', JSON.stringify(backupData.userReactions));
+        }
+        if (cloudData.timestamp) {
+          localStorage.setItem('sticky_kawaii_blog_last_sync_timestamp_v2', String(cloudData.timestamp));
+        }
+      } catch {
+        // Ignore quota errors
+      }
+
+      return { articles: cloudArticles };
+    } catch {
+      return null;
+    }
+  })();
+
+  return blogPrefetchPromise;
+}
+
+const decodedImagesSet = new Set<string>();
+
+function preloadSingleImage(url: string): Promise<void> {
+  if (!url || decodedImagesSet.has(url)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    const done = () => {
+      decodedImagesSet.add(url);
+      resolve();
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(done).catch(done);
+      } else {
+        done();
+      }
+    };
+    img.onerror = () => resolve();
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      if (typeof img.decode === 'function') {
+        img.decode().then(done).catch(done);
+      } else {
+        done();
+      }
+    }
+  });
+}
+
+/**
+ * Preloads and decodes a set of critical above-the-fold images so they paint
+ * immediately in a single frame with zero progressive pop-in.
+ */
+export async function preloadImagesAndDecode(
+  urls: Array<string | undefined | null>,
+  maxWaitMs: number = 1400
+): Promise<void> {
+  const unique = Array.from(
+    new Set(
+      urls
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter((u) => u.length > 0 && !decodedImagesSet.has(u))
+    )
+  );
+  if (unique.length === 0) return;
+
+  await Promise.race([
+    Promise.all(unique.map((u) => preloadSingleImage(u))),
+    new Promise<void>((resolve) => window.setTimeout(resolve, maxWaitMs)),
+  ]);
+}
+
+/**
+ * Quietly warms the browser's HTTP image cache in small batches during idle time
+ * so secondary pages (Boutique, Blog, etc.) display product photos instantaneously.
+ */
+export function preloadImagesInBackground(
+  urls: Array<string | undefined | null>,
+  batchSize: number = 6
+): void {
+  const queue = Array.from(
+    new Set(
+      urls
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter((u) => u.length > 0 && !decodedImagesSet.has(u))
+    )
+  );
+  if (queue.length === 0) return;
+
+  let cursor = 0;
+  const runNextBatch = () => {
+    if (cursor >= queue.length) return;
+    const slice = queue.slice(cursor, cursor + batchSize);
+    cursor += batchSize;
+    Promise.all(slice.map((u) => preloadSingleImage(u))).then(() => {
+      if (cursor >= queue.length) return;
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        (window as any).requestIdleCallback(() => runNextBatch(), { timeout: 1500 });
+      } else {
+        window.setTimeout(runNextBatch, 250);
+      }
+    });
+  };
+
+  if (typeof (window as any).requestIdleCallback === 'function') {
+    (window as any).requestIdleCallback(() => runNextBatch(), { timeout: 1200 });
+  } else {
+    window.setTimeout(runNextBatch, 400);
+  }
+}
+
+export function getPrimaryProductImage(product: ShopProduct): string {
+  if (!product) return '';
+  if (typeof product.imageUrl === 'string' && product.imageUrl.trim()) {
+    return product.imageUrl.trim();
+  }
+  if (Array.isArray(product.galleryUrls) && product.galleryUrls.length > 0 && product.galleryUrls[0]) {
+    return product.galleryUrls[0];
+  }
+  if (Array.isArray(product.variants)) {
+    const withImg = product.variants.find((v) => v?.imageUrl);
+    if (withImg?.imageUrl) return withImg.imageUrl;
+  }
+  return '';
+}
+
+export function dedupeAndSortShopProducts(products: ShopProduct[]): ShopProduct[] {
+  const byNameMap = new Map<string, ShopProduct>();
+  for (const prod of products) {
+    if (!prod || !prod.id) continue;
+    const key = (prod.name || '').trim().toLowerCase() || prod.id;
+    const prev = byNameMap.get(key);
+    if (!prev) {
+      byNameMap.set(key, prod);
+    } else {
+      const prevScore =
+        ((prev.variants?.length || 0) > 0 ? 10000000000000 : 0) +
+        (prev.priceCents > 0 ? 1000000000000 : 0) +
+        (prev.updatedAt || prev.createdAt || 0);
+      const prodScore =
+        ((prod.variants?.length || 0) > 0 ? 10000000000000 : 0) +
+        (prod.priceCents > 0 ? 1000000000000 : 0) +
+        (prod.updatedAt || prod.createdAt || 0);
+      if (prodScore >= prevScore) {
+        byNameMap.set(key, prod);
+      }
+    }
+  }
+  return Array.from(byNameMap.values()).sort(
+    (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)
+  );
+}
+
+export function extractHomeCriticalImageUrls(
+  home: HomePageSettings,
+  shopProducts: ShopProduct[]
+): string[] {
+  const urls: string[] = [];
+  const hidden = new Set(home.hiddenSections || []);
+  const nowTs = Date.now();
+  const isScheduledHidden = (secId: string) => {
+    const sched = home.sectionSchedules?.[secId];
+    return typeof sched === 'number' && sched > nowTs;
+  };
+  const isVisible = (secId: string) => !hidden.has(secId) && !isScheduledHidden(secId);
+
+  if (isVisible('hero') && !home.hideHeroImage && home.heroImageUrl) {
+    urls.push(home.heroImageUrl);
+  }
+
+  const activeOnline = (shopProducts || []).filter(
+    (p) => p && p.status === 'active' && !p.isGiftCard
+  );
+  const sortedNovelties =
+    activeOnline.length > 0
+      ? [...activeOnline].sort((a, b) => {
+          const aNew = isProductNewActive(a, nowTs) ? 1 : 0;
+          const bNew = isProductNewActive(b, nowTs) ? 1 : 0;
+          if (bNew !== aNew) return bNew - aNew;
+          const aCurr = a.category === 'collections_actuelles' ? 1 : 0;
+          const bCurr = b.category === 'collections_actuelles' ? 1 : 0;
+          if (bCurr !== aCurr) return bCurr - aCurr;
+          const aInStock = getEffectiveProductStock(a) > 0 ? 1 : 0;
+          const bInStock = getEffectiveProductStock(b) > 0 ? 1 : 0;
+          if (bInStock !== aInStock) return bInStock - aInStock;
+          return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
+        })
+      : [];
+
+  if (isVisible('novelties')) {
+    const maxItems = Math.max(1, Math.min(12, Number(home.noveltiesMaxItems || 4)));
+    if (sortedNovelties.length > 0) {
+      sortedNovelties.slice(0, maxItems).forEach((p) => {
+        const img = getPrimaryProductImage(p);
+        if (img) urls.push(img);
+      });
+    } else if (Array.isArray(home.noveltiesProducts)) {
+      home.noveltiesProducts.slice(0, maxItems).forEach((p) => {
+        if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+      });
+    }
+  }
+
+  if (isVisible('vitrine') && Array.isArray(home.products)) {
+    home.products.slice(0, 4).forEach((p) => {
+      if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+    });
+  }
+
+  // Also include images from visible custom blocks (e.g., duplicated hero/novelties/vitrine/banner)
+  if (Array.isArray(home.customBlocks)) {
+    for (const block of home.customBlocks) {
+      if (!block || !block.id || !isVisible(block.id)) continue;
+      if (block.heroImageUrl && !block.hideHeroImage) urls.push(block.heroImageUrl);
+      if (block.type === 'novelties') {
+        const maxItems = Math.max(1, Math.min(12, Number(block.noveltiesMaxItems || 4)));
+        if (sortedNovelties.length > 0) {
+          sortedNovelties.slice(0, maxItems).forEach((p) => {
+            const img = getPrimaryProductImage(p);
+            if (img) urls.push(img);
+          });
+        }
+      }
+      if (Array.isArray(block.products)) {
+        block.products.slice(0, 4).forEach((p) => {
+          if (!p.hideImage && p.imageUrl) urls.push(p.imageUrl);
+        });
+      }
+    }
+  }
+
+  return urls;
+}
+
+export function extractShopCriticalImageUrls(
+  shopProducts: ShopProduct[],
+  selectedProductSlug?: string | null
+): string[] {
+  const active = (shopProducts || []).filter((p) => p && p.status === 'active' && !p.isGiftCard);
+  if (selectedProductSlug) {
+    const clean = selectedProductSlug.trim().toLowerCase();
+    const matched = active.find(
+      (p) => (p.slug || '').toLowerCase() === clean || p.id.toLowerCase() === clean
+    );
+    if (matched) {
+      const imgs: string[] = [];
+      const primary = getPrimaryProductImage(matched);
+      if (primary) imgs.push(primary);
+      if (Array.isArray(matched.galleryUrls)) {
+        matched.galleryUrls.slice(0, 3).forEach((u) => {
+          if (u && !imgs.includes(u)) imgs.push(u);
+        });
+      }
+      return imgs;
+    }
+  }
+  return active
+    .slice(0, 8)
+    .map((p) => getPrimaryProductImage(p))
+    .filter(Boolean);
+}
+
+export async function fetchFastShopSettingsViaRest(
+  timeoutMs: number = 3000
+): Promise<ShopStoreSettings | null> {
+  return fetchFirestoreDocViaRest<ShopStoreSettings>('shop_settings', 'default', { timeoutMs });
+}

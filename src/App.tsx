@@ -40,34 +40,59 @@ import { ShopSlideCartDrawer } from './components/shop/ShopSlideCartDrawer';
 import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from './data/giftCardProduct';
 import type { ShopBVTab } from './components/shop/ShopAdminBV';
 
+// Shared route/component chunk loaders so we can both lazy-load and silently prefetch them in background
+const loadHeader = () => import('./components/Header');
+const loadGameCard = () => import('./components/GameCard');
+const loadGameCreator = () => import('./components/GameCreator');
+const loadGeneratorHub = () => import('./components/GeneratorHub');
+const loadImageUploader = () => import('./components/ImageUploader');
+const loadSharedImageViewer = () => import('./components/SharedImageViewer');
+const loadSubscriberStatsModal = () => import('./components/SubscriberStatsModal');
+const loadSingleGamePortal = () => import('./components/SingleGamePortal');
+const loadMemberDashboardView = () => import('./components/MemberDashboardView');
+const loadVisitorPortalView = () => import('./components/VisitorPortalView');
+const loadSubscriberViews = () => import('./components/SubscriberViews');
+const loadPostOfficePortal = () => import('./components/postoffice/PostOfficePortal');
+const loadAdventCalendarPortal = () => import('./components/advent/AdventCalendarPortal');
+const loadMailClubPage = () => import('./components/mailclub/MailClubPage');
+const loadContactPage = () => import('./components/contact/ContactPage');
+const loadShopPortal = () => import('./components/shop/ShopPortal');
+const loadSantaWishlistModal = () => import('./components/shop/SantaWishlistModal');
+const loadMailClubSubscribeModal = () => import('./components/shop/MailClubSubscribeModal');
+const loadBlogPortal = () => import('./blog/App');
+const loadShopFaqPage = () => import('./components/shop/ShopFaqPage');
+const loadCustomerViews = () => import('./components/shop/CustomerServiceAndAccountViews');
+const loadCloudSyncBar = () => import('./components/CloudSyncBar');
+const loadAdminChangelogModal = () => import('./components/AdminChangelogModal');
+
 // Route-level & modal-level code splitting so the initial bundle stays small and fast
-const Header = React.lazy(() => import('./components/Header').then((m) => ({ default: m.Header })));
-const GameCard = React.lazy(() => import('./components/GameCard').then((m) => ({ default: m.GameCard })));
-const GameCreator = React.lazy(() => import('./components/GameCreator').then((m) => ({ default: m.GameCreator })));
-const GeneratorHub = React.lazy(() => import('./components/GeneratorHub').then((m) => ({ default: m.GeneratorHub })));
-const ImageUploader = React.lazy(() => import('./components/ImageUploader').then((m) => ({ default: m.ImageUploader })));
-const SharedImageViewer = React.lazy(() => import('./components/SharedImageViewer').then((m) => ({ default: m.SharedImageViewer })));
-const SubscriberStatsModal = React.lazy(() => import('./components/SubscriberStatsModal').then((m) => ({ default: m.SubscriberStatsModal })));
-const SingleGamePortal = React.lazy(() => import('./components/SingleGamePortal').then((m) => ({ default: m.SingleGamePortal })));
-const MemberDashboardView = React.lazy(() => import('./components/MemberDashboardView').then((m) => ({ default: m.MemberDashboardView })));
-const VisitorPortalView = React.lazy(() => import('./components/VisitorPortalView').then((m) => ({ default: m.VisitorPortalView })));
-const LoginScreen = React.lazy(() => import('./components/SubscriberViews').then((m) => ({ default: m.LoginScreen })));
-const PostOfficePortal = React.lazy(() => import('./components/postoffice/PostOfficePortal').then((m) => ({ default: m.PostOfficePortal })));
-const AdventCalendarPortal = React.lazy(() => import('./components/advent/AdventCalendarPortal').then((m) => ({ default: m.AdventCalendarPortal })));
-const MailClubPage = React.lazy(() => import('./components/mailclub/MailClubPage').then((m) => ({ default: m.MailClubPage })));
-const ContactPage = React.lazy(() => import('./components/contact/ContactPage').then((m) => ({ default: m.ContactPage })));
-const ShopPortal = React.lazy(() => import('./components/shop/ShopPortal').then((m) => ({ default: m.ShopPortal })));
-const SantaWishlistModal = React.lazy(() => import('./components/shop/SantaWishlistModal').then((m) => ({ default: m.SantaWishlistModal })));
-const MailClubSubscribeModal = React.lazy(() => import('./components/shop/MailClubSubscribeModal').then((m) => ({ default: m.MailClubSubscribeModal })));
-const BlogPortal = React.lazy(() => import('./blog/App').then((m) => ({ default: m.BlogPortal })));
-const ShopFaqPage = React.lazy(() => import('./components/shop/ShopFaqPage').then((m) => ({ default: m.ShopFaqPage })));
-const CustomerAccountView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.CustomerAccountView })));
-const LegalPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.LegalPageView })));
-const NewsletterPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.NewsletterPageView })));
-const OrderTrackingView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.OrderTrackingView })));
-const RetractionPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.RetractionPageView })));
-const CloudSyncBar = React.lazy(() => import('./components/CloudSyncBar').then((m) => ({ default: m.CloudSyncBar })));
-const AdminChangelogModal = React.lazy(() => import('./components/AdminChangelogModal').then((m) => ({ default: m.AdminChangelogModal })));
+const Header = React.lazy(() => loadHeader().then((m) => ({ default: m.Header })));
+const GameCard = React.lazy(() => loadGameCard().then((m) => ({ default: m.GameCard })));
+const GameCreator = React.lazy(() => loadGameCreator().then((m) => ({ default: m.GameCreator })));
+const GeneratorHub = React.lazy(() => loadGeneratorHub().then((m) => ({ default: m.GeneratorHub })));
+const ImageUploader = React.lazy(() => loadImageUploader().then((m) => ({ default: m.ImageUploader })));
+const SharedImageViewer = React.lazy(() => loadSharedImageViewer().then((m) => ({ default: m.SharedImageViewer })));
+const SubscriberStatsModal = React.lazy(() => loadSubscriberStatsModal().then((m) => ({ default: m.SubscriberStatsModal })));
+const SingleGamePortal = React.lazy(() => loadSingleGamePortal().then((m) => ({ default: m.SingleGamePortal })));
+const MemberDashboardView = React.lazy(() => loadMemberDashboardView().then((m) => ({ default: m.MemberDashboardView })));
+const VisitorPortalView = React.lazy(() => loadVisitorPortalView().then((m) => ({ default: m.VisitorPortalView })));
+const LoginScreen = React.lazy(() => loadSubscriberViews().then((m) => ({ default: m.LoginScreen })));
+const PostOfficePortal = React.lazy(() => loadPostOfficePortal().then((m) => ({ default: m.PostOfficePortal })));
+const AdventCalendarPortal = React.lazy(() => loadAdventCalendarPortal().then((m) => ({ default: m.AdventCalendarPortal })));
+const MailClubPage = React.lazy(() => loadMailClubPage().then((m) => ({ default: m.MailClubPage })));
+const ContactPage = React.lazy(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
+const ShopPortal = React.lazy(() => loadShopPortal().then((m) => ({ default: m.ShopPortal })));
+const SantaWishlistModal = React.lazy(() => loadSantaWishlistModal().then((m) => ({ default: m.SantaWishlistModal })));
+const MailClubSubscribeModal = React.lazy(() => loadMailClubSubscribeModal().then((m) => ({ default: m.MailClubSubscribeModal })));
+const BlogPortal = React.lazy(() => loadBlogPortal().then((m) => ({ default: m.BlogPortal })));
+const ShopFaqPage = React.lazy(() => loadShopFaqPage().then((m) => ({ default: m.ShopFaqPage })));
+const CustomerAccountView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.CustomerAccountView })));
+const LegalPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.LegalPageView })));
+const NewsletterPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.NewsletterPageView })));
+const OrderTrackingView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.OrderTrackingView })));
+const RetractionPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.RetractionPageView })));
+const CloudSyncBar = React.lazy(() => loadCloudSyncBar().then((m) => ({ default: m.CloudSyncBar })));
+const AdminChangelogModal = React.lazy(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
 import {
   deleteShopCart,
   deleteShopCustomer,
@@ -129,6 +154,18 @@ import {
   HomeCloudSaveResult,
 } from './utils/homeSettingsCloud';
 import { idbGet, idbSet } from './utils/shopIdbCache';
+import {
+  dedupeAndSortShopProducts,
+  extractHomeCriticalImageUrls,
+  extractShopCriticalImageUrls,
+  fetchActiveShopProductsViaRest,
+  fetchBlogSyncViaRestAndCache,
+  fetchFastShopSettingsViaRest,
+  fetchFirestoreDocViaRest,
+  getPrimaryProductImage,
+  preloadImagesAndDecode,
+  preloadImagesInBackground,
+} from './utils/fastBootstrapAndPreload';
 import { BVCloudBackupSnapshotData } from './utils/bvCloudBackupService';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { Footer } from './components/Footer';
@@ -916,68 +953,341 @@ export default function App() {
     return false;
   });
 
-  // High-priority immediate sync of home_settings + IndexedDB product cache on mount
+  // Single-shot atomic reveal flag: stays false until the landing route's chunk,
+  // live Firestore settings/products, active theme/logo, and critical above-the-fold
+  // images are all loaded & decoded (capped at 2.4s max so it can never hang).
+  const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(false);
+  const hasStartedBgPrefetchRef = useRef<boolean>(false);
+
+  // Atomic first-page bootstrap: load landing route chunk + live Firestore data + decode critical images in parallel
   useEffect(() => {
     let active = true;
-    const fallbackTimer = window.setTimeout(() => {
-      if (active) setIsHomeSettingsHydrated(true);
-    }, 1400);
+    const hardCapTimer = window.setTimeout(() => {
+      if (active) {
+        setIsHomeSettingsHydrated(true);
+        setIsInitialAppReady(true);
+      }
+    }, 2400);
 
-    // Hydrate cached products from IndexedDB immediately (survives localStorage 5 MB quota)
-    idbGet<ShopProduct[]>('sticky_shop_products')
-      .then((cachedProds) => {
-        if (!active || !Array.isArray(cachedProds) || cachedProds.length === 0) return;
+    const bootstrapFirstPage = async () => {
+      const initRoute = resolveAppRoute();
+
+      // 1. Preload the landing route's JS chunk immediately so it never flashes a Suspense spinner
+      const initialChunkPromise: Promise<unknown> = (() => {
+        if (initRoute.isImageHash) return loadSharedImageViewer().catch(() => null);
+        if (initRoute.gameCode) return loadSingleGamePortal().catch(() => null);
+        switch (initRoute.subApp) {
+          case 'shop':
+            return loadShopPortal().catch(() => null);
+          case 'blog':
+            return loadBlogPortal().catch(() => null);
+          case 'mailclub':
+            return loadMailClubPage().catch(() => null);
+          case 'avent':
+            return loadAdventCalendarPortal().catch(() => null);
+          case 'poste':
+            return loadPostOfficePortal().catch(() => null);
+          case 'contact':
+            return loadContactPage().catch(() => null);
+          case 'faq':
+            return loadShopFaqPage().catch(() => null);
+          case 'legal':
+          case 'retraction':
+          case 'tracking':
+          case 'newsletter':
+          case 'account':
+            return loadCustomerViews().catch(() => null);
+          case 'games':
+            return Promise.all([
+              loadVisitorPortalView().catch(() => null),
+              loadMemberDashboardView().catch(() => null),
+              loadHeader().catch(() => null),
+            ]);
+          case 'home':
+          default:
+            return Promise.resolve();
+        }
+      })();
+
+      // 2. Fetch live public Firestore data in parallel via ultra-fast REST (~200ms) + local IndexedDB fallback
+      const [
+        cachedProds,
+        fsHome,
+        fsShopSettings,
+        fsActiveProducts,
+        blogSyncRes,
+        fsMailClub,
+        fsContact,
+        fsAdventSettings,
+      ] = await Promise.all([
+        idbGet<ShopProduct[]>('sticky_shop_products').catch(() => null),
+        fetchFreshHomeSettingsFromCloud().catch(() => null),
+        fetchFastShopSettingsViaRest(2200).catch(() => null),
+        fetchActiveShopProductsViaRest(2200).catch(() => null),
+        initRoute.subApp === 'blog' ? fetchBlogSyncViaRestAndCache(2200).catch(() => null) : Promise.resolve(null),
+        initRoute.subApp === 'mailclub'
+          ? fetchFirestoreDocViaRest<MailClubPageSettings>('mail_club_settings', 'default', { timeoutMs: 2200 }).catch(() => null)
+          : Promise.resolve(null),
+        initRoute.subApp === 'contact'
+          ? fetchFirestoreDocViaRest<ContactPageSettings>('contact_settings', 'default', { timeoutMs: 2200 }).catch(() => null)
+          : Promise.resolve(null),
+        initRoute.subApp === 'avent'
+          ? fetchFirestoreDocViaRest<AdventCalendarSettings>('advent_settings', 'global', { timeoutMs: 2200 }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      if (!active) return;
+
+      // 3. Apply site theme & shop settings FIRST so the exact themed logo & palette paint on frame 1
+      if (fsShopSettings) {
+        setShopSettings((prev) => {
+          const chosen =
+            (fsShopSettings.updatedAt || 0) >= (prev.updatedAt || 0)
+              ? upgradeLegacyDefaultShippingIfNeeded({ ...DEFAULT_SHOP_SETTINGS, ...fsShopSettings })
+              : prev;
+          applySiteThemeToDom(chosen.siteTheme || 'noel');
+          try {
+            localStorage.setItem('sticky_shop_settings', JSON.stringify(chosen));
+          } catch {}
+          return chosen;
+        });
+      }
+
+      // 4. Resolve & apply Home settings
+      let resolvedHome = homeSettings;
+      if (fsHome) {
+        setHomeSettings((prev) => {
+          const chosen =
+            (fsHome.updatedAt || 0) >= (prev.updatedAt || 0)
+              ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...fsHome })
+              : prev;
+          resolvedHome = chosen;
+          try {
+            localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
+          } catch {}
+          return chosen;
+        });
+        if ((fsHome.updatedAt || 0) >= (homeSettings.updatedAt || 0)) {
+          resolvedHome = normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...fsHome });
+        }
+      }
+
+      // 5. Resolve & apply Shop products (live REST wins over IndexedDB fallback)
+      let resolvedProducts: ShopProduct[] = shopProducts;
+      if (Array.isArray(fsActiveProducts) && fsActiveProducts.length > 0) {
+        const cleanedProds = dedupeAndSortShopProducts(fsActiveProducts);
+        resolvedProducts = cleanedProds;
+        setShopProducts(cleanedProds);
+        idbSet('sticky_shop_products', cleanedProds).catch(() => {});
+        try {
+          localStorage.setItem('sticky_shop_products', JSON.stringify(cleanedProds));
+        } catch {}
+      } else if (Array.isArray(cachedProds) && cachedProds.length > 0) {
+        resolvedProducts = cachedProds;
         setShopProducts((prev) => {
           const isOnlyDefaults =
             prev.length === DEFAULT_SHOP_PRODUCTS.length &&
             prev.every((p, i) => p.id === DEFAULT_SHOP_PRODUCTS[i]?.id);
           return isOnlyDefaults ? cachedProds : prev;
         });
-      })
-      .catch(() => null);
+      }
 
-    const applyRemoteHome = (candidate: HomePageSettings | null) => {
-      if (!candidate || !active) return;
-      setHomeSettings((prev) => {
-        const chosen =
-          (candidate.updatedAt || 0) >= (prev.updatedAt || 0)
-            ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...candidate })
-            : prev;
-        try {
-          localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
-        } catch (e) {}
-        return chosen;
-      });
+      // 6. Apply route-specific settings immediately if fetched
+      let resolvedMailClub = mailClubSettings;
+      if (fsMailClub) {
+        resolvedMailClub = normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...fsMailClub });
+        setMailClubSettings((prev) => {
+          const chosen =
+            (fsMailClub.updatedAt || 0) >= (prev.updatedAt || 0)
+              ? normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...fsMailClub })
+              : prev;
+          try {
+            localStorage.setItem('mailclub_page_settings', JSON.stringify(chosen));
+          } catch {}
+          return chosen;
+        });
+      }
+      if (fsContact) {
+        setContactSettings((prev) => {
+          const chosen =
+            (fsContact.updatedAt || 0) >= (prev.updatedAt || 0)
+              ? { ...DEFAULT_CONTACT_SETTINGS, ...fsContact }
+              : prev;
+          try {
+            localStorage.setItem('sticky_contact_settings', JSON.stringify(chosen));
+          } catch {}
+          return chosen;
+        });
+      }
+      if (fsAdventSettings) {
+        setAdventSettings((prev) => {
+          const chosen =
+            (fsAdventSettings.updatedAt || 0) >= (prev.updatedAt || 0)
+              ? { ...DEFAULT_ADVENT_SETTINGS, ...fsAdventSettings }
+              : prev;
+          try {
+            localStorage.setItem('mailclub_advent_settings', JSON.stringify(chosen));
+          } catch {}
+          return chosen;
+        });
+      }
+
+      // 7. Decode critical above-the-fold images for the landing page AND ensure landing JS chunk is ready
+      const criticalImageUrls: string[] = (() => {
+        switch (initRoute.subApp) {
+          case 'home':
+            return extractHomeCriticalImageUrls(resolvedHome, resolvedProducts);
+          case 'shop':
+            return extractShopCriticalImageUrls(resolvedProducts, initRoute.productSlug);
+          case 'blog':
+            return (blogSyncRes?.articles || [])
+              .slice(0, 4)
+              .map((a) => a.coverImage || a.imageUrl || '')
+              .filter(Boolean);
+          case 'mailclub':
+            return [resolvedMailClub?.heroImageUrl || ''].filter(Boolean);
+          default:
+            return [];
+        }
+      })();
+
+      await Promise.all([
+        initialChunkPromise,
+        preloadImagesAndDecode(criticalImageUrls, 1300),
+      ]);
+
+      if (!active) return;
+      window.clearTimeout(hardCapTimer);
+      setIsHomeSettingsHydrated(true);
+      setIsInitialAppReady(true);
+
+      // Background check for local dev /api/home-settings without blocking reveal
+      fetch('/api/home-settings')
+        .then(async (r) => {
+          const ct = r.headers.get('content-type') || '';
+          if (!r.ok || ct.includes('text/html')) return null;
+          return await r.json();
+        })
+        .then((apiData) => {
+          const candidate = apiData?.settings as HomePageSettings | undefined;
+          if (!candidate || !active) return;
+          setHomeSettings((prev) => {
+            const chosen =
+              (candidate.updatedAt || 0) >= (prev.updatedAt || 0)
+                ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...candidate })
+                : prev;
+            try {
+              localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
+            } catch {}
+            return chosen;
+          });
+        })
+        .catch(() => null);
     };
 
-    // Fetch Firestore directly (fast HTTP REST ~150ms) and immediately hydrate UI without waiting for /api/*
-    fetchFreshHomeSettingsFromCloud()
-      .then((fsHome) => {
-        applyRemoteHome(fsHome);
-      })
-      .catch(() => null)
-      .finally(() => {
-        window.clearTimeout(fallbackTimer);
-        if (active) setIsHomeSettingsHydrated(true);
-      });
-
-    // Also check dev /api/home-settings in background without blocking initial paint
-    fetch('/api/home-settings')
-      .then(async (r) => {
-        const ct = r.headers.get('content-type') || '';
-        if (!r.ok || ct.includes('text/html')) return null;
-        return await r.json();
-      })
-      .then((apiData) => {
-        if (apiData?.settings) applyRemoteHome(apiData.settings);
-      })
-      .catch(() => null);
+    bootstrapFirstPage().catch(() => {
+      if (active) {
+        window.clearTimeout(hardCapTimer);
+        setIsHomeSettingsHydrated(true);
+        setIsInitialAppReady(true);
+      }
+    });
 
     return () => {
       active = false;
-      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(hardCapTimer);
     };
   }, []);
+
+  // Silent background prefetcher: right after the first page is revealed, preload all
+  // other visitor-facing page chunks, blog articles, and product/article images into cache
+  // so navigating to any other page feels instant (admin-only chunks stay excluded).
+  const latestCatalogForPrefetchRef = useRef<{
+    products: ShopProduct[];
+    homeHero: string;
+    mailClubHero: string;
+  }>({ products: [], homeHero: '', mailClubHero: '' });
+
+  useEffect(() => {
+    if (!isInitialAppReady || hasStartedBgPrefetchRef.current) return;
+
+    let cancelled = false;
+    const schedule = (fn: () => void, delayMs: number) => {
+      return window.setTimeout(() => {
+        if (cancelled) return;
+        if (typeof (window as any).requestIdleCallback === 'function') {
+          (window as any).requestIdleCallback(
+            () => {
+              if (!cancelled) fn();
+            },
+            { timeout: 1500 }
+          );
+        } else {
+          fn();
+        }
+      }, delayMs);
+    };
+
+    const timers: number[] = [];
+
+    // Batch 1 (+250ms): Most-visited visitor pages + blog data cache
+    timers.push(
+      schedule(() => {
+        loadShopPortal().catch(() => null);
+        loadBlogPortal().catch(() => null);
+        loadMailClubPage().catch(() => null);
+        fetchBlogSyncViaRestAndCache(4000)
+          .then((res) => {
+            if (cancelled || !res?.articles) return;
+            const blogCovers = res.articles
+              .slice(0, 8)
+              .map((a) => a.coverImage || a.imageUrl || '')
+              .filter(Boolean);
+            if (blogCovers.length > 0) {
+              preloadImagesInBackground(blogCovers, 4);
+            }
+          })
+          .catch(() => null);
+      }, 250)
+    );
+
+    // Batch 2 (+700ms): Secondary visitor pages
+    timers.push(
+      schedule(() => {
+        loadContactPage().catch(() => null);
+        loadShopFaqPage().catch(() => null);
+        loadCustomerViews().catch(() => null);
+        loadAdventCalendarPortal().catch(() => null);
+      }, 700)
+    );
+
+    // Batch 3 (+1200ms): Games & Post Office visitor views + warm product photo cache
+    timers.push(
+      schedule(() => {
+        hasStartedBgPrefetchRef.current = true;
+        loadPostOfficePortal().catch(() => null);
+        loadVisitorPortalView().catch(() => null);
+        loadMemberDashboardView().catch(() => null);
+        loadHeader().catch(() => null);
+
+        const snap = latestCatalogForPrefetchRef.current;
+        const activeProdImages = (snap.products || [])
+          .filter((p) => p && p.status === 'active' && !p.isGiftCard)
+          .slice(0, 40)
+          .map((p) => getPrimaryProductImage(p))
+          .filter(Boolean);
+
+        const extraHeroImages = [snap.homeHero, snap.mailClubHero].filter(Boolean);
+
+        preloadImagesInBackground([...activeProdImages, ...extraHeroImages], 6);
+      }, 1200)
+    );
+
+    return () => {
+      cancelled = true;
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [isInitialAppReady]);
 
   const handleSaveHomeSettings = async (
     nextSettings: HomePageSettings
@@ -1082,6 +1392,12 @@ export default function App() {
     } catch (e) {}
     return DEFAULT_SHOP_PRODUCTS;
   });
+
+  latestCatalogForPrefetchRef.current = {
+    products: shopProducts,
+    homeHero: homeSettings?.heroImageUrl || '',
+    mailClubHero: mailClubSettings?.heroImageUrl || '',
+  };
 
   const [shopSettings, setShopSettings] = useState<ShopStoreSettings>(() => {
     try {
@@ -1605,8 +1921,10 @@ export default function App() {
   const hasLoadedPublicCloudRef = useRef<boolean>(false);
   const apiAvailableRef = useRef<boolean | null>(null);
 
-  // CLOUD FETCH ON STARTUP: Fetch current Cloud games, scores, and subscribers on load so the latest admin games and subscriber stats are always fully synchronized
+  // CLOUD FETCH IN BACKGROUND: Runs silently after the initial landing page is already revealed
+  // so secondary collections (games, post office, advent, mail club, contact, admin data) stay fresh in cache
   useEffect(() => {
+    if (!isInitialAppReady) return;
     let isMounted = true;
 
     const fetchApiJson = async (url: string): Promise<any | null> => {
@@ -1633,18 +1951,11 @@ export default function App() {
         const shouldLoadPublic = !hasLoadedPublicCloudRef.current;
 
         const tasks: Promise<void>[] = [];
-        const isLandingOnHome = resolveAppRoute().subApp === 'home';
-        const waitSecondary = () =>
-          isLandingOnHome
-            ? new Promise<void>((resolve) => window.setTimeout(resolve, 1400))
-            : Promise.resolve();
+        const publicTasks: Promise<void>[] = [];
 
         if (shouldLoadPublic) {
-          hasLoadedPublicCloudRef.current = true;
-
-          // 1. Games (Server API + Firestore in parallel — deferred slightly when landing on Home)
-          tasks.push((async () => {
-            await waitSecondary();
+          // 1. Games (Server API + Firestore in parallel)
+          publicTasks.push((async () => {
             if (!isMounted) return;
             const [dataServer, gamesSnap] = await Promise.all([
               fetchApiJson('/api/games'),
@@ -1701,8 +2012,7 @@ export default function App() {
           })());
 
           // 2. Server Subscribers
-          tasks.push((async () => {
-            await waitSecondary();
+          publicTasks.push((async () => {
             if (!isMounted) return;
             const dataSubs = await fetchApiJson('/api/subscribers');
             if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0 && isMounted) {
@@ -1722,8 +2032,7 @@ export default function App() {
           })());
 
           // 3. Server Scores
-          tasks.push((async () => {
-            await waitSecondary();
+          publicTasks.push((async () => {
             if (!isMounted) return;
             const dataScores = await fetchApiJson('/api/scores');
             if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0 && isMounted) {
@@ -1742,8 +2051,7 @@ export default function App() {
           })());
 
           // 4. Bureau de Poste (interactions, logs, settings in parallel)
-          tasks.push((async () => {
-            await waitSecondary();
+          publicTasks.push((async () => {
             if (!isMounted) return;
             const deletedSet = new Set(getDeletedPostIds());
             const postMap = new Map<string, PostInteraction>();
@@ -1852,7 +2160,7 @@ export default function App() {
           })());
 
           // 5. Calendrier de l'Avent (days, settings, logs in parallel)
-          tasks.push((async () => {
+          publicTasks.push((async () => {
             const adventMap = new Map<number, AdventDay>();
             DEFAULT_ADVENT_DAYS.forEach((d) => adventMap.set(d.day, d));
 
@@ -1960,9 +2268,8 @@ export default function App() {
 
         // 5c. Storefront Home page settings are already fetched fresh in the high-priority mount effect above.
 
-        // 5d. Contact page settings sync (deferred slightly when landing on Home)
+        // 5d. Contact page settings sync
         tasks.push((async () => {
-          await waitSecondary();
           if (!isMounted) return;
           const [dataContact, fsContactSnap] = await Promise.all([
             fetchApiJson('/api/contact-settings'),
@@ -2411,6 +2718,16 @@ export default function App() {
           })());
         }
 
+        if (publicTasks.length > 0) {
+          tasks.push(
+            Promise.allSettled(publicTasks).then(() => {
+              if (isMounted) {
+                hasLoadedPublicCloudRef.current = true;
+              }
+            })
+          );
+        }
+
         if (tasks.length > 0) {
           await Promise.allSettled(tasks);
         }
@@ -2422,7 +2739,7 @@ export default function App() {
     loadCloudData();
 
     return () => { isMounted = false; };
-  }, [isFirebaseAuthed, currentUserEmail]);
+  }, [isInitialAppReady, isFirebaseAuthed, currentUserEmail]);
 
   useEffect(() => {
     const cleanGames = games.filter(g => !isSampleGame(g));
@@ -4872,6 +5189,27 @@ export default function App() {
       </>
     );
   };
+
+  if (!isInitialAppReady) {
+    return (
+      <div
+        className="min-h-screen w-full bg-[#FAF6EE] flex flex-col items-center justify-center p-6 select-none"
+        aria-busy="true"
+        aria-label="Chargement de Sticky & Kawaii"
+      >
+        <div className="flex flex-col items-center gap-4">
+          <p className="text-lg sm:text-xl font-extrabold tracking-tight text-[#37322D]">
+            Sticky &amp; Kawaii
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#C83E4D] animate-bounce [animation-delay:-0.25s]" />
+            <span className="w-2 h-2 rounded-full bg-[#D9822B] animate-bounce [animation-delay:-0.12s]" />
+            <span className="w-2 h-2 rounded-full bg-[#2E7D5B] animate-bounce" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (subApp === 'avent') {
     return (
