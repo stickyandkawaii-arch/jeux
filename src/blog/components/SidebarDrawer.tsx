@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Category, CategoryItem } from '../types';
 import { renderCategoryIcon, getCategoryColorConfig } from '../utils/categoryHelpers';
-import { ShopTabRoute } from '../../utils/appRouter';
+import { ShopTabRoute, navigateToPath } from '../../utils/appRouter';
 
 interface SidebarDrawerProps {
   isOpen: boolean;
@@ -45,12 +45,12 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
   onSwitchToGames,
   onSwitchToContact,
 }) => {
-  const triggerNav = (cb?: () => void, fallbackHash?: string) => {
+  const triggerNav = (cb?: () => void, fallbackPath?: string) => {
     onClose();
     if (cb) {
       cb();
-    } else if (fallbackHash) {
-      window.location.hash = fallbackHash;
+    } else if (fallbackPath) {
+      navigateToPath(fallbackPath);
     }
   };
 
@@ -191,7 +191,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                   <div className="rounded-xl border border-[#D4E0DC] bg-[#F7FBF9] p-2.5 space-y-1">
                     <button
                       type="button"
-                      onClick={() => triggerNav(() => onSwitchToShop?.('all'), '#boutique')}
+                      onClick={() => triggerNav(() => onSwitchToShop?.('all'), '/boutique')}
                       className="w-full flex items-center justify-between text-xs font-extrabold text-[#21463A] hover:text-[#B82E3D] tracking-[0.05em] uppercase px-1 py-1 cursor-pointer"
                     >
                       <span>BOUTIQUE</span>
@@ -200,7 +200,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                     <div className="pl-2.5 border-l-2 border-[#D4E0DC] space-y-1 mt-1">
                       <button
                         type="button"
-                        onClick={() => triggerNav(() => onSwitchToShop?.('all'), '#boutique')}
+                        onClick={() => triggerNav(() => onSwitchToShop?.('all'), '/boutique')}
                         className="w-full flex items-center gap-2 text-xs font-semibold text-[#37433E] hover:text-[#B82E3D] py-1 cursor-pointer"
                       >
                         <Heart className="w-3 h-3 text-[#B82E3D]" />
@@ -208,7 +208,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => triggerNav(() => onSwitchToShop?.('collections_actuelles'), '#boutique/collections-actuelles')}
+                        onClick={() => triggerNav(() => onSwitchToShop?.('collections_actuelles'), '/boutique/collections-actuelles')}
                         className="w-full flex items-center gap-2 text-xs font-semibold text-[#37433E] hover:text-[#B82E3D] py-1 cursor-pointer"
                       >
                         <Sparkles className="w-3 h-3 text-[#C99A3B]" />
@@ -216,7 +216,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => triggerNav(() => onSwitchToShop?.('hors_collections'), '#boutique/hors-collections')}
+                        onClick={() => triggerNav(() => onSwitchToShop?.('hors_collections'), '/boutique/hors-collections')}
                         className="w-full flex items-center gap-2 text-xs font-semibold text-[#37433E] hover:text-[#B82E3D] py-1 cursor-pointer"
                       >
                         <Palette className="w-3 h-3 text-[#21463A]" />
@@ -227,7 +227,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => triggerNav(onSwitchToMailClub, '#mailclub')}
+                    onClick={() => triggerNav(onSwitchToMailClub, '/mailclub')}
                     className="w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-extrabold text-[#21463A] hover:bg-[#EEF6F3] tracking-[0.05em] uppercase transition-colors cursor-pointer"
                   >
                     <span>LE MAIL CLUB</span>
@@ -236,7 +236,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => triggerNav(onSwitchToGames, '#jeux')}
+                    onClick={() => triggerNav(onSwitchToGames, '/jeux')}
                     className="w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-extrabold text-[#21463A] hover:bg-[#EEF6F3] tracking-[0.05em] uppercase transition-colors cursor-pointer"
                   >
                     <span>SALON DES JEUX</span>
@@ -245,7 +245,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => triggerNav(onSwitchToContact, '#contact')}
+                    onClick={() => triggerNav(onSwitchToContact, '/contact')}
                     className="w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-extrabold text-[#21463A] hover:bg-[#EEF6F3] tracking-[0.05em] uppercase transition-colors cursor-pointer"
                   >
                     <span>ME CONTACTER</span>

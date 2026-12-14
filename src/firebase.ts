@@ -131,7 +131,11 @@ async function testConnection() {
     }
   }
 }
-testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    testConnection();
+  }, 4000);
+}
 
 // Initialize Firebase Authentication
 export const auth = getAuth(app);

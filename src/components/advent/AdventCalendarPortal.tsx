@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { triggerAdventSnowBurst } from '../../utils/confetti';
+import { navigateToPath } from '../../utils/appRouter';
 import {
   Calendar,
   Gift,
@@ -452,7 +453,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}

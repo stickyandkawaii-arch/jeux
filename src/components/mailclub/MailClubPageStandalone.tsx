@@ -25,6 +25,7 @@ import {
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
+import { navigateToPath } from '../../utils/appRouter';
 
 interface MailClubPageStandaloneProps {
   currentUserEmail: string;
@@ -67,7 +68,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
         onOpenMailClub={() => {
-          window.location.hash = '#mailclub';
+          navigateToPath('/mailclub');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenGames={onSwitchToGames}
@@ -92,7 +93,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}
@@ -117,7 +118,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                 <span>Bureau de Poste</span>
               </button>
               <a
-                href="https://stickyandkawaii.eu/#jeux"
+                href="/jeux"
                 onClick={(e) => {
                   e.preventDefault();
                   onSwitchToGames();
@@ -154,13 +155,16 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <a
-                href="#formules"
-                className="px-6 py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2 shadow-xs"
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById('formules')?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="px-6 py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2 shadow-xs cursor-pointer"
               >
                 <span>Découvrir les formules</span>
                 <ChevronRight className="w-4 h-4" />
-              </a>
+              </button>
               <button
                 type="button"
                 onClick={onSwitchToPostOffice}
@@ -433,7 +437,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               <span>Entrer au Bureau de Poste</span>
             </button>
             <a
-              href="https://stickyandkawaii.eu/#jeux"
+              href="/jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();

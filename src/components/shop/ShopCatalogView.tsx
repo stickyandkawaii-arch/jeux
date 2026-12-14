@@ -1951,7 +1951,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       ) : (
         <div ref={activeFlashFilterSale ? undefined : catalogGridRef} className="space-y-6">
           <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
-            {paginatedProducts.map((product) => {
+            {paginatedProducts.map((product, productIdx) => {
               const totalStock = getEffectiveProductStock(product);
               const isOut = totalStock <= 0;
               const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
@@ -1999,7 +1999,9 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                         src={product.imageUrl}
                         alt={product.imageAlt || product.name}
                         referrerPolicy="no-referrer"
-                        loading="lazy"
+                        loading={productIdx < 6 ? 'eager' : 'lazy'}
+                        fetchPriority={productIdx < 4 ? 'high' : 'auto'}
+                        decoding="async"
                         style={getThumbnailCropStyle(getShopProductThumbnailCrop(product))}
                         className={`w-full h-full object-cover ${
                           isOut ? 'opacity-60 grayscale-[35%]' : ''

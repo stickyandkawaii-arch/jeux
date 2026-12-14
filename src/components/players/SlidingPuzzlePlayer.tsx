@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, RefreshCw, Pause, Play } from 'lucide-react';
 import { ProtectedWatermarkOverlay } from '../ProtectedWatermarkOverlay';
+import { getGamesSalonPath, navigateToPath } from '../../utils/appRouter';
 
 interface SlidingPuzzlePlayerProps {
   gameData: any;
@@ -295,7 +296,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
             </button>
             <button
               onClick={() => {
-                window.location.hash = '';
+                navigateToPath(getGamesSalonPath());
               }}
               className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-2xl text-sm transition-colors cursor-pointer shadow-md"
             >

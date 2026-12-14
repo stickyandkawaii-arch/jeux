@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cookie, Settings2, ShieldCheck, X } from 'lucide-react';
+import { navigateToPath } from '../utils/appRouter';
 
 export interface CookiePreferences {
   necessary: true;
@@ -116,11 +117,11 @@ export const CookieConsentBanner: React.FC = () => {
                   On utilise des cookies strictement nécessaires au panier, à ton compte et au paiement sécurisé.
                   Les autres traceurs ne sont activés qu’avec ton accord libre et modifiable à tout moment.{' '}
                   <a
-                    href="#politique-cookies"
+                    href="/politique-cookies"
                     onClick={(e) => {
                       e.preventDefault();
                       if ((window as any).__onOpenLegalPage) (window as any).__onOpenLegalPage('politique-cookies');
-                      else window.location.hash = '#politique-cookies';
+                      else navigateToPath('/politique-cookies');
                     }}
                     className="underline font-bold text-[#C83E4D]"
                   >

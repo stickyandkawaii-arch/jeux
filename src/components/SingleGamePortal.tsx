@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GameItem, PlayerScore, GameCategory } from '../types';
 import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
+import { navigateToPath } from '../utils/appRouter';
 import { GameThumbnailVignette } from './GameCard';
 import { WordSearchPlayer } from './players/WordSearchPlayer';
 import { QuizPlayer } from './players/QuizPlayer';
@@ -897,7 +898,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 <button
                   onClick={() => {
                     if (onOpenMemberDashboard) onOpenMemberDashboard();
-                    else window.location.hash = '#login';
+                    else navigateToPath('/login');
                   }}
                   className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#1E1B18] font-semibold text-xs rounded-xl cursor-pointer transition-colors"
                 >
@@ -980,7 +981,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       </div>
                       {authError.includes('Firebase Auth') && typeof window !== 'undefined' && !['stickyandkawaii.eu', 'www.stickyandkawaii.eu', 'jeux.stickyandkawaii.eu'].includes(window.location.hostname) && (
                         <a
-                          href={`https://stickyandkawaii.eu/${window.location.hash}`}
+                          href={`https://stickyandkawaii.eu${window.location.pathname}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-block text-purple-700 underline font-extrabold"

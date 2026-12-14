@@ -43,6 +43,7 @@ import {
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
+import { navigateToPath } from '../../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
   FestivePineGarland,
@@ -163,7 +164,7 @@ const PageShell: React.FC<
                 } else if (typeof (window as any).__onOpenShop === 'function') {
                   (window as any).__onOpenShop('bv');
                 } else {
-                  window.location.hash = '#bv';
+                  navigateToPath('/bv');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
@@ -264,7 +265,7 @@ export const LegalPageView: React.FC<
     } else if ((window as any).__onOpenLegalPage) {
       (window as any).__onOpenLegalPage(targetSlug);
     } else {
-      window.location.hash = `#${targetSlug}`;
+      navigateToPath(`/${targetSlug}`);
     }
   };
 
@@ -672,6 +673,16 @@ export const LegalPageView: React.FC<
 
           <div
             className="text-sm text-[#352F2A] leading-relaxed space-y-3 prose prose-sm max-w-none [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-[#1E1B18] [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_a]:text-[#C83E4D] [&_a]:underline"
+            onClick={(e) => {
+              const target = (e.target as HTMLElement | null)?.closest('a');
+              if (!target) return;
+              const href = target.getAttribute('href') || '';
+              if (href.startsWith('/') || href.startsWith('#')) {
+                e.preventDefault();
+                navigateToPath(href);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
             dangerouslySetInnerHTML={{ __html: renderedHtml }}
           />
 
@@ -2401,7 +2412,7 @@ export const CustomerAccountView: React.FC<
                     } else if (typeof (window as any).__onOpenShop === 'function') {
                       (window as any).__onOpenShop('bv');
                     } else {
-                      window.location.hash = '#bv';
+                      navigateToPath('/bv');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}

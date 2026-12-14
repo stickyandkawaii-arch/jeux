@@ -179,7 +179,7 @@ export const ShopBVReviewsTab: React.FC<ShopBVReviewsTabProps> = ({
         const itemsList = (ord.items || []).map((it) => it.name).join(', ');
         const vars = buildOrderEmailVariables(ord, {
           articles_commandes: itemsList,
-          lien_avis: `https://stickyandkawaii.eu/#boutique?tab=review&order=${ord.orderNumber}`,
+          lien_avis: `https://stickyandkawaii.eu/boutique?tab=review&order=${ord.orderNumber}`,
         });
 
         await sendShopTemplateEmail({

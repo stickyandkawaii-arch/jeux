@@ -354,7 +354,7 @@ export const ShopBVBirthdayEmailsPanel: React.FC<ShopBVBirthdayEmailsPanelProps>
       code_promo: effectivePromoCode,
       avantage_promo: effectiveBenefit,
       bloc_code_promo: promoBlock,
-      lien_boutique: `${siteUrl}/#boutique`,
+      lien_boutique: `${siteUrl}/boutique`,
       boutique: settings.storeName || 'Sticky & Kawaii',
     };
   };

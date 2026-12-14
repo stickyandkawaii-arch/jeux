@@ -1886,7 +1886,7 @@ async function startServer() {
             badge: '🎡 Roue de la Fortune · Sticky & Kawaii',
             title: `Félicitations ${firstName || ''} ! Voici ton gain 🎁`,
             ctaLabel: '🌸 Utiliser mon gain sur la boutique',
-            ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+            ctaUrl: 'https://stickyandkawaii.eu/boutique',
             useCidLogo: true,
           });
 
@@ -2241,7 +2241,7 @@ async function startServer() {
             badge: '💌 Nouveau message · Contactez-moi',
             title: cleanSubject,
             ctaLabel: '🛠️ Ouvrir le Bureau de Vente (BV)',
-            ctaUrl: 'https://stickyandkawaii.eu/#bv',
+            ctaUrl: 'https://stickyandkawaii.eu/bv',
             useCidLogo: true,
           });
 
@@ -2775,8 +2775,8 @@ async function startServer() {
           : `−${(Number(matchedSale.discountValue || 0) / 100).toFixed(2).replace(".", ",")} €`
         : "offre spéciale";
       const targetLink = productSlug
-        ? `${baseSiteUrl}/#produit/${encodeURIComponent(productSlug)}`
-        : `${baseSiteUrl}/#boutique`;
+        ? `${baseSiteUrl}/produit/${encodeURIComponent(productSlug)}`
+        : `${baseSiteUrl}/boutique`;
       const boutiqueName =
         settings?.companySettings?.brandName || settings?.storeName || "Sticky & Kawaii";
 
@@ -2910,8 +2910,8 @@ Profite de l’offre avant la fin du compte à rebours ou épuisement du stock :
             ? `−${sale.discountValue}%`
             : `−${(Number(sale.discountValue || 0) / 100).toFixed(2).replace(".", ",")} €`;
         const targetLink = alert.productSlug
-          ? `${baseSiteUrl}/#produit/${encodeURIComponent(alert.productSlug)}`
-          : `${baseSiteUrl}/#boutique`;
+          ? `${baseSiteUrl}/produit/${encodeURIComponent(alert.productSlug)}`
+          : `${baseSiteUrl}/boutique`;
         const endLabel = new Intl.DateTimeFormat("fr-FR", {
           timeZone: "Europe/Paris",
           day: "2-digit",
@@ -3212,7 +3212,7 @@ Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({dernier
           code_promo: promoCode,
           avantage_promo: avantagePromo,
           bloc_code_promo: promoBlock,
-          lien_boutique: `${baseSiteUrl}/#boutique`,
+          lien_boutique: `${baseSiteUrl}/boutique`,
           boutique: boutiqueName,
         };
         const applyVars = (str: string) =>
@@ -3226,7 +3226,7 @@ Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({dernier
           badge: "Nouvelles de l’atelier",
           title: "Ça fait un moment ! Découvre les nouveautés",
           ctaLabel: "Découvrir les nouveautés de la boutique",
-          ctaUrl: `${baseSiteUrl}/#boutique`,
+          ctaUrl: `${baseSiteUrl}/boutique`,
           siteTheme,
         });
 
@@ -3435,7 +3435,7 @@ Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({dernier
           code_promo: promoCode,
           avantage_promo: promoBenefit,
           bloc_code_promo: promoBlock,
-          lien_boutique: `${baseSiteUrl}/#boutique`,
+          lien_boutique: `${baseSiteUrl}/boutique`,
           boutique: boutiqueName,
         };
         const applyVars = (str: string) =>
@@ -3449,7 +3449,7 @@ Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({dernier
           badge: "Joyeux anniversaire",
           title: "Une petite attention rien que pour ton anniversaire !",
           ctaLabel: "Profiter de mon cadeau sur la boutique",
-          ctaUrl: `${baseSiteUrl}/#boutique`,
+          ctaUrl: `${baseSiteUrl}/boutique`,
           siteTheme,
         });
 
@@ -3857,7 +3857,7 @@ Cela fait déjà {jours_inactivite} jours depuis ta dernière commande ({dernier
         apercu_nouveautes: teaserLines,
         date_fin_visibilite: lastVisibleDateLabel,
         date_disparition: disappearanceDateLabel,
-        lien_espace_prive: "https://stickyandkawaii.eu/#mon-compte",
+        lien_espace_prive: "https://stickyandkawaii.eu/mon-compte",
       };
 
       const defaultSubject = `Du nouveau dans ton espace privé Mail Club (${monthLabel}) · Sticky & Kawaii`;
@@ -3870,7 +3870,7 @@ Une nouveauté vient d’être publiée dans ton espace privé Mail Club ({mois}
 Tu pourras consulter ce contenu jusqu’au {date_fin_visibilite} (disparition le {date_disparition}).
 
 Connecte-toi à ton espace privé pour le découvrir :
-https://stickyandkawaii.eu/#mon-compte
+https://stickyandkawaii.eu/mon-compte
 
 À très vite,
 Sticky & Kawaii`;
@@ -4336,7 +4336,7 @@ Sticky & Kawaii`;
     const title = normalizeServerEmailWording(
       opts.title || opts.subject.replace(/^\[TEST\]\s*/i, "").replace(/\s*·\s*Sticky & Kawaii$/i, "")
     );
-    const ctaUrl = opts.ctaUrl || "https://stickyandkawaii.eu/#boutique";
+    const ctaUrl = opts.ctaUrl || "https://stickyandkawaii.eu/boutique";
     const ctaLabel = normalizeServerEmailWording(
       opts.ctaLabel || "🌸 Visiter Sticky and Kawaii"
     );
@@ -4497,13 +4497,13 @@ Sticky & Kawaii`;
             STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
           </p>
           <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;">
-            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            <a href="https://stickyandkawaii.eu/boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
+            <a href="https://stickyandkawaii.eu/suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
+            <a href="https://stickyandkawaii.eu/contact" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
+            <a href="https://stickyandkawaii.eu/cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
           </p>
           <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
             © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
@@ -5214,7 +5214,7 @@ Sticky & Kawaii`;
         body.siteTheme === "hiver" || body.siteTheme === "classique" || body.siteTheme === "noel"
           ? body.siteTheme
           : "noel";
-      const storeUrl = sanitizeWishlistUrl(body.storeUrl) || "https://stickyandkawaii.eu/#boutique";
+      const storeUrl = sanitizeWishlistUrl(body.storeUrl) || "https://stickyandkawaii.eu/boutique";
       const rawItems = Array.isArray(body.items) ? body.items.slice(0, 10) : [];
 
       if (!orderNumber || rawItems.length === 0) {
@@ -6409,7 +6409,7 @@ Sticky & Kawaii`;
         const resolvedLogo = await resolveLiveLogoUrlsInHtml(htmlContentRaw, false);
         const personalizedHtml = resolvedLogo.html
           .replace(/\{prenom\}/gi, "Karine")
-          .replace(/\{\{\s*unsubscribe\s*\}\}/gi, "https://stickyandkawaii.eu/#mon-compte")
+          .replace(/\{\{\s*unsubscribe\s*\}\}/gi, "https://stickyandkawaii.eu/mon-compte")
           .replace(/\{\{\s*mirror\s*\}\}/gi, "https://stickyandkawaii.eu");
         const plainText = textContent || htmlToPlainText(personalizedHtml);
         const payload: Record<string, any> = {
@@ -6646,7 +6646,7 @@ Sticky & Kawaii`;
       let failedCount = 0;
       let lastError = "";
       for (const recipient of activeRecipients) {
-        const unsubUrl = `https://stickyandkawaii.eu/#mon-compte`;
+        const unsubUrl = `https://stickyandkawaii.eu/mon-compte`;
         const personalizedHtml = safeBatchLogoHtml
           .replace(/\{prenom\}/gi, recipient.firstName || "toi")
           .replace(/\{\{\s*unsubscribe\s*\}\}/gi, unsubUrl)
@@ -7257,7 +7257,7 @@ Sticky & Kawaii`;
     const defaults: Record<string, { subject: string; body: string }> = {
       subscription_confirmed: {
         subject: "Bienvenue dans le Mail Club Sticky ! ({numero_abonnement}) · Sticky & Kawaii",
-        body: "Coucou {prenom},\n\nTon abonnement mensuel {formule} ({numero_abonnement}) de {montant_mensuel} / mois est désormais actif !\n\nProchain renouvellement : {prochain_prelevement}\nAdresse :\n{adresse}\n\nGérer ou résilier en 1 clic : https://stickyandkawaii.eu/#mon-compte\n\nSticky & Kawaii",
+        body: "Coucou {prenom},\n\nTon abonnement mensuel {formule} ({numero_abonnement}) de {montant_mensuel} / mois est désormais actif !\n\nProchain renouvellement : {prochain_prelevement}\nAdresse :\n{adresse}\n\nGérer ou résilier en 1 clic : https://stickyandkawaii.eu/mon-compte\n\nSticky & Kawaii",
       },
       subscription_renewed: {
         subject: "Ton renouvellement Mail Club {formule} est validé · Sticky & Kawaii",
@@ -7265,7 +7265,7 @@ Sticky & Kawaii`;
       },
       subscription_payment_failed: {
         subject: "Action requise : échec du renouvellement {numero_abonnement} · Sticky & Kawaii",
-        body: "Coucou {prenom},\n\nLe prélèvement de {montant_mensuel} pour {formule} ({numero_abonnement}) n'a pas pu aboutir ({motif_echec}).\n\nGère ton abonnement sur : https://stickyandkawaii.eu/#mon-compte\n\nSticky & Kawaii",
+        body: "Coucou {prenom},\n\nLe prélèvement de {montant_mensuel} pour {formule} ({numero_abonnement}) n'a pas pu aboutir ({motif_echec}).\n\nGère ton abonnement sur : https://stickyandkawaii.eu/mon-compte\n\nSticky & Kawaii",
       },
       subscription_cancelled: {
         subject: "Résiliation confirmée ({numero_abonnement}) · Sticky & Kawaii",
@@ -7862,7 +7862,7 @@ Sticky & Kawaii`;
       const amountStr = `${(Number(sub.amountCents || 0) / 100).toFixed(2).replace(".", ",")} €`;
       const prefix = sub.isTest ? "[TEST] " : "";
       const subject = `${prefix}Mise à jour de ton moyen de paiement Mail Club (${sub.subscriptionNumber}) · Sticky & Kawaii`;
-      const bodyText = `Coucou ${firstName},\n\nTon moyen de paiement associé à ton abonnement Mail Club « ${sub.formulaName} » (${sub.subscriptionNumber} · ${amountStr}/mois) nécessite une mise à jour (carte arrivée à expiration ou refusée par ta banque).\n\nPour conserver ton abonnement actif sans interruption :\n- Connecte-toi à ton Espace client : https://stickyandkawaii.eu/#mon-compte\n- Dans la rubrique « Mon abonnement Mail Club », clique sur le bouton « 💳 Modifier mon mode de paiement » pour enregistrer ta nouvelle carte en toute sécurité (3D Secure SumUp ou PayPal).\n\nPar sécurité bancaire, je n'ai jamais accès à tes numéros de carte et seul(e) toi peux valider ta nouvelle carte depuis ton espace.\n\nÀ très vite dans ta boîte aux lettres !\nSticky & Kawaii`;
+      const bodyText = `Coucou ${firstName},\n\nTon moyen de paiement associé à ton abonnement Mail Club « ${sub.formulaName} » (${sub.subscriptionNumber} · ${amountStr}/mois) nécessite une mise à jour (carte arrivée à expiration ou refusée par ta banque).\n\nPour conserver ton abonnement actif sans interruption :\n- Connecte-toi à ton Espace client : https://stickyandkawaii.eu/mon-compte\n- Dans la rubrique « Mon abonnement Mail Club », clique sur le bouton « 💳 Modifier mon mode de paiement » pour enregistrer ta nouvelle carte en toute sécurité (3D Secure SumUp ou PayPal).\n\nPar sécurité bancaire, je n'ai jamais accès à tes numéros de carte et seul(e) toi peux valider ta nouvelle carte depuis ton espace.\n\nÀ très vite dans ta boîte aux lettres !\nSticky & Kawaii`;
 
       const mailRes = await dispatchShopEmail({
         to: sub.customerEmail,

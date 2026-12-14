@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { triggerAdventSnowBurst } from '../../utils/confetti';
 import {
   ShoppingBag,
@@ -55,6 +55,7 @@ import {
   SiteThemeMode,
   ThumbnailCropSettings,
 } from '../../types';
+import type { HomeCloudSaveResult } from '../../utils/homeSettingsCloud';
 import {
   DEFAULT_CLUB_FORMULAS_BLOCK,
   DEFAULT_COMMUNITY_WALL_BLOCK,
@@ -80,10 +81,10 @@ import {
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { useSiteTheme } from '../../utils/siteTheme';
-import { AdventDayModal } from '../advent/AdventDayModal';
-import { AdventDayEditor } from '../advent/AdventDayEditor';
-import { AdventPatienceModal } from '../advent/AdventPatienceModal';
-import { RichTextEditor } from '../common/RichTextEditor';
+const AdventDayModal = React.lazy(() => import('../advent/AdventDayModal').then((m) => ({ default: m.AdventDayModal })));
+const AdventDayEditor = React.lazy(() => import('../advent/AdventDayEditor').then((m) => ({ default: m.AdventDayEditor })));
+const AdventPatienceModal = React.lazy(() => import('../advent/AdventPatienceModal').then((m) => ({ default: m.AdventPatienceModal })));
+const RichTextEditor = React.lazy(() => import('../common/RichTextEditor').then((m) => ({ default: m.RichTextEditor })));
 import { RichTextRenderer } from '../common/RichTextRenderer';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
@@ -105,15 +106,16 @@ import {
   getThumbnailCropStyle,
   withShopProductThumbnailCrop,
 } from '../../utils/thumbnailCrop';
-import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
-import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
-import { ProductQuickEditModal } from '../shop/ProductQuickEditModal';
+const ThumbnailCropModal = React.lazy(() => import('../common/ThumbnailCropModal').then((m) => ({ default: m.ThumbnailCropModal })));
+const ProductDraftConfirmModal = React.lazy(() => import('../common/ProductDraftConfirmModal').then((m) => ({ default: m.ProductDraftConfirmModal })));
+const ProductQuickEditModal = React.lazy(() => import('../shop/ProductQuickEditModal').then((m) => ({ default: m.ProductQuickEditModal })));
 import { ProductCardFlashNotice } from '../shop/FlashSaleCountdown';
 import { HomeGiftFinderCard } from './HomeGiftFinderCard';
 import {
   HomeCommunityWallEditor,
   HomeCommunityWallSection,
 } from './HomeCommunityWallSection';
+import { navigateToPath, normalizeToCleanPath } from '../../utils/appRouter';
 
 interface HomePageProps {
   settings: HomePageSettings;
@@ -130,7 +132,7 @@ interface HomePageProps {
   onOpenAdventDay?: (dayItem: AdventDay) => void;
   onSaveAdventDay?: (dayItem: AdventDay) => Promise<void> | void;
   onPlayGame?: (game: GameItem) => void;
-  onSaveSettings: (settings: HomePageSettings) => Promise<void> | void;
+  onSaveSettings: (settings: HomePageSettings) => Promise<HomeCloudSaveResult | void> | void;
   onSaveMailClubSettings?: (settings: MailClubPageSettings) => Promise<void> | void;
   onSaveShopProduct?: (product: ShopProduct) => Promise<void> | void;
   onSwitchToGames: () => void;
@@ -1010,7 +1012,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const resolveInternalProductSlug = (rawUrl: string | undefined): string | null => {
     const trimmed = (rawUrl || '').trim();
     if (!trimmed) return null;
-    const match = /(?:^|#\/?|stickyandkawaii\.eu\/)(?:boutique\/)?produit\/([^/?#]+)/i.exec(
+    const match = /(?:^\/?|#\/?|stickyandkawaii\.eu\/)(?:boutique\/)?produit\/([^/?#]+)/i.exec(
       trimmed
     );
     if (!match || !match[1]) return null;
@@ -1037,6 +1039,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
     if (
       decoded === '#boutique/collections-actuelles' ||
+      decoded === '/boutique/collections-actuelles' ||
       decoded.includes('/nouveautes') ||
       decoded.includes('collections-actuelles')
     ) {
@@ -1044,6 +1047,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
     if (
       decoded === '#boutique/anciennes-collections' ||
+      decoded === '/boutique/anciennes-collections' ||
       decoded.includes('ancienne-collection') ||
       decoded.includes('anciennes-collections')
     ) {
@@ -1051,14 +1055,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
     if (
       decoded === '#boutique/hors-collections' ||
+      decoded === '/boutique/hors-collections' ||
       decoded.includes('hors-collections')
     ) {
       return 'hors_collections';
     }
     if (
       decoded === '#boutique' ||
+      decoded === '/boutique' ||
       decoded === '/produits' ||
-      /^https?:\/\/(www\.)?stickyandkawaii\.eu\/?(produits\/?|shop\/?)?$/i.test(decoded) ||
+      /^https?:\/\/(www\.)?stickyandkawaii\.eu\/?(produits\/?|shop\/?|boutique\/?)?$/i.test(decoded) ||
       /stickyandkawaii\.sumupstore\.com/i.test(decoded)
     ) {
       return 'all';
@@ -1070,15 +1076,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     const trimmed = (rawUrl || '').trim();
     const candidate = trimmed || fallback;
     const prodSlug = resolveInternalProductSlug(candidate);
-    if (prodSlug) return `#produit/${encodeURIComponent(prodSlug)}`;
+    if (prodSlug) return `/produit/${encodeURIComponent(prodSlug)}`;
     const internalTab = resolveInternalShopTab(candidate);
-    if (internalTab === 'cart') return '#panier';
-    if (internalTab === 'collections_actuelles') return '#boutique/collections-actuelles';
-    if (internalTab === 'anciennes_collections') return '#boutique/anciennes-collections';
-    if (internalTab === 'hors_collections') return '#boutique/hors-collections';
-    if (internalTab === 'all') return '#boutique';
-    if (/^https?:\/\//i.test(candidate) || candidate.startsWith('#')) return candidate;
-    if (candidate.startsWith('/')) return `#${candidate.replace(/^\/+/, '')}`;
+    if (internalTab === 'cart') return '/panier';
+    if (internalTab === 'collections_actuelles') return '/boutique/collections-actuelles';
+    if (internalTab === 'anciennes_collections') return '/boutique/anciennes-collections';
+    if (internalTab === 'hors_collections') return '/boutique/hors-collections';
+    if (internalTab === 'all') return '/boutique';
+    if (/^https?:\/\//i.test(candidate)) return candidate;
+    if (candidate.startsWith('#')) return normalizeToCleanPath(candidate);
+    if (candidate.startsWith('/')) return candidate;
     return `https://${candidate}`;
   };
 
@@ -1098,7 +1105,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           if (onOpenShopProduct) {
             onOpenShopProduct(prodSlug);
           } else {
-            window.location.hash = href;
+            navigateToPath(href);
           }
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
@@ -1116,8 +1123,19 @@ export const HomePage: React.FC<HomePageProps> = ({
           } else if (onSwitchToShop) {
             onSwitchToShop();
           } else {
-            window.location.hash = href;
+            navigateToPath(href);
           }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      };
+    }
+    if (href.startsWith('/')) {
+      return {
+        href,
+        onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+          e.preventDefault();
+          extraOnClick?.();
+          navigateToPath(href);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
       };
@@ -1138,6 +1156,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   }));
   const [isSaving, setIsSaving] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<'success' | 'warning'>('success');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [collapsedEditors, setCollapsedEditors] = useState<
     Record<string, boolean>
@@ -1206,9 +1225,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   }, [settings, editMode]);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, tone: 'success' | 'warning' = 'success') => {
+    setToastTone(tone);
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+    setTimeout(() => setToastMsg(null), tone === 'warning' ? 6500 : 3500);
+  };
+
+  const saveAndNotifyCloud = async (
+    payload: HomePageSettings,
+    successMessage: string
+  ) => {
+    const res = await onSaveSettings(payload);
+    if (res && typeof res === 'object' && res.cloudSaved === false) {
+      showToast(
+        res.error ||
+          'Enregistré localement uniquement : connectez-vous en Google Admin dans le BV pour publier aux visiteurs.',
+        'warning'
+      );
+      return false;
+    }
+    showToast(successMessage, 'success');
+    return true;
   };
 
   // Advent Calendar helpers for the Home Advent Block
@@ -1807,10 +1844,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     setIsSaving(true);
     try {
       const payload = buildCleanedPayload(draft);
-      await onSaveSettings(payload);
+      await saveAndNotifyCloud(
+        payload,
+        'La page d’accueil a bien été enregistrée et publiée.'
+      );
       setEditMode(false);
       setPreviewDraft(false);
-      showToast('La page d’accueil a bien été enregistrée.');
     } finally {
       setIsSaving(false);
     }
@@ -2379,8 +2418,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (idx < 0 || target < 0 || target >= order.length) return;
     const nextOrder = reorderSectionByIndices(order, idx, target);
     const payload = buildCleanedPayload({ ...base, sectionsOrder: nextOrder });
-    await onSaveSettings(payload);
-    showToast('Emplacement du bloc mis à jour !');
+    await saveAndNotifyCloud(payload, 'Emplacement du bloc mis à jour dans le Cloud !');
   };
 
   const handleQuickDuplicateLive = async (secId: string) => {
@@ -2391,8 +2429,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       return;
     }
     const payload = buildCleanedPayload(result.nextSettings);
-    await onSaveSettings(payload);
-    showToast('Bloc dupliqué juste en dessous !');
+    await saveAndNotifyCloud(payload, 'Bloc dupliqué juste en dessous et publié !');
     setTimeout(() => {
       const el = document.getElementById(`live-block-${result.newBlockId}`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2419,8 +2456,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       hiddenSections: nextHidden,
       sectionSchedules: nextSchedules,
     });
-    await onSaveSettings(payload);
-    showToast('Copie du bloc supprimée.');
+    await saveAndNotifyCloud(payload, 'Copie du bloc supprimée et publiée.');
   };
 
   const openDisableModalLive = (secId: string) => {
@@ -2440,7 +2476,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (mode === 'scheduled') {
       const parsed = fromDateTimeLocalValue(datetimeStr);
       if (!parsed || parsed <= Date.now()) {
-        showToast('Choisis une date et une heure futures.');
+        showToast('Choisis une date et une heure futures.', 'warning');
         return;
       }
       scheduleMs = parsed;
@@ -2461,15 +2497,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       hiddenSections: Array.from(hidden),
       sectionSchedules: nextSchedules,
     });
-    await onSaveSettings(payload);
     setDisableModalState(null);
     setNowMs(Date.now());
-    showToast(
+    await saveAndNotifyCloud(
+      payload,
       scheduleMs
-        ? `Bloc désactivé. Réapparition prévue le ${formatFrenchSchedule(
+        ? `Bloc masqué pour tous les visiteurs. Réapparition prévue le ${formatFrenchSchedule(
             scheduleMs
           )}.`
-        : 'Bloc désactivé manuellement.'
+        : 'Bloc masqué pour tous les visiteurs (Cloud mis à jour).'
     );
   };
 
@@ -2486,9 +2522,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       hiddenSections: Array.from(hidden),
       sectionSchedules: nextSchedules,
     });
-    await onSaveSettings(payload);
     setNowMs(Date.now());
-    showToast('Bloc réactivé sur la page d’accueil !');
+    await saveAndNotifyCloud(payload, 'Bloc réactivé sur la page d’accueil !');
   };
 
   const handleQuickToggleWinterLive = async () => {
@@ -2501,8 +2536,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       ...base,
       seasonalTheme: nextTheme,
     });
-    await onSaveSettings(payload);
-    showToast(
+    await saveAndNotifyCloud(
+      payload,
       nextTheme === 'christmas_winter'
         ? 'Décoration Noël & Hiver activée !'
         : 'Ambiance classique rétablie.'
@@ -3347,7 +3382,13 @@ export const HomePage: React.FC<HomePageProps> = ({
               shopProducts={shopProducts || []}
               currency={storeSettings?.currency || 'EUR'}
               isAdmin={isAdmin}
-              onSaveHomeSettings={onSaveSettings}
+              onSaveHomeSettings={async (next) => {
+                const res = await onSaveSettings(next);
+                if (!res || res.cloudSaved !== false) {
+                  showToast('L’Atelier des Lutins a été enregistré et publié !', 'success');
+                }
+                return res;
+              }}
               onOpenShopProduct={onOpenShopProduct}
               onSwitchToShop={onSwitchToShop}
               onSwitchToMailClub={onSwitchToMailClub}
@@ -3393,7 +3434,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       if (secondaryAction === 'games') {
         return (
           <a
-            href="https://stickyandkawaii.eu/#jeux"
+            href="/jeux"
             onClick={(e) => {
               e.preventDefault();
               onSwitchToGames();
@@ -4122,7 +4163,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </a>
                 ) : card.action === 'games' ? (
                   <a
-                    href="https://stickyandkawaii.eu/#jeux"
+                    href="/jeux"
                     onClick={(e) => {
                       e.preventDefault();
                       triggerUniverseCardAction(card);
@@ -5093,18 +5134,20 @@ export const HomePage: React.FC<HomePageProps> = ({
             />
           </div>
           <div>
-            <RichTextEditor
-              label="Texte de présentation (paragraphes, gras, souligné, listes)"
-              value={b.heroSubtitle || ''}
-              onChange={(val) =>
-                updateBlock(secId, (p) => ({
-                  ...p,
-                  heroSubtitle: val,
-                }))
-              }
-              rows={5}
-              placeholder="Rédige ou colle ton texte ici... Deux retours à la ligne créent un paragraphe. Utilise la barre d'outils pour le gras (**), le souligné (<u>), l'italique (*) ou les listes !"
-            />
+            <Suspense fallback={null}>
+              <RichTextEditor
+                label="Texte de présentation (paragraphes, gras, souligné, listes)"
+                value={b.heroSubtitle || ''}
+                onChange={(val) =>
+                  updateBlock(secId, (p) => ({
+                    ...p,
+                    heroSubtitle: val,
+                  }))
+                }
+                rows={5}
+                placeholder="Rédige ou colle ton texte ici... Deux retours à la ligne créent un paragraphe. Utilise la barre d'outils pour le gras (**), le souligné (<u>), l'italique (*) ou les listes !"
+              />
+            </Suspense>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -6407,8 +6450,18 @@ export const HomePage: React.FC<HomePageProps> = ({
       />
 
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#1E1B18] text-white px-4 py-3 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div
+          className={`fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 animate-fade-in ${
+            toastTone === 'warning'
+              ? 'bg-amber-950 text-amber-50 border border-amber-400'
+              : 'bg-[#1E1B18] text-white'
+          }`}
+        >
+          {toastTone === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
           <span>{toastMsg}</span>
         </div>
       )}
@@ -6461,7 +6514,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     } else if (typeof (window as any).__onOpenShopBV === 'function') {
                       (window as any).__onOpenShopBV();
                     } else {
-                      window.location.hash = '#bv';
+                      navigateToPath('/bv');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
@@ -6888,87 +6941,93 @@ export const HomePage: React.FC<HomePageProps> = ({
       <ScrollToTopButton />
 
       {selectedAdventDayItem && (
-        <AdventDayModal
-          dayItem={selectedAdventDayItem}
-          monthLabel={adventMonthLabel}
-          isAdmin={isAdmin}
-          isSubscriber={isSubscriber}
-          currentUserEmail={currentUserEmail}
-          isEarlyAdminPreview={
-            isAdmin &&
-            !getAdventDayAvailability(selectedAdventDayItem).canVisitorOpen
-          }
-          games={games}
-          canGoPrev={selectedAdventNavIndex > 0}
-          canGoNext={
-            selectedAdventNavIndex >= 0 &&
-            selectedAdventNavIndex < openableAdventDaysForNav.length - 1
-          }
-          onPrev={() => {
-            if (selectedAdventNavIndex > 0) {
-              setSelectedAdventDayNum(
-                openableAdventDaysForNav[selectedAdventNavIndex - 1]
-              );
+        <Suspense fallback={null}>
+          <AdventDayModal
+            dayItem={selectedAdventDayItem}
+            monthLabel={adventMonthLabel}
+            isAdmin={isAdmin}
+            isSubscriber={isSubscriber}
+            currentUserEmail={currentUserEmail}
+            isEarlyAdminPreview={
+              isAdmin &&
+              !getAdventDayAvailability(selectedAdventDayItem).canVisitorOpen
             }
-          }}
-          onNext={() => {
-            if (
+            games={games}
+            canGoPrev={selectedAdventNavIndex > 0}
+            canGoNext={
               selectedAdventNavIndex >= 0 &&
               selectedAdventNavIndex < openableAdventDaysForNav.length - 1
-            ) {
-              setSelectedAdventDayNum(
-                openableAdventDaysForNav[selectedAdventNavIndex + 1]
-              );
             }
-          }}
-          onClose={() => setSelectedAdventDayNum(null)}
-          onEditDay={
-            isAdmin && onSaveAdventDay
-              ? (item) => {
-                  setSelectedAdventDayNum(null);
-                  setEditingAdventDay(item);
-                }
-              : undefined
-          }
-          onPlayGame={onPlayGame}
-          onOpenLoginModal={onOpenLoginModal}
-        />
+            onPrev={() => {
+              if (selectedAdventNavIndex > 0) {
+                setSelectedAdventDayNum(
+                  openableAdventDaysForNav[selectedAdventNavIndex - 1]
+                );
+              }
+            }}
+            onNext={() => {
+              if (
+                selectedAdventNavIndex >= 0 &&
+                selectedAdventNavIndex < openableAdventDaysForNav.length - 1
+              ) {
+                setSelectedAdventDayNum(
+                  openableAdventDaysForNav[selectedAdventNavIndex + 1]
+                );
+              }
+            }}
+            onClose={() => setSelectedAdventDayNum(null)}
+            onEditDay={
+              isAdmin && onSaveAdventDay
+                ? (item) => {
+                    setSelectedAdventDayNum(null);
+                    setEditingAdventDay(item);
+                  }
+                : undefined
+            }
+            onPlayGame={onPlayGame}
+            onOpenLoginModal={onOpenLoginModal}
+          />
+        </Suspense>
       )}
 
       {isAdmin && editingAdventDay && onSaveAdventDay && (
-        <AdventDayEditor
-          dayItem={editingAdventDay}
-          allDays={sortedAdventDays}
-          games={games}
-          onSelectDayToEdit={(dayNum) => {
-            const found = sortedAdventDays.find((d) => d.day === dayNum);
-            if (found) setEditingAdventDay(found);
-          }}
-          onSave={async (updated, opts) => {
-            await onSaveAdventDay(updated);
-            if (opts?.keepOpenAndGoToDay) {
-              const nextFound = sortedAdventDays.find(
-                (d) => d.day === opts.keepOpenAndGoToDay
-              );
-              setEditingAdventDay(nextFound || null);
-            } else {
-              setEditingAdventDay(null);
-            }
-          }}
-          onCancel={() => setEditingAdventDay(null)}
-        />
+        <Suspense fallback={null}>
+          <AdventDayEditor
+            dayItem={editingAdventDay}
+            allDays={sortedAdventDays}
+            games={games}
+            onSelectDayToEdit={(dayNum) => {
+              const found = sortedAdventDays.find((d) => d.day === dayNum);
+              if (found) setEditingAdventDay(found);
+            }}
+            onSave={async (updated, opts) => {
+              await onSaveAdventDay(updated);
+              if (opts?.keepOpenAndGoToDay) {
+                const nextFound = sortedAdventDays.find(
+                  (d) => d.day === opts.keepOpenAndGoToDay
+                );
+                setEditingAdventDay(nextFound || null);
+              } else {
+                setEditingAdventDay(null);
+              }
+            }}
+            onCancel={() => setEditingAdventDay(null)}
+          />
+        </Suspense>
       )}
 
       {patienceAdventDay && (
-        <AdventPatienceModal
-          dayNum={patienceAdventDay.day}
-          monthLabel={adventMonthLabel}
-          targetYear={adventTargetYear}
-          targetMonthIndex={adventTargetMonthIndex}
-          isDraft={Boolean(patienceAdventDay.isDraft)}
-          itemNoun="boule"
-          onClose={() => setPatienceAdventDay(null)}
-        />
+        <Suspense fallback={null}>
+          <AdventPatienceModal
+            dayNum={patienceAdventDay.day}
+            monthLabel={adventMonthLabel}
+            targetYear={adventTargetYear}
+            targetMonthIndex={adventTargetMonthIndex}
+            isDraft={Boolean(patienceAdventDay.isDraft)}
+            itemNoun="boule"
+            onClose={() => setPatienceAdventDay(null)}
+          />
+        </Suspense>
       )}
 
       {disableModalState && (
@@ -7161,7 +7220,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </a>
                   ) : activeUniversePopup.action === 'games' ? (
                     <a
-                      href="https://stickyandkawaii.eu/#jeux"
+                      href="/jeux"
                       onClick={(e) => {
                         e.preventDefault();
                         const chosen = activeUniversePopup;
@@ -7193,57 +7252,68 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         );
       })()}
-      <ThumbnailCropModal
-        isOpen={Boolean(cropModalState)}
-        imageUrl={cropModalState?.imageUrl || ''}
-        title={cropModalState?.title || 'Recadrer la miniature'}
-        aspectClassName={cropModalState?.aspectClassName || 'aspect-square'}
-        aspectLabel={cropModalState?.aspectLabel || 'Miniature carrée 1:1'}
-        initialCrop={cropModalState?.initialCrop}
-        defaultFallbackPosition={cropModalState?.defaultFallbackPosition}
-        onClose={() => setCropModalState(null)}
-        onSave={async (nextCrop) => {
-          if (!cropModalState) return;
-          await cropModalState.onSaveCrop(nextCrop);
-        }}
-      />
-      <ProductDraftConfirmModal
-        product={draftConfirmProduct}
-        onClose={() => setDraftConfirmProduct(null)}
-        onConfirm={async (prod) => {
-          if (!onSaveShopProduct) return;
-          await onSaveShopProduct({
-            ...prod,
-            status: 'draft',
-            updatedAt: Date.now(),
-          });
-          showToast(`« ${prod.name} » passé en brouillon.`);
-        }}
-      />
-      <ProductQuickEditModal
-        product={quickEditProduct}
-        allProducts={shopProducts || []}
-        currency={storeSettings?.currency || 'EUR'}
-        onClose={() => setQuickEditProduct(null)}
-        onOpenInBV={
-          isAdmin
-            ? (prod) => {
-                if (onOpenProductInBV) {
-                  onOpenProductInBV(prod.id);
-                } else if (typeof (window as any).__onOpenShopProductInBV === 'function') {
-                  (window as any).__onOpenShopProductInBV(prod.id);
-                } else {
-                  onOpenShopBV?.();
-                }
-              }
-            : undefined
-        }
-        onSave={async (updated) => {
-          if (!onSaveShopProduct) return;
-          await onSaveShopProduct(updated);
-          showToast(`« ${updated.name} » mis à jour.`);
-        }}
-      />
+      {cropModalState && (
+        <Suspense fallback={null}>
+          <ThumbnailCropModal
+            isOpen={Boolean(cropModalState)}
+            imageUrl={cropModalState.imageUrl || ''}
+            title={cropModalState.title || 'Recadrer la miniature'}
+            aspectClassName={cropModalState.aspectClassName || 'aspect-square'}
+            aspectLabel={cropModalState.aspectLabel || 'Miniature carrée 1:1'}
+            initialCrop={cropModalState.initialCrop}
+            defaultFallbackPosition={cropModalState.defaultFallbackPosition}
+            onClose={() => setCropModalState(null)}
+            onSave={async (nextCrop) => {
+              await cropModalState.onSaveCrop(nextCrop);
+            }}
+          />
+        </Suspense>
+      )}
+      {draftConfirmProduct && (
+        <Suspense fallback={null}>
+          <ProductDraftConfirmModal
+            product={draftConfirmProduct}
+            onClose={() => setDraftConfirmProduct(null)}
+            onConfirm={async (prod) => {
+              if (!onSaveShopProduct) return;
+              await onSaveShopProduct({
+                ...prod,
+                status: 'draft',
+                updatedAt: Date.now(),
+              });
+              showToast(`« ${prod.name} » passé en brouillon.`);
+            }}
+          />
+        </Suspense>
+      )}
+      {quickEditProduct && (
+        <Suspense fallback={null}>
+          <ProductQuickEditModal
+            product={quickEditProduct}
+            allProducts={shopProducts || []}
+            currency={storeSettings?.currency || 'EUR'}
+            onClose={() => setQuickEditProduct(null)}
+            onOpenInBV={
+              isAdmin
+                ? (prod) => {
+                    if (onOpenProductInBV) {
+                      onOpenProductInBV(prod.id);
+                    } else if (typeof (window as any).__onOpenShopProductInBV === 'function') {
+                      (window as any).__onOpenShopProductInBV(prod.id);
+                    } else {
+                      onOpenShopBV?.();
+                    }
+                  }
+                : undefined
+            }
+            onSave={async (updated) => {
+              if (!onSaveShopProduct) return;
+              await onSaveShopProduct(updated);
+              showToast(`« ${updated.name} » mis à jour.`);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

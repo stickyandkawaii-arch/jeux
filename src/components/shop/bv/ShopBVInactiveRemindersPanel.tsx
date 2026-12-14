@@ -349,7 +349,7 @@ export const ShopBVInactiveRemindersPanel: React.FC<ShopBVInactiveRemindersPanel
       code_promo: cleanCode,
       avantage_promo: benefitLabel,
       bloc_code_promo: promoBlock,
-      lien_boutique: `${siteUrl}/#boutique`,
+      lien_boutique: `${siteUrl}/boutique`,
       boutique: company.brandName || settings.storeName || 'Sticky & Kawaii',
     };
   };

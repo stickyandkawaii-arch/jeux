@@ -22,8 +22,8 @@ export const SocialShareBar: React.FC<SocialShareBarProps> = ({ article }) => {
 
   const shareUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}#blog/${encodeURIComponent(article.slug || article.id)}`
-      : `https://stickyandkawaii.eu/#blog/${encodeURIComponent(article.slug || article.id)}`;
+      ? `${window.location.origin}/blog/${encodeURIComponent(article.slug || article.id)}`
+      : `https://stickyandkawaii.eu/blog/${encodeURIComponent(article.slug || article.id)}`;
 
   const shareTitle = `${article.title} • Blog Sticky & Kawaii ✨`;
   const shareSummary =

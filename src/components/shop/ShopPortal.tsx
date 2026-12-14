@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Package,
   ShieldCheck,
 } from 'lucide-react';
 import {
+  ContactPageSettings,
+  HomePageSettings,
   MailClubPageSettings,
   ShopCartItem,
   ShopCustomerProfile,
@@ -18,6 +20,7 @@ import {
   ShopSupportTicket,
   ShopWishlistItem,
 } from '../../types';
+import { BVCloudBackupSnapshotData } from '../../utils/bvCloudBackupService';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { ShopTabRoute } from '../../utils/appRouter';
 import { OfficialShopHeader } from '../OfficialShopHeader';
@@ -26,7 +29,10 @@ import { ScrollToTopButton } from '../ScrollToTopButton';
 import { CHRISTMAS_PAGE_BG, FestivePineGarland } from '../common/ChristmasThemeDecor';
 import { ShopCatalogFilter, ShopCatalogView } from './ShopCatalogView';
 import { ShopCartAndCheckout } from './ShopCartAndCheckout';
-import { ShopAdminBV, ShopBVTab } from './ShopAdminBV';
+import type { ShopBVTab } from './ShopAdminBV';
+const ShopAdminBV = React.lazy(() =>
+  import('./ShopAdminBV').then((m) => ({ default: m.ShopAdminBV }))
+);
 import { ShopNewsletterBlock } from './ShopNewsletterBlock';
 import { ShopSlideCartDrawer } from './ShopSlideCartDrawer';
 import { SantaWishlistModal } from './SantaWishlistModal';
@@ -38,6 +44,8 @@ import { ShopPromoCode } from '../../types';
 export interface ShopPortalProps {
   products: ShopProduct[];
   settings: ShopStoreSettings;
+  homeSettings?: HomePageSettings;
+  contactSettings?: ContactPageSettings;
   mailClubSettings?: MailClubPageSettings;
   orders: ShopOrder[];
   subscriptions?: ShopSubscription[];
@@ -81,6 +89,10 @@ export interface ShopPortalProps {
   onSaveSupportTicket?: (ticket: ShopSupportTicket) => Promise<void> | void;
   onDeleteSupportTicket?: (ticketId: string) => Promise<void> | void;
   onSaveReturnCase?: (rc: ShopReturnCase) => Promise<void> | void;
+  onRestoreFromCloudBackup?: (
+    snapshot: BVCloudBackupSnapshotData,
+    onProgress?: (percent: number, label: string) => void
+  ) => Promise<void>;
   onOpenAccount?: () => void;
   onOpenTracking?: () => void;
   onOpenRetraction?: () => void;
@@ -96,6 +108,8 @@ export interface ShopPortalProps {
 export const ShopPortal: React.FC<ShopPortalProps> = ({
   products,
   settings,
+  homeSettings,
+  contactSettings,
   mailClubSettings,
   orders,
   subscriptions = [],
@@ -136,6 +150,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   onSaveSupportTicket,
   onDeleteSupportTicket,
   onSaveReturnCase,
+  onRestoreFromCloudBackup,
   onOpenAccount,
   onOpenTracking,
   onOpenRetraction,
@@ -411,38 +426,49 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
       {/* MAIN SHOP CONTENT */}
       <main className="flex-1 w-full">
         {activeTab === 'bv' && isAdmin ? (
-          <ShopAdminBV
-            products={products}
-            orders={orders}
-            subscriptions={subscriptions}
-            customers={customers}
-            newsletterSubscribers={newsletterSubscribers}
-            supportTickets={supportTickets}
-            returnCases={returnCases}
-            settings={settings}
-            mailClubSettings={mailClubSettings}
-            isFirebaseAuthed={isFirebaseAuthed}
-            initialTab={bvInitialTab}
-            initialProductId={bvInitialProductId}
-            initialNavigationKey={bvNavigationKey}
-            currentUserEmail={currentUserEmail || undefined}
-            onSaveProduct={onSaveProduct}
-            onBulkImportProducts={onBulkImportProducts}
-            onDeleteProduct={onDeleteProduct}
-            onSaveSettings={onSaveSettings}
-            onUpdateOrder={onUpdateOrder}
-            onDeleteOrder={onDeleteOrder}
-            onSaveSubscription={onSaveSubscription}
-            onDeleteSubscription={onDeleteSubscription}
-            onReloadSubscriptions={onReloadSubscriptions}
-            onSaveCustomer={onSaveCustomer}
-            onDeleteCustomerData={onDeleteCustomerData}
-            onSaveNewsletterSubscriber={onSaveNewsletterSubscriber}
-            onSaveSupportTicket={onSaveSupportTicket}
-            onDeleteSupportTicket={onDeleteSupportTicket}
-            onSaveReturnCase={onSaveReturnCase}
-            onBackToShop={() => onChangeTab('all', null)}
-          />
+          <Suspense
+            fallback={
+              <div className="max-w-7xl mx-auto px-4 py-16 text-center text-sm font-semibold text-[#5C534A]">
+                Chargement du Bureau Admin…
+              </div>
+            }
+          >
+            <ShopAdminBV
+              products={products}
+              orders={orders}
+              subscriptions={subscriptions}
+              customers={customers}
+              newsletterSubscribers={newsletterSubscribers}
+              supportTickets={supportTickets}
+              returnCases={returnCases}
+              settings={settings}
+              homeSettings={homeSettings}
+              contactSettings={contactSettings}
+              mailClubSettings={mailClubSettings}
+              isFirebaseAuthed={isFirebaseAuthed}
+              initialTab={bvInitialTab}
+              initialProductId={bvInitialProductId}
+              initialNavigationKey={bvNavigationKey}
+              currentUserEmail={currentUserEmail || undefined}
+              onSaveProduct={onSaveProduct}
+              onBulkImportProducts={onBulkImportProducts}
+              onDeleteProduct={onDeleteProduct}
+              onSaveSettings={onSaveSettings}
+              onUpdateOrder={onUpdateOrder}
+              onDeleteOrder={onDeleteOrder}
+              onSaveSubscription={onSaveSubscription}
+              onDeleteSubscription={onDeleteSubscription}
+              onReloadSubscriptions={onReloadSubscriptions}
+              onSaveCustomer={onSaveCustomer}
+              onDeleteCustomerData={onDeleteCustomerData}
+              onSaveNewsletterSubscriber={onSaveNewsletterSubscriber}
+              onSaveSupportTicket={onSaveSupportTicket}
+              onDeleteSupportTicket={onDeleteSupportTicket}
+              onSaveReturnCase={onSaveReturnCase}
+              onRestoreFromCloudBackup={onRestoreFromCloudBackup}
+              onBackToShop={() => onChangeTab('all', null)}
+            />
+          </Suspense>
         ) : activeTab === 'cart' || activeTab === 'checkout' ? (
           <ShopCartAndCheckout
             mode={activeTab}

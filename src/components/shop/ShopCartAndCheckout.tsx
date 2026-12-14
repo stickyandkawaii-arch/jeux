@@ -931,7 +931,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           currency: paidOrder.currency || currency,
           siteTheme,
           isTestOrder: Boolean(paidOrder.isTestOrder),
-          storeUrl: `${window.location.origin}/#boutique`,
+          storeUrl: `${window.location.origin}/boutique`,
           items: itemsPayload,
         }),
       });

@@ -23,6 +23,7 @@ import { GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { navigateToPath } from '../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
   ChaletAwningStrip,
@@ -314,7 +315,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}

@@ -234,7 +234,7 @@ export function createNewsletterPresetCampaign(
       introParagraph:
         'Coucou {prenom},\n\nVoici une sélection de mes dernières créations tout juste mises en ligne sur la boutique. Chaque commande est préparée avec soin et accompagnée d’un petit mot de l’atelier.',
       heroImageUrl: firstProductWithImg?.imageUrl || '',
-      heroImageLink: 'https://stickyandkawaii.eu/#boutique',
+      heroImageLink: 'https://stickyandkawaii.eu/boutique',
       heroImageAlt: firstProductWithImg?.name || 'Créations Sticky & Kawaii',
       showProductsSection: true,
       productsSectionTitle: 'Mes créations à découvrir dès maintenant',
@@ -254,12 +254,12 @@ export function createNewsletterPresetCampaign(
           title: 'Envoi soigné en Lettre Verte Suivie',
           body: 'Livraison suivie dès 1,80 € et offerte automatiquement dès 45 € d’achats en France.',
           linkLabel: 'Voir la boutique →',
-          linkUrl: 'https://stickyandkawaii.eu/#boutique',
+          linkUrl: 'https://stickyandkawaii.eu/boutique',
         },
       ],
       closingNote: 'Merci infiniment pour ton soutien qui fait vivre mes illustrations jour après jour.',
       ctaLabel: 'Découvrir toute la boutique',
-      ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+      ctaUrl: 'https://stickyandkawaii.eu/boutique',
       status: 'draft',
       createdAt: now,
       updatedAt: now,
@@ -288,7 +288,7 @@ export function createNewsletterPresetCampaign(
       introParagraph:
         'Coucou {prenom},\n\nPour te remercier de ta fidélité et célébrer les nouvelles créations, j’ai glissé un petit coupon privilège dans ta boîte mail.',
       heroImageUrl: '',
-      heroImageLink: 'https://stickyandkawaii.eu/#boutique',
+      heroImageLink: 'https://stickyandkawaii.eu/boutique',
       heroImageAlt: 'Offre Spéciale Sticky & Kawaii',
       showProductsSection: featuredIds.length > 0,
       productsSectionTitle: 'Mes coups de cœur pour utiliser ton code',
@@ -307,7 +307,7 @@ export function createNewsletterPresetCampaign(
       highlights: [],
       closingNote: 'À très vite sur la boutique !',
       ctaLabel: 'Profiter de l’offre maintenant',
-      ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+      ctaUrl: 'https://stickyandkawaii.eu/boutique',
       status: 'draft',
       createdAt: now,
       updatedAt: now,
@@ -327,7 +327,7 @@ export function createNewsletterPresetCampaign(
       introParagraph:
         'Coucou {prenom},\n\nL’édition du mois du Mail Club Sticky se prépare tout doucement sur ma table à dessin. Si tu aimes recevoir du courrier illustré et des stickers exclusifs introuvables en boutique, c’est le moment parfait pour rejoindre l’aventure.',
       heroImageUrl: '',
-      heroImageLink: 'https://stickyandkawaii.eu/#mail-club',
+      heroImageLink: 'https://stickyandkawaii.eu/mailclub',
       heroImageAlt: 'Mail Club Sticky',
       showProductsSection: false,
       productsSectionTitle: '',
@@ -347,7 +347,7 @@ export function createNewsletterPresetCampaign(
           title: 'L’enveloppe illustrée essentielle',
           body: 'Lettre d’histoire illustrée, planche de stickers exclusifs du mois et carte postale collector.',
           linkLabel: 'Voir la formule →',
-          linkUrl: 'https://stickyandkawaii.eu/#mail-club',
+          linkUrl: 'https://stickyandkawaii.eu/mailclub',
         },
         {
           id: `hl_${now}_mc2`,
@@ -355,12 +355,12 @@ export function createNewsletterPresetCampaign(
           title: 'Le pli complet + accès privé',
           body: 'Tout le contenu Voyageur + goodies exclusif supplémentaire, accès au Bureau de Poste et jeux bonus.',
           linkLabel: 'Rejoindre le Club →',
-          linkUrl: 'https://stickyandkawaii.eu/#mail-club',
+          linkUrl: 'https://stickyandkawaii.eu/mailclub',
         },
       ],
       closingNote: 'Sans engagement : pause ou résiliation en 1 clic depuis ton Espace Client.',
       ctaLabel: 'Découvrir le Mail Club Sticky',
-      ctaUrl: 'https://stickyandkawaii.eu/#mail-club',
+      ctaUrl: 'https://stickyandkawaii.eu/mailclub',
       status: 'draft',
       createdAt: now,
       updatedAt: now,
@@ -380,7 +380,7 @@ export function createNewsletterPresetCampaign(
       introParagraph:
         'Coucou {prenom},\n\nLes guirlandes brillent dans l’atelier et les petits plis de fête partent chaque semaine ! Que tu cherches un petit cadeau à glisser dans une chaussette de Noël ou une carte cadeau prête à offrir, voici mes idées favorites.',
       heroImageUrl: firstProductWithImg?.imageUrl || '',
-      heroImageLink: 'https://stickyandkawaii.eu/#boutique',
+      heroImageLink: 'https://stickyandkawaii.eu/boutique',
       heroImageAlt: 'Sélection de Noël Sticky & Kawaii',
       showProductsSection: featuredIds.length > 0,
       productsSectionTitle: 'Idées cadeaux à glisser sous le sapin',
@@ -400,7 +400,7 @@ export function createNewsletterPresetCampaign(
           title: 'Une boule surprise à chercher chaque jour',
           body: 'Rendez-vous sur la page d’accueil pour dénicher la boule du jour sur le sapin de l’atelier !',
           linkLabel: 'Aller voir le sapin →',
-          linkUrl: 'https://stickyandkawaii.eu/#accueil',
+          linkUrl: 'https://stickyandkawaii.eu/',
         },
         {
           id: `hl_${now}_s2`,
@@ -408,12 +408,12 @@ export function createNewsletterPresetCampaign(
           title: 'Envoie ta wishlist ou offre une carte instantanée',
           body: 'Ajoute tes favoris en cœur pour envoyer ta liste par e-mail à tes proches en un clic.',
           linkLabel: 'Voir la boutique →',
-          linkUrl: 'https://stickyandkawaii.eu/#boutique',
+          linkUrl: 'https://stickyandkawaii.eu/boutique',
         },
       ],
       closingNote: 'Très belles fêtes de fin d’année remplies de douceur !',
       ctaLabel: 'Explorer les idées cadeaux',
-      ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+      ctaUrl: 'https://stickyandkawaii.eu/boutique',
       status: 'draft',
       createdAt: now,
       updatedAt: now,
@@ -433,7 +433,7 @@ export function createNewsletterPresetCampaign(
     introParagraph:
       'Coucou {prenom},\n\nJe prends quelques minutes autour d’un thé chaud pour te partager les dernières nouvelles de l’atelier, mes prochains déplacements en convention et les projets sur lesquels je travaille en ce moment.',
     heroImageUrl: '',
-    heroImageLink: 'https://stickyandkawaii.eu/#blog',
+    heroImageLink: 'https://stickyandkawaii.eu/blog',
     heroImageAlt: 'Les nouvelles de l’atelier',
     showProductsSection: false,
     productsSectionTitle: 'À retrouver aussi en boutique',
@@ -453,7 +453,7 @@ export function createNewsletterPresetCampaign(
         title: 'Les derniers articles de l’atelier',
         body: 'Retrouve les coulisses de fabrication, les retours de conventions et mes conseils papeterie sur le blog.',
         linkLabel: 'Lire le blog →',
-        linkUrl: 'https://stickyandkawaii.eu/#blog',
+        linkUrl: 'https://stickyandkawaii.eu/blog',
       },
       {
         id: `hl_${now}_n2`,
@@ -461,12 +461,12 @@ export function createNewsletterPresetCampaign(
         title: 'Prochaines créations & réassorts',
         body: 'De nouvelles planches de stickers et créations illustrées arrivent très vite sur la boutique.',
         linkLabel: 'Visiter la boutique →',
-        linkUrl: 'https://stickyandkawaii.eu/#boutique',
+        linkUrl: 'https://stickyandkawaii.eu/boutique',
       },
     ],
     closingNote: 'Merci d’être là et à très bientôt à l’atelier !',
     ctaLabel: 'Lire les actualités sur le blog',
-    ctaUrl: 'https://stickyandkawaii.eu/#blog',
+    ctaUrl: 'https://stickyandkawaii.eu/blog',
     status: 'draft',
     createdAt: now,
     updatedAt: now,
@@ -520,7 +520,7 @@ export function buildNewsletterCampaignHtml(
             return `<td width="50%" style="padding:8px;">&nbsp;</td>`;
           }
           const imgUrl = resolvePublicEmailAssetUrl(prod.imageUrl, { isPreview });
-          const prodUrl = `https://stickyandkawaii.eu/#boutique?product=${encodeURIComponent(prod.slug || prod.id)}`;
+          const prodUrl = `https://stickyandkawaii.eu/produit/${encodeURIComponent(prod.slug || prod.id)}`;
           const activePrice =
             prod.promoActive && prod.promoPriceCents && prod.promoPriceCents < prod.priceCents
               ? prod.promoPriceCents
@@ -824,13 +824,13 @@ export function buildNewsletterCampaignHtml(
             STICKY &amp; KAWAII · ATELIER DE PAPETERIE ILLUSTRÉE
           </p>
           <p style="margin:0 0 10px 0;font-size:12px;line-height:1.6;">
-            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            <a href="https://stickyandkawaii.eu/boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#mail-club" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Mail Club</a>
+            <a href="https://stickyandkawaii.eu/mailclub" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Mail Club</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#blog" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Blog</a>
+            <a href="https://stickyandkawaii.eu/blog" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Blog</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact</a>
+            <a href="https://stickyandkawaii.eu/contact" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact</a>
           </p>
           <p style="margin:0;font-size:11px;color:${palette.footerMuted};line-height:1.5;">
             Tu reçois cette newsletter car tu t’es inscrit(e) sur stickyandkawaii.eu.<br/>

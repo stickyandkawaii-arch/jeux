@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -34,13 +35,15 @@ import {
   resolveRecommendedProductForProfile,
 } from '../../data/defaultGiftFinder';
 import { CandyCaneRibbonTrim, HollySprigCorner } from '../common/ChristmasThemeDecor';
+import { auth, googleProvider, signInWithPopup } from '../../firebase';
+import type { HomeCloudSaveResult } from '../../utils/homeSettingsCloud';
 
 export interface HomeGiftFinderCardProps {
   homeSettings: HomePageSettings;
   shopProducts: ShopProduct[];
   currency?: string;
   isAdmin?: boolean;
-  onSaveHomeSettings: (next: HomePageSettings) => Promise<void> | void;
+  onSaveHomeSettings: (next: HomePageSettings) => Promise<HomeCloudSaveResult | void> | HomeCloudSaveResult | void;
   onOpenShopProduct?: (slugOrId: string) => void;
   onSwitchToShop?: () => void;
   onSwitchToMailClub?: () => void;
@@ -378,6 +381,11 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [saveError, setSaveError] = useState<{
+    message: string;
+    notAuthed?: boolean;
+  } | null>(null);
+  const [reconnectingAdmin, setReconnectingAdmin] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [stagedThemesDraft, setStagedThemesDraft] = useState<
     Partial<Record<SiteThemeMode, HomeGiftFinderConfig>>
@@ -420,6 +428,7 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
     setEditorTab('profiles');
     setJsonScope('current');
     setJsonFeedback(null);
+    setSaveError(null);
     setCopiedJson(false);
     syncJsonText('current', siteTheme, initialDraft, {});
     setIsEditorOpen(true);
@@ -492,16 +501,33 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
     }
   };
 
-  const applyJsonPayload = (rawText: string) => {
-    try {
-      const parsed = JSON.parse(rawText);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setJsonFeedback({
-          type: 'error',
-          message: 'Format JSON invalide : un objet JSON est attendu.',
-        });
-        return;
+  const parseJsonPayload = (
+    rawText: string
+  ):
+    | {
+        ok: true;
+        nextDraft: HomeGiftFinderConfig;
+        nextStaged: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>>;
+        scope: 'current' | 'all';
+        successMessage: string;
       }
+    | { ok: false; error: string } => {
+    try {
+      const rawParsed = JSON.parse(rawText);
+      if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+        return {
+          ok: false,
+          error: 'Format JSON invalide : un objet JSON est attendu.',
+        };
+      }
+
+      // Unwrap if user pasted a { giftFinderByTheme: { ... } } wrapper
+      const parsed =
+        rawParsed.giftFinderByTheme &&
+        typeof rawParsed.giftFinderByTheme === 'object' &&
+        !Array.isArray(rawParsed.giftFinderByTheme)
+          ? rawParsed.giftFinderByTheme
+          : rawParsed;
 
       // Check if multi-theme payload (contains noel / hiver / classique keys)
       const themeKeys: SiteThemeMode[] = ['noel', 'hiver', 'classique'];
@@ -525,51 +551,65 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
         });
 
         if (importedNames.length === 0) {
-          setJsonFeedback({
-            type: 'error',
-            message:
+          return {
+            ok: false,
+            error:
               'Aucun thème valide trouvé dans le JSON (chaque thème doit contenir "profiles" et "questions").',
-          });
-          return;
+          };
         }
 
         const nextCurrent = nextStaged[editingTheme] || editorDraft;
-        setStagedThemesDraft(nextStaged);
-        setEditorDraft(nextCurrent);
-        setJsonScope('all');
-        syncJsonText('all', editingTheme, nextCurrent, nextStaged);
-        setJsonFeedback({
-          type: 'success',
-          message: `Import réussi pour les thèmes : ${importedNames.join(', ')}. Clique sur « Enregistrer le quiz » pour valider.`,
-        });
-        return;
+        return {
+          ok: true,
+          nextDraft: nextCurrent,
+          nextStaged,
+          scope: 'all',
+          successMessage: `Import réussi pour les thèmes : ${importedNames.join(', ')}. Clique sur « Enregistrer le quiz » pour valider.`,
+        };
       }
 
       // Single-theme config payload
       const sanitizedSingle = sanitizeGiftFinderConfig(parsed, editingTheme);
       if (!sanitizedSingle) {
-        setJsonFeedback({
-          type: 'error',
-          message:
+        return {
+          ok: false,
+          error:
             'JSON incomplet : vérifie que les tableaux "profiles" et "questions" (avec leurs options) ne sont pas vides.',
-        });
-        return;
+        };
       }
 
-      setEditorDraft(sanitizedSingle);
-      setStagedThemesDraft((prev) => ({ ...prev, [editingTheme]: sanitizedSingle }));
-      setJsonScope('current');
-      setJsonText(JSON.stringify(sanitizedSingle, null, 2));
-      setJsonFeedback({
-        type: 'success',
-        message: `Configuration importée pour le thème « ${editingTheme} » (${sanitizedSingle.profiles.length} profils, ${sanitizedSingle.questions.length} questions). Clique sur « Enregistrer le quiz » pour sauvegarder.`,
-      });
+      return {
+        ok: true,
+        nextDraft: sanitizedSingle,
+        nextStaged: { ...stagedThemesDraft, [editingTheme]: sanitizedSingle },
+        scope: 'current',
+        successMessage: `Configuration importée pour le thème « ${editingTheme} » (${sanitizedSingle.profiles.length} profils, ${sanitizedSingle.questions.length} questions). Clique sur « Enregistrer le quiz » pour sauvegarder.`,
+      };
     } catch (err: any) {
-      setJsonFeedback({
-        type: 'error',
-        message: `Erreur de syntaxe JSON : ${err?.message || 'vérifie les virgules et guillemets.'}`,
-      });
+      return {
+        ok: false,
+        error: `Erreur de syntaxe JSON : ${err?.message || 'vérifie les virgules et guillemets.'}`,
+      };
     }
+  };
+
+  const applyJsonPayload = (rawText: string): boolean => {
+    const parsed = parseJsonPayload(rawText);
+    if ('error' in parsed) {
+      setJsonFeedback({ type: 'error', message: parsed.error });
+      return false;
+    }
+    setStagedThemesDraft(parsed.nextStaged);
+    setEditorDraft(parsed.nextDraft);
+    setJsonScope(parsed.scope);
+    if (parsed.scope === 'all') {
+      syncJsonText('all', editingTheme, parsed.nextDraft, parsed.nextStaged);
+    } else {
+      setJsonText(JSON.stringify(parsed.nextDraft, null, 2));
+    }
+    setJsonFeedback({ type: 'success', message: parsed.successMessage });
+    setSaveError(null);
+    return true;
   };
 
   const handleImportJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -592,24 +632,68 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
   };
 
   const handleSaveEditor = async () => {
+    setSaveError(null);
+    let effectiveDraft = editorDraft;
+    let effectiveStaged = stagedThemesDraft;
+
+    // Auto-apply raw JSON text if the admin edited/pasted JSON and clicked Save directly
+    if (editorTab === 'json' && jsonText.trim().length > 0) {
+      const parsed = parseJsonPayload(jsonText);
+      if ('error' in parsed) {
+        setJsonFeedback({ type: 'error', message: parsed.error });
+        setSaveError({ message: parsed.error });
+        return;
+      }
+      effectiveDraft = parsed.nextDraft;
+      effectiveStaged = parsed.nextStaged;
+      setEditorDraft(effectiveDraft);
+      setStagedThemesDraft(effectiveStaged);
+    }
+
     setSavingEditor(true);
     try {
       const nextByTheme: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>> = {
         ...(homeSettings.giftFinderByTheme || {}),
-        ...stagedThemesDraft,
-        [editingTheme]: editorDraft,
+        ...effectiveStaged,
+        [editingTheme]: effectiveDraft,
       };
-      await onSaveHomeSettings({
+      const result = await onSaveHomeSettings({
         ...homeSettings,
         giftFinderByTheme: nextByTheme,
         updatedAt: Date.now(),
       });
+
+      if (result && typeof result === 'object' && result.cloudSaved === false) {
+        setSaveError({
+          message:
+            result.error ||
+            'Enregistré uniquement sur cet appareil : connectez votre compte Google Admin pour publier aux visiteurs.',
+          notAuthed: result.notAuthed,
+        });
+        return;
+      }
+
       setIsEditorOpen(false);
       setStage('intro');
       setQuestionIndex(0);
       setAnswers([]);
     } finally {
       setSavingEditor(false);
+    }
+  };
+
+  const handleReconnectAdminAndSave = async () => {
+    setReconnectingAdmin(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      await handleSaveEditor();
+    } catch {
+      setSaveError({
+        message: 'Connexion Google Admin annulée ou bloquée par le navigateur.',
+        notAuthed: true,
+      });
+    } finally {
+      setReconnectingAdmin(false);
     }
   };
 
@@ -1562,23 +1646,43 @@ export const HomeGiftFinderCard: React.FC<HomeGiftFinderCardProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3.5 bg-[#FAF7F2] border-t border-[#E5DDD0] flex items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(false)}
-                className="px-4 py-2 rounded-xl border border-[#DFD2BE] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={savingEditor}
-                onClick={handleSaveEditor}
-                className="px-5 py-2 rounded-xl bg-[#21463A] hover:bg-[#17332A] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Save className="w-4 h-4 text-[#FBE192]" />
-                <span>{savingEditor ? 'Enregistrement…' : 'Enregistrer le quiz'}</span>
-              </button>
+            <div className="px-5 py-3.5 bg-[#FAF7F2] border-t border-[#E5DDD0] space-y-2.5 shrink-0">
+              {saveError && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <span className="font-semibold leading-snug">{saveError.message}</span>
+                  {saveError.notAuthed && (
+                    <button
+                      type="button"
+                      disabled={reconnectingAdmin || savingEditor}
+                      onClick={handleReconnectAdminAndSave}
+                      className="px-3 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#FBE192]" />
+                      <span>
+                        {reconnectingAdmin ? 'Connexion…' : 'Connecter Google Admin & publier'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditorOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#DFD2BE] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={savingEditor}
+                  onClick={handleSaveEditor}
+                  className="px-5 py-2 rounded-xl bg-[#21463A] hover:bg-[#17332A] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Save className="w-4 h-4 text-[#FBE192]" />
+                  <span>{savingEditor ? 'Enregistrement…' : 'Enregistrer le quiz'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardList,
+  Cloud,
   Code2,
   CreditCard,
   Download,
@@ -47,6 +48,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ContactPageSettings,
+  HomePageSettings,
   MailClubPageSettings,
   ShopAnalyticsDailyDoc,
   ShopCartRecord,
@@ -132,6 +135,11 @@ import {
 import { BVFaqTab } from './BVFaqTab';
 import { ShopBulkDatesModal } from './ShopBulkDatesModal';
 import { ShopCategoryOrganizerModal } from './ShopCategoryOrganizerModal';
+import { ShopBVCloudBackupTab } from './bv/ShopBVCloudBackupTab';
+import { BVCloudBackupSnapshotData } from '../../utils/bvCloudBackupService';
+import { DEFAULT_HOME_SETTINGS } from '../../data/defaultHomeSettings';
+import { DEFAULT_MAIL_CLUB_SETTINGS } from '../../data/defaultMailClubSettings';
+import { DEFAULT_CONTACT_SETTINGS } from '../../data/defaultContactSettings';
 
 export type ShopBVTab =
   | 'orders'
@@ -152,7 +160,8 @@ export type ShopBVTab =
   | 'loyalty'
   | 'legal_emails'
   | 'import'
-  | 'faq';
+  | 'faq'
+  | 'cloud_backup';
 
 interface ShopAdminBVProps {
   products: ShopProduct[];
@@ -163,6 +172,8 @@ interface ShopAdminBVProps {
   supportTickets?: ShopSupportTicket[];
   returnCases?: ShopReturnCase[];
   settings: ShopStoreSettings;
+  homeSettings?: HomePageSettings;
+  contactSettings?: ContactPageSettings;
   mailClubSettings?: MailClubPageSettings;
   isFirebaseAuthed: boolean;
   initialTab?: ShopBVTab;
@@ -192,6 +203,10 @@ interface ShopAdminBVProps {
   onSaveReturnCase?: (rc: ShopReturnCase) => Promise<void> | void;
   onSaveCart?: (cart: ShopCartRecord) => Promise<void> | void;
   onSaveReminderLog?: (log: ShopReminderLog) => Promise<void> | void;
+  onRestoreFromCloudBackup?: (
+    snapshot: BVCloudBackupSnapshotData,
+    onProgress?: (percent: number, label: string) => void
+  ) => Promise<void>;
   onBackToShop: () => void;
 }
 
@@ -215,6 +230,8 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   supportTickets = [],
   returnCases = [],
   settings,
+  homeSettings,
+  contactSettings,
   mailClubSettings,
   isFirebaseAuthed,
   initialTab = 'orders',
@@ -241,6 +258,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   onSaveReturnCase,
   onSaveCart,
   onSaveReminderLog,
+  onRestoreFromCloudBackup,
   onBackToShop,
 }) => {
   const currency = settings.currency || 'EUR';
@@ -1787,6 +1805,12 @@ L'Atelier Sticky & Kawaii`;
           badge: missingLegalCount > 0 ? missingLegalCount : undefined,
           alert: missingLegalCount > 0,
         },
+        {
+          id: 'cloud_backup',
+          label: 'Sauvegarde Cloud',
+          shortDesc: 'Sauvegarde manuelle, synchro Cloud & vitesse images',
+          icon: <Cloud className="w-4 h-4" />,
+        },
       ],
     },
   ];
@@ -2134,6 +2158,19 @@ L'Atelier Sticky & Kawaii`;
               }`}
             />
             <span>Photos en attente ({waitingPhotoProductsCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('cloud_backup')}
+            className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'cloud_backup'
+                ? 'bg-[#21463A] border-[#21463A] text-white'
+                : 'bg-[#F3F8F6] border-[#21463A]/35 hover:border-[#21463A] text-[#21463A]'
+            }`}
+            title="Créer une sauvegarde Cloud manuelle, synchroniser ou optimiser les images"
+          >
+            <Cloud className="w-3.5 h-3.5 shrink-0" />
+            <span>Sauvegarde & synchro Cloud</span>
           </button>
         </div>
       </div>
@@ -5742,6 +5779,32 @@ npx wrangler secret put SUMUP_CURRENCY`}
           onSaveCustomer={onSaveCustomer}
           onOpenConfigTab={() => setActiveTab('import')}
           showToast={showToast}
+        />
+      )}
+
+      {activeTab === 'cloud_backup' && (
+        <ShopBVCloudBackupTab
+          homeSettings={homeSettings || DEFAULT_HOME_SETTINGS}
+          shopSettings={settings}
+          mailClubSettings={mailClubSettings || DEFAULT_MAIL_CLUB_SETTINGS}
+          contactSettings={contactSettings || DEFAULT_CONTACT_SETTINGS}
+          products={products}
+          orders={orders}
+          customers={customers}
+          newsletterSubscribers={newsletterSubscribers}
+          subscriptions={subscriptions}
+          supportTickets={supportTickets}
+          returnCases={returnCases}
+          isFirebaseAuthed={isFirebaseAuthed}
+          currentUserEmail={currentUserEmail}
+          onSaveProduct={onSaveProduct}
+          onRestoreFromCloudBackup={
+            onRestoreFromCloudBackup ||
+            (async () => {
+              showToast('Fonction de restauration non branchée.');
+            })
+          }
+          onNotify={showToast}
         />
       )}
 

@@ -393,8 +393,8 @@ export function analyzeProductSeo(input: {
   const score = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 0;
   const status: SeoCheckStatus = score >= 75 ? 'good' : score >= 45 ? 'ok' : 'bad';
   const canonicalUrl =
-    input?.seo?.canonicalUrl ||
-    `https://stickyandkawaii.eu/#produit/${encodeURIComponent(safeSlug || 'nouveau-produit')}`;
+    input?.seo?.canonicalUrl?.trim().replace(/\/#(?=produit\/)/i, '/') ||
+    `https://stickyandkawaii.eu/produit/${encodeURIComponent(safeSlug || 'nouveau-produit')}`;
 
   return {
     score,
@@ -448,8 +448,9 @@ export function applyProductSeoMetadata(
     product.shortDescription ||
     stripHtmlToPlainText(product.description).slice(0, 158)
   ).trim();
-  const canonicalUrl = `https://stickyandkawaii.eu/#produit/${encodeURIComponent(product.slug || product.id)}`;
+  const canonicalUrl = `https://stickyandkawaii.eu/produit/${encodeURIComponent(product.slug || product.id)}`;
   const categoryLabel = SHOP_CATEGORY_LABELS[product.category]?.label || product.category;
+  const categoryPathSlug = product.category.replace(/_/g, '-');
   const collectionLabel = (product.collectionName || product.subCategory || '').trim();
   const categoryHierarchy = [categoryLabel, collectionLabel].filter(Boolean);
 
@@ -474,6 +475,7 @@ export function applyProductSeoMetadata(
   setMeta('meta[property="og:title"]', 'property', 'og:title', title);
   setMeta('meta[property="og:description"]', 'property', 'og:description', description);
   setMeta('meta[property="og:type"]', 'property', 'og:type', 'product');
+  setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
   if (product.imageUrl) {
     setMeta('meta[property="og:image"]', 'property', 'og:image', product.imageUrl);
   }
@@ -520,16 +522,16 @@ export function applyProductSeoMetadata(
 
   // Schema.org BreadcrumbList (inclut la collection pour le référencement)
   const breadcrumbItems: Array<{ name: string; item?: string }> = [
-    { name: 'Boutique', item: 'https://stickyandkawaii.eu/#boutique' },
+    { name: 'Boutique', item: 'https://stickyandkawaii.eu/boutique' },
     {
       name: categoryLabel,
-      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(product.category)}`,
+      item: `https://stickyandkawaii.eu/boutique/${encodeURIComponent(categoryPathSlug)}`,
     },
   ];
   if (collectionLabel) {
     breadcrumbItems.push({
       name: collectionLabel,
-      item: `https://stickyandkawaii.eu/#boutique/${encodeURIComponent(collectionLabel)}`,
+      item: `https://stickyandkawaii.eu/boutique/${encodeURIComponent(categoryPathSlug)}`,
     });
   }
   breadcrumbItems.push({

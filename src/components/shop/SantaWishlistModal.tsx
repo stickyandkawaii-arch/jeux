@@ -574,7 +574,7 @@ export const SantaWishlistModal: React.FC<SantaWishlistModalProps> = ({
         variantLabel: entry.variantLabel || '',
         priceCents: entry.priceCents,
         imageUrl: absoluteImg,
-        productUrl: `${origin}/#boutique/produit/${encodeURIComponent(slug)}`,
+        productUrl: `${origin}/produit/${encodeURIComponent(slug)}`,
       };
     });
 
@@ -594,7 +594,7 @@ export const SantaWishlistModal: React.FC<SantaWishlistModalProps> = ({
             currency,
             siteTheme,
             storeName: settings.storeName || 'Sticky & Kawaii',
-            storeUrl: `${origin}/#boutique`,
+            storeUrl: `${origin}/boutique`,
           }),
         }),
         animationDelay,

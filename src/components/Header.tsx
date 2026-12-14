@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Users, LogOut, User, ChevronDown, Cloud, RefreshCw, DownloadCloud, RotateCcw, Mail, ShieldCheck } from 'lucide-react';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
-import { getGamesSalonHash } from '../utils/appRouter';
+import { getGamesSalonPath, navigateToPath } from '../utils/appRouter';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { FestivePineGarland } from './common/ChristmasThemeDecor';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
@@ -53,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
     try {
       localStorage.removeItem('gazette_user_email');
     } catch (e) {}
-    window.location.hash = getGamesSalonHash();
+    navigateToPath(getGamesSalonPath());
     setShowAccountMenu(false);
   };
 
@@ -87,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
             if ((window as any).__onOpenShopBV) {
               (window as any).__onOpenShopBV();
             } else {
-              window.location.hash = '#bv';
+              navigateToPath('/bv');
             }
           }}
           className="w-full text-left px-3 py-2 text-xs font-bold text-[#21463A] hover:bg-[#EEF6F3] rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
@@ -180,7 +180,7 @@ export const Header: React.FC<HeaderProps> = ({
           if ((window as any).__onOpenShopBV) {
             (window as any).__onOpenShopBV();
           } else {
-            window.location.hash = '#bv';
+            navigateToPath('/bv');
           }
         }}
         onOpenMailClub={onSwitchToMailClub}
@@ -208,7 +208,7 @@ export const Header: React.FC<HeaderProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}

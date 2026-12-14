@@ -10,7 +10,7 @@ import {
   ArrowRight,
   ShieldCheck,
 } from 'lucide-react';
-import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute } from '../utils/appRouter';
+import { MAIN_HOME_URL, GAMES_SUBDOMAIN_HOSTS, ShopTabRoute, navigateToPath } from '../utils/appRouter';
 import { ThemeBrandLogo } from './ThemeBrandLogo';
 import { useSiteTheme } from '../utils/siteTheme';
 import { resolveFaqSettings } from '../data/defaultFaqContent';
@@ -91,18 +91,18 @@ export function getMonthlyGazetteBannerText(date: Date = new Date()): string {
   return `Abonne-toi au Club ${monthPrefixes[nextMonthIndex]} jusqu'au ${lastDayStr}-${monthNum}`;
 }
 
-const SHOP_TAB_HASH: Record<ShopTabRoute, string> = {
-  all: '#boutique',
-  flash: '#ventes-flash',
-  collections_actuelles: '#boutique/collections-actuelles',
-  anciennes_collections: '#boutique/anciennes-collections',
-  hors_collections: '#boutique/hors-collections',
-  cart: '#panier',
-  checkout: '#commande',
-  account: '#mon-compte',
-  newsletter_unsub: '#newsletter-unsub',
-  bv: '#bv',
-  product: '#boutique',
+const SHOP_TAB_PATH: Record<ShopTabRoute, string> = {
+  all: '/boutique',
+  flash: '/boutique/ventes-flash',
+  collections_actuelles: '/boutique/collections-actuelles',
+  anciennes_collections: '/boutique/anciennes-collections',
+  hors_collections: '/boutique/hors-collections',
+  cart: '/panier',
+  checkout: '/commande',
+  account: '/mon-compte',
+  newsletter_unsub: '/newsletter-unsub',
+  bv: '/bv',
+  product: '/boutique',
 };
 
 export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
@@ -235,11 +235,11 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         ? (window.location.hostname || '').toLowerCase().trim()
         : '';
     if (host.startsWith('blog.') || GAMES_SUBDOMAIN_HOSTS.has(host)) {
-      window.location.href = `${MAIN_HOME_URL}#bv`;
+      window.location.href = `${MAIN_HOME_URL}bv`;
       return;
     }
 
-    window.location.hash = '#bv';
+    navigateToPath('/bv');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -259,7 +259,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if (typeof (window as any).__onOpenShop === 'function') {
       (window as any).__onOpenShop(tab);
     } else {
-      window.location.hash = SHOP_TAB_HASH[tab] || '#boutique';
+      navigateToPath(SHOP_TAB_PATH[tab] || '/boutique');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -271,7 +271,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if ((window as any).__onOpenMailClub) {
       (window as any).__onOpenMailClub();
     } else {
-      window.location.hash = '#mailclub';
+      navigateToPath('/mailclub');
     }
   };
 
@@ -283,7 +283,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if ((window as any).__onOpenContact) {
       (window as any).__onOpenContact();
     } else {
-      window.location.hash = '#contact';
+      navigateToPath('/contact');
     }
   };
 
@@ -295,7 +295,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if (typeof (window as any).__onOpenBlog === 'function') {
       (window as any).__onOpenBlog();
     } else {
-      window.location.hash = '#blog';
+      navigateToPath('/blog');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -308,7 +308,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if (typeof (window as any).__onOpenFaq === 'function') {
       (window as any).__onOpenFaq();
     } else {
-      window.location.hash = '#faq';
+      navigateToPath('/faq');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -323,7 +323,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     } else if (onOpenShop) {
       onOpenShop('account');
     } else {
-      window.location.hash = '#mon-compte';
+      navigateToPath('/mon-compte');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -375,7 +375,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     <header className="w-full bg-white border-b border-[#D4E0DC] font-sans shrink-0 z-40 select-none">
       {/* 1. TOP ANNOUNCEMENT BANNER — Refined festive bar, auto-updates on the 1st of every month & opens Mail Club */}
       <a
-        href="#mailclub"
+        href="/mailclub"
         onClick={(e) => {
           e.preventDefault();
           handleGoMailClub();
@@ -447,7 +447,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         {/* RIGHT ICONS (SEARCH, ACCOUNT & SHOPPING CART) */}
         <div className="flex-1 flex items-center justify-end gap-0.5 sm:gap-5 min-w-0 text-[#21463A]">
           <a
-            href="#boutique"
+            href="/boutique"
             onClick={(e) => handleGoShop(e, 'all')}
             className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
             title="Rechercher dans la boutique"
@@ -456,7 +456,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             <Search className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
           </a>
           <a
-            href="#mon-compte"
+            href="/mon-compte"
             onClick={handleGoAccount}
             className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
             title={currentUserEmail ? 'Mon espace client' : 'Connexion / Mon espace client'}
@@ -465,7 +465,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             <User className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
           </a>
           <a
-            href="#panier"
+            href="/panier"
             onClick={(e) => {
               e.preventDefault();
               if (onOpenSlideCart) {
@@ -513,7 +513,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         {/* BOUTIQUE WITH SUBMENU */}
         <div className="relative group">
           <a
-            href="#boutique"
+            href="/boutique"
             onClick={(e) => handleGoShop(e, 'all')}
             className="flex items-center gap-1 hover:text-[#B82E3D] transition-colors py-1 cursor-pointer"
           >
@@ -523,28 +523,28 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           {/* BOUTIQUE DROPDOWN */}
           <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-[#D4E0DC] rounded-xl shadow-xl py-2 px-2 w-64 z-50 animate-fade-in font-menu-jost">
             <a
-              href="#boutique"
+              href="/boutique"
               onClick={(e) => handleGoShop(e, 'all')}
               className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Tous les produits
             </a>
             <a
-              href="#boutique/collections-actuelles"
+              href="/boutique/collections-actuelles"
               onClick={(e) => handleGoShop(e, 'collections_actuelles')}
               className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Collections actuelles
             </a>
             <a
-              href="#boutique/anciennes-collections"
+              href="/boutique/anciennes-collections"
               onClick={(e) => handleGoShop(e, 'anciennes_collections')}
               className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
               Anciennes collections
             </a>
             <a
-              href="#boutique/hors-collections"
+              href="/boutique/hors-collections"
               onClick={(e) => handleGoShop(e, 'hors_collections')}
               className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
             >
@@ -554,16 +554,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         </div>
 
         {/* LE MAIL CLUB DIRECT LINK */}
-        <button
-          type="button"
-          onClick={handleGoMailClub}
+        <a
+          href="/mailclub"
+          onClick={(e) => {
+            e.preventDefault();
+            handleGoMailClub();
+          }}
           className="hover:text-[#B82E3D] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent py-1"
         >
           LE MAIL CLUB
-        </button>
+        </a>
 
         <a
-          href="#blog"
+          href="/blog"
           onClick={handleGoBlog}
           className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap cursor-pointer"
         >
@@ -572,7 +575,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         {faqMenuState.visible && (
           <a
-            href="#faq"
+            href="/faq"
             onClick={handleGoFaq}
             className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap cursor-pointer uppercase"
           >
@@ -581,7 +584,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         )}
 
         <a
-          href="#contact"
+          href="/contact"
           onClick={handleGoContact}
           className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap"
         >
@@ -602,7 +605,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           <div className="rounded-lg bg-white/80 border border-[#D4E0DC] p-2 space-y-1">
             <div className="flex items-center justify-between px-2 py-1">
               <a
-                href="#boutique"
+                href="/boutique"
                 onClick={(e) => handleGoShop(e, 'all')}
                 className="text-[#1E3A30] font-extrabold"
               >
@@ -620,28 +623,28 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             {mobileBoutiqueOpen && (
               <div className="pl-3 pt-1 space-y-1 border-l border-[#CBE0D8] ml-2">
                 <a
-                  href="#boutique"
+                  href="/boutique"
                   onClick={(e) => handleGoShop(e, 'all')}
                   className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Tous les produits
                 </a>
                 <a
-                  href="#boutique/collections-actuelles"
+                  href="/boutique/collections-actuelles"
                   onClick={(e) => handleGoShop(e, 'collections_actuelles')}
                   className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Collections actuelles
                 </a>
                 <a
-                  href="#boutique/anciennes-collections"
+                  href="/boutique/anciennes-collections"
                   onClick={(e) => handleGoShop(e, 'anciennes_collections')}
                   className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
                   • Anciennes collections
                 </a>
                 <a
-                  href="#boutique/hors-collections"
+                  href="/boutique/hors-collections"
                   onClick={(e) => handleGoShop(e, 'hors_collections')}
                   className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
                 >
@@ -652,16 +655,19 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </div>
 
           {/* MOBILE LE MAIL CLUB DIRECT LINK */}
-          <button
-            type="button"
-            onClick={handleGoMailClub}
+          <a
+            href="/mailclub"
+            onClick={(e) => {
+              e.preventDefault();
+              handleGoMailClub();
+            }}
             className="w-full text-left block py-2 px-3 rounded-lg hover:bg-white text-[#21463A] font-extrabold cursor-pointer"
           >
             LE MAIL CLUB
-          </button>
+          </a>
 
           <a
-            href="#blog"
+            href="/blog"
             onClick={handleGoBlog}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30]"
           >
@@ -669,7 +675,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </a>
           {faqMenuState.visible && (
             <a
-              href="#faq"
+              href="/faq"
               onClick={handleGoFaq}
               className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30] uppercase"
             >
@@ -677,7 +683,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             </a>
           )}
           <a
-            href="#contact"
+            href="/contact"
             onClick={handleGoContact}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30]"
           >
@@ -686,7 +692,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
           {isAdminState && (
             <a
-              href="#bv"
+              href="/bv"
               onClick={handleGoBV}
               className="block py-2 px-3 rounded-lg hover:bg-white text-[#532989] font-bold flex items-center justify-between"
             >
@@ -701,7 +707,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           )}
 
           <a
-            href="#mon-compte"
+            href="/mon-compte"
             onClick={handleGoAccount}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30] flex items-center justify-between border-t border-[#D4E0DC]/70 pt-3"
           >

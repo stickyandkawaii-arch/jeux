@@ -159,15 +159,15 @@ export function encodeGamePayload(game: GameItem): string {
 }
 
 export function getGameShortUrl(game: GameItem): string {
-  const shortCode = getGameShortCode(game);
+  const shortCode = encodeURIComponent(getGameShortCode(game));
   if (game.id === 'game-178868' || shortCode === '178868' || game.id.startsWith('sample-')) {
-    return `${getPublicBaseUrl()}#g=${shortCode}`;
+    return `${getPublicBaseUrl()}jeu/${shortCode}`;
   }
   const payload = encodeGamePayload(game);
   if (payload && payload.length < 2500) {
-    return `${getPublicBaseUrl()}#g=${shortCode}&p=${payload}`;
+    return `${getPublicBaseUrl()}jeu/${shortCode}?p=${payload}`;
   }
-  return `${getPublicBaseUrl()}#g=${shortCode}`;
+  return `${getPublicBaseUrl()}jeu/${shortCode}`;
 }
 
 export function getGameAppUrl(game: GameItem): string {
@@ -175,11 +175,11 @@ export function getGameAppUrl(game: GameItem): string {
 }
 
 export function getImageShortUrl(shortId: string): string {
-  return `${getPublicBaseUrl()}#i=${shortId}`;
+  return `${getPublicBaseUrl()}img/${encodeURIComponent(shortId)}`;
 }
 
 export function getImageAppUrl(shortId: string): string {
-  return `${getPublicBaseUrl()}#i=${shortId}`;
+  return `${getPublicBaseUrl()}img/${encodeURIComponent(shortId)}`;
 }
 
 export function getCustomSlugs(): Record<string, string> {

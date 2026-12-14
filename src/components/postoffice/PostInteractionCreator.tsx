@@ -376,7 +376,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
     onSave(buildDraftObject());
   };
 
-  const directUrl = `${getPublicBaseUrl()}#p=${encodeURIComponent(
+  const directUrl = `${getPublicBaseUrl()}poste/${encodeURIComponent(
     (shortCode || 'POST01').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '')
   )}`;
 

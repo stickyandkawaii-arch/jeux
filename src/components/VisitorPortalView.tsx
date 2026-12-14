@@ -20,6 +20,7 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { navigateToPath } from '../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
   ChaletAwningStrip,
@@ -152,7 +153,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           setLockedModalGame(null);
         }
       } else {
-        window.location.hash = `#g=${encodeURIComponent(clean)}`;
+        navigateToPath(`/jeu/${encodeURIComponent(clean)}`);
       }
     } finally {
       setIsCheckingCode(false);
@@ -164,7 +165,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       if (onPlayGame) {
         onPlayGame(game);
       } else {
-        window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+        navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`);
       }
     } else {
       setCodeError(null);

@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ShopStoreSettings } from '../../types';
-import { ShopTabRoute } from '../../utils/appRouter';
+import { ShopTabRoute, navigateToPath } from '../../utils/appRouter';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { useSiteTheme } from '../../utils/siteTheme';
 import { OfficialShopHeader } from '../OfficialShopHeader';
@@ -142,7 +142,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}

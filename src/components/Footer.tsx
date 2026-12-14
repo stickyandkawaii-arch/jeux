@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { ShopLegalPageSlug, ShopStoreSettings } from '../types';
 import { FestivePineGarland } from './common/ChristmasThemeDecor';
-import { MAIN_HOME_URL, isGamesSubdomainHost } from '../utils/appRouter';
+import { MAIN_HOME_URL, isGamesSubdomainHost, navigateToPath } from '../utils/appRouter';
 import { DEFAULT_LEGAL_PAGES, renderLegalPlaceholders } from '../data/defaultLegalContent';
 import { getEffectiveCompanySettings } from '../utils/shopDataService';
 import { sanitizeRichHtml } from '../utils/htmlSanitizer';
@@ -13,7 +13,7 @@ interface FooterProps {
   onAdminClick?: () => void;
 }
 
-const footerHref = (hash: string) => `${MAIN_HOME_URL}${hash}`;
+const footerHref = (path: string) => `${MAIN_HOME_URL}${path.replace(/^[#/]+/, '')}`;
 
 export const Footer: React.FC<FooterProps> = () => {
   const siteTheme = useSiteTheme();
@@ -60,12 +60,12 @@ export const Footer: React.FC<FooterProps> = () => {
     if ((window as any).__onOpenLegalPage) {
       (window as any).__onOpenLegalPage(slug);
     } else {
-      window.location.hash = `#${slug}`;
+      navigateToPath(`/${slug}`);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openRoute = (e: React.MouseEvent, fnName: string, hash: string) => {
+  const openRoute = (e: React.MouseEvent, fnName: string, path: string) => {
     if (shouldNavigateToMainDomain()) {
       return;
     }
@@ -73,7 +73,7 @@ export const Footer: React.FC<FooterProps> = () => {
     if (typeof (window as any)[fnName] === 'function') {
       (window as any)[fnName]();
     } else {
-      window.location.hash = hash;
+      navigateToPath(path);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -105,18 +105,18 @@ export const Footer: React.FC<FooterProps> = () => {
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href={footerHref('#mentions-legales')} onClick={(e) => openLegal(e, 'mentions-legales')} className={linkCls}>
+                <a href={footerHref('/mentions-legales')} onClick={(e) => openLegal(e, 'mentions-legales')} className={linkCls}>
                   Mentions légales
                 </a>
               </li>
               <li>
-                <a href={footerHref('#cgv')} onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
+                <a href={footerHref('/cgv')} onClick={(e) => openLegal(e, 'cgv')} className={linkCls}>
                   CGV
                 </a>
               </li>
               <li>
                 <a
-                  href={footerHref('#politique-confidentialite')}
+                  href={footerHref('/politique-confidentialite')}
                   onClick={(e) => openLegal(e, 'politique-confidentialite')}
                   className={linkCls}
                 >
@@ -124,7 +124,7 @@ export const Footer: React.FC<FooterProps> = () => {
                 </a>
               </li>
               <li>
-                <a href={footerHref('#politique-cookies')} onClick={(e) => openLegal(e, 'politique-cookies')} className={linkCls}>
+                <a href={footerHref('/politique-cookies')} onClick={(e) => openLegal(e, 'politique-cookies')} className={linkCls}>
                   Politique de cookies
                 </a>
               </li>
@@ -139,22 +139,22 @@ export const Footer: React.FC<FooterProps> = () => {
             <ul className="space-y-1.5">
               <li>
                 <a
-                  href={footerHref('#boutique')}
-                  onClick={(e) => openRoute(e, '__onOpenGiftCard', '#boutique')}
+                  href={footerHref('/boutique')}
+                  onClick={(e) => openRoute(e, '__onOpenGiftCard', '/boutique')}
                   className={linkCls}
                 >
                   Commander une carte cadeau
                 </a>
               </li>
               <li>
-                <a href={footerHref('#livraison-retours')} onClick={(e) => openLegal(e, 'livraison-retours')} className={linkCls}>
+                <a href={footerHref('/livraison-retours')} onClick={(e) => openLegal(e, 'livraison-retours')} className={linkCls}>
                   Livraison et retours
                 </a>
               </li>
               <li>
                 <a
-                  href={footerHref('#suivi-commande')}
-                  onClick={(e) => openRoute(e, '__onOpenTracking', '#suivi-commande')}
+                  href={footerHref('/suivi-commande')}
+                  onClick={(e) => openRoute(e, '__onOpenTracking', '/suivi-commande')}
                   className={linkCls}
                 >
                   Suivre ma commande
@@ -162,8 +162,8 @@ export const Footer: React.FC<FooterProps> = () => {
               </li>
               <li>
                 <a
-                  href={footerHref('#retractation')}
-                  onClick={(e) => openRoute(e, '__onOpenRetraction', '#retractation')}
+                  href={footerHref('/retractation')}
+                  onClick={(e) => openRoute(e, '__onOpenRetraction', '/retractation')}
                   className={`${linkCls} font-semibold`}
                 >
                   Droit de rétractation
@@ -179,14 +179,14 @@ export const Footer: React.FC<FooterProps> = () => {
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href={footerHref('#contact')} onClick={(e) => openRoute(e, '__onOpenContact', '#contact')} className={linkCls}>
+                <a href={footerHref('/contact')} onClick={(e) => openRoute(e, '__onOpenContact', '/contact')} className={linkCls}>
                   Me contacter
                 </a>
               </li>
               <li>
                 <a
-                  href={footerHref('#mon-compte')}
-                  onClick={(e) => openRoute(e, '__onOpenAccount', '#mon-compte')}
+                  href={footerHref('/mon-compte')}
+                  onClick={(e) => openRoute(e, '__onOpenAccount', '/mon-compte')}
                   className={linkCls}
                 >
                   Mon espace client
@@ -194,7 +194,7 @@ export const Footer: React.FC<FooterProps> = () => {
               </li>
               <li>
                 <a
-                  href={footerHref('#paiement-securite')}
+                  href={footerHref('/paiement-securite')}
                   onClick={(e) => openLegal(e, 'paiement-securite')}
                   className={linkCls}
                 >
@@ -281,7 +281,7 @@ export const Footer: React.FC<FooterProps> = () => {
                     } else if (typeof (window as any).__onOpenShop === 'function') {
                       (window as any).__onOpenShop('bv');
                     } else {
-                      window.location.hash = '#bv';
+                      navigateToPath('/bv');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
@@ -348,6 +348,21 @@ export const Footer: React.FC<FooterProps> = () => {
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-3.5 sm:py-5 bg-white">
               <div
                 className="max-w-none text-xs sm:text-[13px] text-[#3D3630] leading-relaxed [&_h2]:font-editorial [&_h2]:text-[13px] sm:[&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-[#1D3B31] [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:font-editorial [&_h3]:text-xs sm:[&_h3]:text-[13px] [&_h3]:font-bold [&_h3]:text-[#1E1B18] [&_h3]:mt-3 [&_h3]:mb-1 [&_p]:text-xs sm:[&_p]:text-[13px] [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2.5 [&_li]:text-xs sm:[&_li]:text-[13px] [&_li]:mb-1 [&_a]:text-[#B82E3D] [&_a]:underline"
+                onClick={(e) => {
+                  const anchor = (e.target as HTMLElement | null)?.closest('a');
+                  if (!anchor) return;
+                  const href = anchor.getAttribute('href') || '';
+                  if (href.startsWith('/') || href.startsWith('#')) {
+                    e.preventDefault();
+                    setShowPaymentModal(false);
+                    const targetPath = href.startsWith('#') ? `/${href.slice(1)}` : href;
+                    if (isGamesSubdomainHost()) {
+                      window.location.href = footerHref(targetPath);
+                    } else {
+                      navigateToPath(targetPath);
+                    }
+                  }
+                }}
                 dangerouslySetInnerHTML={{ __html: paymentDoc.html }}
               />
             </div>

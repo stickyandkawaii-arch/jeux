@@ -82,7 +82,7 @@ export const ShopBVSeoPanel: React.FC<ShopBVSeoPanelProps> = ({
     metaValue.trim() ||
     shortDescription?.trim() ||
     'Papeterie illustrée et stickers originaux faits avec soin à Calais.';
-  const effectiveCanonical = seo.canonicalUrl?.trim() || `https://stickyandkawaii.eu/#produit/${slug || 'produit'}`;
+  const effectiveCanonical = seo.canonicalUrl?.trim().replace(/\/#(?=produit\/)/i, '/') || `https://stickyandkawaii.eu/produit/${slug || 'produit'}`;
 
   const renderCheckIcon = (status: SeoCheckResult['status']) => {
     if (status === 'good') return <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />;

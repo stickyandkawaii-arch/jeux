@@ -25,6 +25,7 @@ import { Article, Comment, ReactionType, UserReactions, Category, Poll, UserPoll
 import { SocialShareBar } from './SocialShareBar';
 import { CandyCaneRibbonTrim, HollySprigCorner } from '../../components/common/ChristmasThemeDecor';
 import { useSiteTheme } from '../../utils/siteTheme';
+import { navigateToPath } from '../../utils/appRouter';
 
 interface TocItem {
   id: string;
@@ -140,7 +141,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     } else if (typeof (window as any).__onOpenShop === 'function') {
       (window as any).__onOpenShop('all');
     } else {
-      window.location.hash = '#boutique';
+      navigateToPath('/boutique');
     }
   };
 
@@ -432,7 +433,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               </div>
             </div>
             <a
-              href="#boutique"
+              href="/boutique"
               onClick={handleShopClick}
               className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9A2330] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
             >

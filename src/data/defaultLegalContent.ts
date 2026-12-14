@@ -29,8 +29,8 @@ Livraison prévue : {mode_livraison}
 Adresse : {adresse}
 
 Tu peux suivre ta commande ou exercer ton droit de rétractation (14 jours après réception) directement sur :
-- Suivi de commande : https://stickyandkawaii.eu/#suivi-commande
-- Exercer mon droit de rétractation : https://stickyandkawaii.eu/#retractation{proposition_creation_compte}
+- Suivi de commande : https://stickyandkawaii.eu/suivi-commande
+- Exercer mon droit de rétractation : https://stickyandkawaii.eu/retractation{proposition_creation_compte}
 
 À très vite,
 Sticky & Kawaii`,
@@ -52,7 +52,7 @@ Articles commandés :
 {articles}
 
 Connecte-toi au Bureau de Vente (BV) pour préparer et expédier ce pli :
-https://stickyandkawaii.eu/#bv`,
+https://stickyandkawaii.eu/bv`,
   },
   order_shipped_customer: {
     key: 'order_shipped_customer',
@@ -204,8 +204,8 @@ Récapitulatif de ton adhésion :
 {adresse}
 
 Ton accès abonné(e) est immédiatement débloqué pour le Bureau de Poste, le Salon des Jeux et le Calendrier de l'Avent :
-- Mon Espace Client (gérer / mettre en pause / résilier en 1 clic) : https://stickyandkawaii.eu/#mon-compte
-- Bureau de Poste Sticky : https://stickyandkawaii.eu/#poste
+- Mon Espace Client (gérer / mettre en pause / résilier en 1 clic) : https://stickyandkawaii.eu/mon-compte
+- Bureau de Poste Sticky : https://stickyandkawaii.eu/poste
 
 Merci du fond du cœur pour ton soutien !
 Sticky & Kawaii`,
@@ -224,7 +224,7 @@ Ta nouvelle enveloppe illustrée est en cours de préparation avec amour dans mo
 - Adresse de livraison enregistrée :
 {adresse}
 
-Tu peux modifier ton adresse ou gérer ton abonnement à tout moment depuis : https://stickyandkawaii.eu/#mon-compte
+Tu peux modifier ton adresse ou gérer ton abonnement à tout moment depuis : https://stickyandkawaii.eu/mon-compte
 
 À très vite dans ta boîte aux lettres !
 Sticky & Kawaii`,
@@ -240,8 +240,8 @@ Le prélèvement mensuel de {montant_mensuel} pour ton abonnement {formule} ({nu
 Motif indiqué : {motif_echec}
 
 Pas de panique : tu peux vérifier ton espace client ou nous contacter pour mettre à jour ton abonnement :
-- Mon Espace Client : https://stickyandkawaii.eu/#mon-compte
-- Contacter l'atelier : https://stickyandkawaii.eu/#contact-sav
+- Mon Espace Client : https://stickyandkawaii.eu/mon-compte
+- Contacter l'atelier : https://stickyandkawaii.eu/contact
 
 Sticky & Kawaii`,
   },
@@ -255,7 +255,7 @@ Sticky & Kawaii`,
 Je te confirme l'enregistrement de la résiliation de ton abonnement {formule} ({numero_abonnement}).
 Aucun nouveau prélèvement automatique ne sera effectué après la période en cours.
 
-Merci encore pour tout ce chemin partagé au sein du Mail Club Sticky ! Tu pourras te réabonner quand tu le souhaites sur https://stickyandkawaii.eu/#mail-club.
+Merci encore pour tout ce chemin partagé au sein du Mail Club Sticky ! Tu pourras te réabonner quand tu le souhaites sur https://stickyandkawaii.eu/mailclub.
 
 Sticky & Kawaii`,
   },
@@ -270,7 +270,7 @@ Ton inscription au Mail Club ({formule} · {numero_abonnement}) arrive à la fin
 J'espère de tout cœur que recevoir tes enveloppes illustrées t'a apporté autant de joie que j'en ai eu à les imaginer et les préparer à la main pour toi !
 
 Si tu souhaites continuer l'aventure avec nous et ne pas manquer le prochain numéro du mois suivant, tu peux renouveler ton Mail Club (pour 1 mois, 3 mois ou en abonnement mensuel avec frais de port inclus) directement ici :
-https://stickyandkawaii.eu/#mail-club
+https://stickyandkawaii.eu/mailclub
 
 Merci infiniment d'avoir fait partie du Mail Club Sticky, et j'espère te retrouver très vite dans ta boîte aux lettres !
 
@@ -290,7 +290,7 @@ J'espère que tes créations et stickers te plaisent et illuminent ton quotidien
 Ton avis est précieux : il m’aide énormément à améliorer l'atelier et guide les autres passionnés de papeterie et d'univers kawaii.
 
 Prends une minute pour noter tes créations et partager ton ressenti :
-👉 Noter mes produits : https://stickyandkawaii.eu/#boutique?tab=review&order={numero_commande}
+👉 Noter mes produits : https://stickyandkawaii.eu/boutique?tab=review&order={numero_commande}
 
 Chaque mot doux fait chaud au cœur de l'atelier ! Merci infiniment pour ta confiance et ton soutien.
 
@@ -409,7 +409,7 @@ Une nouveauté vient d’être publiée dans ton espace privé Mail Club ({mois}
 Tu pourras consulter ce contenu jusqu’au {date_fin_visibilite} (disparition le {date_disparition}).
 
 Connecte-toi à ton espace privé pour le découvrir :
-https://stickyandkawaii.eu/#mon-compte
+https://stickyandkawaii.eu/mon-compte
 
 À très vite,
 Sticky & Kawaii`,
@@ -549,163 +549,163 @@ const EMAIL_TEMPLATE_THEME_META: Record<
     badge: '🎁 Confirmation de commande',
     title: 'Merci infiniment pour ta commande !',
     ctaLabel: '✨ Suivre ma commande sur la boutique',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   new_order_admin: {
     badge: '🔔 Alerte Bureau de Vente (BV)',
     title: 'Nouvelle commande reçue sur la boutique !',
     ctaLabel: '🛠️ Préparer la commande dans le BV',
-    ctaUrl: 'https://stickyandkawaii.eu/#bv',
+    ctaUrl: 'https://stickyandkawaii.eu/bv',
   },
   order_shipped_customer: {
     badge: '📬 Ton pli est en route',
     title: 'Ta commande vient tout juste d’être expédiée !',
     ctaLabel: '📦 Suivre mon colis en direct',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   contact_confirmation: {
     badge: '💌 Service Client · Atelier',
     title: 'Ton message est bien arrivé !',
     ctaLabel: '🌸 Retourner sur Sticky and Kawaii',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   cancellation_request: {
     badge: '⏸️ Demande d’annulation',
     title: 'Ta demande d’annulation est bien enregistrée',
     ctaLabel: '📋 Consulter le suivi de ma commande',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   retraction_acknowledgment: {
     badge: '🛡️ Droit de rétractation (14 jours)',
     title: 'Accusé de réception durable de ta rétractation',
     ctaLabel: '📋 Consulter mon dossier de rétractation',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   return_instructions: {
     badge: '📦 Instructions de retour',
     title: 'Comment nous renvoyer tes articles',
     ctaLabel: '📋 Suivre mon dossier de retour',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   return_received: {
     badge: '✨ Retour bien réceptionné',
     title: 'Ton colis retour est bien arrivé à l’atelier !',
     ctaLabel: '📋 Voir le statut de ma commande',
-    ctaUrl: 'https://stickyandkawaii.eu/#suivi-commande',
+    ctaUrl: 'https://stickyandkawaii.eu/suivi-commande',
   },
   cancellation_confirmed: {
     badge: '✅ Annulation confirmée',
     title: 'Ta commande a bien été annulée',
     ctaLabel: '🌸 Visiter Sticky and Kawaii',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   refund_confirmed: {
     badge: '💳 Remboursement confirmé',
     title: 'Ton remboursement vient d’être déclenché',
     ctaLabel: '📋 Consulter mon espace client',
-    ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   support_reply: {
     badge: '💬 Réponse de l’atelier',
     title: 'Voici ma réponse à ta demande',
     ctaLabel: '🌸 Visiter Sticky and Kawaii',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   subscription_confirmed: {
     badge: '💌 Mail Club Sticky · Bienvenue !',
     title: 'Ton abonnement Mail Club est activé !',
     ctaLabel: '📮 Ouvrir mon Espace Abonné(e)',
-    ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   subscription_renewed: {
     badge: '✨ Renouvellement Mail Club',
     title: 'Merci pour ce nouveau mois au Mail Club !',
     ctaLabel: '📋 Gérer mon abonnement',
-    ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   subscription_payment_failed: {
     badge: '⚠️ Renouvellement à vérifier',
     title: 'Ton prélèvement mensuel n’a pas pu aboutir',
     ctaLabel: '🔧 Vérifier mon abonnement',
-    ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   subscription_cancelled: {
     badge: '🕊️ Résiliation Mail Club',
     title: 'Ton abonnement a bien été résilié',
     ctaLabel: '💌 Découvrir les formules Mail Club',
-    ctaUrl: 'https://stickyandkawaii.eu/#mail-club',
+    ctaUrl: 'https://stickyandkawaii.eu/mailclub',
   },
   subscription_continue_adventure: {
     badge: '✨ Poursuivre l’aventure Mail Club',
     title: 'Ton abonnement touche à sa fin, continue l’aventure !',
     ctaLabel: '💌 Prolonger mon abonnement Mail Club',
-    ctaUrl: 'https://stickyandkawaii.eu/#mail-club',
+    ctaUrl: 'https://stickyandkawaii.eu/mailclub',
   },
   review_request_7d: {
     badge: '⭐ Ton avis compte pour l’atelier',
     title: 'Comment se passe la découverte de tes créations ?',
     ctaLabel: '⭐ Noter mes créations reçues',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   wishlist_santa_other: {
     badge: '🎅 Poste du Pôle Nord · Boîte aux Lettres du Père Noël',
     title: 'Une liste de Noël pleine de douceur t’attend !',
     ctaLabel: '🎁 Découvrir Sticky and Kawaii',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   wishlist_santa_self: {
     badge: '🎄 Ma Liste au Père Noël · Mémo',
     title: 'Ton récapitulatif de souhaits bien au chaud !',
     ctaLabel: '✨ Retrouver mes coups de cœur',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   account_deletion_request_admin: {
     badge: '🛡️ Alerte RGPD · Bureau Admin',
     title: 'Demande de suppression de compte client',
     ctaLabel: '🛠️ Traiter dans le BV → Clients',
-    ctaUrl: 'https://stickyandkawaii.eu/#bv',
+    ctaUrl: 'https://stickyandkawaii.eu/bv',
   },
   account_deleted_customer: {
     badge: '🛡️ Confidentialité & RGPD',
     title: 'Ton compte et tes données ont bien été supprimés',
     ctaLabel: '🌸 Visiter Sticky & Kawaii',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   gift_card_recipient: {
     badge: '🎁 Carte Cadeau · Sticky & Kawaii',
     title: 'Une carte cadeau t’attend à l’atelier !',
     ctaLabel: '🛍️ Utiliser ma carte cadeau sur la boutique',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   mail_club_exclusive_notice: {
     badge: 'Espace Privé Mail Club',
     title: 'Une nouveauté vient d’être publiée !',
     ctaLabel: 'Ouvrir mon Espace Privé',
-    ctaUrl: 'https://stickyandkawaii.eu/#mon-compte',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   flash_sale_alert_confirmation: {
     badge: 'Vente Flash · Alerte enregistrée',
     title: 'Tu seras prévenu(e) dès l’ouverture !',
     ctaLabel: 'Découvrir la boutique',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   flash_sale_started: {
     badge: 'Vente Flash en cours',
     title: 'C’est parti ! Ta vente flash vient d’ouvrir !',
     ctaLabel: 'Profiter de la vente flash',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   inactive_customer_reminder: {
     badge: 'Nouvelles de l’atelier',
     title: 'Ça fait un moment ! Découvre les nouveautés',
     ctaLabel: 'Découvrir les nouveautés de la boutique',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
   birthday_gift: {
     badge: 'Joyeux anniversaire',
     title: 'Une petite attention rien que pour ton anniversaire !',
     ctaLabel: 'Profiter de mon cadeau sur la boutique',
-    ctaUrl: 'https://stickyandkawaii.eu/#boutique',
+    ctaUrl: 'https://stickyandkawaii.eu/boutique',
   },
 };
 
@@ -767,7 +767,7 @@ export function buildThemedShopEmailHtml(params: {
         flashSaleUrl
       ? flashSaleUrl
       : meta?.ctaUrl) ||
-    'https://stickyandkawaii.eu/#boutique';
+    'https://stickyandkawaii.eu/boutique';
   const ctaLabel = normalizeEmailWording(
     params.customCtaLabel || meta?.ctaLabel || '🌸 Visiter Sticky and Kawaii'
   );
@@ -939,7 +939,7 @@ export function buildThemedShopEmailHtml(params: {
             <p style="margin:0 0 14px 0;font-size:13px;color:#5C534A;line-height:1.5;">
               Tu as commandé en mode invité sans mot de passe. Tu peux créer ton compte dès maintenant pour sauvegarder tes adresses, retrouver ton historique et suivre tes livraisons en 1 clic :
             </p>
-            <a href="https://stickyandkawaii.eu/#compte-client" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#21463A;color:#FFFFFF;font-size:13px;font-weight:bold;text-decoration:none;padding:10px 22px;border-radius:10px;box-shadow:0 3px 8px rgba(33,70,58,0.18);">
+            <a href="https://stickyandkawaii.eu/mon-compte" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#21463A;color:#FFFFFF;font-size:13px;font-weight:bold;text-decoration:none;padding:10px 22px;border-radius:10px;box-shadow:0 3px 8px rgba(33,70,58,0.18);">
               Créer mon compte client en 1 clic
             </a>
           </div>
@@ -963,13 +963,13 @@ export function buildThemedShopEmailHtml(params: {
             STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
           </p>
           <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;">
-            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            <a href="https://stickyandkawaii.eu/boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
+            <a href="https://stickyandkawaii.eu/suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
+            <a href="https://stickyandkawaii.eu/contact" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
+            <a href="https://stickyandkawaii.eu/cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
           </p>
           <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
             © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
@@ -1113,7 +1113,7 @@ Adresse : {{hostAddress}}</p>
 <p>L'ensemble des illustrations, stickers, photographies, textes, logos, créations et éléments graphiques présents sur {{websiteUrl}} sont la propriété exclusive de {{brandName}}, sauf mention contraire. Toute reproduction, représentation ou diffusion sans autorisation écrite préalable est strictement interdite.</p>
 
 <h2>5. Données personnelles et cookies</h2>
-<p>Pour tout savoir sur la gestion de tes données et de tes préférences de cookies, consulte la <a href="#politique-confidentialite">Politique de confidentialité</a> et la <a href="#politique-cookies">Politique de cookies</a>.</p>`,
+<p>Pour tout savoir sur la gestion de tes données et de tes préférences de cookies, consulte la <a href="/politique-confidentialite">Politique de confidentialité</a> et la <a href="/politique-cookies">Politique de cookies</a>.</p>`,
   },
   cgv: {
     slug: 'cgv',
@@ -1143,7 +1143,7 @@ Adresse : {{hostAddress}}</p>
 
 <h2>6. Droit de rétractation (14 jours)</h2>
 <p>Conformément aux articles L221-18 et suivants du Code de la consommation, tu disposes d'un délai de <strong>14 jours calendaires</strong> à compter du lendemain de la réception de ta commande (ou du dernier article en cas de livraison multiple) pour exercer ton droit de rétractation, sans avoir à motiver ta décision.</p>
-<p>Tu peux exercer ce droit gratuitement en ligne, sans créer de compte, sur la page dédiée <a href="#retractation">Exercer mon droit de rétractation</a>, ou par e-mail / courrier à l'adresse de retour suivante : <strong>{{returnAddress}}</strong>.</p>
+<p>Tu peux exercer ce droit gratuitement en ligne, sans créer de compte, sur la page dédiée <a href="/retractation">Exercer mon droit de rétractation</a>, ou par e-mail / courrier à l'adresse de retour suivante : <strong>{{returnAddress}}</strong>.</p>
 <p>Un accusé de réception sur support durable (e-mail) t'est immédiatement envoyé. Tu disposes ensuite de 14 jours pour renvoyer les articles intacts dans leur emballage d'origine (les frais de retour restent à ta charge, sauf erreur ou défaut de notre part). Le remboursement du prix des articles et des frais de livraison standard initiaux (en cas de retour total) intervient sous 14 jours après réception du retour ou preuve d'expédition, via le même moyen de paiement.</p>
 <p><strong>Exceptions légales (art. L221-28) :</strong> le droit de rétractation ne s'applique pas aux créations confectionnées selon tes spécifications ou nettement personnalisées, ni aux biens descellés ne pouvant être renvoyés pour des raisons d'hygiène ou de protection de la santé, ni aux contenus numériques fournis immédiatement après accord exprès.</p>
 
@@ -1159,7 +1159,7 @@ Adresse : {{hostAddress}}</p>
 </blockquote>
 
 <h2>8. Garanties légales</h2>
-<p>Conformément aux articles L217-3 et suivants du Code de la consommation, tu bénéficies de la <strong>garantie légale de conformité</strong> pendant 2 ans à compter de la délivrance du bien, ainsi que de la <strong>garantie légale des vices cachés</strong> (articles 1641 à 1649 du Code civil). En cas de produit endommagé, manquant ou non conforme, contacte-moi via le <a href="#contact">formulaire de contact</a> : les frais de retour et de remplacement ou remboursement sont alors pris en charge.</p>
+<p>Conformément aux articles L217-3 et suivants du Code de la consommation, tu bénéficies de la <strong>garantie légale de conformité</strong> pendant 2 ans à compter de la délivrance du bien, ainsi que de la <strong>garantie légale des vices cachés</strong> (articles 1641 à 1649 du Code civil). En cas de produit endommagé, manquant ou non conforme, contacte-moi via le <a href="/contact">formulaire de contact</a> : les frais de retour et de remplacement ou remboursement sont alors pris en charge.</p>
 
 <h2>9. Médiation de la consommation et droit applicable</h2>
 <p>En cas de réclamation préalable restée sans solution amiable, tu peux recourir gratuitement au médiateur de la consommation suivant :<br />
@@ -1195,7 +1195,7 @@ Site web : {{mediatorWebsite}}</p>
 <p>Les données liées aux commandes et factures sont conservées pendant la durée légale fiscale/comptable (10 ans). Les comptes clients inactifs et données de prospection newsletter sont conservés au maximum 3 ans après le dernier contact actif ou jusqu'à désinscription/suppression demandée.</p>
 
 <h2>5. Tes droits RGPD</h2>
-<p>Conformément au RGPD et à la loi Informatique et Libertés, tu disposes d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de tes données. Tu peux exercer ces droits à tout moment depuis le <a href="#contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à {{contactEmail}}. Tu disposes également du droit d'introduire une réclamation auprès de la <strong>CNIL</strong> (www.cnil.fr).</p>`,
+<p>Conformément au RGPD et à la loi Informatique et Libertés, tu disposes d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de tes données. Tu peux exercer ces droits à tout moment depuis le <a href="/contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à {{contactEmail}}. Tu disposes également du droit d'introduire une réclamation auprès de la <strong>CNIL</strong> (www.cnil.fr).</p>`,
   },
   'politique-cookies': {
     slug: 'politique-cookies',
@@ -1235,14 +1235,14 @@ Site web : {{mediatorWebsite}}</p>
 <p>Dès que ton colis quitte l'atelier, tu reçois un e-mail avec le transporteur et ton numéro de suivi.</p>
 
 <h2>3. Annuler une commande avant expédition</h2>
-<p>Si ta commande n'a pas encore été expédiée, tu peux demander son annulation depuis ton <a href="#mon-compte">Espace client</a>, la page <a href="#suivi-commande">Suivre ma commande</a> ou le <a href="#contact">formulaire de contact</a>.</p>
+<p>Si ta commande n'a pas encore été expédiée, tu peux demander son annulation depuis ton <a href="/mon-compte">Espace client</a>, la page <a href="/suivi-commande">Suivre ma commande</a> ou le <a href="/contact">formulaire de contact</a>.</p>
 
 <h2>4. Droit de rétractation et retours (14 jours)</h2>
-<p>Tu as changé d'avis ? Tu disposes de 14 jours calendaires après réception pour exercer ton droit de rétractation sur notre page dédiée <a href="#retractation">Exercer mon droit de rétractation</a>.</p>
+<p>Tu as changé d'avis ? Tu disposes de 14 jours calendaires après réception pour exercer ton droit de rétractation sur notre page dédiée <a href="/retractation">Exercer mon droit de rétractation</a>.</p>
 <p>Adresse de retour : <strong>{{returnAddress}}</strong>.</p>
 
 <h2>5. Article endommagé, manquant ou erreur de préparation</h2>
-<p>En cas de souci à la réception (produit abîmé pendant le transport, article manquant ou erreur), écris-moi rapidement via le <a href="#contact">formulaire de contact</a> en joignant une photo : je m'occupe de trouver la meilleure solution (renvoi ou remboursement) sans frais de retour à ta charge.</p>`,
+<p>En cas de souci à la réception (produit abîmé pendant le transport, article manquant ou erreur), écris-moi rapidement via le <a href="/contact">formulaire de contact</a> en joignant une photo : je m'occupe de trouver la meilleure solution (renvoi ou remboursement) sans frais de retour à ta charge.</p>`,
   },
   'paiement-securite': {
     slug: 'paiement-securite',
@@ -1265,14 +1265,14 @@ Site web : {{mediatorWebsite}}</p>
 <p>Pour ta sécurité, <strong>je n'ai jamais accès à tes données de paiement</strong> (ni ton numéro de carte bancaire, ni son cryptogramme, ni tes identifiants PayPal, Google Pay ou Apple Pay). Tes informations bancaires ne transitent jamais en clair sur le site et ne sont jamais stockées dans notre base de données : elles sont traitées exclusivement de bout en bout par les serveurs bancaires sécurisés de <strong>SumUp</strong>, <strong>PayPal</strong>, <strong>Google Pay</strong> ou <strong>Apple Pay</strong>.</p>
 
 <h2>3. Gestion de ton abonnement & modification de ton moyen de paiement</h2>
-<p>Si tu es abonné(e) au Mail Club Sticky en formule mensuelle, tu restes libre à 100 % : depuis ton <a href="#mon-compte">Espace client</a>, tu peux à tout moment mettre à jour ton mode de paiement (en cas de carte expirée ou remplacée), mettre ton abonnement en pause ou le résilier en 1 clic sans frais.</p>
+<p>Si tu es abonné(e) au Mail Club Sticky en formule mensuelle, tu restes libre à 100 % : depuis ton <a href="/mon-compte">Espace client</a>, tu peux à tout moment mettre à jour ton mode de paiement (en cas de carte expirée ou remplacée), mettre ton abonnement en pause ou le résilier en 1 clic sans frais.</p>
 
 <h2>4. Conservation de ton droit de rétractation (14 jours)</h2>
-<p>Conformément au Code de la consommation, tu conserves un <strong>droit de rétractation de 14 jours calendaires</strong> à compter de la réception de ta commande. Tu peux exercer ce droit en toute simplicité via notre page dédiée <a href="#retractation">Exercer mon droit de rétractation</a> ou en me contactant via le <a href="#contact">formulaire de contact</a>.</p>
+<p>Conformément au Code de la consommation, tu conserves un <strong>droit de rétractation de 14 jours calendaires</strong> à compter de la réception de ta commande. Tu peux exercer ce droit en toute simplicité via notre page dédiée <a href="/retractation">Exercer mon droit de rétractation</a> ou en me contactant via le <a href="/contact">formulaire de contact</a>.</p>
 
 <h2>5. Droit de suppression de tes données et de ton compte</h2>
 <p>Conformément au RGPD, tu restes propriétaire de tes informations personnelles. Tu disposes à tout moment d'un droit d'accès, de modification et de <strong>suppression définitive de ton compte client et de tes données personnelles</strong>.</p>
-<p>Pour demander la suppression de ton compte ou de tes données, tu peux faire la demande directement depuis ton <a href="#mon-compte">Espace client</a>, via le <a href="#contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à <strong>{{contactEmail}}</strong>.</p>`,
+<p>Pour demander la suppression de ton compte ou de tes données, tu peux faire la demande directement depuis ton <a href="/mon-compte">Espace client</a>, via le <a href="/contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à <strong>{{contactEmail}}</strong>.</p>`,
     draftHtml: `<h2>1. Paiement 100 % sécurisé par SumUp, PayPal, Google Pay ou Apple Pay</h2>
 <p>Tous les règlements effectués sur <strong>{{brandName}}</strong> (commandes en boutique, cartes cadeaux et abonnements au Mail Club) sont intégralement sécurisés par nos prestataires bancaires certifiés :</p>
 <ul>
@@ -1286,14 +1286,14 @@ Site web : {{mediatorWebsite}}</p>
 <p>Pour ta sécurité, <strong>je n'ai jamais accès à tes données de paiement</strong> (ni ton numéro de carte bancaire, ni son cryptogramme, ni tes identifiants PayPal, Google Pay ou Apple Pay). Tes informations bancaires ne transitent jamais en clair sur le site et ne sont jamais stockées dans notre base de données : elles sont traitées exclusivement de bout en bout par les serveurs bancaires sécurisés de <strong>SumUp</strong>, <strong>PayPal</strong>, <strong>Google Pay</strong> ou <strong>Apple Pay</strong>.</p>
 
 <h2>3. Gestion de ton abonnement & modification de ton moyen de paiement</h2>
-<p>Si tu es abonné(e) au Mail Club Sticky en formule mensuelle, tu restes libre à 100 % : depuis ton <a href="#mon-compte">Espace client</a>, tu peux à tout moment mettre à jour ton mode de paiement (en cas de carte expirée ou remplacée), mettre ton abonnement en pause ou le résilier en 1 clic sans frais.</p>
+<p>Si tu es abonné(e) au Mail Club Sticky en formule mensuelle, tu restes libre à 100 % : depuis ton <a href="/mon-compte">Espace client</a>, tu peux à tout moment mettre à jour ton mode de paiement (en cas de carte expirée ou remplacée), mettre ton abonnement en pause ou le résilier en 1 clic sans frais.</p>
 
 <h2>4. Conservation de ton droit de rétractation (14 jours)</h2>
-<p>Conformément au Code de la consommation, tu conserves un <strong>droit de rétractation de 14 jours calendaires</strong> à compter de la réception de ta commande. Tu peux exercer ce droit en toute simplicité via notre page dédiée <a href="#retractation">Exercer mon droit de rétractation</a> ou en me contactant via le <a href="#contact">formulaire de contact</a>.</p>
+<p>Conformément au Code de la consommation, tu conserves un <strong>droit de rétractation de 14 jours calendaires</strong> à compter de la réception de ta commande. Tu peux exercer ce droit en toute simplicité via notre page dédiée <a href="/retractation">Exercer mon droit de rétractation</a> ou en me contactant via le <a href="/contact">formulaire de contact</a>.</p>
 
 <h2>5. Droit de suppression de tes données et de ton compte</h2>
 <p>Conformément au RGPD, tu restes propriétaire de tes informations personnelles. Tu disposes à tout moment d'un droit d'accès, de modification et de <strong>suppression définitive de ton compte client et de tes données personnelles</strong>.</p>
-<p>Pour demander la suppression de ton compte ou de tes données, tu peux faire la demande directement depuis ton <a href="#mon-compte">Espace client</a>, via le <a href="#contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à <strong>{{contactEmail}}</strong>.</p>`,
+<p>Pour demander la suppression de ton compte ou de tes données, tu peux faire la demande directement depuis ton <a href="/mon-compte">Espace client</a>, via le <a href="/contact">formulaire de contact</a> (motif « Exercer mes droits concernant mes données personnelles ») ou par e-mail à <strong>{{contactEmail}}</strong>.</p>`,
   },
 };
 

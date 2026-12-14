@@ -132,10 +132,10 @@ export const ShopBVAbandonedCartsTab: React.FC<ShopBVAbandonedCartsTabProps> = (
         .join('') +
       '</ul>';
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://stickyandkawaii.eu';
-    const recoveryUrl = `${origin}/?recover=${encodeURIComponent(cart.id)}${
+    const recoveryUrl = `${origin}/panier?recover=${encodeURIComponent(cart.id)}${
       promo ? `&promo=${encodeURIComponent(promo)}` : ''
-    }#panier`;
-    const unsubUrl = `${origin}/#newsletter-unsub?email=${encodeURIComponent(cart.customerEmail || '')}`;
+    }`;
+    const unsubUrl = `${origin}/newsletter-unsub?email=${encodeURIComponent(cart.customerEmail || '')}`;
 
     const getCartDisplayName = (c: ShopCartRecord) =>
       c.customerName || [c.customerFirstName, c.customerLastName].filter(Boolean).join(' ').trim();

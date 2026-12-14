@@ -33,7 +33,8 @@ export const MAIN_HOME_HOSTS = new Set(['stickyandkawaii.eu', 'www.stickyandkawa
 export const GAMES_SUBDOMAIN_HOSTS = new Set(['jeux.stickyandkawaii.eu', 'www.jeux.stickyandkawaii.eu']);
 
 export const MAIN_HOME_URL = 'https://stickyandkawaii.eu/';
-export const GAMES_HUB_URL = 'https://stickyandkawaii.eu/#jeux';
+export const GAMES_HUB_URL = 'https://stickyandkawaii.eu/jeux';
+export const ROUTE_CHANGED_EVENT = 'sk-route-changed';
 
 export interface LocationInput {
   hostname?: string;
@@ -343,14 +344,18 @@ export function parseContactRoute(loc?: LocationInput): boolean {
   if (
     cleanHash === 'contact' ||
     cleanHash === 'contactez-moi' ||
-    cleanHash === 'contactezmoi'
+    cleanHash === 'contactezmoi' ||
+    cleanHash === 'contact-sav'
   ) {
     return true;
   }
 
   if (
     !cleanHash &&
-    (lowPath === 'contact' || lowPath === 'contactez-moi' || lowPath === 'contactezmoi')
+    (lowPath === 'contact' ||
+      lowPath === 'contactez-moi' ||
+      lowPath === 'contactezmoi' ||
+      lowPath === 'contact-sav')
   ) {
     return true;
   }
@@ -578,11 +583,18 @@ export function parseGameOrImageRoute(loc?: LocationInput): {
   gameCode: { code: string; payload: string } | null;
 } {
   const { pathname, hash, search } = readLocation(loc);
-  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  const lowPath = cleanPath.toLowerCase();
   const rawHash = hash.replace(/^#\/?/, '').trim();
   const cleanHash = rawHash.toLowerCase().split('?')[0].split('&')[0];
 
-  if (hash.startsWith('#i=') || hash.startsWith('#img=') || hash.startsWith('#i_') || search.includes('i=')) {
+  if (
+    hash.startsWith('#i=') ||
+    hash.startsWith('#img=') ||
+    hash.startsWith('#i_') ||
+    lowPath.startsWith('img/') ||
+    search.includes('i=')
+  ) {
     return { isExplicitGamesRoute: true, isImageHash: true, gameCode: null };
   }
 
@@ -607,6 +619,16 @@ export function parseGameOrImageRoute(loc?: LocationInput): {
     }
   }
 
+  if (!code && cleanPath) {
+    if (lowPath.startsWith('jeu/') && cleanPath.length > 4) {
+      code = decodeURIComponent(cleanPath.slice(4)).trim();
+    } else if (lowPath.startsWith('g/') && cleanPath.length > 2) {
+      code = decodeURIComponent(cleanPath.slice(2)).trim();
+    } else if (lowPath.startsWith('play/') && cleanPath.length > 5) {
+      code = decodeURIComponent(cleanPath.slice(5)).trim();
+    }
+  }
+
   if (!code && search) {
     const s = new URLSearchParams(search);
     code = s.get('g') || s.get('play') || s.get('game') || s.get('id') || '';
@@ -618,6 +640,7 @@ export function parseGameOrImageRoute(loc?: LocationInput): {
     Boolean(gameCode) ||
     lowPath === 'jeux' ||
     lowPath === 'games' ||
+    GAMES_TAB_HASHES.has(lowPath) ||
     GAMES_TAB_HASHES.has(cleanHash);
 
   return { isExplicitGamesRoute, isImageHash: false, gameCode };
@@ -755,6 +778,149 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
   };
 }
 
+/**
+ * Converts a legacy hash or path string (e.g. "#boutique", "#produit/abc", "#g=123", "/contact")
+ * into a clean SEO pathname without any "#".
+ */
+export function normalizeToCleanPath(rawTarget: string): string {
+  const trimmed = (rawTarget || '').trim();
+  if (!trimmed || trimmed === '#' || trimmed === '#/' || trimmed === '/') {
+    return '/';
+  }
+
+  // Strip leading # or #/
+  let body = trimmed.replace(/^#\/?/, '').replace(/^\/+/, '');
+  if (!body) return '/';
+
+  // Convert legacy key=value hashes into clean paths
+  if (body.startsWith('g=')) {
+    const val = body.slice(2).split('&')[0];
+    return val ? `/jeu/${encodeURIComponent(decodeURIComponent(val))}` : '/jeux';
+  }
+  if (body.startsWith('play=')) {
+    const val = body.slice(5).split('&')[0];
+    return val ? `/jeu/${encodeURIComponent(decodeURIComponent(val))}` : '/jeux';
+  }
+  if (body.startsWith('game=')) {
+    const val = body.slice(5).split('&')[0];
+    return val ? `/jeu/${encodeURIComponent(decodeURIComponent(val))}` : '/jeux';
+  }
+  if (body.startsWith('p=')) {
+    const val = body.slice(2).split('&')[0];
+    return val ? `/poste/${encodeURIComponent(decodeURIComponent(val))}` : '/poste';
+  }
+  if (body.startsWith('i=') || body.startsWith('img=')) {
+    const val = body.replace(/^(?:img|i)=/, '').split('&')[0];
+    return val ? `/img/${encodeURIComponent(decodeURIComponent(val))}` : '/jeux';
+  }
+  if (body === 'contact-sav') return '/contact';
+
+  return `/${body}`;
+}
+
+/**
+ * Navigates to a clean URL path via HTML5 History API (zero "#" in the address bar)
+ * and notifies listeners so App.tsx stays immediately in sync.
+ */
+export function navigateToPath(
+  pathOrHash: string,
+  options?: { replace?: boolean; silent?: boolean }
+): void {
+  if (typeof window === 'undefined') return;
+  const cleanPath = normalizeToCleanPath(pathOrHash);
+  const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+  if (currentFull !== cleanPath) {
+    try {
+      if (options?.replace) {
+        window.history.replaceState(null, '', cleanPath);
+      } else {
+        window.history.pushState(null, '', cleanPath);
+      }
+    } catch {
+      // Fallback if history API is restricted
+    }
+  }
+
+  if (!options?.silent) {
+    window.dispatchEvent(new CustomEvent(ROUTE_CHANGED_EVENT, { detail: { path: cleanPath } }));
+  }
+}
+
+/**
+ * If the current URL contains a legacy "#route" hash (e.g. from an old bookmark or email),
+ * returns its clean SEO pathname so we can upgrade the address bar via replaceState.
+ */
+export function convertLegacyHashToCleanPath(loc?: LocationInput): string | null {
+  const { hash } = readLocation(loc);
+  if (!hash || hash === '#') return null;
+  const raw = hash.replace(/^#\/?/, '').trim();
+  if (!raw || raw === '_=_') return '/';
+  // Preserve genuine in-page scroll anchors
+  if (raw === 'formules' || raw === 'formules-mail-club') return null;
+
+  if (raw.startsWith('i=') || raw.startsWith('img=') || raw.startsWith('i_')) {
+    const shortId = raw.replace(/^(?:img=|i=|i_)/, '').split('&')[0].trim();
+    return shortId ? `/img/${encodeURIComponent(shortId)}` : '/jeux';
+  }
+
+  const resolved = resolveAppRoute(loc);
+  return getCanonicalPathForRoute(resolved);
+}
+
+/**
+ * Returns the canonical clean pathname (without "#") for any resolved route.
+ */
+export function getCanonicalPathForRoute(resolved: ResolvedAppRoute): string {
+  switch (resolved.subApp) {
+    case 'home':
+      return isMainHomeHost() ? '/' : '/accueil';
+    case 'shop':
+      if (resolved.shopTab === 'bv') return '/bv';
+      if (resolved.shopTab === 'cart') return '/panier';
+      if (resolved.shopTab === 'checkout') return '/commande';
+      if (resolved.shopTab === 'account') return '/mon-compte';
+      if (resolved.shopTab === 'newsletter_unsub') return '/newsletter-unsub';
+      if (resolved.shopTab === 'flash') return '/boutique/ventes-flash';
+      if (resolved.shopTab === 'product' && resolved.productSlug) {
+        return `/produit/${encodeURIComponent(resolved.productSlug)}`;
+      }
+      if (resolved.shopTab === 'collections_actuelles') return '/boutique/collections-actuelles';
+      if (resolved.shopTab === 'anciennes_collections') return '/boutique/anciennes-collections';
+      if (resolved.shopTab === 'hors_collections') return '/boutique/hors-collections';
+      return '/boutique';
+    case 'blog':
+      return resolved.blogSlug ? `/blog/${encodeURIComponent(resolved.blogSlug)}` : '/blog';
+    case 'mailclub':
+      return '/mailclub';
+    case 'poste':
+      return resolved.postCode ? `/poste/${encodeURIComponent(resolved.postCode)}` : '/poste';
+    case 'avent':
+      return resolved.adventDay ? `/avent/${resolved.adventDay}` : '/avent';
+    case 'contact':
+      return '/contact';
+    case 'faq':
+      return '/faq';
+    case 'legal':
+      return `/${resolved.legalSlug || 'mentions-legales'}`;
+    case 'retraction':
+      return '/retractation';
+    case 'tracking':
+      return '/suivi-commande';
+    case 'newsletter':
+      return '/newsletter';
+    case 'account':
+      return '/mon-compte';
+    case 'games':
+      if (resolved.gameCode?.code) {
+        return `/jeu/${encodeURIComponent(resolved.gameCode.code)}`;
+      }
+      return isGamesSubdomainHost() ? '/' : '/jeux';
+    default:
+      return '/';
+  }
+}
+
 export function navigateToMainHome(onSpaOpen?: () => void): void {
   if (typeof window === 'undefined') {
     onSpaOpen?.();
@@ -766,6 +932,9 @@ export function navigateToMainHome(onSpaOpen?: () => void): void {
   if (host === 'stickyandkawaii.eu') {
     if (window.location.pathname !== '/' || window.location.hash || window.location.search) {
       window.history.pushState(null, '', '/');
+    }
+    if (!onSpaOpen) {
+      window.dispatchEvent(new CustomEvent(ROUTE_CHANGED_EVENT, { detail: { path: '/' } }));
     }
     onSpaOpen?.();
     return;
@@ -779,12 +948,19 @@ export function navigateToMainHome(onSpaOpen?: () => void): void {
   if (window.location.pathname !== '/accueil' || window.location.hash) {
     window.history.pushState(null, '', '/accueil');
   }
+  if (!onSpaOpen) {
+    window.dispatchEvent(new CustomEvent(ROUTE_CHANGED_EVENT, { detail: { path: '/accueil' } }));
+  }
   onSpaOpen?.();
 }
 
+export function getGamesSalonPath(): string {
+  if (typeof window === 'undefined') return '/jeux';
+  return isGamesSubdomainHost(window.location.hostname) ? '/' : '/jeux';
+}
+
 export function getGamesSalonHash(): string {
-  if (typeof window === 'undefined') return '#jeux';
-  return isGamesSubdomainHost(window.location.hostname) ? '' : '#jeux';
+  return getGamesSalonPath();
 }
 
 export function navigateToGamesSalon(onSpaOpen?: () => void): void {
@@ -800,8 +976,6 @@ export function navigateToGamesSalon(onSpaOpen?: () => void): void {
     return;
   }
 
-  if (window.location.hash !== '#jeux') {
-    window.location.hash = '#jeux';
-  }
+  navigateToPath('/jeux', { silent: Boolean(onSpaOpen) });
   onSpaOpen?.();
 }

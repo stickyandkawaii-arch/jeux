@@ -133,7 +133,12 @@ export async function listCloudBackups(maxResults: number = 20): Promise<CloudBa
     const snapshot = await getDocs(q);
     const list: CloudBackupRecord[] = [];
     snapshot.forEach((d) => {
-      list.push(d.data() as CloudBackupRecord);
+      if (d.id.startsWith('bv_snap_') || d.id.startsWith('bv_chunk_')) return;
+      const raw = d.data() as CloudBackupRecord & { data?: { kind?: string } };
+      if (raw?.data?.kind === 'bv_snapshot_meta' || raw?.data?.kind === 'bv_snapshot_chunk') {
+        return;
+      }
+      list.push(raw);
     });
     // Sort client-side by date descending
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());

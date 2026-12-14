@@ -109,7 +109,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
     if (activeSubTab === 'external') {
       if (externalSlugInput.trim()) {
         const cleanSlug = externalSlugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-        return `${baseUrl}#g=${cleanSlug}`;
+        return `${baseUrl}jeu/${cleanSlug}`;
       }
       return externalUrlInput.trim() || baseUrl;
     }
@@ -118,7 +118,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
 
     if (urlType === 'custom_slug' && customSlugInput.trim()) {
       const cleanSlug = customSlugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-      return `${baseUrl}#g=${cleanSlug}`;
+      return `${baseUrl}jeu/${cleanSlug}`;
     }
 
     if (urlType === 'payload') {
@@ -127,7 +127,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
 
     // Default short code
     const shortCode = getGameShortCode(selectedGame);
-    return `${baseUrl}#g=${shortCode}`;
+    return `${baseUrl}jeu/${shortCode}`;
   };
 
   const currentComputedUrl = computeCurrentUrl();
@@ -205,7 +205,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
     const shortCode = getGameShortCode(selectedGame);
     saveCustomSlug(cleanSlug, shortCode);
     setCustomSlugsList(getCustomSlugs());
-    setSlugSuccessMsg(`✨ Lien court "#g=${cleanSlug}" activé avec succès !`);
+    setSlugSuccessMsg(`✨ Lien court "/jeu/${cleanSlug}" activé avec succès !`);
     setTimeout(() => setSlugSuccessMsg(null), 3500);
   };
 
@@ -214,7 +214,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
     const cleanSlug = externalSlugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
     saveCustomSlug(cleanSlug, externalUrlInput.trim());
     setCustomSlugsList(getCustomSlugs());
-    setSlugSuccessMsg(`✨ Lien externe associé au slug "#g=${cleanSlug}" !`);
+    setSlugSuccessMsg(`✨ Lien externe associé au slug "/jeu/${cleanSlug}" !`);
     setTimeout(() => setSlugSuccessMsg(null), 3500);
   };
 
@@ -297,7 +297,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
     const baseUrl = getPublicBaseUrl();
     const rows = games.map((game, idx) => {
       const shortCode = getGameShortCode(game);
-      const shortUrl = `${baseUrl}#g=${shortCode}`;
+      const shortUrl = `${baseUrl}jeu/${shortCode}`;
       const standaloneUrl = getGameShortUrl(game);
       return {
         'N°': idx + 1,
@@ -425,7 +425,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                   )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Rendez tous vos liens ultra-courts et professionnels : <code className="bg-purple-50 text-purple-700 font-mono px-1 rounded">https://stickyandkawaii.eu/#g=puzzle-septembre26</code>
+                  Rendez tous vos liens ultra-courts et professionnels : <code className="bg-purple-50 text-purple-700 font-mono px-1 rounded">https://stickyandkawaii.eu/jeu/puzzle-septembre26</code>
                 </p>
               </div>
 
@@ -478,20 +478,20 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
             <div className="bg-white p-4 rounded-xl border border-purple-100 text-xs text-slate-700 space-y-2.5">
               <div className="font-extrabold text-purple-900 flex items-center gap-1.5">
                 <Info className="w-4 h-4 text-purple-600 shrink-0" />
-                <span>Comment relier stickyandkawaii.eu/#accueil, #avent, #mailclub et #poste ?</span>
+                <span>Comment relier stickyandkawaii.eu/avent, /mailclub, /poste et /jeu/... ?</span>
               </div>
               <ul className="space-y-1.5 text-[11px] list-disc list-inside text-slate-600 font-medium pl-1">
                 <li>
-                  <strong className="text-slate-800">Accès direct sur stickyandkawaii.eu (#accueil, #avent, #poste, #mailclub, #g=...) :</strong> Comme <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu</code> est hébergé sur ta boutique principale, colle ce script dans le <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">&lt;head&gt;</code> de <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu</code> pour ouvrir directement chaque sous-application (dont <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">https://jeux.stickyandkawaii.eu/#accueil</code> pour la page d’accueil).
+                  <strong className="text-slate-800">Accès direct sur stickyandkawaii.eu (/avent, /poste, /mailclub, /jeu/...) :</strong> Toutes les routes propres sont désormais servies directement par <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">stickyandkawaii.eu</code> sans caractère <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">#</code>, pour un référencement optimal. Les anciens liens avec <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">#</code> restent automatiquement redirigés.
                 </li>
                 <li>
-                  <strong className="text-slate-800">Sous-domaine :</strong> Chez ton hébergeur, fais pointer <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l’adresse publique du studio.
+                  <strong className="text-slate-800">Sous-domaine :</strong> Chez ton hébergeur, fais pointer <code className="bg-stone-100 text-slate-800 px-1 py-0.5 rounded">jeux.stickyandkawaii.eu</code> vers l’adresse publique du studio si besoin.
                 </li>
               </ul>
               <button
                 type="button"
                 onClick={() => {
-                  const snippet = `<script>(function(){var r=/^#(accueil|home|avent|poste|mailclub|p=|g=|i=|play=|game=)/i;function openApp(){if(!r.test(location.hash||''))return;var f=document.getElementById('sk-app-frame');var target='https://jeux.stickyandkawaii.eu/'+location.hash;if(!f){document.documentElement.style.overflow='hidden';f=document.createElement('iframe');f.id='sk-app-frame';f.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#fff;';f.allow='clipboard-write';document.body.innerHTML='';document.body.appendChild(f);}f.src=target;}window.addEventListener('DOMContentLoaded',openApp);window.addEventListener('hashchange',openApp);window.addEventListener('message',function(e){if(e.data&&e.data.type==='sticky_hash_sync'&&typeof e.data.hash==='string'){if(location.hash!==e.data.hash)history.replaceState(null,'',e.data.hash||'#');}});})();</script>`;
+                  const snippet = `<script>(function(){var r=/^\\/(avent|poste|mailclub|jeux|jeu\\/|g\\/|img\\/)/i;function openApp(){if(!r.test(location.pathname||''))return;var f=document.getElementById('sk-app-frame');var target='https://jeux.stickyandkawaii.eu'+location.pathname+location.search;if(!f){document.documentElement.style.overflow='hidden';f=document.createElement('iframe');f.id='sk-app-frame';f.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#fff;';f.allow='clipboard-write';document.body.innerHTML='';document.body.appendChild(f);}f.src=target;}window.addEventListener('DOMContentLoaded',openApp);window.addEventListener('popstate',openApp);})();</script>`;
                   copyText(snippet, 'main_domain_bridge');
                 }}
                 className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -500,7 +500,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 <span>
                   {copiedKey === 'main_domain_bridge'
                     ? 'Script copié pour stickyandkawaii.eu !'
-                    : 'Copier le script pour stickyandkawaii.eu/#accueil, #avent, #poste'}
+                    : 'Copier le script pour stickyandkawaii.eu/avent, /poste, /jeu/...'}
                 </span>
               </button>
             </div>
@@ -618,7 +618,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 >
                   <div className="font-black text-xs">⚡ Code Court Simple</div>
                   <div className="text-[10px] text-slate-500 font-medium mt-1 leading-tight">
-                    Le plus court (#g={getGameShortCode(selectedGame)})
+                    Le plus court (/jeu/{getGameShortCode(selectedGame)})
                   </div>
                 </button>
 
@@ -634,7 +634,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 >
                   <div className="font-black text-xs">🏷️ Alias / Slug Perso</div>
                   <div className="text-[10px] text-slate-500 font-medium mt-1 leading-tight">
-                    Nom personnalisé (#g=mon-jeu)
+                    Nom personnalisé (/jeu/mon-jeu)
                   </div>
                 </button>
 
@@ -663,7 +663,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                   </label>
                   <div className="flex gap-2">
                     <div className="flex-1 flex items-center bg-white border border-[#FECDD3] rounded-xl px-3 py-2 text-xs font-mono text-slate-800">
-                      <span className="text-slate-400 select-none">#g=</span>
+                      <span className="text-slate-400 select-none">/jeu/</span>
                       <input
                         type="text"
                         value={customSlugInput}
@@ -907,7 +907,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
               <tbody className="divide-y divide-stone-100">
                 {filteredGames.map((game) => {
                   const shortCode = getGameShortCode(game);
-                  const directUrl = `${getPublicBaseUrl()}#g=${shortCode}`;
+                  const directUrl = `${getPublicBaseUrl()}jeu/${shortCode}`;
                   return (
                     <tr key={game.id} className="hover:bg-stone-50/80 transition-colors">
                       <td className="p-3.5 font-bold text-slate-800">
@@ -969,12 +969,12 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 {Object.entries(customSlugsList).map(([slug, target]) => (
                   <div key={slug} className="p-3 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between gap-2">
                     <div className="truncate">
-                      <div className="font-mono font-black text-xs text-[#E11D48]">#g={slug}</div>
+                      <div className="font-mono font-black text-xs text-[#E11D48]">/jeu/{slug}</div>
                       <div className="text-[10px] text-slate-500 font-bold truncate">Cible: {target}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
-                        onClick={() => copyText(`${getPublicBaseUrl()}#g=${slug}`, `slug_${slug}`)}
+                        onClick={() => copyText(`${getPublicBaseUrl()}jeu/${slug}`, `slug_${slug}`)}
                         className="p-1 hover:bg-stone-200 rounded-lg text-slate-600 cursor-pointer"
                         title="Copier l'URL de ce slug"
                       >
@@ -1027,7 +1027,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 Alias Court Souhaité (Slug) :
               </label>
               <div className="flex items-center bg-stone-50 border border-stone-200 rounded-2xl px-4 py-2.5 text-xs font-mono text-slate-800">
-                <span className="text-slate-400 select-none mr-1">{getPublicBaseUrl()}#g=</span>
+                <span className="text-slate-400 select-none mr-1">{getPublicBaseUrl()}jeu/</span>
                 <input
                   type="text"
                   value={externalSlugInput}

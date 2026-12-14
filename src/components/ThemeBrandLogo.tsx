@@ -1,7 +1,7 @@
 import React from 'react';
-import christmasLogoUrl from '../assets/images/sticky_kawaii_original_chibi_logo_1796849917734.jpg';
-import winterLogoUrl from '../assets/images/sticky_kawaii_winter_logo_1796897240927.jpg';
-import violetLogoUrl from '../assets/images/sticky_kawaii_violet_logo_1796897242096.jpg';
+import christmasLogoUrl from '../assets/images/logo_noel_fast.webp?inline';
+import winterLogoUrl from '../assets/images/logo_hiver_fast.webp?inline';
+import violetLogoUrl from '../assets/images/logo_violet_fast.webp?inline';
 import { useSiteTheme } from '../utils/siteTheme';
 import { SiteThemeMode } from '../types';
 
@@ -12,11 +12,12 @@ export interface ThemeBrandLogoProps {
 
 /**
  * Renders the Sticky & Kawaii brand logo according to the active site theme:
- * - 'noel': The original Christmas logo image (100% untouched).
- * - 'hiver': Cohesive watercolor winter glacier logo with the exact chibi drawing, snow-capped blue lettering,
- *   frosted pine sprigs, icy berries, and snowflakes.
- * - 'classique' (Violet): Cohesive watercolor violet/parme logo with the exact chibi drawing, lilac lettering,
- *   and cute kawaii stars, sparkles, and hearts.
+ * - 'noel': The original Christmas logo image.
+ * - 'hiver': Cohesive watercolor winter glacier logo.
+ * - 'classique' (Violet): Cohesive watercolor violet/parme logo.
+ *
+ * Uses retina-optimized WebP assets inlined directly into the bundle so the
+ * logo paints instantaneously (0 ms extra network wait) on first render.
  */
 export const ThemeBrandLogo: React.FC<ThemeBrandLogoProps> = ({
   className = 'h-28 sm:h-36 lg:h-40 w-auto object-contain',
@@ -36,7 +37,11 @@ export const ThemeBrandLogo: React.FC<ThemeBrandLogoProps> = ({
     <img
       src={src}
       alt="Sticky & Kawaii Logo"
-      referrerPolicy="no-referrer"
+      width={520}
+      height={349}
+      loading="eager"
+      decoding="sync"
+      fetchPriority="high"
       className={className}
     />
   );

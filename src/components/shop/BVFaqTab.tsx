@@ -21,6 +21,7 @@ import {
   parseFaqImportJson,
   resolveFaqSettings,
 } from '../../data/defaultFaqContent';
+import { navigateToPath } from '../../utils/appRouter';
 
 export interface BVFaqTabProps {
   settings: ShopStoreSettings;
@@ -209,7 +210,7 @@ export const BVFaqTab: React.FC<BVFaqTabProps> = ({ settings, onSaveSettings, sh
     if (typeof (window as any).__onOpenFaq === 'function') {
       (window as any).__onOpenFaq();
     } else {
-      window.location.hash = '#faq';
+      navigateToPath('/faq');
     }
   };
 
@@ -246,7 +247,7 @@ export const BVFaqTab: React.FC<BVFaqTabProps> = ({ settings, onSaveSettings, sh
               <p className="text-sm font-bold text-[#1E1B18]">Activer la page FAQ</p>
               <p className="text-xs text-[#5C534A]">
                 {draft.enabled
-                  ? 'La page #faq est publique et accessible aux visiteurs.'
+                  ? 'La page /faq est publique et accessible aux visiteurs.'
                   : 'Désactivée : seul l’admin peut la prévisualiser.'}
               </p>
             </div>

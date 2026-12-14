@@ -43,8 +43,7 @@ import {
 } from '../components/common/ChristmasThemeDecor';
 import { useSiteTheme } from '../utils/siteTheme';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
-import { MAIN_HOME_URL } from '../utils/appRouter';
-import { ShopTabRoute } from '../utils/appRouter';
+import { MAIN_HOME_URL, navigateToPath, ROUTE_CHANGED_EVENT, ShopTabRoute } from '../utils/appRouter';
 
 const STORAGE_KEYS = {
   ARTICLES: 'sticky_kawaii_blog_articles_v2',
@@ -371,20 +370,28 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
     } catch {}
   }, [userPollVotes]);
 
-  // Support #blog/<slug>, initialArticleSlug prop, ?article=<id>, and legacy #article-<id>
+  // Support clean /blog/<slug>, legacy #blog/<slug>, initialArticleSlug prop, ?article=<id>, and #article-<id>
   useEffect(() => {
     const handleUrlState = () => {
       const params = new URLSearchParams(window.location.search);
       const articleParam = params.get('article');
+      const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').trim();
+      const lowPath = cleanPath.toLowerCase();
       const rawHash = window.location.hash.replace(/^#\/?/, '').trim();
       const lowHash = rawHash.toLowerCase();
 
-      if ((lowHash === 'blog/admin' || params.get('admin') === 'true') && isAdminLoggedIn) {
+      if ((lowPath === 'blog/admin' || lowHash === 'blog/admin' || params.get('admin') === 'true') && isAdminLoggedIn) {
         setIsAdminModalOpen(true);
       }
 
       let targetSlug: string | null = null;
-      if (lowHash.startsWith('blog/')) {
+      if (lowPath.startsWith('blog/')) {
+        try {
+          targetSlug = decodeURIComponent(cleanPath.slice(5)).trim() || null;
+        } catch {
+          targetSlug = cleanPath.slice(5).trim() || null;
+        }
+      } else if (lowHash.startsWith('blog/')) {
         try {
           targetSlug = decodeURIComponent(rawHash.slice(5).split('?')[0].split('&')[0]).trim() || null;
         } catch {
@@ -394,7 +401,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
         targetSlug = rawHash.slice(8).trim() || null;
       } else if (articleParam) {
         targetSlug = articleParam.trim();
-      } else if (initialArticleSlug && (lowHash === 'blog' || lowHash === '')) {
+      } else if (initialArticleSlug && (lowPath === 'blog' || lowPath === '' || lowHash === 'blog' || lowHash === '')) {
         targetSlug = initialArticleSlug.trim();
       }
 
@@ -404,7 +411,13 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
           setActiveArticleId(target.id);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
-      } else if (lowHash === 'blog' || lowHash === 'le-blog' || lowHash === 'articles') {
+      } else if (
+        lowPath === 'blog' ||
+        lowPath === 'le-blog' ||
+        lowHash === 'blog' ||
+        lowHash === 'le-blog' ||
+        lowHash === 'articles'
+      ) {
         setActiveArticleId(null);
       }
     };
@@ -412,9 +425,11 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
     handleUrlState();
     window.addEventListener('popstate', handleUrlState);
     window.addEventListener('hashchange', handleUrlState);
+    window.addEventListener(ROUTE_CHANGED_EVENT, handleUrlState);
     return () => {
       window.removeEventListener('popstate', handleUrlState);
       window.removeEventListener('hashchange', handleUrlState);
+      window.removeEventListener(ROUTE_CHANGED_EVENT, handleUrlState);
     };
   }, [articles, initialArticleSlug, isAdminLoggedIn]);
 
@@ -493,21 +508,16 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
     );
   }, [articles, currentArticle, isAdminLoggedIn]);
 
-  // Handlers (preserve #blog SPA routing!)
+  // Handlers (clean SEO /blog/<slug> SPA routing)
   const handleOpenArticle = (article: Article) => {
     setActiveArticleId(article.id);
-    const nextHash = `#blog/${encodeURIComponent(article.slug || article.id)}`;
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash;
-    }
+    navigateToPath(`/blog/${encodeURIComponent(article.slug || article.id)}`, { silent: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleBackToHome = () => {
     setActiveArticleId(null);
-    if (window.location.hash !== '#blog') {
-      window.location.hash = '#blog';
-    }
+    navigateToPath('/blog', { silent: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -866,7 +876,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
           if (onSwitchToShop) {
             onSwitchToShop('bv');
           } else {
-            window.location.href = `${MAIN_HOME_URL}#bv`;
+            window.location.href = `${MAIN_HOME_URL}bv`;
           }
         }}
         onOpenMailClub={onSwitchToMailClub}
@@ -929,7 +939,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                   } else if (typeof (window as any).__onOpenShopBV === 'function') {
                     (window as any).__onOpenShopBV();
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}

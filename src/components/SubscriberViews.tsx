@@ -6,6 +6,7 @@ import { db, doc, getDoc } from '../firebase';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
 import { GoogleNativeButton } from './GoogleNativeButton';
+import { navigateToPath } from '../utils/appRouter';
 
 interface SubscriberDashboardProps {
   currentUserEmail: string;
@@ -188,7 +189,7 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
                   )}
 
                   <button
-                    onClick={() => window.location.hash = `#play=${game.id}`}
+                    onClick={() => navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`)}
                     className="w-full flex items-center justify-center gap-2 bg-[#FF758F] hover:bg-[#FF5277] text-white font-extrabold py-3 rounded-full transition-all cursor-pointer shadow-sm active:scale-95 text-xs sm:text-sm"
                   >
                     <Play className="w-4 h-4 fill-current text-white" /> 

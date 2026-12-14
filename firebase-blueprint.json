@@ -855,6 +855,34 @@
         "read": "isAdmin()",
         "write": "isAdmin()"
       }
+    },
+    "bv_cloud_backups": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "createdAt": { "type": "number", "required": true },
+        "createdBy": { "type": "string" },
+        "note": { "type": "string" },
+        "chunkCount": { "type": "number", "required": true },
+        "totalBytes": { "type": "number", "required": true },
+        "counts": { "type": "object", "required": true },
+        "schemaVersion": { "type": "number" }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "isAdmin()"
+      }
+    },
+    "bv_cloud_backup_chunks": {
+      "fields": {
+        "backupId": { "type": "string", "required": true },
+        "index": { "type": "number", "required": true },
+        "data": { "type": "string", "required": true },
+        "createdAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "isAdmin()"
+      }
     }
   }
 }

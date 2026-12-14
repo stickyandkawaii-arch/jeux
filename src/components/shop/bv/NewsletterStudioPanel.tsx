@@ -513,7 +513,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
       title: 'Nouveau titre d’encart',
       body: 'Décris ici ta nouveauté, une date de salon ou une astuce.',
       linkLabel: 'En savoir plus →',
-      linkUrl: 'https://stickyandkawaii.eu/#boutique',
+      linkUrl: 'https://stickyandkawaii.eu/boutique',
     };
     setDraft((prev) => ({
       ...prev,
@@ -846,7 +846,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
                             ...prev,
                             heroImageUrl: p.imageUrl,
                             heroImageAlt: p.name,
-                            heroImageLink: `https://stickyandkawaii.eu/#boutique?product=${encodeURIComponent(p.slug || p.id)}`,
+                            heroImageLink: `https://stickyandkawaii.eu/produit/${encodeURIComponent(p.slug || p.id)}`,
                           }))
                         }
                         className="px-2 py-1 rounded-lg bg-[#FAF7F2] hover:bg-white border border-[#E5DDD0] text-[11px] text-[#1E1B18] cursor-pointer truncate max-w-[140px]"
@@ -903,10 +903,10 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-[#5C534A]">Raccourcis liens :</span>
               {[
-                { label: 'Boutique', url: 'https://stickyandkawaii.eu/#boutique' },
-                { label: 'Mail Club', url: 'https://stickyandkawaii.eu/#mail-club' },
-                { label: 'Blog', url: 'https://stickyandkawaii.eu/#blog' },
-                { label: 'Accueil / Avent', url: 'https://stickyandkawaii.eu/#accueil' },
+                { label: 'Boutique', url: 'https://stickyandkawaii.eu/boutique' },
+                { label: 'Mail Club', url: 'https://stickyandkawaii.eu/mailclub' },
+                { label: 'Blog', url: 'https://stickyandkawaii.eu/blog' },
+                { label: 'Accueil / Avent', url: 'https://stickyandkawaii.eu/' },
               ].map((s) => (
                 <button
                   key={s.label}

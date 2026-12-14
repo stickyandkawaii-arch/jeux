@@ -396,10 +396,10 @@ service cloud.firestore {
           'customBlocks', 'sectionsOrder', 'hiddenSections', 'sectionSchedules', 'updatedAt'
         ]) &&
         data.heroTitle is string && data.heroTitle.size() > 0 && data.heroTitle.size() <= 240 &&
-        data.heroSubtitle is string && data.heroSubtitle.size() <= 1200 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 2000 &&
         data.vitrineTitle is string && data.vitrineTitle.size() > 0 && data.vitrineTitle.size() <= 240 &&
-        data.products is list && data.products.size() >= 1 && data.products.size() <= 12 &&
-        data.products[0] is map &&
+        data.products is list && data.products.size() <= 24 &&
+        (data.products.size() == 0 || data.products[0] is map) &&
         (!('seasonalTheme' in data) || data.seasonalTheme in ['christmas_winter', 'classic']) &&
         (!('showSnowfall' in data) || data.showSnowfall is bool) &&
         (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160)) &&
@@ -408,36 +408,36 @@ service cloud.firestore {
         (!('heroSecondaryCtaLabel' in data) || (data.heroSecondaryCtaLabel is string && data.heroSecondaryCtaLabel.size() <= 120)) &&
         (!('heroSecondaryCtaAction' in data) || data.heroSecondaryCtaAction in ['mailclub', 'poste', 'games', 'advent', 'url', 'none']) &&
         (!('heroSecondaryCtaUrl' in data) || (data.heroSecondaryCtaUrl is string && data.heroSecondaryCtaUrl.size() <= 600)) &&
-        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 800000)) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 950000)) &&
         (!('hideHeroImage' in data) || data.hideHeroImage is bool) &&
         (!('heroImagePosition' in data) || data.heroImagePosition in ['right', 'left']) &&
         (!('vitrineEyebrow' in data) || (data.vitrineEyebrow is string && data.vitrineEyebrow.size() <= 160)) &&
-        (!('vitrineSubtitle' in data) || (data.vitrineSubtitle is string && data.vitrineSubtitle.size() <= 600)) &&
+        (!('vitrineSubtitle' in data) || (data.vitrineSubtitle is string && data.vitrineSubtitle.size() <= 1200)) &&
         (!('showGarland' in data) || data.showGarland is bool) &&
         (!('enablePriceTagSwing' in data) || data.enablePriceTagSwing is bool) &&
         (!('shopAllLabel' in data) || (data.shopAllLabel is string && data.shopAllLabel.size() <= 160)) &&
         (!('shopAllUrl' in data) || (data.shopAllUrl is string && data.shopAllUrl.size() <= 600)) &&
         (!('noveltiesEyebrow' in data) || (data.noveltiesEyebrow is string && data.noveltiesEyebrow.size() <= 160)) &&
         (!('noveltiesTitle' in data) || (data.noveltiesTitle is string && data.noveltiesTitle.size() <= 240)) &&
-        (!('noveltiesSubtitle' in data) || (data.noveltiesSubtitle is string && data.noveltiesSubtitle.size() <= 600)) &&
+        (!('noveltiesSubtitle' in data) || (data.noveltiesSubtitle is string && data.noveltiesSubtitle.size() <= 1200)) &&
         (!('noveltiesColumns' in data) || (data.noveltiesColumns is number && data.noveltiesColumns >= 2 && data.noveltiesColumns <= 4)) &&
         (!('noveltiesMaxItems' in data) || (data.noveltiesMaxItems is number && data.noveltiesMaxItems >= 1 && data.noveltiesMaxItems <= 24)) &&
         (!('noveltiesCtaLabel' in data) || (data.noveltiesCtaLabel is string && data.noveltiesCtaLabel.size() <= 160)) &&
         (!('noveltiesCtaUrl' in data) || (data.noveltiesCtaUrl is string && data.noveltiesCtaUrl.size() <= 600)) &&
-        (!('noveltiesProducts' in data) || (data.noveltiesProducts is list && data.noveltiesProducts.size() <= 12)) &&
+        (!('noveltiesProducts' in data) || (data.noveltiesProducts is list && data.noveltiesProducts.size() <= 24)) &&
         (!('adventBlockBadge' in data) || (data.adventBlockBadge is string && data.adventBlockBadge.size() <= 160)) &&
         (!('adventBlockTitle' in data) || (data.adventBlockTitle is string && data.adventBlockTitle.size() <= 300)) &&
         (!('adventBlockCtaLabel' in data) || (data.adventBlockCtaLabel is string && data.adventBlockCtaLabel.size() <= 160)) &&
         (!('adventDoorSequence' in data) || data.adventDoorSequence in ['sequential', 'scrambled']) &&
         (!('giftFinderByTheme' in data) || data.giftFinderByTheme is map) &&
         (!('pillarsTitle' in data) || (data.pillarsTitle is string && data.pillarsTitle.size() <= 240)) &&
-        (!('pillars' in data) || (data.pillars is list && data.pillars.size() <= 6)) &&
+        (!('pillars' in data) || (data.pillars is list && data.pillars.size() <= 8)) &&
         (!('spacesTitle' in data) || (data.spacesTitle is string && data.spacesTitle.size() <= 240)) &&
-        (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 600)) &&
+        (!('spacesSubtitle' in data) || (data.spacesSubtitle is string && data.spacesSubtitle.size() <= 1200)) &&
         (!('universeCards' in data) || (data.universeCards is list && data.universeCards.size() <= 12)) &&
-        (!('customBlocks' in data) || (data.customBlocks is list && data.customBlocks.size() <= 12)) &&
-        (!('sectionsOrder' in data) || (data.sectionsOrder is list && data.sectionsOrder.size() <= 20)) &&
-        (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 20)) &&
+        (!('customBlocks' in data) || (data.customBlocks is list && data.customBlocks.size() <= 24)) &&
+        (!('sectionsOrder' in data) || (data.sectionsOrder is list && data.sectionsOrder.size() <= 30)) &&
+        (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 30)) &&
         (!('sectionSchedules' in data) || data.sectionSchedules is map) &&
         (!('updatedAt' in data) || data.updatedAt is number);
     }
@@ -1409,6 +1409,59 @@ service cloud.firestore {
         backupId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidBlogBackup(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    // Bureau d'Administration (BV) Manual Cloud Backups (Admin-only snapshots + chunked payload)
+    function isValidBVCloudBackup(data) {
+      return data.keys().hasAll([
+          'id', 'createdAt', 'chunkCount', 'totalBytes', 'counts'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'createdAt', 'createdBy', 'note', 'chunkCount', 'totalBytes', 'counts', 'schemaVersion'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.createdAt is number && data.createdAt > 0 &&
+        data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 200 &&
+        data.totalBytes is number && data.totalBytes >= 0 && data.totalBytes <= 50000000 &&
+        data.counts is map &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 200)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        (!('schemaVersion' in data) || (data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 100));
+    }
+
+    function isValidBVCloudBackupChunk(data) {
+      return data.keys().hasAll([
+          'backupId', 'index', 'data', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'backupId', 'index', 'data', 'createdAt'
+        ]) &&
+        data.backupId is string && data.backupId.size() > 0 && data.backupId.size() <= 128 &&
+        data.index is number && data.index >= 0 && data.index <= 200 &&
+        data.data is string && data.data.size() <= 900000 &&
+        data.createdAt is number && data.createdAt > 0;
+    }
+
+    match /bv_cloud_backups/{backupId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() &&
+        backupId is string &&
+        backupId.size() > 0 &&
+        backupId.size() <= 128 &&
+        backupId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidBVCloudBackup(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if isAdmin();
+        allow create, update: if isAdmin() &&
+          chunkId is string &&
+          chunkId.size() > 0 &&
+          chunkId.size() <= 64 &&
+          chunkId.matches('^[a-zA-Z0-9_\\-]+$') &&
+          isValidBVCloudBackupChunk(request.resource.data);
+        allow delete: if isAdmin();
+      }
     }
   }
 }

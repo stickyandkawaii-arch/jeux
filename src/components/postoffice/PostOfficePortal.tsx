@@ -30,6 +30,7 @@ import { PostInteractionPlayer } from './PostInteractionPlayer';
 import { PostInteractionCreator } from './PostInteractionCreator';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
+import { navigateToPath } from '../../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
   CandyCaneRibbonTrim,
@@ -158,7 +159,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   };
 
   const handleCopyShareLink = async (interaction: PostInteraction) => {
-    const url = `${getPublicBaseUrl()}#p=${encodeURIComponent(interaction.shortCode)}`;
+    const url = `${getPublicBaseUrl()}poste/${encodeURIComponent(interaction.shortCode)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(interaction.id);
@@ -346,7 +347,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 </button>
               )}
               <a
-                href="https://stickyandkawaii.eu/#jeux"
+                href="/jeux"
                 onClick={(e) => {
                   e.preventDefault();
                   onSwitchToGames();
@@ -464,7 +465,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}
@@ -559,7 +560,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             )}
 
             <a
-              href="https://stickyandkawaii.eu/#jeux"
+              href="/jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   GameItem,
   PlayerScore,
@@ -32,40 +32,42 @@ import {
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
-import { Header } from './components/Header';
-import { GameCard } from './components/GameCard';
-import { GameCreator } from './components/GameCreator';
-import { GeneratorHub } from './components/GeneratorHub';
-import { CardGenerator } from './components/CardGenerator';
-import { ImageUploader } from './components/ImageUploader';
-import { SharedImageViewer } from './components/SharedImageViewer';
-import { SubscriberStatsModal } from './components/SubscriberStatsModal';
-import { SingleGamePortal } from './components/SingleGamePortal';
-import { MemberDashboardView } from './components/MemberDashboardView';
-import { VisitorPortalView } from './components/VisitorPortalView';
-import { LoginScreen } from './components/SubscriberViews';
-import { PostOfficePortal } from './components/postoffice/PostOfficePortal';
-import { AdventCalendarPortal } from './components/advent/AdventCalendarPortal';
-import { MailClubPage } from './components/mailclub/MailClubPage';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
 import { HomePage } from './components/home/HomePage';
 import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
-import { ContactPage } from './components/contact/ContactPage';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
-import { ShopPortal } from './components/shop/ShopPortal';
 import { ShopSlideCartDrawer } from './components/shop/ShopSlideCartDrawer';
-import { SantaWishlistModal } from './components/shop/SantaWishlistModal';
 import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from './data/giftCardProduct';
-import { ShopBVTab } from './components/shop/ShopAdminBV';
-import { MailClubSubscribeModal } from './components/shop/MailClubSubscribeModal';
-import { BlogPortal } from './blog/App';
-import {
-  CustomerAccountView,
-  LegalPageView,
-  NewsletterPageView,
-  OrderTrackingView,
-  RetractionPageView,
-} from './components/shop/CustomerServiceAndAccountViews';
+import type { ShopBVTab } from './components/shop/ShopAdminBV';
+
+// Route-level & modal-level code splitting so the initial bundle stays small and fast
+const Header = React.lazy(() => import('./components/Header').then((m) => ({ default: m.Header })));
+const GameCard = React.lazy(() => import('./components/GameCard').then((m) => ({ default: m.GameCard })));
+const GameCreator = React.lazy(() => import('./components/GameCreator').then((m) => ({ default: m.GameCreator })));
+const GeneratorHub = React.lazy(() => import('./components/GeneratorHub').then((m) => ({ default: m.GeneratorHub })));
+const ImageUploader = React.lazy(() => import('./components/ImageUploader').then((m) => ({ default: m.ImageUploader })));
+const SharedImageViewer = React.lazy(() => import('./components/SharedImageViewer').then((m) => ({ default: m.SharedImageViewer })));
+const SubscriberStatsModal = React.lazy(() => import('./components/SubscriberStatsModal').then((m) => ({ default: m.SubscriberStatsModal })));
+const SingleGamePortal = React.lazy(() => import('./components/SingleGamePortal').then((m) => ({ default: m.SingleGamePortal })));
+const MemberDashboardView = React.lazy(() => import('./components/MemberDashboardView').then((m) => ({ default: m.MemberDashboardView })));
+const VisitorPortalView = React.lazy(() => import('./components/VisitorPortalView').then((m) => ({ default: m.VisitorPortalView })));
+const LoginScreen = React.lazy(() => import('./components/SubscriberViews').then((m) => ({ default: m.LoginScreen })));
+const PostOfficePortal = React.lazy(() => import('./components/postoffice/PostOfficePortal').then((m) => ({ default: m.PostOfficePortal })));
+const AdventCalendarPortal = React.lazy(() => import('./components/advent/AdventCalendarPortal').then((m) => ({ default: m.AdventCalendarPortal })));
+const MailClubPage = React.lazy(() => import('./components/mailclub/MailClubPage').then((m) => ({ default: m.MailClubPage })));
+const ContactPage = React.lazy(() => import('./components/contact/ContactPage').then((m) => ({ default: m.ContactPage })));
+const ShopPortal = React.lazy(() => import('./components/shop/ShopPortal').then((m) => ({ default: m.ShopPortal })));
+const SantaWishlistModal = React.lazy(() => import('./components/shop/SantaWishlistModal').then((m) => ({ default: m.SantaWishlistModal })));
+const MailClubSubscribeModal = React.lazy(() => import('./components/shop/MailClubSubscribeModal').then((m) => ({ default: m.MailClubSubscribeModal })));
+const BlogPortal = React.lazy(() => import('./blog/App').then((m) => ({ default: m.BlogPortal })));
+const ShopFaqPage = React.lazy(() => import('./components/shop/ShopFaqPage').then((m) => ({ default: m.ShopFaqPage })));
+const CustomerAccountView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.CustomerAccountView })));
+const LegalPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.LegalPageView })));
+const NewsletterPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.NewsletterPageView })));
+const OrderTrackingView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.OrderTrackingView })));
+const RetractionPageView = React.lazy(() => import('./components/shop/CustomerServiceAndAccountViews').then((m) => ({ default: m.RetractionPageView })));
+const CloudSyncBar = React.lazy(() => import('./components/CloudSyncBar').then((m) => ({ default: m.CloudSyncBar })));
+const AdminChangelogModal = React.lazy(() => import('./components/AdminChangelogModal').then((m) => ({ default: m.AdminChangelogModal })));
 import {
   deleteShopCart,
   deleteShopCustomer,
@@ -105,7 +107,6 @@ import {
   hasPendingSubCategoriesData,
   migrateSubCategoriesToCollections,
 } from './utils/shopCollectionMigration';
-import { ShopFaqPage } from './components/shop/ShopFaqPage';
 import { broadcastFaqSettingsUpdate, resolveFaqSettings } from './data/defaultFaqContent';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
@@ -113,14 +114,23 @@ import {
   resolveAppRoute,
   navigateToMainHome,
   navigateToGamesSalon,
-  getGamesSalonHash,
+  navigateToPath,
+  convertLegacyHashToCleanPath,
+  getCanonicalPathForRoute,
+  getGamesSalonPath,
+  ROUTE_CHANGED_EVENT,
   ShopTabRoute,
   SubAppRoute,
 } from './utils/appRouter';
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
+import {
+  fetchFreshHomeSettingsFromCloud,
+  saveHomeSettingsToCloud,
+  HomeCloudSaveResult,
+} from './utils/homeSettingsCloud';
+import { idbGet, idbSet } from './utils/shopIdbCache';
+import { BVCloudBackupSnapshotData } from './utils/bvCloudBackupService';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
-import { CloudSyncBar } from './components/CloudSyncBar';
-import { AdminChangelogModal } from './components/AdminChangelogModal';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
@@ -906,53 +916,62 @@ export default function App() {
     return false;
   });
 
-  // High-priority immediate sync of home_settings on mount so disabled blocks never flash
+  // High-priority immediate sync of home_settings + IndexedDB product cache on mount
   useEffect(() => {
     let active = true;
     const fallbackTimer = window.setTimeout(() => {
       if (active) setIsHomeSettingsHydrated(true);
-    }, 1500);
+    }, 1400);
 
-    (async () => {
-      try {
-        const [apiData, fsSnap] = await Promise.all([
-          fetch('/api/home-settings')
-            .then(async (r) => {
-              const ct = r.headers.get('content-type') || '';
-              if (!r.ok || ct.includes('text/html')) return null;
-              return await r.json();
-            })
-            .catch(() => null),
-          getDoc(doc(db, 'home_settings', 'default')).catch(() => null),
-        ]);
+    // Hydrate cached products from IndexedDB immediately (survives localStorage 5 MB quota)
+    idbGet<ShopProduct[]>('sticky_shop_products')
+      .then((cachedProds) => {
+        if (!active || !Array.isArray(cachedProds) || cachedProds.length === 0) return;
+        setShopProducts((prev) => {
+          const isOnlyDefaults =
+            prev.length === DEFAULT_SHOP_PRODUCTS.length &&
+            prev.every((p, i) => p.id === DEFAULT_SHOP_PRODUCTS[i]?.id);
+          return isOnlyDefaults ? cachedProds : prev;
+        });
+      })
+      .catch(() => null);
 
-        let remoteHome: HomePageSettings | null = apiData?.settings || null;
-        if (fsSnap && fsSnap.exists()) {
-          const fsData = deserializeFromFirestore(fsSnap.data()) as HomePageSettings;
-          if (fsData && (fsData.updatedAt || 0) >= (remoteHome?.updatedAt || 0)) {
-            remoteHome = fsData;
-          }
-        }
+    const applyRemoteHome = (candidate: HomePageSettings | null) => {
+      if (!candidate || !active) return;
+      setHomeSettings((prev) => {
+        const chosen =
+          (candidate.updatedAt || 0) >= (prev.updatedAt || 0)
+            ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...candidate })
+            : prev;
+        try {
+          localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
+        } catch (e) {}
+        return chosen;
+      });
+    };
 
-        if (remoteHome && active) {
-          setHomeSettings((prev) => {
-            const chosen =
-              (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...remoteHome })
-                : prev;
-            try {
-              localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
-            } catch (e) {}
-            return chosen;
-          });
-        }
-      } catch (e) {
-        // Ignore and fall back to local/default settings
-      } finally {
+    // Fetch Firestore directly (fast HTTP REST ~150ms) and immediately hydrate UI without waiting for /api/*
+    fetchFreshHomeSettingsFromCloud()
+      .then((fsHome) => {
+        applyRemoteHome(fsHome);
+      })
+      .catch(() => null)
+      .finally(() => {
         window.clearTimeout(fallbackTimer);
         if (active) setIsHomeSettingsHydrated(true);
-      }
-    })();
+      });
+
+    // Also check dev /api/home-settings in background without blocking initial paint
+    fetch('/api/home-settings')
+      .then(async (r) => {
+        const ct = r.headers.get('content-type') || '';
+        if (!r.ok || ct.includes('text/html')) return null;
+        return await r.json();
+      })
+      .then((apiData) => {
+        if (apiData?.settings) applyRemoteHome(apiData.settings);
+      })
+      .catch(() => null);
 
     return () => {
       active = false;
@@ -960,7 +979,9 @@ export default function App() {
     };
   }, []);
 
-  const handleSaveHomeSettings = async (nextSettings: HomePageSettings) => {
+  const handleSaveHomeSettings = async (
+    nextSettings: HomePageSettings
+  ): Promise<HomeCloudSaveResult> => {
     const withTs: HomePageSettings = normalizeHomeSettingsData({
       ...nextSettings,
       updatedAt: Date.now(),
@@ -977,13 +998,11 @@ export default function App() {
         body: JSON.stringify({ settings: withTs }),
       });
     } catch (e) {}
-    if (isFirebaseAuthed) {
-      try {
-        await setDoc(doc(db, 'home_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
-      } catch (e) {
-        console.warn("Could not save home_settings to Firestore:", e);
-      }
+    const cloudResult = await saveHomeSettingsToCloud(withTs);
+    if (!cloudResult.cloudSaved) {
+      console.warn('Could not save home_settings to Firestore:', cloudResult.error);
     }
+    return cloudResult;
   };
 
   const [contactSettings, setContactSettings] = useState<ContactPageSettings>(() => {
@@ -1613,33 +1632,22 @@ export default function App() {
         const isAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
         const shouldLoadPublic = !hasLoadedPublicCloudRef.current;
 
-        // Probe /api/games once so static hosts skip all other /api/* requests immediately
-        let prefetchedGames: any | null = null;
-        let hasPrefetchedGames = false;
-        if (apiAvailableRef.current === null) {
-          prefetchedGames = await fetchApiJson('/api/games');
-          hasPrefetchedGames = true;
-          if (prefetchedGames && Array.isArray(prefetchedGames.games) && isMounted) {
-            const serverGames = prefetchedGames.games.filter((g: GameItem) => g && g.id && !isSampleGame(g));
-            if (serverGames.length > 0) {
-              setGames(prevGames => {
-                const merged = mergeCloudGamesWithLocal(serverGames, prevGames);
-                try { localStorage.setItem('gamecraft_games', JSON.stringify(merged)); } catch (e) {}
-                return merged;
-              });
-            }
-          }
-        }
-
         const tasks: Promise<void>[] = [];
+        const isLandingOnHome = resolveAppRoute().subApp === 'home';
+        const waitSecondary = () =>
+          isLandingOnHome
+            ? new Promise<void>((resolve) => window.setTimeout(resolve, 1400))
+            : Promise.resolve();
 
         if (shouldLoadPublic) {
           hasLoadedPublicCloudRef.current = true;
 
-          // 1. Games (Server API + Firestore in parallel)
+          // 1. Games (Server API + Firestore in parallel — deferred slightly when landing on Home)
           tasks.push((async () => {
+            await waitSecondary();
+            if (!isMounted) return;
             const [dataServer, gamesSnap] = await Promise.all([
-              hasPrefetchedGames ? Promise.resolve(prefetchedGames) : fetchApiJson('/api/games'),
+              fetchApiJson('/api/games'),
               getDocs(collection(db, 'games')).catch(() => null),
             ]);
             const cloudGamesList: GameItem[] = [];
@@ -1694,6 +1702,8 @@ export default function App() {
 
           // 2. Server Subscribers
           tasks.push((async () => {
+            await waitSecondary();
+            if (!isMounted) return;
             const dataSubs = await fetchApiJson('/api/subscribers');
             if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0 && isMounted) {
               setAllSubscribers(prev => {
@@ -1713,6 +1723,8 @@ export default function App() {
 
           // 3. Server Scores
           tasks.push((async () => {
+            await waitSecondary();
+            if (!isMounted) return;
             const dataScores = await fetchApiJson('/api/scores');
             if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0 && isMounted) {
               setScores(prev => {
@@ -1731,6 +1743,8 @@ export default function App() {
 
           // 4. Bureau de Poste (interactions, logs, settings in parallel)
           tasks.push((async () => {
+            await waitSecondary();
+            if (!isMounted) return;
             const deletedSet = new Set(getDeletedPostIds());
             const postMap = new Map<string, PostInteraction>();
             DEFAULT_POST_INTERACTIONS.forEach((def) => {
@@ -1944,35 +1958,12 @@ export default function App() {
           }
         })());
 
-        // 5c. Storefront Home page settings sync
-        tasks.push((async () => {
-          const [dataHome, fsHomeSnap] = await Promise.all([
-            fetchApiJson('/api/home-settings'),
-            getDoc(doc(db, 'home_settings', 'default')).catch(() => null),
-          ]);
-          let remoteHome: HomePageSettings | null = dataHome?.settings || null;
-          if (fsHomeSnap && fsHomeSnap.exists()) {
-            const fsData = deserializeFromFirestore(fsHomeSnap.data()) as HomePageSettings;
-            if (fsData && (fsData.updatedAt || 0) >= (remoteHome?.updatedAt || 0)) {
-              remoteHome = fsData;
-            }
-          }
-          if (remoteHome && isMounted) {
-            setHomeSettings((prev) => {
-              const chosen = (remoteHome!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...remoteHome })
-                : prev;
-              try { localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen)); } catch (e) {}
-              return chosen;
-            });
-          }
-          if (isMounted) {
-            setIsHomeSettingsHydrated(true);
-          }
-        })());
+        // 5c. Storefront Home page settings are already fetched fresh in the high-priority mount effect above.
 
-        // 5d. Contact page settings sync
+        // 5d. Contact page settings sync (deferred slightly when landing on Home)
         tasks.push((async () => {
+          await waitSecondary();
+          if (!isMounted) return;
           const [dataContact, fsContactSnap] = await Promise.all([
             fetchApiJson('/api/contact-settings'),
             getDoc(doc(db, 'contact_settings', 'default')).catch(() => null),
@@ -2252,6 +2243,7 @@ export default function App() {
               try {
                 localStorage.setItem('sticky_shop_products', JSON.stringify(migResult.products));
               } catch (e) {}
+              idbSet('sticky_shop_products', migResult.products).catch(() => null);
             }
             setShopSettings(migResult.settings);
             try {
@@ -2323,6 +2315,7 @@ export default function App() {
               try {
                 localStorage.setItem('sticky_shop_products', JSON.stringify(resolvedProductsList));
               } catch (e) {}
+              idbSet('sticky_shop_products', resolvedProductsList).catch(() => null);
             }
             if (chosenSettingsForCloud && isMounted) {
               setShopSettings(chosenSettingsForCloud);
@@ -2737,19 +2730,52 @@ export default function App() {
     gamesRef.current = games;
   }, [games]);
 
-  // Hash & URL Routing handling
+  // Clean URL & legacy hash routing handler (zero "#" in address bar for SEO)
   useEffect(() => {
-    const handleHashChange = async () => {
+    const syncSeoCanonical = (resolvedRoute: ReturnType<typeof resolveAppRoute>) => {
+      try {
+        // Product pages manage their own canonical via shopSeo
+        if (resolvedRoute.subApp === 'shop' && resolvedRoute.shopTab === 'product') return;
+        const canonicalPath = getCanonicalPathForRoute(resolvedRoute);
+        const normalizedPath = canonicalPath === '/accueil' ? '/' : canonicalPath;
+        const canonicalUrl = `https://stickyandkawaii.eu${normalizedPath === '/' ? '/' : normalizedPath}`;
+        let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'canonical';
+          document.head.appendChild(link);
+        }
+        link.href = canonicalUrl;
+
+        const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+        if (ogUrl) ogUrl.content = canonicalUrl;
+      } catch {}
+    };
+
+    const handleRouteChange = async () => {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
+      const pathname = window.location.pathname || '/';
+
+      const resolved = resolveAppRoute();
+
+      // Auto-upgrade legacy # URLs (bookmarks, old emails) into clean SEO pathnames
+      if (hash && hash !== '#') {
+        const cleanUpgrade = convertLegacyHashToCleanPath();
+        if (cleanUpgrade) {
+          try {
+            window.history.replaceState(null, '', cleanUpgrade);
+          } catch {}
+        }
+      }
+
+      syncSeoCanonical(resolved);
 
       try {
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'sticky_hash_sync', hash }, '*');
+          window.parent.postMessage({ type: 'sticky_route_sync', path: window.location.pathname }, '*');
         }
       } catch (e) {}
-
-      const resolved = resolveAppRoute();
 
       // 0. Handle Bureau de Poste Virtuel URLs (#poste, #p=JANVIER, #poste/JANVIER)
       if (resolved.subApp === 'poste') {
@@ -2873,7 +2899,12 @@ export default function App() {
 
       // 1. Handle Shortened Image URL
       if (resolved.isImageHash) {
-        const shortId = hash.replace('#i=', '').replace('#img=', '').replace('#i_', '') || new URLSearchParams(search).get('i') || '';
+        const pathMatch = pathname.match(/^\/img\/([^/?#]+)/i);
+        const shortId =
+          (pathMatch ? decodeURIComponent(pathMatch[1]) : '') ||
+          hash.replace('#i=', '').replace('#img=', '').replace('#i_', '') ||
+          new URLSearchParams(search).get('i') ||
+          '';
         if (shortId) {
           try {
             const savedImgs = localStorage.getItem('sticky_uploaded_images');
@@ -2969,12 +3000,14 @@ export default function App() {
       }
     };
 
-    handleHashChange();
-    window.addEventListener('hashchange', handleHashChange);
-    window.addEventListener('popstate', handleHashChange);
+    handleRouteChange();
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('popstate', handleRouteChange);
+    window.addEventListener(ROUTE_CHANGED_EVENT, handleRouteChange);
     return () => {
-      window.removeEventListener('hashchange', handleHashChange);
-      window.removeEventListener('popstate', handleHashChange);
+      window.removeEventListener('hashchange', handleRouteChange);
+      window.removeEventListener('popstate', handleRouteChange);
+      window.removeEventListener(ROUTE_CHANGED_EVENT, handleRouteChange);
     };
   }, [currentUserEmail]);
 
@@ -3088,7 +3121,7 @@ export default function App() {
   const handleEditGame = (game: GameItem) => {
     setEditingGame(game);
     setPlayingGame(null);
-    window.location.hash = getGamesSalonHash();
+    navigateToPath(getGamesSalonPath(), { silent: true });
     setActiveTab('create');
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
@@ -3524,7 +3557,7 @@ export default function App() {
 
     if (activePostInteraction?.id === id) {
       setActivePostInteraction(null);
-      window.location.hash = '#poste';
+      navigateToPath('/poste', { silent: true });
     }
 
     try {
@@ -3623,7 +3656,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('mailclub');
-    window.location.hash = '#mailclub';
+    navigateToPath('/mailclub', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3633,7 +3666,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('poste');
-    window.location.hash = '#poste';
+    navigateToPath('/poste', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3643,7 +3676,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('avent');
-    window.location.hash = '#avent';
+    navigateToPath('/avent', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3675,7 +3708,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('contact');
-    window.location.hash = '#contact';
+    navigateToPath('/contact', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3686,7 +3719,7 @@ export default function App() {
     setActiveAdventDayNum(null);
     setActiveBlogSlug(slug);
     setSubApp('blog');
-    window.location.hash = slug ? `#blog/${encodeURIComponent(slug)}` : '#blog';
+    navigateToPath(slug ? `/blog/${encodeURIComponent(slug)}` : '/blog', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3696,7 +3729,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('faq');
-    window.location.hash = '#faq';
+    navigateToPath('/faq', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3709,14 +3742,14 @@ export default function App() {
     setSelectedShopProductSlug(productSlug);
     setSubApp('shop');
 
-    if (nextTab === 'bv') window.location.hash = '#bv';
-    else if (nextTab === 'cart') window.location.hash = '#panier';
-    else if (nextTab === 'checkout') window.location.hash = '#commande';
-    else if (nextTab === 'product' && productSlug) window.location.hash = `#produit/${encodeURIComponent(productSlug)}`;
-    else if (nextTab === 'collections_actuelles') window.location.hash = '#boutique/collections-actuelles';
-    else if (nextTab === 'anciennes_collections') window.location.hash = '#boutique/anciennes-collections';
-    else if (nextTab === 'hors_collections') window.location.hash = '#boutique/hors-collections';
-    else window.location.hash = '#boutique';
+    if (nextTab === 'bv') navigateToPath('/bv', { silent: true });
+    else if (nextTab === 'cart') navigateToPath('/panier', { silent: true });
+    else if (nextTab === 'checkout') navigateToPath('/commande', { silent: true });
+    else if (nextTab === 'product' && productSlug) navigateToPath(`/produit/${encodeURIComponent(productSlug)}`, { silent: true });
+    else if (nextTab === 'collections_actuelles') navigateToPath('/boutique/collections-actuelles', { silent: true });
+    else if (nextTab === 'anciennes_collections') navigateToPath('/boutique/anciennes-collections', { silent: true });
+    else if (nextTab === 'hors_collections') navigateToPath('/boutique/hors-collections', { silent: true });
+    else navigateToPath('/boutique', { silent: true });
 
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
@@ -3738,7 +3771,7 @@ export default function App() {
     setActiveAdventDayNum(null);
     setActiveLegalSlug(slug);
     setSubApp('legal');
-    window.location.hash = `#${slug}`;
+    navigateToPath(`/${slug}`, { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3748,7 +3781,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('retraction');
-    window.location.hash = '#retractation';
+    navigateToPath('/retractation', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3758,7 +3791,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('tracking');
-    window.location.hash = '#suivi-commande';
+    navigateToPath('/suivi-commande', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3768,7 +3801,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('newsletter');
-    window.location.hash = '#newsletter';
+    navigateToPath('/newsletter', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -3778,7 +3811,7 @@ export default function App() {
     setActivePostInteraction(null);
     setActiveAdventDayNum(null);
     setSubApp('account');
-    window.location.hash = '#mon-compte';
+    navigateToPath('/mon-compte', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
@@ -4099,6 +4132,7 @@ export default function App() {
       const idx = prev.findIndex((p) => p.id === cleanProd.id);
       const next = idx >= 0 ? prev.map((p, i) => (i === idx ? cleanProd : p)) : [cleanProd, ...prev];
       try { localStorage.setItem('sticky_shop_products', JSON.stringify(next)); } catch (e) {}
+      idbSet('sticky_shop_products', next).catch(() => null);
       return next;
     });
     try {
@@ -4108,7 +4142,7 @@ export default function App() {
         body: JSON.stringify({ product: cleanProd }),
       });
     } catch (e) {}
-    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+    if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
       try {
         await setDoc(doc(db, 'shop_products', cleanProd.id), sanitizeForFirestore(cleanProd));
       } catch (e) {
@@ -4138,6 +4172,7 @@ export default function App() {
     try {
       localStorage.setItem('sticky_shop_products', JSON.stringify(replacedList));
     } catch (e) {}
+    idbSet('sticky_shop_products', replacedList).catch(() => null);
 
     try {
       await fetch('/api/shop/products', {
@@ -4147,7 +4182,7 @@ export default function App() {
       });
     } catch (e) {}
 
-    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+    if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
       try {
         const existingSnap = await getDocs(collection(db, 'shop_products'));
         const deletePromises = existingSnap.docs
@@ -4170,16 +4205,125 @@ export default function App() {
     setShopProducts((prev) => {
       const next = prev.filter((p) => p.id !== productId);
       try { localStorage.setItem('sticky_shop_products', JSON.stringify(next)); } catch (e) {}
+      idbSet('sticky_shop_products', next).catch(() => null);
       return next;
     });
     try {
       await fetch(`/api/shop/products/${encodeURIComponent(productId)}`, { method: 'DELETE' });
     } catch (e) {}
-    if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+    if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
       try {
         await deleteDoc(doc(db, 'shop_products', productId));
       } catch (e) {}
     }
+  };
+
+  const handleRestoreFromCloudBackup = async (
+    snapshot: BVCloudBackupSnapshotData,
+    onProgress?: (percent: number, label: string) => void
+  ) => {
+    const hasCloud = Boolean(auth.currentUser);
+
+    onProgress?.(10, 'Synchronisation de la page d’accueil…');
+    if (snapshot.homeSettings) {
+      await handleSaveHomeSettings(snapshot.homeSettings);
+    }
+
+    onProgress?.(25, 'Synchronisation des paramètres boutique & Mail Club…');
+    if (snapshot.shopSettings) {
+      await handleSaveShopSettings(snapshot.shopSettings);
+    }
+    if (snapshot.mailClubSettings) {
+      await handleSaveMailClubSettings(snapshot.mailClubSettings);
+    }
+    if (snapshot.contactSettings) {
+      await handleSaveContactSettings(snapshot.contactSettings);
+    }
+
+    onProgress?.(45, `Synchronisation des produits (${snapshot.products?.length || 0})…`);
+    if (Array.isArray(snapshot.products) && snapshot.products.length > 0) {
+      await handleBulkImportShopProducts(snapshot.products);
+    }
+
+    onProgress?.(70, 'Synchronisation des commandes, clients & abonnements…');
+    if (Array.isArray(snapshot.orders)) {
+      setShopOrders(snapshot.orders);
+      try {
+        localStorage.setItem('sticky_shop_orders', JSON.stringify(snapshot.orders));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.orders.map((ord) =>
+            setDoc(doc(db, 'shop_orders', ord.id), sanitizeForFirestore(ord)).catch(() => null)
+          )
+        );
+      }
+    }
+
+    if (Array.isArray(snapshot.customers)) {
+      setShopCustomers(snapshot.customers);
+      try {
+        localStorage.setItem('sticky_shop_customers', JSON.stringify(snapshot.customers));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.customers.map((c) => saveShopCustomer(c).catch(() => null))
+        );
+      }
+    }
+
+    if (Array.isArray(snapshot.newsletterSubscribers)) {
+      setShopNewsletter(snapshot.newsletterSubscribers);
+      try {
+        localStorage.setItem('sticky_shop_newsletter', JSON.stringify(snapshot.newsletterSubscribers));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.newsletterSubscribers.map((sub) =>
+            saveShopNewsletterSubscriber(sub).catch(() => null)
+          )
+        );
+      }
+    }
+
+    if (Array.isArray(snapshot.subscriptions)) {
+      setShopSubscriptions(snapshot.subscriptions);
+      try {
+        localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(snapshot.subscriptions));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.subscriptions.map((sub) => saveShopSubscription(sub).catch(() => null))
+        );
+      }
+    }
+
+    onProgress?.(90, 'Synchronisation SAV & retours…');
+    if (Array.isArray(snapshot.supportTickets)) {
+      setShopSupportTickets(snapshot.supportTickets);
+      try {
+        localStorage.setItem('sticky_shop_tickets', JSON.stringify(snapshot.supportTickets));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.supportTickets.map((t) => saveShopTicket(t).catch(() => null))
+        );
+      }
+    }
+
+    if (Array.isArray(snapshot.returnCases)) {
+      setShopReturnCases(snapshot.returnCases);
+      try {
+        localStorage.setItem('sticky_shop_returns', JSON.stringify(snapshot.returnCases));
+      } catch (e) {}
+      if (hasCloud) {
+        await Promise.all(
+          snapshot.returnCases.map((rc) => saveShopReturnCase(rc).catch(() => null))
+        );
+      }
+    }
+
+    onProgress?.(100, 'Synchronisation Cloud complète terminée !');
   };
 
   const saveShopSettingsToFirestoreSafe = async (settingsPayload: ShopStoreSettings) => {
@@ -4703,24 +4847,28 @@ export default function App() {
             handleOpenShop('checkout');
           }}
         />
-        <SantaWishlistModal
-          isOpen={isGlobalSantaWishlistOpen}
-          wishlist={shopWishlist}
-          cart={shopCart}
-          products={shopProductsWithGiftCard}
-          settings={shopSettings}
-          defaultFirstName={customerFirstName}
-          defaultEmail={currentUserEmail}
-          initialRecipientType="other"
-          onClose={() => setIsGlobalSantaWishlistOpen(false)}
-          onRemoveWishlistItem={(productId, variantId) =>
-            handleRemoveFromShopWishlist(productId, variantId)
-          }
-          onAddCartToWishlist={handleAddCartToShopWishlist}
-          onMoveWishlistToCart={(productId, variantId) => {
-            handleAddToShopCart(productId, variantId, 1);
-          }}
-        />
+        {isGlobalSantaWishlistOpen && (
+          <Suspense fallback={null}>
+            <SantaWishlistModal
+              isOpen={isGlobalSantaWishlistOpen}
+              wishlist={shopWishlist}
+              cart={shopCart}
+              products={shopProductsWithGiftCard}
+              settings={shopSettings}
+              defaultFirstName={customerFirstName}
+              defaultEmail={currentUserEmail}
+              initialRecipientType="other"
+              onClose={() => setIsGlobalSantaWishlistOpen(false)}
+              onRemoveWishlistItem={(productId, variantId) =>
+                handleRemoveFromShopWishlist(productId, variantId)
+              }
+              onAddCartToWishlist={handleAddCartToShopWishlist}
+              onMoveWishlistToCart={(productId, variantId) => {
+                handleAddToShopCart(productId, variantId, 1);
+              }}
+            />
+          </Suspense>
+        )}
       </>
     );
   };
@@ -4739,7 +4887,7 @@ export default function App() {
           initialSelectedDay={activeAdventDayNum}
           onSelectDayHash={(day) => {
             setActiveAdventDayNum(day);
-            window.location.hash = day ? `#avent/${day}` : '#avent';
+            navigateToPath(day ? `/avent/${day}` : '/avent', { silent: true });
           }}
           onOpenDay={handleRecordAdventOpen}
           onSaveDay={handleSaveAdventDay}
@@ -4753,7 +4901,7 @@ export default function App() {
             setActiveAdventDayNum(null);
             setSubApp('games');
             setPlayingGame(game);
-            window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+            navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
           }}
         />
         {renderGlobalCartDrawer()}
@@ -4766,22 +4914,24 @@ export default function App() {
               className="w-full max-w-md cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
-              <LoginScreen
-                initialMode="login"
-                onLogin={(email, _isNew, firstName) => {
-                  const cleanEmail = email.trim().toLowerCase();
-                  setCurrentUserEmail(cleanEmail);
-                  try {
-                    localStorage.setItem('gazette_user_email', cleanEmail);
-                    if (firstName) {
-                      setUserFirstName(firstName);
-                      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
-                    }
-                  } catch (e) {}
-                  setShowPostLoginModal(false);
-                }}
-                onClose={() => setShowPostLoginModal(false)}
-              />
+              <Suspense fallback={null}>
+                <LoginScreen
+                  initialMode="login"
+                  onLogin={(email, _isNew, firstName) => {
+                    const cleanEmail = email.trim().toLowerCase();
+                    setCurrentUserEmail(cleanEmail);
+                    try {
+                      localStorage.setItem('gazette_user_email', cleanEmail);
+                      if (firstName) {
+                        setUserFirstName(firstName);
+                        localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                      }
+                    } catch (e) {}
+                    setShowPostLoginModal(false);
+                  }}
+                  onClose={() => setShowPostLoginModal(false)}
+                />
+              </Suspense>
             </div>
           </div>
         )}
@@ -4796,34 +4946,36 @@ export default function App() {
       ? shopCustomers.find((c) => c.email.toLowerCase() === cleanEmail)
       : undefined;
     return (
-      <MailClubSubscribeModal
-        formula={subscribeModalState.formula}
-        initialPlanType={subscribeModalState.initialPlan}
-        mailClubSettings={mailClubSettings}
-        settings={shopSettings}
-        prefillEmail={cleanEmail}
-        prefillCustomer={matchedCust?.shippingAddress}
-        userUid={auth.currentUser?.uid}
-        onClose={() => setSubscribeModalState(null)}
-        onSubscriptionCreated={handleSaveShopSubscription}
-        onSaveCustomerProfile={handleSaveShopCustomer}
-        onNavigateToAccount={() => {
-          setSubscribeModalState(null);
-          handleOpenAccount();
-        }}
-        onNavigateToPostOffice={() => {
-          setSubscribeModalState(null);
-          handleOpenPostOffice();
-        }}
-        onNavigateToGames={() => {
-          setSubscribeModalState(null);
-          handleOpenGames();
-        }}
-        onOpenLegalPage={(slug) => {
-          setSubscribeModalState(null);
-          handleOpenLegalPage(slug);
-        }}
-      />
+      <Suspense fallback={null}>
+        <MailClubSubscribeModal
+          formula={subscribeModalState.formula}
+          initialPlanType={subscribeModalState.initialPlan}
+          mailClubSettings={mailClubSettings}
+          settings={shopSettings}
+          prefillEmail={cleanEmail}
+          prefillCustomer={matchedCust?.shippingAddress}
+          userUid={auth.currentUser?.uid}
+          onClose={() => setSubscribeModalState(null)}
+          onSubscriptionCreated={handleSaveShopSubscription}
+          onSaveCustomerProfile={handleSaveShopCustomer}
+          onNavigateToAccount={() => {
+            setSubscribeModalState(null);
+            handleOpenAccount();
+          }}
+          onNavigateToPostOffice={() => {
+            setSubscribeModalState(null);
+            handleOpenPostOffice();
+          }}
+          onNavigateToGames={() => {
+            setSubscribeModalState(null);
+            handleOpenGames();
+          }}
+          onOpenLegalPage={(slug) => {
+            setSubscribeModalState(null);
+            handleOpenLegalPage(slug);
+          }}
+        />
+      </Suspense>
     );
   };
 
@@ -4871,7 +5023,7 @@ export default function App() {
           onPlayGame={(game) => {
             setSubApp('games');
             setPlayingGame(game);
-            window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+            navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
           }}
           onSaveSettings={handleSaveHomeSettings}
           onSaveMailClubSettings={handleSaveMailClubSettings}
@@ -4900,22 +5052,24 @@ export default function App() {
               className="w-full max-w-md cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
-              <LoginScreen
-                initialMode="login"
-                onLogin={(email, _isNew, firstName) => {
-                  const cleanEmail = email.trim().toLowerCase();
-                  setCurrentUserEmail(cleanEmail);
-                  try {
-                    localStorage.setItem('gazette_user_email', cleanEmail);
-                    if (firstName) {
-                      setUserFirstName(firstName);
-                      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
-                    }
-                  } catch (e) {}
-                  setShowPostLoginModal(false);
-                }}
-                onClose={() => setShowPostLoginModal(false)}
-              />
+              <Suspense fallback={null}>
+                <LoginScreen
+                  initialMode="login"
+                  onLogin={(email, _isNew, firstName) => {
+                    const cleanEmail = email.trim().toLowerCase();
+                    setCurrentUserEmail(cleanEmail);
+                    try {
+                      localStorage.setItem('gazette_user_email', cleanEmail);
+                      if (firstName) {
+                        setUserFirstName(firstName);
+                        localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                      }
+                    } catch (e) {}
+                    setShowPostLoginModal(false);
+                  }}
+                  onClose={() => setShowPostLoginModal(false)}
+                />
+              </Suspense>
             </div>
           </div>
         )}
@@ -5115,6 +5269,8 @@ export default function App() {
       <ShopPortal
         products={shopProducts}
         settings={shopSettings}
+        homeSettings={homeSettings}
+        contactSettings={contactSettings}
         mailClubSettings={mailClubSettings}
         orders={shopOrders}
         subscriptions={shopSubscriptions}
@@ -5178,6 +5334,7 @@ export default function App() {
         onSaveSupportTicket={handleSaveShopTicket}
         onDeleteSupportTicket={handleDeleteShopTicket}
         onSaveReturnCase={handleSaveShopReturnCase}
+        onRestoreFromCloudBackup={handleRestoreFromCloudBackup}
         onOpenAccount={handleOpenAccount}
         onOpenTracking={handleOpenTracking}
         onOpenRetraction={handleOpenRetraction}
@@ -5205,9 +5362,9 @@ export default function App() {
           onSelectInteraction={(item) => {
             setActivePostInteraction(item);
             if (item) {
-              window.location.hash = `#p=${encodeURIComponent(item.shortCode || item.id)}`;
+              navigateToPath(`/poste/${encodeURIComponent(item.shortCode || item.id)}`, { silent: true });
             } else {
-              window.location.hash = '#poste';
+              navigateToPath('/poste', { silent: true });
             }
           }}
           onSaveInteraction={handleSavePostInteraction}
@@ -5229,22 +5386,24 @@ export default function App() {
               className="w-full max-w-md cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
-              <LoginScreen
-                initialMode="login"
-                onLogin={(email, _isNew, firstName) => {
-                  const cleanEmail = email.trim().toLowerCase();
-                  setCurrentUserEmail(cleanEmail);
-                  try {
-                    localStorage.setItem('gazette_user_email', cleanEmail);
-                    if (firstName) {
-                      setUserFirstName(firstName);
-                      localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
-                    }
-                  } catch (e) {}
-                  setShowPostLoginModal(false);
-                }}
-                onClose={() => setShowPostLoginModal(false)}
-              />
+              <Suspense fallback={null}>
+                <LoginScreen
+                  initialMode="login"
+                  onLogin={(email, _isNew, firstName) => {
+                    const cleanEmail = email.trim().toLowerCase();
+                    setCurrentUserEmail(cleanEmail);
+                    try {
+                      localStorage.setItem('gazette_user_email', cleanEmail);
+                      if (firstName) {
+                        setUserFirstName(firstName);
+                        localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                      }
+                    } catch (e) {}
+                    setShowPostLoginModal(false);
+                  }}
+                  onClose={() => setShowPostLoginModal(false)}
+                />
+              </Suspense>
             </div>
           </div>
         )}
@@ -5272,7 +5431,7 @@ export default function App() {
             <button
               onClick={() => {
                 setPlayingGame(null);
-                window.location.hash = getGamesSalonHash();
+                navigateToPath(getGamesSalonPath(), { silent: true });
               }}
               className="text-xs font-bold text-white bg-[#FF758F] hover:bg-[#FF5277] px-5 py-2.5 rounded-xl transition-colors cursor-pointer shadow-2xs"
             >
@@ -5295,7 +5454,7 @@ export default function App() {
             <button
               onClick={() => {
                 setPlayingGame(null);
-                window.location.hash = getGamesSalonHash();
+                navigateToPath(getGamesSalonPath(), { silent: true });
               }}
               className="text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-xl transition-colors cursor-pointer"
             >
@@ -5349,11 +5508,11 @@ export default function App() {
         onUnlockGameWithCode={handleUnlockWithCode}
         onOpenMemberDashboard={() => {
           setPlayingGame(null);
-          window.location.hash = '#dashboard';
+          navigateToPath('/dashboard', { silent: true });
         }}
         onBackToPortal={() => {
           setPlayingGame(null);
-          window.location.hash = getGamesSalonHash();
+          navigateToPath(getGamesSalonPath(), { silent: true });
         }}
         scores={scores}
         userFirstName={userFirstName}
@@ -5372,7 +5531,7 @@ export default function App() {
         image={sharedImageViewing}
         onBackToApp={() => {
           setSharedImageViewing(null);
-          window.location.hash = getGamesSalonHash();
+          navigateToPath(getGamesSalonPath(), { silent: true });
         }}
       />
     );
@@ -5641,7 +5800,7 @@ export default function App() {
         isSubscriber={isSub}
         onPlayGame={(game) => {
           setPlayingGame(game);
-          window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+          navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
         }}
         onUnlockGameWithCode={handleUnlockWithCode}
         onLogout={() => {
@@ -5649,7 +5808,7 @@ export default function App() {
           setUserFirstName('');
           localStorage.removeItem('gazette_user_email');
           // No need to remove name per user so they don't have to re-enter it if they log back in
-          window.location.hash = getGamesSalonHash();
+          navigateToPath(getGamesSalonPath(), { silent: true });
         }}
         onUpdateAccount={handleUpdateAccount}
         onRequestDeletion={handleRequestDeletion}
@@ -5714,13 +5873,13 @@ export default function App() {
         }}
         onPlayGame={(game) => {
           setPlayingGame(game);
-          window.location.hash = `#g=${game.shortCode || game.id.replace('game-', '')}`;
+          navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
         }}
         onPlayCode={async (code) => {
           const res = await handleUnlockWithCode(code);
           if (res.success && res.game) {
             setPlayingGame(res.game);
-            window.location.hash = `#g=${res.game.shortCode || res.game.id.replace('game-', '')}`;
+            navigateToPath(`/jeu/${encodeURIComponent(res.game.shortCode || res.game.id.replace('game-', ''))}`, { silent: true });
             return { success: true };
           }
           return {
@@ -6350,7 +6509,7 @@ export default function App() {
                         onToggleAccessType={handleToggleAccessType}
                         onPlay={(g) => {
                           setPlayingGame(g);
-                          window.location.hash = `#g=${g.shortCode || g.id.replace('game-', '')}`;
+                          navigateToPath(`/jeu/${encodeURIComponent(g.shortCode || g.id.replace('game-', ''))}`, { silent: true });
                           window.scrollTo({ top: 0, behavior: 'instant' as any });
                         }}
                         onViewStats={g => setSelectedGameForStats(g)}

@@ -510,7 +510,7 @@ Partagez un conseil pratique ici avec des étapes claires et simples.`);
         metaTitle: metaTitle.trim() || title.trim(),
         metaDescription: metaDescription.trim() || summary.trim(),
         focusKeyword: focusKeyword.trim(),
-        canonicalUrl: `https://blog.stickyandkawaii.eu/?article=${generatedSlug}`,
+        canonicalUrl: `https://stickyandkawaii.eu/blog/${generatedSlug}`,
       },
       pollId: selectedPollId || undefined,
     };

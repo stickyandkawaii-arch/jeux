@@ -43,6 +43,7 @@ import {
   DEFAULT_MAIL_CLUB_SETTINGS,
 } from '../../data/defaultMailClubSettings';
 import { OfficialShopHeader } from '../OfficialShopHeader';
+import { navigateToPath } from '../../utils/appRouter';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
 import {
@@ -434,7 +435,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               <span>Bureau de Poste</span>
             </button>
             <a
-              href="https://stickyandkawaii.eu/#jeux"
+              href="/jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -795,7 +796,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               </p>
             </div>
             <a
-              href="https://stickyandkawaii.eu/#jeux"
+              href="/jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();
@@ -824,13 +825,13 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             </div>
           </div>
           <a
-            href="https://stickyandkawaii.eu/#mon-compte"
+            href="/mon-compte"
             onClick={(e) => {
               e.preventDefault();
               if (onSwitchToAccount) {
                 onSwitchToAccount();
               } else {
-                window.location.hash = '#mon-compte';
+                navigateToPath('/mon-compte');
               }
             }}
             className={`shrink-0 w-full sm:w-auto px-5 py-2.5 sm:py-3 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap antialiased shadow-2xs ${
@@ -1902,7 +1903,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                   } else if (typeof (window as any).__onOpenShop === 'function') {
                     (window as any).__onOpenShop('bv');
                   } else {
-                    window.location.hash = '#bv';
+                    navigateToPath('/bv');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}
@@ -1941,7 +1942,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             </button>
 
             <a
-              href="https://stickyandkawaii.eu/#jeux"
+              href="/jeux"
               onClick={(e) => {
                 e.preventDefault();
                 onSwitchToGames();

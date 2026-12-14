@@ -335,7 +335,7 @@ function buildWorkerBrandedEmailHtml({ subject, bodyText, siteTheme }) {
         <td style="padding:24px 28px 18px 28px;background-color:${tokens.cardBg};">
           ${renderedBlocksHtml}
           <div style="text-align:center;margin:26px 0 18px 0;">
-            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};box-shadow:0 4px 12px rgba(0,0,0,0.14);">
+            <a href="https://stickyandkawaii.eu/boutique" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:${tokens.accentColor};color:#FFFFFF;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:999px;border:2px solid ${tokens.accentBorderColor};box-shadow:0 4px 12px rgba(0,0,0,0.14);">
               🌸 Visiter la boutique Sticky &amp; Kawaii
             </a>
           </div>
@@ -355,13 +355,13 @@ function buildWorkerBrandedEmailHtml({ subject, bodyText, siteTheme }) {
             STICKY &amp; KAWAII · BOUTIQUE &amp; CLUB CRÉATIF
           </p>
           <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;">
-            <a href="https://stickyandkawaii.eu/#boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
+            <a href="https://stickyandkawaii.eu/boutique" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Boutique</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
+            <a href="https://stickyandkawaii.eu/suivi-commande" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Suivi de commande</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#contact-sav" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
+            <a href="https://stickyandkawaii.eu/contact" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">Contact &amp; SAV</a>
             &nbsp;·&nbsp;
-            <a href="https://stickyandkawaii.eu/#cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
+            <a href="https://stickyandkawaii.eu/cgv" target="_blank" rel="noopener noreferrer" style="color:#FFFDF9;text-decoration:underline;">CGV &amp; Mentions légales</a>
           </p>
           <p style="margin:0;font-size:11px;color:${tokens.footerMutedText};">
             © ${new Date().getFullYear()} Sticky &amp; Kawaii · <a href="https://stickyandkawaii.eu" target="_blank" rel="noopener noreferrer" style="color:${tokens.footerAccentText};text-decoration:none;">stickyandkawaii.eu</a>
@@ -1928,6 +1928,30 @@ export default {
       return upstreamRes;
     }
 
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    if (
+      assetResponse.ok &&
+      url.pathname.startsWith('/assets/') &&
+      /-[a-zA-Z0-9_-]{6,}\.[a-z0-9]+$/i.test(url.pathname)
+    ) {
+      const cachedHeaders = new Headers(assetResponse.headers);
+      cachedHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers: cachedHeaders,
+      });
+    }
+    // Explicit SPA fallback for clean SEO URLs (e.g. /boutique, /produit/..., /blog/..., /contact)
+    if (
+      assetResponse.status === 404 &&
+      request.method === 'GET' &&
+      !url.pathname.startsWith('/api/') &&
+      !/\.[a-z0-9]{1,8}$/i.test(url.pathname)
+    ) {
+      const indexUrl = new URL('/index.html', url.origin);
+      return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+    }
+    return assetResponse;
   },
 };
