@@ -351,6 +351,18 @@ export function getEffectiveProductStock(
   return Math.max(0, Math.round(product.stock || 0));
 }
 
+export function isShopProductVisible(
+  product: ShopProduct,
+  nowMs: number = Date.now()
+): boolean {
+  if (product.status === 'active') return true;
+  if (product.status === 'scheduled') {
+    const sched = product.scheduledPublishAt || 0;
+    return sched > 0 && nowMs >= sched;
+  }
+  return false;
+}
+
 export function selectOptimalShippingBrackets(
   candidates: ShopShippingRule[]
 ): ShopShippingRule[] {

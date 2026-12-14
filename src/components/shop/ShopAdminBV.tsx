@@ -76,6 +76,7 @@ import {
   SHOP_CATEGORY_LABELS,
   formatPriceCents,
   getEffectiveProductStock,
+  isShopProductVisible,
   mergeWithLaPosteProShippingRules,
 } from '../../data/defaultShopSettings';
 import { buildThemedShopEmailHtml, getMissingLegalFields } from '../../data/defaultLegalContent';
@@ -116,6 +117,7 @@ import { ShopBVAnalyticsTab } from './bv/ShopBVAnalyticsTab';
 import { ShopBVAbandonedCartsTab } from './bv/ShopBVAbandonedCartsTab';
 import { ShopBVLoyaltyTab } from './bv/ShopBVLoyaltyTab';
 import { ShopBVReviewsTab } from './bv/ShopBVReviewsTab';
+import { BulkDeleteVariantTarget, ShopBVStocksTab } from './bv/ShopBVStocksTab';
 import { loadAndPurgeMailClubExclusivesAdmin } from '../../utils/mailClubExclusivesService';
 import {
   Ga4TodayVisitorsResult,
@@ -496,16 +498,24 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       tooltip: 'Statistiques & Google Analytics · Cliquer pour ouvrir',
     };
   }, [ga4TodayReport, todayAnalyticsDoc, settings.googleAnalytics?.measurementId, settings.googleAnalytics?.propertyId]);
-  const lowStockCount = useMemo(
-    () =>
-      products.filter((p) => {
-        if (p.status !== 'active') return false;
-        const st = getEffectiveProductStock(p);
-        const th = p.lowStockThreshold ?? settings.lowStockDefaultThreshold ?? 3;
-        return st <= th;
-      }).length,
-    [products, settings.lowStockDefaultThreshold]
-  );
+  const lowStockCount = useMemo(() => {
+    let count = 0;
+    const nowMs = Date.now();
+    for (const p of products) {
+      if (!isShopProductVisible(p, nowMs)) continue;
+      const th = p.lowStockThreshold ?? settings.lowStockDefaultThreshold ?? 3;
+      if (Array.isArray(p.variants) && p.variants.length > 0) {
+        for (const v of p.variants) {
+          if (Math.max(0, Math.round(v.stock || 0)) <= th) {
+            count += 1;
+          }
+        }
+      } else if (Math.max(0, Math.round(p.stock || 0)) <= th) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [products, settings.lowStockDefaultThreshold]);
 
   const waitingPhotoProductsCount = useMemo(
     () => products.filter((p) => Boolean(p.seo?.needsNewPhoto)).length,
@@ -1421,6 +1431,68 @@ L'Atelier Sticky & Kawaii`;
       });
     }
     showToast(`Stock mis à jour pour "${product.name}".`);
+  };
+
+  const handleDeleteProductVariant = async (product: ShopProduct, variantId: string) => {
+    if (!Array.isArray(product.variants)) return;
+    const removed = product.variants.find((v) => v.id === variantId);
+    const nextVariants = product.variants.filter((v) => v.id !== variantId);
+    const sumStock = nextVariants.reduce((sum, v) => sum + Math.max(0, Math.round(v.stock || 0)), 0);
+    await onSaveProduct({
+      ...product,
+      variants: nextVariants,
+      stock: sumStock,
+      updatedAt: Date.now(),
+    });
+    showToast(
+      `Format « ${removed?.label || 'option'} » supprimé pour "${product.name}".`
+    );
+  };
+
+  const handleBulkDeleteProductVariants = async (targets: BulkDeleteVariantTarget[]) => {
+    if (targets.length === 0) return;
+    const byProduct = new Map<string, { product: ShopProduct; variantIds: Set<string> }>();
+    for (const t of targets) {
+      const latestProduct = products.find((p) => p.id === t.product.id) || t.product;
+      const existing = byProduct.get(latestProduct.id);
+      if (existing) {
+        existing.variantIds.add(t.variantId);
+      } else {
+        byProduct.set(latestProduct.id, {
+          product: latestProduct,
+          variantIds: new Set([t.variantId]),
+        });
+      }
+    }
+
+    let deletedVariantsCount = 0;
+    let updatedProductsCount = 0;
+    const now = Date.now();
+
+    for (const { product, variantIds } of byProduct.values()) {
+      if (!Array.isArray(product.variants)) continue;
+      const nextVariants = product.variants.filter((v) => !variantIds.has(v.id));
+      const removedHere = product.variants.length - nextVariants.length;
+      if (removedHere <= 0) continue;
+      const sumStock = nextVariants.reduce(
+        (sum, v) => sum + Math.max(0, Math.round(v.stock || 0)),
+        0
+      );
+      await onSaveProduct({
+        ...product,
+        variants: nextVariants,
+        stock: sumStock,
+        updatedAt: now,
+      });
+      deletedVariantsCount += removedHere;
+      updatedProductsCount += 1;
+    }
+
+    if (deletedVariantsCount > 0) {
+      showToast(
+        `${deletedVariantsCount} format${deletedVariantsCount > 1 ? 's' : ''} supprimé${deletedVariantsCount > 1 ? 's' : ''} sur ${updatedProductsCount} produit${updatedProductsCount > 1 ? 's' : ''}.`
+      );
+    }
   };
 
   // =========================================================================
@@ -4033,149 +4105,14 @@ L'Atelier Sticky & Kawaii`;
       {/* TAB 3: FAST STOCK MATRIX                                            */}
       {/* =================================================================== */}
       {activeTab === 'stock' && (
-        <div className="bg-white border border-[#E5DDD0] rounded-[24px] p-5 sm:p-6 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-editorial text-xl font-bold text-[#6E3B63]">
-                Ajustement rapide des stocks
-              </h2>
-              <p className="text-xs text-[#5C534A]">
-                Modifiez vos quantités en un clic. Les paiements SumUp décrémentent automatiquement ces stocks.
-              </p>
-            </div>
-          </div>
-
-          {products.length === 0 ? (
-            <p className="text-sm text-[#5C534A] py-8 text-center">
-              Aucun produit dans votre catalogue pour le moment.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-[#E5DDD0] text-[#5C534A] text-xs">
-                    <th className="py-2.5 pr-4 font-semibold">Produit / Variante</th>
-                    <th className="py-2.5 px-3 font-semibold">Collection</th>
-                    <th className="py-2.5 px-3 font-semibold">Prix</th>
-                    <th className="py-2.5 px-3 font-semibold">État</th>
-                    <th className="py-2.5 pl-3 font-semibold text-right">Stock disponible</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5DDD0]">
-                  {products.map((prod) => {
-                    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
-                    if (hasVariants) {
-                      return prod.variants!.map((v) => {
-                        const isOut = v.stock <= 0;
-                        const isLow = !isOut && v.stock <= (prod.lowStockThreshold ?? 3);
-                        return (
-                          <tr key={`${prod.id}-${v.id}`}>
-                            <td className="py-3 pr-4">
-                              <span className="font-semibold text-[#1E1B18]">{prod.name}</span>
-                              <span className="block text-xs text-[#5C534A]">Option : {v.label}</span>
-                            </td>
-                            <td className="py-3 px-3 text-xs text-[#5C534A]">
-                              {SHOP_CATEGORY_LABELS[prod.category].shortLabel}
-                            </td>
-                            <td className="py-3 px-3 tabular-nums font-semibold">
-                              {formatPriceCents(v.priceCents || prod.priceCents, currency)}
-                            </td>
-                            <td className="py-3 px-3 text-xs font-bold">
-                              {isOut ? (
-                                <span className="text-[#C83E4D]">Épuisé</span>
-                              ) : isLow ? (
-                                <span className="text-amber-800">Stock faible</span>
-                              ) : (
-                                <span className="text-[#21463A]">Disponible</span>
-                              )}
-                            </td>
-                            <td className="py-3 pl-3">
-                              <div className="flex items-center justify-end gap-1.5 tabular-nums">
-                                <button
-                                  type="button"
-                                  onClick={() => handleQuickStockAdjust(prod, v.stock - 1, v.id)}
-                                  className="w-7 h-7 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white font-bold cursor-pointer"
-                                >
-                                  −
-                                </button>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={v.stock}
-                                  onChange={(e) => handleQuickStockAdjust(prod, Number(e.target.value || 0), v.id)}
-                                  className="w-16 px-2 py-1 text-center bg-white border border-[#D6CEC2] rounded-lg font-bold"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleQuickStockAdjust(prod, v.stock + 1, v.id)}
-                                  className="w-7 h-7 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white font-bold cursor-pointer"
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      });
-                    }
-                    const isOut = prod.stock <= 0;
-                    const isLow = !isOut && prod.stock <= (prod.lowStockThreshold ?? 3);
-                    return (
-                      <tr key={prod.id}>
-                        <td className="py-3 pr-4">
-                          <span className="font-semibold text-[#1E1B18]">{prod.name}</span>
-                          {prod.sku && (
-                            <span className="block text-[11px] font-postal-mono text-[#5C534A]">{prod.sku}</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-xs text-[#5C534A]">
-                          {SHOP_CATEGORY_LABELS[prod.category].shortLabel}
-                        </td>
-                        <td className="py-3 px-3 tabular-nums font-semibold">
-                          {formatPriceCents(prod.priceCents, currency)}
-                        </td>
-                        <td className="py-3 px-3 text-xs font-bold">
-                          {isOut ? (
-                            <span className="text-[#C83E4D]">Épuisé</span>
-                          ) : isLow ? (
-                            <span className="text-amber-800">Stock faible</span>
-                          ) : (
-                            <span className="text-[#21463A]">Disponible</span>
-                          )}
-                        </td>
-                        <td className="py-3 pl-3">
-                          <div className="flex items-center justify-end gap-1.5 tabular-nums">
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStockAdjust(prod, prod.stock - 1)}
-                              className="w-7 h-7 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white font-bold cursor-pointer"
-                            >
-                              −
-                            </button>
-                            <input
-                              type="number"
-                              min={0}
-                              value={prod.stock}
-                              onChange={(e) => handleQuickStockAdjust(prod, Number(e.target.value || 0))}
-                              className="w-16 px-2 py-1 text-center bg-white border border-[#D6CEC2] rounded-lg font-bold"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStockAdjust(prod, prod.stock + 1)}
-                              className="w-7 h-7 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white font-bold cursor-pointer"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <ShopBVStocksTab
+          products={products}
+          currency={currency}
+          defaultLowStockThreshold={settings.lowStockDefaultThreshold ?? 3}
+          onAdjustStock={handleQuickStockAdjust}
+          onDeleteVariant={handleDeleteProductVariant}
+          onBulkDeleteVariants={handleBulkDeleteProductVariants}
+        />
       )}
 
       {/* =================================================================== */}
