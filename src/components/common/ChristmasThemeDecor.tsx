@@ -62,63 +62,232 @@ export const FestivePineGarland: React.FC<{ className?: string }> = ({ className
   }
 
   if (siteTheme === 'hiver') {
+    const leafAnchors = [
+      { px: 20, py: 13, ang: 15 },
+      { px: 44, py: 18, ang: 12 },
+      { px: 68, py: 22, ang: 8 },
+      { px: 94, py: 25, ang: 4 },
+      { px: 120, py: 26, ang: 0 },
+      { px: 146, py: 25, ang: -4 },
+      { px: 172, py: 22, ang: -8 },
+      { px: 196, py: 18, ang: -12 },
+      { px: 220, py: 13, ang: -15 },
+    ];
+
     return (
       <svg
-        viewBox={`0 0 ${totalW} 68`}
+        viewBox={`0 0 ${totalW} 64`}
         preserveAspectRatio="xMidYMin slice"
-        className={`w-full h-11 sm:h-14 block pointer-events-none select-none ${className}`}
+        className={`w-full h-10 sm:h-[52px] block pointer-events-none select-none ${className}`}
         aria-hidden="true"
       >
+        <defs>
+          <radialGradient id={`hiver-glow-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+            <stop offset="45%" stopColor="#B8DDF5" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#B8DDF5" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`hiver-crystal-${uid}`} x1="25%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="45%" stopColor="#CBE6F7" />
+            <stop offset="100%" stopColor="#5C97BF" />
+          </linearGradient>
+          <linearGradient id={`hiver-leaf-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#8CC0DF" />
+            <stop offset="100%" stopColor="#3B6F94" />
+          </linearGradient>
+        </defs>
+
         {swagIndices.map((idx) => {
           const x = idx * swagW;
+          const isEven = idx % 2 === 0;
+
           return (
             <g key={`hiver-${idx}`} transform={`translate(${x}, 0)`}>
-              {/* Frosted silver-blue evergreen swag */}
+              {/* Airy silver-ice secondary pearl filament */}
               <path
-                d="M 0 9 Q 120 46 240 9"
+                d="M 0 10 Q 120 43 240 10"
                 fill="none"
-                stroke="#3A6E94"
-                strokeWidth="7.5"
+                stroke="#BBD9EC"
+                strokeWidth="1.15"
+                strokeDasharray="2 5"
+                strokeLinecap="round"
+                opacity="0.9"
+              />
+
+              {/* Graceful main frosted stem */}
+              <path
+                d="M 0 8 Q 120 38 240 8"
+                fill="none"
+                stroke="#3A6C8E"
+                strokeWidth="2.4"
                 strokeLinecap="round"
               />
               <path
-                d="M 0 9 Q 120 46 240 9"
+                d="M 2 7.5 Q 120 37 238 7.5"
                 fill="none"
-                stroke="#A8CFE8"
-                strokeWidth="4"
-                strokeDasharray="3 6"
+                stroke="#E5F3FC"
+                strokeWidth="0.9"
                 strokeLinecap="round"
+                opacity="0.85"
               />
-              <path
-                d="M 0 11 Q 120 50 240 11"
-                fill="none"
-                stroke="#E4F2FB"
-                strokeWidth="1.4"
-              />
-              {/* Crisp ice lights */}
+
+              {/* Delicate frosted winter eucalyptus & pine sprig leaves */}
+              {leafAnchors.map((pt, li) => {
+                const isAlt = li % 2 === 0;
+                return (
+                  <g
+                    key={li}
+                    transform={`translate(${pt.px}, ${pt.py}) rotate(${pt.ang})`}
+                  >
+                    {/* Upper petite frosted leaf */}
+                    <path
+                      d="M -2 -1 C -1 -7, 4 -9, 7 -5 C 4 -2, 1 -1, -2 -1 Z"
+                      fill={isAlt ? `url(#hiver-leaf-${uid})` : '#9AC8E4'}
+                      stroke="#2F5E7E"
+                      strokeWidth="0.55"
+                      opacity="0.92"
+                    />
+                    {/* Lower petite frosted leaf */}
+                    <path
+                      d="M 2 1 C 1 7, -4 9, -7 5 C -4 2, -1 1, 2 1 Z"
+                      fill={isAlt ? '#B8D9EE' : `url(#hiver-leaf-${uid})`}
+                      stroke="#3B6F94"
+                      strokeWidth="0.55"
+                      opacity="0.88"
+                    />
+                    {/* Subtle frost berry / ice pearl accent every other pair */}
+                    {li % 3 === 1 && (
+                      <circle
+                        cx="0"
+                        cy="-1.5"
+                        r="1.7"
+                        fill="#FFFFFF"
+                        stroke="#6BA3C8"
+                        strokeWidth="0.65"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Soft twinkling ice-pearl fairy lights */}
               {[
-                { cx: 56, cy: 25 },
-                { cx: 120, cy: 34 },
-                { cx: 184, cy: 25 },
+                { cx: 52, cy: 21 },
+                { cx: 188, cy: 21 },
               ].map((pt, i) => (
                 <g
                   key={i}
                   className="animate-festive-twinkle"
                   style={{ animationDelay: `${((idx + i) % 4) * 0.55}s` }}
                 >
-                  <circle cx={pt.cx} cy={pt.cy} r="6" fill="#D5ECFA" opacity="0.65" />
-                  <circle cx={pt.cx} cy={pt.cy} r="2.8" fill="#FFFFFF" stroke="#5390B8" strokeWidth="0.9" />
+                  <circle cx={pt.cx} cy={pt.cy} r="6.5" fill={`url(#hiver-glow-${uid})`} />
+                  <circle
+                    cx={pt.cx}
+                    cy={pt.cy}
+                    r="2.2"
+                    fill="#FFFFFF"
+                    stroke="#5B95BC"
+                    strokeWidth="0.8"
+                  />
                 </g>
               ))}
-              {/* Hanging snowflake crystal at crest */}
-              <line x1="240" y1="12" x2="240" y2="33" stroke="#6AA5CD" strokeWidth="1.4" />
-              <g stroke="#2B5B7A" strokeWidth="1.6" strokeLinecap="round">
-                <line x1="240" y1="31" x2="240" y2="49" />
-                <line x1="231" y1="40" x2="249" y2="40" />
-                <line x1="234" y1="34" x2="246" y2="46" />
-                <line x1="246" y1="34" x2="234" y2="46" />
+
+              {/* Center swag delicate pendant: alternates faceted ice-drop & 4-point frost star */}
+              <line
+                x1="120"
+                y1="27"
+                x2="120"
+                y2="37"
+                stroke="#7EB2D4"
+                strokeWidth="1"
+                opacity="0.9"
+              />
+              {isEven ? (
+                <g transform="translate(120, 44)">
+                  <circle cx="0" cy="-7" r="1.3" fill="#FFFFFF" stroke="#538CB3" strokeWidth="0.7" />
+                  <path
+                    d="M 0 -5.5 C 3.8 -1.2, 4.5 2.5, 0 6.5 C -4.5 2.5, -3.8 -1.2, 0 -5.5 Z"
+                    fill={`url(#hiver-crystal-${uid})`}
+                    stroke="#386B8E"
+                    strokeWidth="0.85"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M -1.2 -1.2 L -0.4 2.4" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" opacity="0.9" />
+                </g>
+              ) : (
+                <g
+                  transform="translate(120, 43)"
+                  className="animate-festive-twinkle"
+                  style={{ animationDelay: `${(idx % 3) * 0.6}s` }}
+                >
+                  <circle cx="0" cy="0" r="8" fill={`url(#hiver-glow-${uid})`} />
+                  <path
+                    d="M 0 -6.5 L 1.7 -1.7 L 6.5 0 L 1.7 1.7 L 0 6.5 L -1.7 1.7 L -6.5 0 L -1.7 -1.7 Z"
+                    fill="#FFFFFF"
+                    stroke="#3C7196"
+                    strokeWidth="0.9"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="0" cy="0" r="1.4" fill="#6AA5CC" />
+                </g>
+              )}
+
+              {/* Crest knot: tiny frosted bow + intricate 6-point crystalline snowflake */}
+              <g transform="translate(240, 8)">
+                {/* Petite glacier-blue ribbon bow */}
+                <path
+                  d="M 0 0 C -5 -4, -9 -2, -7 2 C -5 4, -2 2, 0 0 Z"
+                  fill="#6BA3C8"
+                  stroke="#2F5E7E"
+                  strokeWidth="0.7"
+                />
+                <path
+                  d="M 0 0 C 5 -4, 9 -2, 7 2 C 5 4, 2 2, 0 0 Z"
+                  fill="#6BA3C8"
+                  stroke="#2F5E7E"
+                  strokeWidth="0.7"
+                />
+                <circle cx="0" cy="0" r="1.9" fill="#EBF6FC" stroke="#2F5E7E" strokeWidth="0.7" />
+
+                {/* Fine silver thread */}
+                <line x1="0" y1="2" x2="0" y2="23" stroke="#7EB2D4" strokeWidth="1" />
+                <circle cx="0" cy="14" r="1.2" fill="#FFFFFF" stroke="#6BA3C8" strokeWidth="0.6" />
+
+                {/* Intricate 6-point snowflake crystal (lightweight, delicate) */}
+                <g transform="translate(0, 32)">
+                  <circle cx="0" cy="0" r="11" fill={`url(#hiver-glow-${uid})`} opacity="0.6" />
+                  {[0, 60, 120, 180, 240, 300].map((deg) => (
+                    <g key={deg} transform={`rotate(${deg})`}>
+                      <line
+                        x1="0"
+                        y1="-2.2"
+                        x2="0"
+                        y2="-9.2"
+                        stroke="#2E5F80"
+                        strokeWidth="1.1"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M -2.4 -6.8 L 0 -4.8 L 2.4 -6.8"
+                        fill="none"
+                        stroke="#4C86AD"
+                        strokeWidth="0.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="0" cy="-9.5" r="0.9" fill="#FFFFFF" stroke="#3A6E94" strokeWidth="0.55" />
+                    </g>
+                  ))}
+                  {/* Hexagonal frost crystal center */}
+                  <polygon
+                    points="0,-2.6 2.25,-1.3 2.25,1.3 0,2.6 -2.25,1.3 -2.25,-1.3"
+                    fill="#FFFFFF"
+                    stroke="#2E5F80"
+                    strokeWidth="0.85"
+                  />
+                </g>
               </g>
-              <circle cx="240" cy="40" r="2.8" fill="#FFFFFF" stroke="#2B5B7A" strokeWidth="1.2" />
             </g>
           );
         })}
