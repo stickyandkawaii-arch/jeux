@@ -59,6 +59,7 @@ import {
   formatPriceCents,
   getEffectiveProductStock,
   getEligibleShippingRules,
+  isPickupShippingRule,
 } from '../../data/defaultShopSettings';
 import {
   evaluatePromoCodeAdvanced,
@@ -3014,6 +3015,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                         subtotalAfterDiscount,
                         settings.freeShippingGlobalThresholdCents
                       );
+                      const isPickup = isPickupShippingRule(rule);
                       const isChecked = selectedShippingRule?.id === rule.id;
                       return (
                         <label
@@ -3051,12 +3053,21 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                               )}
                             </div>
                           </div>
-                          <span className="font-editorial font-bold text-sm text-[#1E1B18] tabular-nums shrink-0">
-                            {priceForRule === 0 ? 'Offert' : formatPriceCents(priceForRule, currency)}
+                          <span className="font-editorial font-bold text-sm text-[#21463A] tabular-nums shrink-0">
+                            {isPickup
+                              ? 'Gratuit'
+                              : priceForRule === 0
+                              ? 'Offert'
+                              : formatPriceCents(priceForRule, currency)}
                           </span>
                         </label>
                       );
                     })}
+                    {isPickupShippingRule(selectedShippingRule) && (
+                      <div className="p-3.5 rounded-2xl bg-[#EEF6F3] border border-[#CBE0D8] text-xs text-[#21463A] leading-relaxed">
+                        <strong>Remise en main propre sur Calais (62) :</strong> aucun frais de port appliqué. Après validation de ta commande, je te recontacte par e-mail ou téléphone pour convenir ensemble du lieu et du créneau de rendez-vous sur Calais.
+                      </div>
+                    )}
                   </div>
                 )}
                 </div>
@@ -4123,7 +4134,11 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <div className="flex justify-between text-[#5C534A]">
               <span>Frais de port ({selectedShippingRule ? selectedShippingRule.name : 'France'})</span>
               <span className="font-semibold text-[#1E1B18] tabular-nums">
-                {shippingCents === 0 ? 'Offert' : formatPriceCents(shippingCents, currency)}
+                {shippingCents === 0
+                  ? isPickupShippingRule(selectedShippingRule)
+                    ? 'Gratuit'
+                    : 'Offert'
+                  : formatPriceCents(shippingCents, currency)}
               </span>
             </div>
 

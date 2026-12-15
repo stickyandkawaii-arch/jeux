@@ -8,6 +8,7 @@ import {
   DEFAULT_SHIPPING_RULES,
   formatPriceCents,
   getZoneFromCountryCode,
+  isPickupShippingRule,
   selectOptimalShippingBrackets,
 } from '../data/defaultShopSettings';
 import { parseFormulaPriceCents } from './shopDataService';
@@ -292,7 +293,7 @@ export function getMailClubShippingRulesForCountry(
   const sourceRules = Array.isArray(rules) && rules.length > 0 ? rules : DEFAULT_SHIPPING_RULES;
   const zone = getZoneFromCountryCode(countryCode);
   const zoneActive = sourceRules
-    .filter((r) => r && r.active && r.zone === zone && !/colissimo/i.test(r.name || ''))
+    .filter((r) => r && r.active && r.zone === zone && !/colissimo/i.test(r.name || '') && !isPickupShippingRule(r))
     .sort((a, b) => (a.priceCents || 0) - (b.priceCents || 0));
 
   if (weightGrams > 0 && zoneActive.length > 0) {
@@ -304,7 +305,7 @@ export function getMailClubShippingRulesForCountry(
 
   if (zoneActive.length > 0) return selectOptimalShippingBrackets(zoneActive);
   return selectOptimalShippingBrackets(
-    sourceRules.filter((r) => r && r.active && !/colissimo/i.test(r.name || ''))
+    sourceRules.filter((r) => r && r.active && !/colissimo/i.test(r.name || '') && !isPickupShippingRule(r))
   );
 }
 

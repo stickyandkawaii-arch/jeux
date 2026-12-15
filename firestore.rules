@@ -444,14 +444,13 @@ service cloud.firestore {
     }
 
     match /home_settings/{settingId} {
-      allow read: if true;
+      allow read: if settingId == 'default' || isAdmin();
       allow create, update: if isAdmin() &&
-        true &&
         settingId is string &&
         settingId.size() <= 64 &&
         settingId.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidHomeSettings(request.resource.data);
-      allow delete: if isAdmin() && true;
+      allow delete: if isAdmin();
     }
 
     // Contactez-moi inquiries (public create, admin-only read/update/delete for PII protection)

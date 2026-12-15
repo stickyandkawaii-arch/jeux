@@ -26,6 +26,7 @@ import {
   formatPriceCents,
   getEffectiveProductStock,
   getEligibleShippingRules,
+  isPickupShippingRule,
 } from '../../data/defaultShopSettings';
 import {
   getOptimizedProductImageUrl,
@@ -238,8 +239,9 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
       totalWeightGrams
     );
     const rule =
+      eligible.find((r) => !isPickupShippingRule(r)) ||
       eligible[0] ||
-      (settings.shippingRules || []).find((r) => r.active && r.zone === 'FR') ||
+      (settings.shippingRules || []).find((r) => r.active && r.zone === 'FR' && !isPickupShippingRule(r)) ||
       (settings.shippingRules || [])[0];
     return computeRuleShippingCents(
       rule,

@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import App from './App.tsx';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { consumeEarlyBootData } from './utils/fastBootstrapAndPreload';
+import { isDynamicImportError, trySingleChunkRecoveryReload } from './utils/lazyWithRetry';
 import './index.css';
 
 interface ErrorBoundaryProps {
@@ -40,11 +41,15 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[AppErrorBoundary]', error, info.componentStack);
+    if (isDynamicImportError(error)) {
+      trySingleChunkRecoveryReload();
+    }
   }
 
   handleReload = () => {
     try {
       sessionStorage.removeItem('sk_preload_retry');
+      sessionStorage.removeItem('sk_chunk_reload_ts');
     } catch {}
     window.location.reload();
   };

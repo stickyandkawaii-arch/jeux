@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { SiteThemeMode } from '../types';
+import { CustomSiteAmbiance, ShopStoreSettings, SiteThemeMode } from '../types';
 
 export const SITE_THEME_STORAGE_KEY = 'sk_site_theme';
+export const CUSTOM_AMBIANCE_STORAGE_KEY = 'sk_site_custom_ambiance';
 
 export interface SiteThemeMeta {
   id: SiteThemeMode;
@@ -10,6 +11,18 @@ export interface SiteThemeMeta {
   description: string;
   previewSwatches: [string, string, string];
   iconEmoji: string;
+}
+
+export interface ResolvedSiteAmbiance {
+  id: string;
+  isCustom: boolean;
+  label: string;
+  shortLabel: string;
+  description: string;
+  iconEmoji: string;
+  baseTheme: SiteThemeMode;
+  previewSwatches: [string, string, string];
+  custom?: CustomSiteAmbiance;
 }
 
 export const SITE_THEMES_META: Record<SiteThemeMode, SiteThemeMeta> = {
@@ -42,6 +55,101 @@ export const SITE_THEMES_META: Record<SiteThemeMode, SiteThemeMeta> = {
   },
 };
 
+export interface AmbiancePalettePreset {
+  id: string;
+  name: string;
+  iconEmoji: string;
+  baseTheme: SiteThemeMode;
+  description: string;
+  primaryColor: string;
+  accentColor: string;
+  pageBgColor: string;
+  softSurfaceColor: string;
+  borderColor: string;
+  highlightColor: string;
+}
+
+export const AMBIANCE_PALETTE_PRESETS: AmbiancePalettePreset[] = [
+  {
+    id: 'printemps_sauge',
+    name: 'Printemps Sauge & Pivoine',
+    iconEmoji: '🌷',
+    baseTheme: 'classique',
+    description: 'Vert sauge apaisant, rose pivoine et fond crème printanier.',
+    primaryColor: '#3B6B59',
+    accentColor: '#C75D7A',
+    pageBgColor: '#FBF7F4',
+    softSurfaceColor: '#EFF6F2',
+    borderColor: '#CFE1D7',
+    highlightColor: '#F5D59B',
+  },
+  {
+    id: 'automne_terracotta',
+    name: 'Automne Terracotta & Miel',
+    iconEmoji: '🍂',
+    baseTheme: 'classique',
+    description: 'Brun châtaigne chaleureux, terracotta doux et papier lin.',
+    primaryColor: '#6C3D28',
+    accentColor: '#C4643E',
+    pageBgColor: '#FBF5EE',
+    softSurfaceColor: '#F6ECE2',
+    borderColor: '#E3CEBC',
+    highlightColor: '#F2C97D',
+  },
+  {
+    id: 'ete_corail',
+    name: 'Été Corail & Lagune',
+    iconEmoji: '☀️',
+    baseTheme: 'classique',
+    description: 'Bleu lagune lumineux, corail vitaminé et sable clair.',
+    primaryColor: '#256372',
+    accentColor: '#D9604B',
+    pageBgColor: '#FCF8F2',
+    softSurfaceColor: '#EEF7F8',
+    borderColor: '#C8E1E5',
+    highlightColor: '#F9D976',
+  },
+  {
+    id: 'valentin_framboise',
+    name: 'Douceur Framboise & Rose',
+    iconEmoji: '💌',
+    baseTheme: 'classique',
+    description: 'Bordeaux framboise, rose tendre et papier poudré.',
+    primaryColor: '#7A2E4B',
+    accentColor: '#C94B72',
+    pageBgColor: '#FDF6F8',
+    softSurfaceColor: '#F9EAF0',
+    borderColor: '#E8CAD6',
+    highlightColor: '#F6D39C',
+  },
+  {
+    id: 'lavande_atelier',
+    name: 'Lavande & Lin Doux',
+    iconEmoji: '🪻',
+    baseTheme: 'classique',
+    description: 'Prune lavande veloutée, parme clair et toile de lin.',
+    primaryColor: '#4E4376',
+    accentColor: '#8B74B8',
+    pageBgColor: '#F7F5FC',
+    softSurfaceColor: '#EFEBF8',
+    borderColor: '#D5CCE8',
+    highlightColor: '#E8D6FA',
+  },
+  {
+    id: 'givre_sapin',
+    name: 'Forêt Givrée',
+    iconEmoji: '🌲',
+    baseTheme: 'hiver',
+    description: 'Vert pin profond et bleu glacier pour un hiver féerique sans Noël.',
+    primaryColor: '#234C4A',
+    accentColor: '#4B8296',
+    pageBgColor: '#EFF6F8',
+    softSurfaceColor: '#E6F2F4',
+    borderColor: '#C2D9DF',
+    highlightColor: '#CBE7ED',
+  },
+];
+
 export interface EmailThemeTokens {
   theme: SiteThemeMode;
   pageBg: string;
@@ -70,12 +178,163 @@ export interface EmailThemeTokens {
   footerMutedText: string;
 }
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (HEX_COLOR_RE.test(trimmed)) return trimmed.toUpperCase();
+  }
+  return fallback;
+}
+
 export function normalizeSiteThemeMode(value?: unknown): SiteThemeMode {
   if (value === 'hiver' || value === 'classique' || value === 'noel') {
     return value;
   }
   return 'noel';
 }
+
+export function isBuiltInThemeId(id?: string | null): id is SiteThemeMode {
+  return id === 'noel' || id === 'hiver' || id === 'classique';
+}
+
+export function sanitizeCustomAmbiance(raw: unknown): CustomSiteAmbiance | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+  const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+  if (!id || !name || isBuiltInThemeId(id)) return null;
+  return {
+    id,
+    name: name.slice(0, 60),
+    shortLabel:
+      typeof obj.shortLabel === 'string' && obj.shortLabel.trim()
+        ? obj.shortLabel.trim().slice(0, 32)
+        : name.slice(0, 28),
+    description:
+      typeof obj.description === 'string' ? obj.description.trim().slice(0, 180) : '',
+    iconEmoji:
+      typeof obj.iconEmoji === 'string' && obj.iconEmoji.trim()
+        ? obj.iconEmoji.trim().slice(0, 8)
+        : '✨',
+    baseTheme: normalizeSiteThemeMode(obj.baseTheme || 'classique'),
+    primaryColor: sanitizeHexColor(obj.primaryColor, '#5D3B82'),
+    accentColor: sanitizeHexColor(obj.accentColor, '#8A5EB0'),
+    pageBgColor: sanitizeHexColor(obj.pageBgColor, '#F6F2FB'),
+    softSurfaceColor: sanitizeHexColor(obj.softSurfaceColor, '#EFE7F8'),
+    borderColor: sanitizeHexColor(obj.borderColor, '#D8C8EC'),
+    highlightColor: sanitizeHexColor(obj.highlightColor, '#E7D4FA'),
+    createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : undefined,
+    updatedAt: typeof obj.updatedAt === 'number' ? obj.updatedAt : undefined,
+  };
+}
+
+export function getCustomAmbiancesFromSettings(
+  storeSettings?: ShopStoreSettings | null
+): CustomSiteAmbiance[] {
+  const rawList = storeSettings?.companySettings?.customAmbiances;
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  const result: CustomSiteAmbiance[] = [];
+  rawList.forEach((item) => {
+    const clean = sanitizeCustomAmbiance(item);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      result.push(clean);
+    }
+  });
+  return result;
+}
+
+export function getActiveCustomAmbianceFromSettings(
+  storeSettings?: ShopStoreSettings | null
+): CustomSiteAmbiance | null {
+  const activeId = storeSettings?.companySettings?.activeCustomAmbianceId?.trim();
+  if (!activeId) return null;
+  const list = getCustomAmbiancesFromSettings(storeSettings);
+  return list.find((a) => a.id === activeId) || null;
+}
+
+export function toResolvedAmbiance(custom: CustomSiteAmbiance): ResolvedSiteAmbiance {
+  return {
+    id: custom.id,
+    isCustom: true,
+    label: custom.name,
+    shortLabel: custom.shortLabel || custom.name,
+    description:
+      custom.description ||
+      `Ambiance personnalisée (décor ${SITE_THEMES_META[custom.baseTheme].shortLabel}).`,
+    iconEmoji: custom.iconEmoji || '✨',
+    baseTheme: custom.baseTheme,
+    previewSwatches: [custom.primaryColor, custom.accentColor, custom.pageBgColor],
+    custom,
+  };
+}
+
+export function getAllSiteAmbiances(
+  customAmbiances?: CustomSiteAmbiance[]
+): ResolvedSiteAmbiance[] {
+  const builtIns: ResolvedSiteAmbiance[] = (['noel', 'hiver', 'classique'] as SiteThemeMode[]).map(
+    (mode) => {
+      const meta = SITE_THEMES_META[mode];
+      return {
+        id: mode,
+        isCustom: false,
+        label: meta.label,
+        shortLabel: meta.shortLabel,
+        description: meta.description,
+        iconEmoji: meta.iconEmoji,
+        baseTheme: mode,
+        previewSwatches: meta.previewSwatches,
+      };
+    }
+  );
+  const customs = (customAmbiances || [])
+    .map((c) => sanitizeCustomAmbiance(c))
+    .filter((c): c is CustomSiteAmbiance => Boolean(c))
+    .map(toResolvedAmbiance);
+  return [...builtIns, ...customs];
+}
+
+export function resolveAmbianceById(
+  ambianceId: string | null | undefined,
+  customAmbiances: CustomSiteAmbiance[],
+  fallbackGlobalTheme: SiteThemeMode = 'noel',
+  fallbackGlobalCustom?: CustomSiteAmbiance | null
+): ResolvedSiteAmbiance {
+  const all = getAllSiteAmbiances(customAmbiances);
+  const trimmed = typeof ambianceId === 'string' ? ambianceId.trim() : '';
+  if (trimmed) {
+    const found = all.find((a) => a.id === trimmed);
+    if (found) return found;
+  }
+  if (fallbackGlobalCustom) {
+    return toResolvedAmbiance(fallbackGlobalCustom);
+  }
+  const normalizedFallback = normalizeSiteThemeMode(fallbackGlobalTheme);
+  return all.find((a) => a.id === normalizedFallback) || all[0];
+}
+
+export function getAmbianceCssVars(custom: CustomSiteAmbiance): Record<string, string> {
+  return {
+    '--sk-primary': custom.primaryColor,
+    '--sk-accent': custom.accentColor,
+    '--sk-bg': custom.pageBgColor,
+    '--sk-soft': custom.softSurfaceColor,
+    '--sk-border': custom.borderColor,
+    '--sk-highlight': custom.highlightColor,
+  };
+}
+
+const CUSTOM_CSS_VAR_KEYS = [
+  '--sk-primary',
+  '--sk-accent',
+  '--sk-bg',
+  '--sk-soft',
+  '--sk-border',
+  '--sk-highlight',
+] as const;
 
 export function getActiveSiteTheme(explicitTheme?: SiteThemeMode): SiteThemeMode {
   if (explicitTheme) return normalizeSiteThemeMode(explicitTheme);
@@ -98,6 +357,17 @@ export function getActiveSiteTheme(explicitTheme?: SiteThemeMode): SiteThemeMode
   return 'noel';
 }
 
+export function getStoredCustomAmbiance(): CustomSiteAmbiance | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_AMBIANCE_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeCustomAmbiance(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
 const themeListeners = new Set<(theme: SiteThemeMode) => void>();
 
 export function subscribeSiteTheme(listener: (theme: SiteThemeMode) => void): () => void {
@@ -107,18 +377,45 @@ export function subscribeSiteTheme(listener: (theme: SiteThemeMode) => void): ()
   };
 }
 
-export function applySiteThemeToDom(theme: SiteThemeMode) {
-  const normalized = normalizeSiteThemeMode(theme);
+export function applySiteAmbianceToDom(
+  theme: SiteThemeMode,
+  customAmbiance?: CustomSiteAmbiance | null
+) {
+  const cleanCustom = customAmbiance ? sanitizeCustomAmbiance(customAmbiance) : null;
+  const normalized = cleanCustom
+    ? normalizeSiteThemeMode(cleanCustom.baseTheme)
+    : normalizeSiteThemeMode(theme);
+
   if (typeof document !== 'undefined') {
-    document.documentElement.dataset.skTheme = normalized;
+    const root = document.documentElement;
+    root.dataset.skTheme = normalized;
+    if (cleanCustom) {
+      root.dataset.skCustomAmbiance = 'true';
+      const vars = getAmbianceCssVars(cleanCustom);
+      Object.entries(vars).forEach(([key, val]) => {
+        root.style.setProperty(key, val);
+      });
+    } else {
+      delete root.dataset.skCustomAmbiance;
+      CUSTOM_CSS_VAR_KEYS.forEach((key) => {
+        root.style.removeProperty(key);
+      });
+    }
   }
+
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(SITE_THEME_STORAGE_KEY, normalized);
+      if (cleanCustom) {
+        window.localStorage.setItem(CUSTOM_AMBIANCE_STORAGE_KEY, JSON.stringify(cleanCustom));
+      } else {
+        window.localStorage.removeItem(CUSTOM_AMBIANCE_STORAGE_KEY);
+      }
     } catch {
       // ignore storage errors
     }
   }
+
   const notify = () => {
     themeListeners.forEach((fn) => {
       try {
@@ -135,7 +432,55 @@ export function applySiteThemeToDom(theme: SiteThemeMode) {
   }
 }
 
-export function getEmailThemeTokens(theme?: SiteThemeMode): EmailThemeTokens {
+export function applySiteThemeToDom(theme: SiteThemeMode) {
+  applySiteAmbianceToDom(theme, null);
+}
+
+export function getEmailThemeTokens(
+  theme?: SiteThemeMode,
+  customAmbiance?: CustomSiteAmbiance | null
+): EmailThemeTokens {
+  const autoCustom =
+    customAmbiance === undefined && (!theme || normalizeSiteThemeMode(theme) === getActiveSiteTheme())
+      ? getStoredCustomAmbiance()
+      : customAmbiance;
+  const cleanCustom = autoCustom ? sanitizeCustomAmbiance(autoCustom) : null;
+  if (cleanCustom) {
+    const emoji = cleanCustom.iconEmoji || '✨';
+    return {
+      theme: cleanCustom.baseTheme,
+      pageBg: cleanCustom.pageBgColor,
+      cardBg: '#FFFDF9',
+      borderColor: cleanCustom.primaryColor,
+      accentColor: cleanCustom.accentColor,
+      accentBorderColor: cleanCustom.primaryColor,
+      primaryTextColor: cleanCustom.primaryColor,
+      bodyTextColor: '#2B2420',
+      mutedTextColor: '#665E58',
+      trimGoldColor: cleanCustom.highlightColor,
+      awningColors: [
+        cleanCustom.accentColor,
+        '#FFFDF9',
+        cleanCustom.primaryColor,
+        cleanCustom.softSurfaceColor,
+      ],
+      badgeBg: cleanCustom.softSurfaceColor,
+      badgeBorder: cleanCustom.borderColor,
+      badgeText: cleanCustom.accentColor,
+      bulletsBg: cleanCustom.pageBgColor,
+      bulletsBorder: cleanCustom.borderColor,
+      kvBg: cleanCustom.softSurfaceColor,
+      kvBorder: cleanCustom.borderColor,
+      dividerDashed: cleanCustom.borderColor,
+      signatureBg: cleanCustom.softSurfaceColor,
+      signatureBorder: cleanCustom.borderColor,
+      signatureLine: `${emoji} Préparé à la main avec amour dans mon atelier ${emoji}`,
+      footerBg: cleanCustom.primaryColor,
+      footerAccentText: cleanCustom.highlightColor,
+      footerMutedText: cleanCustom.softSurfaceColor,
+    };
+  }
+
   const active = normalizeSiteThemeMode(theme);
   if (active === 'classique') {
     return {
@@ -225,30 +570,47 @@ export function getEmailThemeTokens(theme?: SiteThemeMode): EmailThemeTokens {
 }
 
 const SiteThemeContext = createContext<SiteThemeMode>('noel');
+const ScopedSiteThemeContext = createContext<SiteThemeMode | null>(null);
 
 export const SiteThemeProvider: React.FC<{
   theme?: SiteThemeMode;
+  customAmbiance?: CustomSiteAmbiance | null;
   children: React.ReactNode;
-}> = ({ theme, children }) => {
-  const active = normalizeSiteThemeMode(theme);
+}> = ({ theme, customAmbiance, children }) => {
+  const active = customAmbiance
+    ? normalizeSiteThemeMode(customAmbiance.baseTheme)
+    : normalizeSiteThemeMode(theme);
 
   useEffect(() => {
-    applySiteThemeToDom(active);
-  }, [active]);
+    applySiteAmbianceToDom(active, customAmbiance);
+  }, [active, customAmbiance]);
 
   return <SiteThemeContext.Provider value={active}>{children}</SiteThemeContext.Provider>;
 };
 
+export const ScopedSiteThemeProvider: React.FC<{
+  theme: SiteThemeMode | null;
+  children: React.ReactNode;
+}> = ({ theme, children }) => {
+  return (
+    <ScopedSiteThemeContext.Provider value={theme}>
+      {children}
+    </ScopedSiteThemeContext.Provider>
+  );
+};
+
 export function useSiteTheme(): SiteThemeMode {
+  const scopedTheme = useContext(ScopedSiteThemeContext);
   const ctxTheme = useContext(SiteThemeContext);
   const [liveTheme, setLiveTheme] = useState<SiteThemeMode>(() =>
     getActiveSiteTheme(ctxTheme)
   );
 
   useEffect(() => {
+    if (scopedTheme) return;
     setLiveTheme(getActiveSiteTheme());
     return subscribeSiteTheme((next) => setLiveTheme(next));
-  }, [ctxTheme]);
+  }, [ctxTheme, scopedTheme]);
 
-  return liveTheme;
+  return scopedTheme || liveTheme;
 }

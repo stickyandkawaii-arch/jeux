@@ -3195,10 +3195,11 @@ export const BVNewsletterTab: React.FC<{
     try {
       const res = await fetch('/api/shop/brevo-status');
       const data = await res.json().catch(() => ({}));
+      const missingWorkerEndpoint = res.status === 404 || data?.staticHost === true;
       setBrevoStatus({
         loading: false,
-        configured: Boolean(data?.configured),
-        connected: Boolean(data?.connected),
+        configured: missingWorkerEndpoint ? false : Boolean(data?.configured),
+        connected: missingWorkerEndpoint ? false : Boolean(data?.connected),
         accountEmail: data?.accountEmail,
         companyName: data?.companyName,
         activeListId: data?.activeListId,
@@ -3206,7 +3207,9 @@ export const BVNewsletterTab: React.FC<{
         senders: Array.isArray(data?.senders) ? data.senders : [],
         defaultSenderEmail: data?.defaultSenderEmail,
         defaultSenderName: data?.defaultSenderName,
-        message: data?.message,
+        message: missingWorkerEndpoint
+          ? 'Route Brevo absente du Worker Cloudflare en ligne (redéploie le Worker).'
+          : data?.message,
       });
     } catch (err: any) {
       setBrevoStatus({
@@ -3393,7 +3396,9 @@ export const BVNewsletterTab: React.FC<{
             ? 'Vérification Brevo…'
             : brevoStatus.connected
             ? `Brevo connecté · ${brevoStatus.accountEmail || 'Compte actif'}`
-            : 'Brevo : clé BREVO_API_KEY requise côté serveur'}
+            : brevoStatus.configured
+            ? `Brevo refusé (${brevoStatus.message || 'clé invalide ou révoquée'})`
+            : brevoStatus.message || 'Brevo : clé BREVO_API_KEY requise côté serveur'}
         </span>
       </div>
 
@@ -3425,7 +3430,9 @@ export const BVNewsletterTab: React.FC<{
                       ? 'Vérification Brevo…'
                       : brevoStatus.connected
                       ? 'Compte Brevo connecté en direct'
-                      : 'Brevo en attente de clé API'}
+                      : brevoStatus.configured
+                      ? 'Clé Brevo détectée mais refusée par Brevo'
+                      : 'Brevo en attente de configuration'}
                   </span>
                   {brevoStatus.connected && brevoStatus.accountEmail && (
                     <>

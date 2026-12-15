@@ -398,7 +398,7 @@ export const CandyCaneRibbonTrim: React.FC<{ className?: string }> = ({ classNam
         className={`w-full h-2 pointer-events-none select-none ${className}`}
         style={{
           background:
-            'repeating-linear-gradient(-45deg, #7A4FA6 0px, #7A4FA6 8px, #FAF6FE 8px, #FAF6FE 16px)',
+            'repeating-linear-gradient(-45deg, var(--sk-primary, #7A4FA6) 0px, var(--sk-primary, #7A4FA6) 8px, var(--sk-soft, #FAF6FE) 8px, var(--sk-soft, #FAF6FE) 16px)',
         }}
       />
     );
@@ -411,7 +411,7 @@ export const CandyCaneRibbonTrim: React.FC<{ className?: string }> = ({ classNam
         className={`w-full h-2 pointer-events-none select-none ${className}`}
         style={{
           background:
-            'repeating-linear-gradient(-45deg, #2B6E9E 0px, #2B6E9E 8px, #F2F9FD 8px, #F2F9FD 16px)',
+            'repeating-linear-gradient(-45deg, var(--sk-primary, #2B6E9E) 0px, var(--sk-primary, #2B6E9E) 8px, var(--sk-soft, #F2F9FD) 8px, var(--sk-soft, #F2F9FD) 16px)',
         }}
       />
     );

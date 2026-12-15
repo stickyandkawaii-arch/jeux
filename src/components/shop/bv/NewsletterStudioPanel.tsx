@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Braces,
   CalendarClock,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   FileText,
   Gift,
   Image as ImageIcon,
@@ -19,6 +21,7 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   NewsletterCampaignType,
@@ -33,7 +36,10 @@ import {
   NEWSLETTER_THEME_PALETTES,
   NEWSLETTER_TYPE_META,
   buildNewsletterCampaignHtml,
+  buildNewsletterJsonTemplate,
   createNewsletterPresetCampaign,
+  parseNewsletterFromJson,
+  serializeNewsletterCampaignToJson,
 } from '../../../utils/newsletterHtmlBuilder';
 import { normalizeSiteThemeMode } from '../../../utils/siteTheme';
 import { formatPriceCents } from '../../../data/defaultShopSettings';
@@ -87,6 +93,13 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [productSearch, setProductSearch] = useState('');
   const [savingDraft, setSavingDraft] = useState(false);
+
+  // JSON extraction & import states
+  const [jsonToolType, setJsonToolType] = useState<NewsletterCampaignType | 'current'>('news');
+  const [showJsonImportPanel, setShowJsonImportPanel] = useState(false);
+  const [jsonInputText, setJsonInputText] = useState('');
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Send states
   const [sendTargetMode, setSendTargetMode] = useState<'brevo_campaign' | 'subscribers_batch'>(
@@ -180,16 +193,46 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
     senderEmail,
   ]);
 
+  const LOCAL_CAMPAIGNS_STORAGE_KEY = 'sk_newsletter_campaigns_v1';
+
+  const readLocalCampaigns = (): ShopNewsletterCampaign[] => {
+    try {
+      const raw = localStorage.getItem(LOCAL_CAMPAIGNS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const writeLocalCampaigns = (items: ShopNewsletterCampaign[]) => {
+    try {
+      localStorage.setItem(LOCAL_CAMPAIGNS_STORAGE_KEY, JSON.stringify(items.slice(0, 30)));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
   const loadCampaigns = async () => {
     setLoadingCampaigns(true);
+    const localItems = readLocalCampaigns();
     try {
       const res = await fetch('/api/shop/newsletter-campaigns');
       const data = await res.json().catch(() => ({}));
-      if (Array.isArray(data?.campaigns)) {
-        setCampaigns(data.campaigns);
-      }
+      const serverItems: ShopNewsletterCampaign[] = Array.isArray(data?.campaigns) ? data.campaigns : [];
+      const mergedMap = new Map<string, ShopNewsletterCampaign>();
+      [...serverItems, ...localItems].forEach((c) => {
+        if (!c || !c.id) return;
+        const existing = mergedMap.get(c.id);
+        if (!existing || (c.updatedAt || 0) > (existing.updatedAt || 0)) {
+          mergedMap.set(c.id, c);
+        }
+      });
+      setCampaigns(
+        Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      );
     } catch {
-      // ignore
+      setCampaigns(localItems);
     } finally {
       setLoadingCampaigns(false);
     }
@@ -232,9 +275,89 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
       senderName,
       brevoListIds: selectedListIds,
     }));
+    setJsonToolType(type);
     setConfirmRealSend(null);
     setSendFeedback(null);
     showToast(`Modèle « ${NEWSLETTER_TYPE_META[type].shortLabel} » préparé.`);
+  };
+
+  const getJsonPayloadStringForTarget = (target: NewsletterCampaignType | 'current'): string => {
+    const payload =
+      target === 'current'
+        ? serializeNewsletterCampaignToJson(draft)
+        : buildNewsletterJsonTemplate(target, products, settings);
+    return JSON.stringify(payload, null, 2);
+  };
+
+  const handleDownloadJsonTemplate = (target: NewsletterCampaignType | 'current') => {
+    const jsonString = getJsonPayloadStringForTarget(target);
+    const slug = target === 'current' ? `campagne-${draft.type}` : `modele-${target}`;
+    const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `newsletter-${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(
+      target === 'current'
+        ? 'JSON de la campagne actuelle téléchargé.'
+        : `Modèle JSON « ${NEWSLETTER_TYPE_META[target].shortLabel} » téléchargé.`
+    );
+  };
+
+  const handleCopyJsonTemplate = async (target: NewsletterCampaignType | 'current') => {
+    const jsonString = getJsonPayloadStringForTarget(target);
+    try {
+      await navigator.clipboard.writeText(jsonString);
+      showToast(
+        target === 'current'
+          ? 'JSON de la campagne actuelle copié.'
+          : `Modèle JSON « ${NEWSLETTER_TYPE_META[target].shortLabel} » copié.`
+      );
+    } catch {
+      setJsonInputText(jsonString);
+      setShowJsonImportPanel(true);
+      showToast('JSON affiché dans la zone d’édition ci-dessous.');
+    }
+  };
+
+  const applyImportedJsonString = (rawJson: string) => {
+    setJsonError(null);
+    try {
+      const result = parseNewsletterFromJson(rawJson, draft, products, settings);
+      setDraft({
+        ...result.campaign,
+        senderEmail: result.senderEmail || senderEmail,
+        senderName: result.senderName || senderName,
+        brevoListIds: selectedListIds,
+      });
+      if (result.senderName) setSenderName(result.senderName);
+      if (result.senderEmail) setSenderEmail(result.senderEmail);
+      setJsonToolType(result.campaign.type);
+      setConfirmRealSend(null);
+      setSendFeedback(null);
+      setShowJsonImportPanel(false);
+      showToast(
+        `Champs remplis depuis le JSON (${NEWSLETTER_TYPE_META[result.campaign.type].shortLabel}).`
+      );
+    } catch (err: any) {
+      setJsonError(err?.message || 'Impossible de lire ce JSON.');
+    }
+  };
+
+  const handleJsonFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setJsonInputText(text);
+      applyImportedJsonString(text);
+    } catch {
+      setJsonError('Impossible de lire ce fichier JSON.');
+      setShowJsonImportPanel(true);
+    }
   };
 
   const handleSaveDraft = async () => {
@@ -247,6 +370,8 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
         brevoListIds: selectedListIds,
         updatedAt: Date.now(),
       };
+      const nextLocal = [toSave, ...readLocalCampaigns().filter((c) => c.id !== toSave.id)];
+      writeLocalCampaigns(nextLocal);
       const res = await fetch('/api/shop/newsletter-campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -257,7 +382,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
       await loadCampaigns();
       showToast('Brouillon de newsletter enregistré.');
     } catch (err: any) {
-      showToast(err?.message || 'Impossible d’enregistrer le brouillon.');
+      showToast(err?.message || 'Brouillon sauvegardé localement.');
     } finally {
       setSavingDraft(false);
     }
@@ -265,6 +390,7 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
 
   const handleDeleteCampaign = async (id: string) => {
     try {
+      writeLocalCampaigns(readLocalCampaigns().filter((c) => c.id !== id));
       await fetch(`/api/shop/newsletter-campaigns/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
@@ -579,43 +705,195 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
           </div>
         </div>
 
-        {/* 5 Newsletter Templates */}
+        {/* 5 Newsletter Templates + per-type JSON extraction */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           {(Object.keys(NEWSLETTER_TYPE_META) as NewsletterCampaignType[]).map((typeKey) => {
             const meta = NEWSLETTER_TYPE_META[typeKey];
             const isSelected = draft.type === typeKey;
             return (
-              <button
+              <div
                 key={typeKey}
-                type="button"
-                onClick={() => handleApplyPresetType(typeKey)}
-                className={`text-left p-3.5 rounded-2xl border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
+                className={`rounded-2xl border transition-colors flex flex-col justify-between ${
                   isSelected
                     ? 'bg-[#EEF6F3] border-[#21463A] text-[#1A3B30]'
                     : 'bg-[#FAF7F2] border-[#E5DDD0] hover:bg-white text-[#1E1B18]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`w-8 h-8 rounded-xl inline-flex items-center justify-center ${
-                      isSelected ? 'bg-[#21463A] text-white' : 'bg-white text-[#21463A] border border-[#E5DDD0]'
-                    }`}
+                <button
+                  type="button"
+                  onClick={() => handleApplyPresetType(typeKey)}
+                  className="text-left p-3.5 cursor-pointer flex-1 flex flex-col justify-between gap-2 w-full"
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={`w-8 h-8 rounded-xl inline-flex items-center justify-center ${
+                        isSelected ? 'bg-[#21463A] text-white' : 'bg-white text-[#21463A] border border-[#E5DDD0]'
+                      }`}
+                    >
+                      {TYPE_ICONS[typeKey]}
+                    </span>
+                    {isSelected && (
+                      <span className="text-[11px] font-bold text-[#21463A]">Actif</span>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold leading-snug">{meta.shortLabel}</p>
+                    <p className="text-[11px] text-[#5C534A] leading-snug mt-0.5 line-clamp-2">
+                      {meta.description}
+                    </p>
+                  </div>
+                </button>
+                <div className="px-3 py-2 border-t border-[#E5DDD0]/80 flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadJsonTemplate(typeKey)}
+                    className="text-[11px] font-bold text-[#21463A] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    title={`Télécharger le modèle JSON ${meta.shortLabel}`}
                   >
-                    {TYPE_ICONS[typeKey]}
-                  </span>
-                  {isSelected && (
-                    <span className="text-[11px] font-bold text-[#21463A]">Actif</span>
-                  )}
+                    <Download className="w-3 h-3" />
+                    <span>Extraire JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyJsonTemplate(typeKey)}
+                    className="p-1 rounded-lg text-[#5C534A] hover:text-[#1E1B18] hover:bg-white/80 cursor-pointer"
+                    title={`Copier le modèle JSON ${meta.shortLabel}`}
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
                 </div>
-                <div>
-                  <p className="text-xs font-bold leading-snug">{meta.shortLabel}</p>
-                  <p className="text-[11px] text-[#5C534A] leading-snug mt-0.5 line-clamp-2">
-                    {meta.description}
-                  </p>
-                </div>
-              </button>
+              </div>
             );
           })}
+        </div>
+
+        {/* JSON Extraction (by Type) & JSON Import Bar */}
+        <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E1B18] whitespace-nowrap">
+                <Braces className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Créer ou extraire en JSON :</span>
+              </span>
+              <select
+                value={jsonToolType}
+                onChange={(e) => setJsonToolType(e.target.value as NewsletterCampaignType | 'current')}
+                aria-label="Type de newsletter pour l'extraction JSON"
+                className="px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18]"
+              >
+                {(Object.keys(NEWSLETTER_TYPE_META) as NewsletterCampaignType[]).map((typeKey) => (
+                  <option key={typeKey} value={typeKey}>
+                    Modèle · {NEWSLETTER_TYPE_META[typeKey].shortLabel}
+                  </option>
+                ))}
+                <option value="current">Campagne actuellement ouverte</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => handleDownloadJsonTemplate(jsonToolType)}
+                className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#1E1B18] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Télécharger JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyJsonTemplate(jsonToolType)}
+                className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-semibold text-[#5C534A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copier JSON</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={jsonFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleJsonFileSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => jsonFileInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#1E1B18] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Importer fichier .json</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowJsonImportPanel((v) => !v);
+                  setJsonError(null);
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  showJsonImportPanel
+                    ? 'bg-[#21463A] text-white'
+                    : 'bg-[#1E1B18] hover:bg-[#3A342E] text-white'
+                }`}
+              >
+                <Braces className="w-3.5 h-3.5" />
+                <span>{showJsonImportPanel ? 'Fermer l’éditeur JSON' : 'Coller un JSON'}</span>
+              </button>
+            </div>
+          </div>
+
+          {showJsonImportPanel && (
+            <div className="pt-2 border-t border-[#E5DDD0] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#5C534A]">
+                  Colle ton JSON ci-dessous pour remplir automatiquement tous les champs et mettre à jour l’aperçu.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInputText(getJsonPayloadStringForTarget(jsonToolType));
+                    setJsonError(null);
+                  }}
+                  className="text-xs font-bold text-[#21463A] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Pré-remplir avec la structure sélectionnée
+                </button>
+              </div>
+              <textarea
+                rows={8}
+                value={jsonInputText}
+                onChange={(e) => {
+                  setJsonInputText(e.target.value);
+                  if (jsonError) setJsonError(null);
+                }}
+                placeholder={'{\n  "type": "products",\n  "visualTheme": "noel",\n  "subject": "...",\n  "headline": "...",\n  "introParagraph": "..."\n}'}
+                className="w-full px-3 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-xs font-postal-mono select-text"
+              />
+              {jsonError && (
+                <p className="text-xs font-semibold text-[#9E2433] bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {jsonError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInputText('');
+                    setJsonError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Effacer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyImportedJsonString(jsonInputText)}
+                  className="px-4 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#18352C] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Remplir les champs depuis ce JSON</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Saved Drafts & History Strip */}
@@ -1281,6 +1559,8 @@ export const NewsletterStudioPanel: React.FC<NewsletterStudioPanelProps> = ({
                     ? 'Vérification de la connexion Brevo…'
                     : brevoStatus.connected
                     ? `Connecté à ${brevoStatus.accountEmail || 'Brevo'}`
+                    : brevoStatus.configured
+                    ? `Clé BREVO_API_KEY détectée côté serveur mais refusée par Brevo (${brevoStatus.message || 'clé invalide ou révoquée'}).`
                     : brevoStatus.message || 'Clé BREVO_API_KEY requise côté serveur pour l’envoi.'}
                 </p>
               </div>

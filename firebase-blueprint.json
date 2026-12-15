@@ -315,7 +315,7 @@
         "updatedAt": { "type": "number" }
       },
       "accessControl": {
-        "read": "allow",
+        "read": "settingId == 'default' || isAdmin()",
         "write": "isAdmin()"
       }
     },

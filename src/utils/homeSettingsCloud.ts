@@ -253,16 +253,16 @@ export const buildFirestoreSafeHomeSettings = (
   }
 
   // Clamp array lengths to deployed Firestore limits
-  if (Array.isArray(out.noveltiesProducts)) out.noveltiesProducts = out.noveltiesProducts.slice(0, 12);
-  if (Array.isArray(out.pillars)) out.pillars = out.pillars.slice(0, 6);
+  if (Array.isArray(out.noveltiesProducts)) out.noveltiesProducts = out.noveltiesProducts.slice(0, 24);
+  if (Array.isArray(out.pillars)) out.pillars = out.pillars.slice(0, 8);
   if (Array.isArray(out.universeCards)) out.universeCards = out.universeCards.slice(0, 12);
-  if (Array.isArray(out.customBlocks)) out.customBlocks = out.customBlocks.slice(0, 12);
-  if (Array.isArray(out.sectionsOrder)) out.sectionsOrder = out.sectionsOrder.slice(0, 20);
+  if (Array.isArray(out.customBlocks)) out.customBlocks = out.customBlocks.slice(0, 24);
+  if (Array.isArray(out.sectionsOrder)) out.sectionsOrder = out.sectionsOrder.slice(0, 30);
   if (Array.isArray(out.hiddenSections)) {
     const uniqueHidden = Array.from(
       new Set(out.hiddenSections.filter((s): s is string => typeof s === 'string' && s.trim().length > 0))
     );
-    out.hiddenSections = uniqueHidden.slice(0, 20);
+    out.hiddenSections = uniqueHidden.slice(0, 30);
   }
 
   out.updatedAt = typeof out.updatedAt === 'number' && out.updatedAt > 0 ? out.updatedAt : Date.now();
@@ -369,11 +369,10 @@ export const fetchFreshHomeSettingsFromCloud = async (): Promise<HomePageSetting
   }
 };
 
-/**
- * Saves HomePageSettings to Firestore with full overwrite (no stale merged keys),
- * automatic image compression if approaching 900 KB, and explicit error reporting.
- */
-export const saveHomeSettingsToCloud = async (
+export const HOME_DRAFT_DOC_ID = 'draft_v2';
+
+const persistHomeSettingsDocToCloud = async (
+  docId: string,
   settings: HomePageSettings
 ): Promise<HomeCloudSaveResult> => {
   const currentUser = auth.currentUser;
@@ -382,7 +381,7 @@ export const saveHomeSettingsToCloud = async (
       cloudSaved: false,
       notAuthed: true,
       error:
-        'Session Google Admin non active : modification enregistrée sur cet appareil uniquement. Connectez-vous avec votre compte Google Admin pour la publier à tous les visiteurs.',
+        'Session Google Admin non active : modification enregistrée sur cet appareil uniquement. Connectez-vous avec votre compte Google Admin pour synchroniser dans le Cloud.',
     };
   }
 
@@ -412,11 +411,11 @@ export const saveHomeSettingsToCloud = async (
     }
 
     // Full overwrite (no merge: true) so deleted schedules/keys never linger on Firestore
-    await setDoc(doc(db, 'home_settings', 'default'), payload);
+    await setDoc(doc(db, 'home_settings', docId), payload);
     return { cloudSaved: true, bytes: sizeBytes };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.error('[homeSettingsCloud] Firestore save failed:', err);
+    console.error(`[homeSettingsCloud] Firestore save failed (${docId}):`, err);
     return {
       cloudSaved: false,
       error: msg.includes('permission-denied')
@@ -425,3 +424,45 @@ export const saveHomeSettingsToCloud = async (
     };
   }
 };
+
+/**
+ * Fetches the admin-only duplicate homepage (home_settings/draft_v2).
+ * Returns null if not authenticated or if the draft has not been created yet.
+ */
+export const fetchHomeDraftSettingsFromCloud = async (): Promise<HomePageSettings | null> => {
+  if (!auth.currentUser) return null;
+  const ref = doc(db, 'home_settings', HOME_DRAFT_DOC_ID);
+  try {
+    const snap = await getDocFromServer(ref);
+    if (snap.exists()) {
+      return deserializeFromFirestore(snap.data()) as HomePageSettings;
+    }
+    return null;
+  } catch {
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        return deserializeFromFirestore(snap.data()) as HomePageSettings;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+};
+
+/**
+ * Saves HomePageSettings to Firestore (live public home_settings/default) with full overwrite,
+ * automatic image compression if approaching 900 KB, and explicit error reporting.
+ */
+export const saveHomeSettingsToCloud = async (
+  settings: HomePageSettings
+): Promise<HomeCloudSaveResult> => persistHomeSettingsDocToCloud('default', settings);
+
+/**
+ * Saves the admin-only duplicate homepage to home_settings/draft_v2.
+ * Completely independent from home_settings/default.
+ */
+export const saveHomeDraftSettingsToCloud = async (
+  settings: HomePageSettings
+): Promise<HomeCloudSaveResult> => persistHomeSettingsDocToCloud(HOME_DRAFT_DOC_ID, settings);

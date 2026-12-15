@@ -290,20 +290,16 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
 
       {/* Main Reading Card */}
       <div
-        className={`relative rounded-3xl shadow-sm overflow-hidden ${
+        className={`relative rounded-[26px] shadow-sm overflow-hidden ${
           isNoel
-            ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+            ? 'bg-[#FFFDFB] border-2 border-[#C99A3B]/60'
             : siteTheme === 'hiver'
-            ? 'bg-white border-2 border-[#C7DCEB]'
-            : 'bg-white border border-[#D4E0DC]'
+            ? 'bg-white border border-[#BFD6E8]'
+            : 'bg-white border border-[#DACAEF]'
         }`}
       >
-        {siteTheme !== 'classique' ? (
-          <CandyCaneRibbonTrim />
-        ) : (
-          <div className="h-1.5 w-full bg-gradient-to-r from-[#8A5EB0] via-[#B896D8] to-[#5D3B82]" />
-        )}
-        <HollySprigCorner className="top-4 right-4 opacity-85 z-10" />
+        <CandyCaneRibbonTrim className="shrink-0" />
+        {isNoel && <HollySprigCorner className="top-4 right-4 opacity-85 z-10" />}
 
         <div className="p-6 sm:p-10">
           {/* Article Header & Categories */}

@@ -30,7 +30,8 @@ import { CHRISTMAS_PAGE_BG, FestivePineGarland } from '../common/ChristmasThemeD
 import { ShopCatalogFilter, ShopCatalogView } from './ShopCatalogView';
 import { ShopCartAndCheckout } from './ShopCartAndCheckout';
 import type { ShopBVTab } from './ShopAdminBV';
-const ShopAdminBV = React.lazy(() =>
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+const ShopAdminBV = lazyWithRetry(() =>
   import('./ShopAdminBV').then((m) => ({ default: m.ShopAdminBV }))
 );
 import { ShopNewsletterBlock } from './ShopNewsletterBlock';

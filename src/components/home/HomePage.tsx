@@ -38,10 +38,16 @@ import {
   Clock,
   Crop,
   ShieldCheck,
+  MapPin,
+  Lock,
+  ArrowLeft,
+  UploadCloud,
+  Palette,
 } from 'lucide-react';
 import {
   AdventCalendarSettings,
   AdventDay,
+  CustomSiteAmbiance,
   GameItem,
   HomeBaseBlockType,
   HomeCustomBlock,
@@ -55,6 +61,7 @@ import {
   HomeUniverseCard,
   MailClubFormula,
   MailClubPageSettings,
+  PostChristmasCalendarConfig,
   ShopSubscriptionPlanType,
   SiteThemeMode,
   ThumbnailCropSettings,
@@ -84,16 +91,29 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
-import { useSiteTheme } from '../../utils/siteTheme';
-const AdventDayModal = React.lazy(() => import('../advent/AdventDayModal').then((m) => ({ default: m.AdventDayModal })));
-const AdventDayEditor = React.lazy(() => import('../advent/AdventDayEditor').then((m) => ({ default: m.AdventDayEditor })));
-const AdventPatienceModal = React.lazy(() => import('../advent/AdventPatienceModal').then((m) => ({ default: m.AdventPatienceModal })));
-const RichTextEditor = React.lazy(() => import('../common/RichTextEditor').then((m) => ({ default: m.RichTextEditor })));
+import {
+  ScopedSiteThemeProvider,
+  getActiveCustomAmbianceFromSettings,
+  getAllSiteAmbiances,
+  getAmbianceCssVars,
+  getCustomAmbiancesFromSettings,
+  resolveAmbianceById,
+  useSiteTheme,
+} from '../../utils/siteTheme';
+import { AmbianceCreatorModal } from '../common/AmbianceCreatorModal';
+import { getEffectiveCompanySettings } from '../../utils/shopDataService';
+import { getCalaisChristmasMarketBannerState } from '../../utils/seasonalNotices';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+const AdventDayModal = lazyWithRetry(() => import('../advent/AdventDayModal').then((m) => ({ default: m.AdventDayModal })));
+const AdventDayEditor = lazyWithRetry(() => import('../advent/AdventDayEditor').then((m) => ({ default: m.AdventDayEditor })));
+const AdventPatienceModal = lazyWithRetry(() => import('../advent/AdventPatienceModal').then((m) => ({ default: m.AdventPatienceModal })));
+const RichTextEditor = lazyWithRetry(() => import('../common/RichTextEditor').then((m) => ({ default: m.RichTextEditor })));
 import { RichTextRenderer } from '../common/RichTextRenderer';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { MailClubFormulasGrid } from '../mailclub/MailClubFormulasGrid';
 import {
+  DEFAULT_SHOP_SETTINGS,
   formatPriceCents,
   getEffectiveProductStock,
 } from '../../data/defaultShopSettings';
@@ -110,11 +130,12 @@ import {
   getThumbnailCropStyle,
   withShopProductThumbnailCrop,
 } from '../../utils/thumbnailCrop';
-const ThumbnailCropModal = React.lazy(() => import('../common/ThumbnailCropModal').then((m) => ({ default: m.ThumbnailCropModal })));
-const ProductDraftConfirmModal = React.lazy(() => import('../common/ProductDraftConfirmModal').then((m) => ({ default: m.ProductDraftConfirmModal })));
-const ProductQuickEditModal = React.lazy(() => import('../shop/ProductQuickEditModal').then((m) => ({ default: m.ProductQuickEditModal })));
+const ThumbnailCropModal = lazyWithRetry(() => import('../common/ThumbnailCropModal').then((m) => ({ default: m.ThumbnailCropModal })));
+const ProductDraftConfirmModal = lazyWithRetry(() => import('../common/ProductDraftConfirmModal').then((m) => ({ default: m.ProductDraftConfirmModal })));
+const ProductQuickEditModal = lazyWithRetry(() => import('../shop/ProductQuickEditModal').then((m) => ({ default: m.ProductQuickEditModal })));
 import { ProductCardFlashNotice } from '../shop/FlashSaleCountdown';
 import { HomeGiftFinderCard } from './HomeGiftFinderCard';
+import { PostChristmasCalendarSection } from './PostChristmasCalendarSection';
 import {
   HomeCommunityWallEditor,
   HomeCommunityWallSection,
@@ -124,6 +145,7 @@ import { navigateToPath, normalizeToCleanPath } from '../../utils/appRouter';
 interface HomePageProps {
   settings: HomePageSettings;
   isSettingsLoading?: boolean;
+  isDraftWorkspace?: boolean;
   mailClubSettings?: MailClubPageSettings;
   storeSettings?: ShopStoreSettings;
   shopProducts?: ShopProduct[];
@@ -137,6 +159,7 @@ interface HomePageProps {
   onSaveAdventDay?: (dayItem: AdventDay) => Promise<void> | void;
   onPlayGame?: (game: GameItem) => void;
   onSaveSettings: (settings: HomePageSettings) => Promise<HomeCloudSaveResult | void> | void;
+  onSaveShopSettings?: (settings: ShopStoreSettings) => Promise<void> | void;
   onSaveMailClubSettings?: (settings: MailClubPageSettings) => Promise<void> | void;
   onSaveShopProduct?: (product: ShopProduct) => Promise<void> | void;
   onSwitchToGames: () => void;
@@ -147,6 +170,10 @@ interface HomePageProps {
   onOpenShopProduct?: (slugOrId: string) => void;
   onOpenShopBV?: () => void;
   onOpenProductInBV?: (productId: string) => void;
+  onOpenHomeDraft?: () => void;
+  onSwitchToLiveHome?: () => void;
+  onResetDraftFromLive?: () => Promise<HomeCloudSaveResult | void> | void;
+  onPublishDraftToLive?: () => Promise<HomeCloudSaveResult | void> | void;
   onOpenLoginModal: () => void;
   onSubscribeFormula?: (formula: MailClubFormula, initialPlan?: ShopSubscriptionPlanType) => void;
 }
@@ -154,6 +181,7 @@ interface HomePageProps {
 const CORE_SECTION_IDS: HomeBaseBlockType[] = [
   'vitrine',
   'advent',
+  'gift_finder',
   'novelties',
   'club_formulas',
   'hero',
@@ -194,15 +222,89 @@ const inferCustomBlockType = (
   return null;
 };
 
-const ensureHomeOrder = (
-  rawOrder?: HomeSectionId[],
+const extractDeletedCoreSections = (
   customBlocks?: HomeCustomBlock[]
+): HomeBaseBlockType[] => {
+  if (!Array.isArray(customBlocks)) return [];
+  const metaBlock = customBlocks.find((b) => b?.id === HOME_SCHEDULES_BLOCK_ID);
+  const rawList = Array.isArray(metaBlock?.deletedCoreIds)
+    ? metaBlock.deletedCoreIds
+    : [];
+  return Array.from(
+    new Set(rawList.filter((id): id is HomeBaseBlockType => isCoreSectionId(String(id))))
+  );
+};
+
+const extractPageAmbianceId = (customBlocks?: HomeCustomBlock[]): string => {
+  if (!Array.isArray(customBlocks)) return '';
+  const metaBlock = customBlocks.find((b) => b?.id === HOME_SCHEDULES_BLOCK_ID);
+  return typeof metaBlock?.pageAmbianceId === 'string'
+    ? metaBlock.pageAmbianceId.trim()
+    : '';
+};
+
+const extractPostChristmasConfig = (
+  customBlocks?: HomeCustomBlock[]
+): PostChristmasCalendarConfig | undefined => {
+  if (!Array.isArray(customBlocks)) return undefined;
+  const metaBlock = customBlocks.find((b) => b?.id === HOME_SCHEDULES_BLOCK_ID);
+  return metaBlock?.postChristmasConfig;
+};
+
+const upsertHomeMetaBlock = (
+  customBlocks: HomeCustomBlock[],
+  schedules: Record<string, number>,
+  deletedCoreIds: HomeBaseBlockType[],
+  pageAmbianceId?: string,
+  postChristmasConfig?: PostChristmasCalendarConfig
+): HomeCustomBlock[] => {
+  const cleanBlocks = customBlocks.filter(
+    (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+  );
+  const uniqueDeleted = Array.from(
+    new Set(deletedCoreIds.filter((id): id is HomeBaseBlockType => isCoreSectionId(id)))
+  );
+  const cleanAmbianceId = typeof pageAmbianceId === 'string' ? pageAmbianceId.trim() : '';
+  const hasSchedules = Object.keys(schedules).length > 0;
+  const hasDeleted = uniqueDeleted.length > 0;
+  const hasAmbiance = Boolean(cleanAmbianceId);
+  const hasPostXmas = Boolean(postChristmasConfig);
+  if (!hasSchedules && !hasDeleted && !hasAmbiance && !hasPostXmas) return cleanBlocks;
+  return [
+    ...cleanBlocks,
+    {
+      id: HOME_SCHEDULES_BLOCK_ID,
+      type: 'hero',
+      adminLabel: HOME_SCHEDULES_BLOCK_ID,
+      ...(hasSchedules ? { sectionSchedules: schedules } : {}),
+      ...(hasDeleted ? { deletedCoreIds: uniqueDeleted } : {}),
+      ...(hasAmbiance ? { pageAmbianceId: cleanAmbianceId } : {}),
+      ...(hasPostXmas ? { postChristmasConfig } : {}),
+    },
+  ];
+};
+
+const ensureHomeOrderBase = (
+  rawOrder?: HomeSectionId[],
+  customBlocks?: HomeCustomBlock[],
+  includeSeparateGiftFinder: boolean = false
 ): HomeSectionId[] => {
+  const deletedCoreSet = new Set<string>(extractDeletedCoreSections(customBlocks));
+  const baseDefaultCore = includeSeparateGiftFinder
+    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder']
+    : DEFAULT_HOME_SECTION_ORDER;
+  const activeCoreDefaults = baseDefaultCore.filter(
+    (id) => !deletedCoreSet.has(id)
+  );
   const realCustomBlocks = (customBlocks || []).filter(
-    (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID && inferCustomBlockType(b) !== null
+    (b) =>
+      b?.id &&
+      b.id !== HOME_SCHEDULES_BLOCK_ID &&
+      !deletedCoreSet.has(b.id) &&
+      inferCustomBlockType(b) !== null
   );
   const validIds = new Set<string>([
-    ...DEFAULT_HOME_SECTION_ORDER,
+    ...activeCoreDefaults,
     ...realCustomBlocks.map((b) => b.id),
   ]);
   const base = Array.isArray(rawOrder) ? rawOrder : [];
@@ -216,9 +318,21 @@ const ensureHomeOrder = (
     }
   });
 
-  DEFAULT_HOME_SECTION_ORDER.forEach((id) => {
+  activeCoreDefaults.forEach((id) => {
     if (!seen.has(id)) {
       seen.add(id);
+      if (id === 'gift_finder') {
+        const adventIdx = res.indexOf('advent');
+        if (adventIdx >= 0) {
+          res.splice(adventIdx + 1, 0, id);
+          return;
+        }
+        const vitrineIdx = res.indexOf('vitrine');
+        if (vitrineIdx >= 0) {
+          res.splice(vitrineIdx + 1, 0, id);
+          return;
+        }
+      }
       if (id === 'club_formulas') {
         const pillarsIdx = res.indexOf('pillars');
         if (pillarsIdx >= 0) {
@@ -247,15 +361,26 @@ const ensureHomeOrder = (
   return res;
 };
 
-const ensureHomeHidden = (
+const ensureHomeHiddenBase = (
   rawHidden?: HomeSectionId[],
-  customBlocks?: HomeCustomBlock[]
+  customBlocks?: HomeCustomBlock[],
+  includeSeparateGiftFinder: boolean = false
 ): HomeSectionId[] => {
   if (!Array.isArray(rawHidden)) return [];
+  const deletedCoreSet = new Set<string>(extractDeletedCoreSections(customBlocks));
+  const baseDefaultCore = includeSeparateGiftFinder
+    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder']
+    : DEFAULT_HOME_SECTION_ORDER;
   const validIds = new Set<string>([
-    ...DEFAULT_HOME_SECTION_ORDER,
+    ...baseDefaultCore.filter((id) => !deletedCoreSet.has(id)),
     ...(customBlocks || [])
-      .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID && inferCustomBlockType(b) !== null)
+      .filter(
+        (b) =>
+          b?.id &&
+          b.id !== HOME_SCHEDULES_BLOCK_ID &&
+          !deletedCoreSet.has(b.id) &&
+          inferCustomBlockType(b) !== null
+      )
       .map((b) => b.id),
   ]);
   return rawHidden.filter((id) => validIds.has(id));
@@ -526,6 +651,11 @@ const SECTION_META: Record<
     label: 'Le Calendrier de l’Avent (Cases 1 à 24)',
     description:
       'Calendrier de l’Avent interactif directement ouvrable depuis l’accueil avec sa carte explicative.',
+  },
+  gift_finder: {
+    label: 'La Boussole d’Hiver (Quiz Idées Cadeaux)',
+    description:
+      'Bloc quiz indépendant qui guide les visiteurs vers la création idéale de la boutique.',
   },
   novelties: {
     label: 'Les Nouveautés de la boutique',
@@ -974,6 +1104,7 @@ const AdaptiveHeroImage: React.FC<{
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
   isSettingsLoading = false,
+  isDraftWorkspace = false,
   mailClubSettings,
   storeSettings,
   shopProducts = [],
@@ -987,6 +1118,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onSaveAdventDay,
   onPlayGame,
   onSaveSettings,
+  onSaveShopSettings,
   onSaveMailClubSettings,
   onSaveShopProduct,
   onSwitchToGames,
@@ -997,10 +1129,35 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenShopProduct,
   onOpenShopBV,
   onOpenProductInBV,
+  onOpenHomeDraft,
+  onSwitchToLiveHome,
+  onResetDraftFromLive,
+  onPublishDraftToLive,
   onOpenLoginModal,
   onSubscribeFormula,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
+
+  const ensureHomeOrder = (
+    rawOrder?: HomeSectionId[],
+    customBlocks?: HomeCustomBlock[]
+  ): HomeSectionId[] => ensureHomeOrderBase(rawOrder, customBlocks, isDraftWorkspace);
+
+  const ensureHomeHidden = (
+    rawHidden?: HomeSectionId[],
+    customBlocks?: HomeCustomBlock[]
+  ): HomeSectionId[] => ensureHomeHiddenBase(rawHidden, customBlocks, isDraftWorkspace);
+
+  const getSectionMeta = (blockType: HomeBaseBlockType) => {
+    if (isDraftWorkspace && blockType === 'advent') {
+      return {
+        label: '15 Surprises d’Après-Noël (dès le 26 décembre)',
+        description:
+          'Nouveau design d’enveloppes d’hiver avec 1 surprise par jour pendant 15 jours du 26 décembre au 9 janvier.',
+      };
+    }
+    return SECTION_META[blockType];
+  };
 
   const isAiStudioPreview =
     typeof window !== 'undefined' &&
@@ -1159,6 +1316,14 @@ export const HomePage: React.FC<HomePageProps> = ({
     ...settings,
   }));
   const [isSaving, setIsSaving] = useState(false);
+  const [draftActionConfirm, setDraftActionConfirm] = useState<'reset_from_live' | 'publish_to_live' | null>(null);
+  const [draftActionBusy, setDraftActionBusy] = useState(false);
+  const [deleteBlockConfirm, setDeleteBlockConfirm] = useState<{
+    secId: string;
+    label: string;
+    isEditor: boolean;
+  } | null>(null);
+  const [addBlockModalMode, setAddBlockModalMode] = useState<'live' | 'editor' | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastTone, setToastTone] = useState<'success' | 'warning'>('success');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -1243,12 +1408,19 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (res && typeof res === 'object' && res.cloudSaved === false) {
       showToast(
         res.error ||
-          'Enregistré localement uniquement : connectez-vous en Google Admin dans le BV pour publier aux visiteurs.',
+          (isDraftWorkspace
+            ? 'Brouillon enregistré localement uniquement : connectez-vous en Google Admin pour le sauvegarder dans le Cloud.'
+            : 'Enregistré localement uniquement : connectez-vous en Google Admin dans le BV pour publier aux visiteurs.'),
         'warning'
       );
       return false;
     }
-    showToast(successMessage, 'success');
+    showToast(
+      isDraftWorkspace
+        ? `${successMessage} (Brouillon privé uniquement — l’accueil actuel reste inchangé)`
+        : successMessage,
+      'success'
+    );
     return true;
   };
 
@@ -1495,7 +1667,57 @@ export const HomePage: React.FC<HomePageProps> = ({
     return base;
   }, [editMode, previewDraft, draft, settings, defaultClubFormulasBlock]);
 
-  const siteTheme = useSiteTheme();
+  const bvGlobalSiteTheme = useSiteTheme();
+  const bvCustomAmbiances = useMemo(
+    () => getCustomAmbiancesFromSettings(storeSettings),
+    [storeSettings]
+  );
+  const bvActiveCustomAmbiance = useMemo(
+    () => getActiveCustomAmbianceFromSettings(storeSettings),
+    [storeSettings]
+  );
+  const allBvAmbiances = useMemo(
+    () => getAllSiteAmbiances(bvCustomAmbiances),
+    [bvCustomAmbiances]
+  );
+  const bvGlobalResolvedAmbiance = useMemo(
+    () =>
+      resolveAmbianceById(
+        null,
+        bvCustomAmbiances,
+        bvGlobalSiteTheme,
+        bvActiveCustomAmbiance
+      ),
+    [bvCustomAmbiances, bvGlobalSiteTheme, bvActiveCustomAmbiance]
+  );
+
+  const [ambianceModalOpen, setAmbianceModalOpen] = useState(false);
+  const [editingCustomAmbiance, setEditingCustomAmbiance] =
+    useState<CustomSiteAmbiance | null>(null);
+
+  const activePageAmbianceId = extractPageAmbianceId(activeData.customBlocks);
+  const draftPageAmbianceId = extractPageAmbianceId(draft.customBlocks);
+  const displayedPageAmbianceId = editMode ? draftPageAmbianceId : activePageAmbianceId;
+  const effectivePageAmbiance = useMemo(
+    () =>
+      resolveAmbianceById(
+        displayedPageAmbianceId,
+        bvCustomAmbiances,
+        bvGlobalSiteTheme,
+        bvActiveCustomAmbiance
+      ),
+    [displayedPageAmbianceId, bvCustomAmbiances, bvGlobalSiteTheme, bvActiveCustomAmbiance]
+  );
+  const hasScopedPageAmbiance = Boolean(displayedPageAmbianceId);
+  const scopedCssVars = useMemo(
+    () =>
+      hasScopedPageAmbiance && effectivePageAmbiance.custom
+        ? (getAmbianceCssVars(effectivePageAmbiance.custom) as React.CSSProperties)
+        : undefined,
+    [hasScopedPageAmbiance, effectivePageAmbiance]
+  );
+
+  const siteTheme = effectivePageAmbiance.baseTheme;
   const isNoelTheme = siteTheme === 'noel';
   const activeSeasonalTheme: HomeSeasonalTheme =
     activeData.seasonalTheme || 'christmas_winter';
@@ -1505,6 +1727,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       : siteTheme === 'hiver'
       ? true
       : activeSeasonalTheme === 'christmas_winter';
+
+  const calaisMarketBanner = useMemo(
+    () => getCalaisChristmasMarketBannerState(nowMs),
+    [nowMs]
+  );
 
   const activeCustomBlocks = activeData.customBlocks || [];
   const activeOrder = ensureHomeOrder(activeData.sectionsOrder, activeCustomBlocks);
@@ -1545,7 +1772,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const cloneSettingsForDraft = (src: HomePageSettings): HomePageSettings => {
     const extractedSchedules = extractSectionSchedules(src);
-    const customBlocks: HomeCustomBlock[] = Array.isArray(src.customBlocks)
+    const deletedCoreIds = extractDeletedCoreSections(src.customBlocks);
+    const pageAmbianceId = extractPageAmbianceId(src.customBlocks);
+    const postChristmasConfig = extractPostChristmasConfig(src.customBlocks);
+    const deletedCoreSet = new Set<string>(deletedCoreIds);
+    const rawCustomBlocks: HomeCustomBlock[] = Array.isArray(src.customBlocks)
       ? src.customBlocks
           .filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
           .map((b) => ({
@@ -1567,22 +1798,30 @@ export const HomePage: React.FC<HomePageProps> = ({
           }))
       : [];
 
-    if (!customBlocks.some((b) => b.id === 'club_formulas')) {
-      customBlocks.push({
+    if (!deletedCoreSet.has('club_formulas') && !rawCustomBlocks.some((b) => b.id === 'club_formulas')) {
+      rawCustomBlocks.push({
         ...defaultClubFormulasBlock,
         clubFormulas: (defaultClubFormulasBlock.clubFormulas || []).map(
           (f, idx) => cloneClubFormulaItem(f, idx)
         ),
       });
     }
-    if (!customBlocks.some((b) => b.id === 'community_wall')) {
-      customBlocks.push({
+    if (!deletedCoreSet.has('community_wall') && !rawCustomBlocks.some((b) => b.id === 'community_wall')) {
+      rawCustomBlocks.push({
         ...DEFAULT_COMMUNITY_WALL_BLOCK,
         communityWallItems: (DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []).map(
           (it) => ({ ...it })
         ),
       });
     }
+
+    const customBlocks = upsertHomeMetaBlock(
+      rawCustomBlocks,
+      extractedSchedules,
+      deletedCoreIds,
+      pageAmbianceId,
+      postChristmasConfig
+    );
 
     return {
       ...DEFAULT_HOME_SETTINGS,
@@ -1715,14 +1954,16 @@ export const HomePage: React.FC<HomePageProps> = ({
       hideImage: Boolean(p.hideImage),
     }));
 
+    const deletedCoreIds = extractDeletedCoreSections(raw.customBlocks);
+    const deletedCoreSet = new Set<string>(deletedCoreIds);
     const rawCustomList = Array.isArray(raw.customBlocks)
       ? raw.customBlocks.filter((b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID)
       : [];
     const customWithDefaults = [...rawCustomList];
-    if (!customWithDefaults.some((b) => b.id === 'club_formulas')) {
+    if (!deletedCoreSet.has('club_formulas') && !customWithDefaults.some((b) => b.id === 'club_formulas')) {
       customWithDefaults.push(defaultClubFormulasBlock);
     }
-    if (!customWithDefaults.some((b) => b.id === 'community_wall')) {
+    if (!deletedCoreSet.has('community_wall') && !customWithDefaults.some((b) => b.id === 'community_wall')) {
       customWithDefaults.push(DEFAULT_COMMUNITY_WALL_BLOCK);
     }
 
@@ -1808,16 +2049,21 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
     });
 
-    if (Object.keys(cleanedSchedules).length > 0) {
-      cleanedCustomBlocks.push({
-        id: HOME_SCHEDULES_BLOCK_ID,
-        type: 'hero',
-        adminLabel: HOME_SCHEDULES_BLOCK_ID,
-        sectionSchedules: cleanedSchedules,
-      });
-    }
+    const pageAmbianceId = extractPageAmbianceId(raw.customBlocks);
+    const postChristmasConfig = extractPostChristmasConfig(raw.customBlocks);
+    const cleanedCustomWithMeta = upsertHomeMetaBlock(
+      cleanedCustomBlocks,
+      cleanedSchedules,
+      deletedCoreIds,
+      pageAmbianceId,
+      postChristmasConfig
+    );
+    const cleanedHiddenFinal = ensureHomeHidden(
+      raw.hiddenSections,
+      cleanedCustomWithMeta
+    );
 
-    const coreUnivBlock = cleanedCustomBlocks.find((b) => b.id === 'universes');
+    const coreUnivBlock = cleanedCustomWithMeta.find((b) => b.id === 'universes');
     const payload: HomePageSettings = {
       ...raw,
       seasonalTheme: raw.seasonalTheme || 'christmas_winter',
@@ -1832,9 +2078,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           ? cleanedProducts
           : DEFAULT_HOME_SETTINGS.products,
       noveltiesProducts: cleanedNovelties,
-      customBlocks: cleanedCustomBlocks,
-      sectionsOrder: ensureHomeOrder(raw.sectionsOrder, cleanedCustomBlocks),
-      hiddenSections: cleanedHidden,
+      customBlocks: cleanedCustomWithMeta,
+      sectionsOrder: ensureHomeOrder(raw.sectionsOrder, cleanedCustomWithMeta),
+      hiddenSections: cleanedHiddenFinal,
       updatedAt: Date.now(),
     };
     // Keep top-level keys strictly within Firestore home_settings allowlist
@@ -1936,7 +2182,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       };
     }
     if (isCoreSectionId(secId)) {
-      const coreMeta = SECTION_META[secId];
+      const coreMeta = getSectionMeta(secId);
       if (!coreMeta) return null;
       return {
         type: secId,
@@ -2387,30 +2633,510 @@ export const HomePage: React.FC<HomePageProps> = ({
     }, 80);
   };
 
-  const deleteDuplicateInDraft = (secId: string) => {
-    if (isCoreSectionId(secId)) return;
-    setDraft((prev) => {
-      const nextCustom = (prev.customBlocks || []).filter(
-        (b) => b.id !== secId
-      );
-      const nextOrder = ensureHomeOrder(prev.sectionsOrder, nextCustom).filter(
-        (id) => id !== secId
-      );
-      const nextHidden = ensureHomeHidden(
-        prev.hiddenSections,
-        nextCustom
-      ).filter((id) => id !== secId);
-      const nextSchedules = { ...extractSectionSchedules(prev) };
-      delete nextSchedules[secId];
+  const buildFreshCustomBlockForType = (
+    blockType: HomeBaseBlockType,
+    newId: string
+  ): HomeCustomBlock => {
+    const base: HomeCustomBlock = {
+      id: newId,
+      type: blockType,
+      adminLabel: SECTION_META[blockType]?.label || blockType,
+    };
+    if (blockType === 'hero') {
       return {
-        ...prev,
+        ...base,
+        heroEyebrow: DEFAULT_HOME_SETTINGS.heroEyebrow,
+        heroTitle: DEFAULT_HOME_SETTINGS.heroTitle,
+        heroSubtitle: DEFAULT_HOME_SETTINGS.heroSubtitle,
+        heroPrimaryCtaLabel: DEFAULT_HOME_SETTINGS.heroPrimaryCtaLabel,
+        heroPrimaryCtaUrl: DEFAULT_HOME_SETTINGS.heroPrimaryCtaUrl,
+        heroSecondaryCtaLabel: DEFAULT_HOME_SETTINGS.heroSecondaryCtaLabel,
+        heroSecondaryCtaAction: DEFAULT_HOME_SETTINGS.heroSecondaryCtaAction || 'mailclub',
+        heroSecondaryCtaUrl: DEFAULT_HOME_SETTINGS.heroSecondaryCtaUrl,
+        heroImageUrl: DEFAULT_HOME_SETTINGS.heroImageUrl,
+        hideHeroImage: false,
+        heroImagePosition: 'right',
+      };
+    }
+    if (blockType === 'vitrine') {
+      return {
+        ...base,
+        vitrineEyebrow: DEFAULT_HOME_SETTINGS.vitrineEyebrow,
+        vitrineTitle: DEFAULT_HOME_SETTINGS.vitrineTitle,
+        vitrineSubtitle: DEFAULT_HOME_SETTINGS.vitrineSubtitle,
+        showGarland: true,
+        products: DEFAULT_HOME_SETTINGS.products.map((p, i) => ({
+          ...p,
+          id: `${newId}-p-${i}`,
+        })),
+        shopAllLabel: DEFAULT_HOME_SETTINGS.shopAllLabel,
+        shopAllUrl: DEFAULT_HOME_SETTINGS.shopAllUrl,
+      };
+    }
+    if (blockType === 'novelties') {
+      return {
+        ...base,
+        noveltiesEyebrow: DEFAULT_HOME_SETTINGS.noveltiesEyebrow,
+        noveltiesTitle: DEFAULT_HOME_SETTINGS.noveltiesTitle || 'Nouveautés',
+        noveltiesSubtitle: DEFAULT_HOME_SETTINGS.noveltiesSubtitle,
+        noveltiesColumns: DEFAULT_HOME_SETTINGS.noveltiesColumns || 4,
+        noveltiesMaxItems: DEFAULT_HOME_SETTINGS.noveltiesMaxItems || 4,
+        noveltiesCtaLabel: DEFAULT_HOME_SETTINGS.noveltiesCtaLabel,
+        noveltiesCtaUrl: DEFAULT_HOME_SETTINGS.noveltiesCtaUrl,
+        noveltiesProducts: (DEFAULT_HOME_SETTINGS.noveltiesProducts || []).map((p, i) => ({
+          ...p,
+          id: `${newId}-n-${i}`,
+        })),
+      };
+    }
+    if (blockType === 'club_formulas') {
+      return {
+        ...base,
+        clubFormulasEyebrow: defaultClubFormulasBlock.clubFormulasEyebrow,
+        clubFormulasTitle: defaultClubFormulasBlock.clubFormulasTitle,
+        clubFormulasSubtitle: defaultClubFormulasBlock.clubFormulasSubtitle,
+        clubFormulasCtaLabel: defaultClubFormulasBlock.clubFormulasCtaLabel,
+        clubFormulas: (defaultClubFormulasBlock.clubFormulas || []).map((f, i) =>
+          cloneClubFormulaItem(f, i, `${newId}-f-${i}`)
+        ),
+      };
+    }
+    if (blockType === 'pillars') {
+      return {
+        ...base,
+        pillarsTitle: DEFAULT_HOME_SETTINGS.pillarsTitle,
+        pillars: (DEFAULT_HOME_SETTINGS.pillars || []).map((p) => ({ ...p })),
+      };
+    }
+    if (blockType === 'community_wall') {
+      return {
+        ...base,
+        communityWallEyebrow: DEFAULT_COMMUNITY_WALL_BLOCK.communityWallEyebrow,
+        communityWallTitle: DEFAULT_COMMUNITY_WALL_BLOCK.communityWallTitle,
+        communityWallSubtitle: DEFAULT_COMMUNITY_WALL_BLOCK.communityWallSubtitle,
+        communityWallAutoScroll: true,
+        communityWallSpeed: 'normal',
+        communityWallItems: (DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []).map((it, i) => ({
+          ...it,
+          id: `${newId}-cw-${i}`,
+        })),
+      };
+    }
+    if (blockType === 'advent') {
+      return {
+        ...base,
+        adventBlockBadge: DEFAULT_HOME_SETTINGS.adventBlockBadge,
+        adventBlockTitle: DEFAULT_HOME_SETTINGS.adventBlockTitle,
+        adventBlockCtaLabel: DEFAULT_HOME_SETTINGS.adventBlockCtaLabel,
+        adventDoorSequence: 'sequential',
+      };
+    }
+    if (blockType === 'gift_finder') {
+      return {
+        ...base,
+        adminLabel: 'La Boussole d’Hiver',
+      };
+    }
+    return {
+      ...base,
+      spacesTitle: DEFAULT_HOME_SETTINGS.spacesTitle,
+      spacesSubtitle: DEFAULT_HOME_SETTINGS.spacesSubtitle,
+      universeCards: (DEFAULT_HOME_SETTINGS.universeCards || []).map((c, i) =>
+        cloneUniverseCardItem(c, i, `${newId}-u-${i}`)
+      ),
+    };
+  };
+
+  const deleteSectionFromSource = (
+    secId: string,
+    source: HomePageSettings
+  ): HomePageSettings => {
+    const existingSchedules = { ...extractSectionSchedules(source) };
+    delete existingSchedules[secId];
+    const existingDeleted = extractDeletedCoreSections(source.customBlocks);
+
+    let nextDeleted = [...existingDeleted];
+    let rawCustom = (source.customBlocks || []).filter(
+      (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+    );
+
+    if (isCoreSectionId(secId)) {
+      if (!nextDeleted.includes(secId)) {
+        nextDeleted.push(secId);
+      }
+      // Remove any custom-block backing for deleted core sections (club_formulas / community_wall / universes)
+      rawCustom = rawCustom.filter((b) => b.id !== secId);
+    } else {
+      rawCustom = rawCustom.filter((b) => b.id !== secId);
+    }
+
+    const pageAmbianceId = extractPageAmbianceId(source.customBlocks);
+    const postChristmasConfig = extractPostChristmasConfig(source.customBlocks);
+    const nextCustom = upsertHomeMetaBlock(
+      rawCustom,
+      existingSchedules,
+      nextDeleted,
+      pageAmbianceId,
+      postChristmasConfig
+    );
+    const nextOrder = ensureHomeOrder(source.sectionsOrder, nextCustom).filter(
+      (id) => id !== secId
+    );
+    const nextHidden = ensureHomeHidden(
+      source.hiddenSections,
+      nextCustom
+    ).filter((id) => id !== secId);
+
+    return {
+      ...source,
+      customBlocks: nextCustom,
+      sectionsOrder: nextOrder,
+      hiddenSections: nextHidden,
+      sectionSchedules: existingSchedules,
+    };
+  };
+
+  const addOrRecreateBlockInSource = (
+    blockType: HomeBaseBlockType,
+    source: HomePageSettings
+  ): { nextSettings: HomePageSettings; newBlockId: string; recreated: boolean } | null => {
+    const existingSchedules = { ...extractSectionSchedules(source) };
+    const existingDeleted = extractDeletedCoreSections(source.customBlocks);
+    const rawCustom = (source.customBlocks || []).filter(
+      (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+    );
+
+    // Case 1: Recreate a previously deleted core section
+    if (existingDeleted.includes(blockType)) {
+      const nextDeleted = existingDeleted.filter((id) => id !== blockType);
+      const nextRawCustom = [...rawCustom.filter((b) => b.id !== blockType)];
+      let patchedSource: HomePageSettings = { ...source };
+
+      if (blockType === 'club_formulas') {
+        nextRawCustom.push({
+          ...defaultClubFormulasBlock,
+          clubFormulas: (defaultClubFormulasBlock.clubFormulas || []).map((f, idx) =>
+            cloneClubFormulaItem(f, idx)
+          ),
+        });
+      } else if (blockType === 'community_wall') {
+        nextRawCustom.push({
+          ...DEFAULT_COMMUNITY_WALL_BLOCK,
+          communityWallItems: (DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []).map((it) => ({
+            ...it,
+          })),
+        });
+      } else if (blockType === 'universes') {
+        nextRawCustom.push({
+          id: 'universes',
+          type: 'universes',
+          spacesTitle: DEFAULT_HOME_SETTINGS.spacesTitle,
+          spacesSubtitle: DEFAULT_HOME_SETTINGS.spacesSubtitle,
+          universeCards: (DEFAULT_HOME_SETTINGS.universeCards || []).map((c, idx) =>
+            cloneUniverseCardItem(c, idx)
+          ),
+        });
+      } else if (blockType === 'hero') {
+        patchedSource = {
+          ...patchedSource,
+          heroEyebrow: DEFAULT_HOME_SETTINGS.heroEyebrow,
+          heroTitle: DEFAULT_HOME_SETTINGS.heroTitle,
+          heroSubtitle: DEFAULT_HOME_SETTINGS.heroSubtitle,
+          heroPrimaryCtaLabel: DEFAULT_HOME_SETTINGS.heroPrimaryCtaLabel,
+          heroPrimaryCtaUrl: DEFAULT_HOME_SETTINGS.heroPrimaryCtaUrl,
+          heroSecondaryCtaLabel: DEFAULT_HOME_SETTINGS.heroSecondaryCtaLabel,
+          heroSecondaryCtaAction: DEFAULT_HOME_SETTINGS.heroSecondaryCtaAction,
+          heroSecondaryCtaUrl: DEFAULT_HOME_SETTINGS.heroSecondaryCtaUrl,
+          heroImageUrl: DEFAULT_HOME_SETTINGS.heroImageUrl,
+          hideHeroImage: false,
+          heroImagePosition: 'right',
+        };
+      } else if (blockType === 'vitrine') {
+        patchedSource = {
+          ...patchedSource,
+          vitrineEyebrow: DEFAULT_HOME_SETTINGS.vitrineEyebrow,
+          vitrineTitle: DEFAULT_HOME_SETTINGS.vitrineTitle,
+          vitrineSubtitle: DEFAULT_HOME_SETTINGS.vitrineSubtitle,
+          showGarland: true,
+          products: DEFAULT_HOME_SETTINGS.products.map((p) => ({ ...p })),
+          shopAllLabel: DEFAULT_HOME_SETTINGS.shopAllLabel,
+          shopAllUrl: DEFAULT_HOME_SETTINGS.shopAllUrl,
+        };
+      } else if (blockType === 'novelties') {
+        patchedSource = {
+          ...patchedSource,
+          noveltiesEyebrow: DEFAULT_HOME_SETTINGS.noveltiesEyebrow,
+          noveltiesTitle: DEFAULT_HOME_SETTINGS.noveltiesTitle,
+          noveltiesSubtitle: DEFAULT_HOME_SETTINGS.noveltiesSubtitle,
+          noveltiesColumns: DEFAULT_HOME_SETTINGS.noveltiesColumns,
+          noveltiesMaxItems: DEFAULT_HOME_SETTINGS.noveltiesMaxItems,
+          noveltiesCtaLabel: DEFAULT_HOME_SETTINGS.noveltiesCtaLabel,
+          noveltiesCtaUrl: DEFAULT_HOME_SETTINGS.noveltiesCtaUrl,
+          noveltiesProducts: (DEFAULT_HOME_SETTINGS.noveltiesProducts || []).map((p) => ({ ...p })),
+        };
+      } else if (blockType === 'advent') {
+        patchedSource = {
+          ...patchedSource,
+          adventBlockBadge: DEFAULT_HOME_SETTINGS.adventBlockBadge,
+          adventBlockTitle: DEFAULT_HOME_SETTINGS.adventBlockTitle,
+          adventBlockCtaLabel: DEFAULT_HOME_SETTINGS.adventBlockCtaLabel,
+          adventDoorSequence: 'sequential',
+        };
+      } else if (blockType === 'pillars') {
+        patchedSource = {
+          ...patchedSource,
+          pillarsTitle: DEFAULT_HOME_SETTINGS.pillarsTitle,
+          pillars: (DEFAULT_HOME_SETTINGS.pillars || []).map((p) => ({ ...p })),
+        };
+      }
+
+      delete existingSchedules[blockType];
+      const pageAmbianceId = extractPageAmbianceId(source.customBlocks);
+      const postChristmasConfig = extractPostChristmasConfig(source.customBlocks);
+      const nextCustom = upsertHomeMetaBlock(
+        nextRawCustom,
+        existingSchedules,
+        nextDeleted,
+        pageAmbianceId,
+        postChristmasConfig
+      );
+      const baseOrder = ensureHomeOrder(source.sectionsOrder, nextCustom).filter(
+        (id) => id !== blockType
+      );
+      const nextOrder = [...baseOrder, blockType];
+      const nextHidden = ensureHomeHidden(source.hiddenSections, nextCustom).filter(
+        (id) => id !== blockType
+      );
+
+      return {
+        newBlockId: blockType,
+        recreated: true,
+        nextSettings: {
+          ...patchedSource,
+          customBlocks: nextCustom,
+          sectionsOrder: nextOrder,
+          hiddenSections: nextHidden,
+          sectionSchedules: existingSchedules,
+        },
+      };
+    }
+
+    // Case 2: Add a new custom block of this type
+    if (rawCustom.length >= 20) {
+      return null;
+    }
+    const newId = `${blockType}-copy-${Date.now()}`;
+    const newBlock = buildFreshCustomBlockForType(blockType, newId);
+    const pageAmbianceId = extractPageAmbianceId(source.customBlocks);
+    const postChristmasConfig = extractPostChristmasConfig(source.customBlocks);
+    const nextCustom = upsertHomeMetaBlock(
+      [...rawCustom, newBlock],
+      existingSchedules,
+      existingDeleted,
+      pageAmbianceId,
+      postChristmasConfig
+    );
+    const baseOrder = ensureHomeOrder(source.sectionsOrder, nextCustom).filter(
+      (id) => id !== newId
+    );
+    const nextOrder = [...baseOrder, newId];
+
+    return {
+      newBlockId: newId,
+      recreated: false,
+      nextSettings: {
+        ...source,
         customBlocks: nextCustom,
         sectionsOrder: nextOrder,
-        hiddenSections: nextHidden,
-        sectionSchedules: nextSchedules,
+        sectionSchedules: existingSchedules,
+      },
+    };
+  };
+
+  const applyPageAmbianceToSource = (
+    source: HomePageSettings,
+    nextAmbianceId: string | null,
+    overrideCustomList?: CustomSiteAmbiance[]
+  ): HomePageSettings => {
+    const cleanId = (nextAmbianceId || '').trim();
+    const existingSchedules = extractSectionSchedules(source);
+    const existingDeleted = extractDeletedCoreSections(source.customBlocks);
+    const postChristmasConfig = extractPostChristmasConfig(source.customBlocks);
+    const rawCustom = (source.customBlocks || []).filter(
+      (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+    );
+    const nextCustom = upsertHomeMetaBlock(
+      rawCustom,
+      existingSchedules,
+      existingDeleted,
+      cleanId,
+      postChristmasConfig
+    );
+    const resolved = resolveAmbianceById(
+      cleanId,
+      overrideCustomList || bvCustomAmbiances,
+      bvGlobalSiteTheme,
+      bvActiveCustomAmbiance
+    );
+    const nextSeasonalTheme: HomeSeasonalTheme =
+      resolved.baseTheme === 'classique' ? 'classic' : 'christmas_winter';
+    return {
+      ...source,
+      seasonalTheme: nextSeasonalTheme,
+      customBlocks: nextCustom,
+    };
+  };
+
+  const handleSavePostChristmasConfig = async (
+    nextConfig: PostChristmasCalendarConfig
+  ) => {
+    const applyTo = (src: HomePageSettings): HomePageSettings => {
+      const existingSchedules = extractSectionSchedules(src);
+      const existingDeleted = extractDeletedCoreSections(src.customBlocks);
+      const existingAmbiance = extractPageAmbianceId(src.customBlocks);
+      const rawCustom = (src.customBlocks || []).filter(
+        (b) => b?.id && b.id !== HOME_SCHEDULES_BLOCK_ID
+      );
+      return {
+        ...src,
+        customBlocks: upsertHomeMetaBlock(
+          rawCustom,
+          existingSchedules,
+          existingDeleted,
+          existingAmbiance,
+          nextConfig
+        ),
       };
-    });
-    showToast('Copie supprimée.');
+    };
+
+    if (editMode) {
+      setDraft((prev) => applyTo(prev));
+      showToast('Calendrier des 15 surprises mis à jour dans le brouillon d’édition !');
+      return;
+    }
+
+    const base = cloneSettingsForDraft(settings);
+    const payload = buildCleanedPayload(applyTo(base));
+    await saveAndNotifyCloud(
+      payload,
+      'Calendrier des 15 surprises d’après-Noël enregistré !'
+    );
+  };
+
+  const handleSelectPageAmbiance = async (
+    nextAmbianceId: string | null,
+    overrideCustomList?: CustomSiteAmbiance[]
+  ) => {
+    const cleanId = (nextAmbianceId || '').trim();
+    const resolved = resolveAmbianceById(
+      cleanId,
+      overrideCustomList || bvCustomAmbiances,
+      bvGlobalSiteTheme,
+      bvActiveCustomAmbiance
+    );
+    if (editMode) {
+      setDraft((prev) => applyPageAmbianceToSource(prev, cleanId, overrideCustomList));
+      showToast(
+        cleanId
+          ? `Ambiance « ${resolved.label} » sélectionnée (cliquez sur Enregistrer pour publier).`
+          : `Cette page suivra désormais l’ambiance globale du BV (« ${bvGlobalResolvedAmbiance.label} »).`
+      );
+      return;
+    }
+    const base = cloneSettingsForDraft(settings);
+    const updated = applyPageAmbianceToSource(base, cleanId, overrideCustomList);
+    const payload = buildCleanedPayload(updated);
+    await saveAndNotifyCloud(
+      payload,
+      cleanId
+        ? isDraftWorkspace
+          ? `Ambiance « ${resolved.label} » appliquée sur ce brouillon uniquement.`
+          : `Ambiance « ${resolved.label} » appliquée à cette page.`
+        : `Cette page suit maintenant l’ambiance du BV (« ${bvGlobalResolvedAmbiance.label} »).`
+    );
+  };
+
+  const handleSaveCustomAmbianceFromHome = async (saved: CustomSiteAmbiance) => {
+    const exists = bvCustomAmbiances.some((a) => a.id === saved.id);
+    const nextList = exists
+      ? bvCustomAmbiances.map((a) => (a.id === saved.id ? saved : a))
+      : [...bvCustomAmbiances, saved];
+
+    if (onSaveShopSettings) {
+      const baseStore = storeSettings || DEFAULT_SHOP_SETTINGS;
+      const baseCompany = getEffectiveCompanySettings(baseStore);
+      await onSaveShopSettings({
+        ...baseStore,
+        companySettings: {
+          ...baseCompany,
+          customAmbiances: nextList,
+          activeCustomAmbianceId: baseCompany.activeCustomAmbianceId || '',
+        },
+        updatedAt: Date.now(),
+      });
+    }
+
+    if (editMode) {
+      setDraft((prev) => applyPageAmbianceToSource(prev, saved.id, nextList));
+    } else {
+      const base = cloneSettingsForDraft(settings);
+      const updated = applyPageAmbianceToSource(base, saved.id, nextList);
+      await onSaveSettings(buildCleanedPayload(updated));
+    }
+
+    showToast(
+      exists
+        ? `Ambiance « ${saved.name} » mise à jour ici et dans le BV !`
+        : `Nouvelle ambiance « ${saved.name} » créée, appliquée à cette page et ajoutée au BV !`
+    );
+  };
+
+  const handleDeleteCustomAmbianceFromHome = async (ambianceId: string) => {
+    const target = bvCustomAmbiances.find((a) => a.id === ambianceId);
+    const nextList = bvCustomAmbiances.filter((a) => a.id !== ambianceId);
+    if (onSaveShopSettings) {
+      const baseStore = storeSettings || DEFAULT_SHOP_SETTINGS;
+      const baseCompany = getEffectiveCompanySettings(baseStore);
+      const wasActiveInBV = baseCompany.activeCustomAmbianceId === ambianceId;
+      await onSaveShopSettings({
+        ...baseStore,
+        companySettings: {
+          ...baseCompany,
+          customAmbiances: nextList,
+          activeCustomAmbianceId: wasActiveInBV ? '' : baseCompany.activeCustomAmbianceId || '',
+        },
+        updatedAt: Date.now(),
+      });
+    }
+    if (activePageAmbianceId === ambianceId || draftPageAmbianceId === ambianceId) {
+      await handleSelectPageAmbiance('', nextList);
+    }
+    showToast(`Ambiance « ${target?.name || 'personnalisée'} » supprimée.`);
+  };
+
+  const deleteSectionInDraft = (secId: string) => {
+    setDraft((prev) => deleteSectionFromSource(secId, prev));
+    showToast('Bloc supprimé du brouillon d’édition.');
+  };
+
+  const addOrRecreateBlockInDraft = (blockType: HomeBaseBlockType) => {
+    const res = addOrRecreateBlockInSource(blockType, draft);
+    if (!res) {
+      showToast('Limite maximale de blocs atteinte.', 'warning');
+      return;
+    }
+    setDraft(res.nextSettings);
+    setCollapsedEditors((prev) => ({ ...prev, [res.newBlockId]: false }));
+    setAddBlockModalMode(null);
+    showToast(
+      res.recreated
+        ? `Bloc « ${SECTION_META[blockType].label} » recréé !`
+        : `Nouveau bloc « ${SECTION_META[blockType].label} » ajouté !`
+    );
+    setTimeout(() => {
+      const el = document.getElementById(`editor-block-${res.newBlockId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
   };
 
   // Live Page Quick Admin Actions (save immediately without opening full form!)
@@ -2429,11 +3155,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     const base = cloneSettingsForDraft(settings);
     const result = createDuplicatedBlockFrom(secId, base);
     if (!result) {
-      showToast('Limite atteinte : 11 blocs dupliqués maximum.');
+      showToast('Limite atteinte : trop de blocs dupliqués.');
       return;
     }
     const payload = buildCleanedPayload(result.nextSettings);
-    await saveAndNotifyCloud(payload, 'Bloc dupliqué juste en dessous et publié !');
+    await saveAndNotifyCloud(payload, 'Bloc dupliqué juste en dessous et enregistré !');
     setTimeout(() => {
       const el = document.getElementById(`live-block-${result.newBlockId}`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2441,26 +3167,31 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleQuickDeleteLive = async (secId: string) => {
-    if (isCoreSectionId(secId)) return;
     const base = cloneSettingsForDraft(settings);
-    const nextCustom = (base.customBlocks || []).filter((b) => b.id !== secId);
-    const nextOrder = ensureHomeOrder(base.sectionsOrder, nextCustom).filter(
-      (id) => id !== secId
+    const next = deleteSectionFromSource(secId, base);
+    const payload = buildCleanedPayload(next);
+    await saveAndNotifyCloud(payload, 'Bloc supprimé.');
+  };
+
+  const handleQuickAddOrRecreateLive = async (blockType: HomeBaseBlockType) => {
+    const base = cloneSettingsForDraft(settings);
+    const res = addOrRecreateBlockInSource(blockType, base);
+    if (!res) {
+      showToast('Limite maximale de blocs atteinte.', 'warning');
+      return;
+    }
+    setAddBlockModalMode(null);
+    const payload = buildCleanedPayload(res.nextSettings);
+    await saveAndNotifyCloud(
+      payload,
+      res.recreated
+        ? `Bloc « ${SECTION_META[blockType].label} » recréé !`
+        : `Nouveau bloc « ${SECTION_META[blockType].label} » ajouté !`
     );
-    const nextHidden = ensureHomeHidden(
-      base.hiddenSections,
-      nextCustom
-    ).filter((id) => id !== secId);
-    const nextSchedules = { ...extractSectionSchedules(base) };
-    delete nextSchedules[secId];
-    const payload = buildCleanedPayload({
-      ...base,
-      customBlocks: nextCustom,
-      sectionsOrder: nextOrder,
-      hiddenSections: nextHidden,
-      sectionSchedules: nextSchedules,
-    });
-    await saveAndNotifyCloud(payload, 'Copie du bloc supprimée et publiée.');
+    setTimeout(() => {
+      const el = document.getElementById(`live-block-${res.newBlockId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
   };
 
   const openDisableModalLive = (secId: string) => {
@@ -2658,6 +3389,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         tagColor: product.tagColor || colorRotation[idx % colorRotation.length],
         hideImage: !product.imageUrl,
         thumbnailCrop: getShopProductThumbnailCrop(product),
+        publishedAt: product.createdAt || product.updatedAt || undefined,
       };
     });
   };
@@ -3002,7 +3734,70 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
-  const renderAdventSection = (blockData: Record<string, any>) => {
+  const renderGiftFinderSection = (compactInPair: boolean = false) => {
+    const card = (
+      <HomeGiftFinderCard
+        homeSettings={settings}
+        shopProducts={shopProducts || []}
+        currency={storeSettings?.currency || 'EUR'}
+        isAdmin={isAdmin}
+        onSaveHomeSettings={async (next) => {
+          const res = await onSaveSettings(next);
+          if (!res || res.cloudSaved !== false) {
+            showToast('La Boussole d’Hiver a été enregistrée !', 'success');
+          }
+          return res;
+        }}
+        onOpenShopProduct={onOpenShopProduct}
+        onSwitchToShop={onSwitchToShop}
+        onSwitchToMailClub={onSwitchToMailClub}
+      />
+    );
+    if (compactInPair) {
+      return <div className="flex-1 h-full">{card}</div>;
+    }
+    return (
+      <section className="scroll-mt-8 py-1">
+        <div className="max-w-3xl mx-auto">{card}</div>
+      </section>
+    );
+  };
+
+  const renderAdventSection = (
+    blockData: Record<string, any>,
+    compactInPair: boolean = false
+  ) => {
+    // Strictly on the private draft workspace: replace the Christmas tree + Boussole combo
+    // with the standalone 15-day Post-Christmas Envelopes Calendar (Dec 25 -> Jan 8).
+    if (isDraftWorkspace) {
+      const postXmasConfig = extractPostChristmasConfig(activeData.customBlocks);
+      return (
+        <div className={compactInPair ? 'flex-1 h-full' : 'scroll-mt-8 py-1'}>
+          <PostChristmasCalendarSection
+            config={postXmasConfig}
+            isAdmin={isAdmin}
+            compact={compactInPair}
+            nowMs={nowMs}
+            onSaveConfig={handleSavePostChristmasConfig}
+            onNavigateInternal={(path) => {
+              const p = path.toLowerCase();
+              if (p.startsWith('/boutique')) {
+                onSwitchToShop?.();
+              } else if (p.startsWith('/mailclub')) {
+                onSwitchToMailClub();
+              } else if (p.startsWith('/jeux')) {
+                onSwitchToGames();
+              } else if (p.startsWith('/poste')) {
+                onSwitchToPostOffice();
+              } else {
+                navigateToPath(path);
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
     const doorsList = scrambledAdventDays;
     const badgeText =
       blockData.adventBlockBadge !== undefined
@@ -3474,12 +4269,28 @@ export const HomePage: React.FC<HomePageProps> = ({
       );
     };
 
+    const isBlogHeroBlock =
+      /blog/i.test(String(blockData.heroTitle || '')) ||
+      /blog/i.test(String(blockData.heroPrimaryCtaUrl || '')) ||
+      /blog/i.test(String(blockData.heroSecondaryCtaUrl || '')) ||
+      /blog/i.test(String(blockData.adminLabel || ''));
+    const showTopRibbon = isDraftWorkspace || isBlogHeroBlock;
+
     return (
       <section
-        className={`bg-white border rounded-[28px] overflow-hidden shadow-2xs ${
-          isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
+        className={`bg-white border rounded-[26px] overflow-hidden shadow-sm ${
+          showTopRibbon
+            ? isNoelTheme
+              ? 'border-2 border-[#C99A3B]/60'
+              : siteTheme === 'hiver'
+              ? 'border-[#BFD6E8]'
+              : 'border-[#DACAEF]'
+            : isWinter
+            ? 'border-[#D4E0DC]'
+            : 'border-[#E5DDD0]'
         }`}
       >
+        {showTopRibbon && <CandyCaneRibbonTrim className="shrink-0" />}
         <div
           className={`grid grid-cols-1 ${
             showHeroImage ? 'md:grid-cols-12 items-stretch' : 'items-center'
@@ -3633,6 +4444,35 @@ export const HomePage: React.FC<HomePageProps> = ({
               </p>
             )}
           </div>
+          {(() => {
+            const latestReleaseTs = novelties.reduce((maxTs, item) => {
+              const linkedSlug = resolveInternalProductSlug(item.productUrl);
+              const backingProd = (shopProducts || []).find(
+                (p) =>
+                  p.id === item.id ||
+                  (linkedSlug && (p.slug === linkedSlug || p.id === linkedSlug))
+              );
+              const ts = Number(backingProd?.createdAt || item.publishedAt || 0);
+              return ts > maxTs ? ts : maxTs;
+            }, 0);
+            if (!latestReleaseTs) return null;
+            const formattedLatest = new Date(latestReleaseTs).toLocaleDateString('fr-FR', {
+              timeZone: 'Europe/Paris',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            });
+            return (
+              <p
+                className={`text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 shrink-0 ${
+                  isWinter ? 'text-[#3A6B5C]' : 'text-[#6E655B]'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                <span>Dernière sortie · {formattedLatest}</span>
+              </p>
+            );
+          })()}
         </div>
 
         {novelties.length === 0 ? (
@@ -3839,25 +4679,61 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </div>
                       )}
 
-                      <div className={!showPhoto ? 'pt-3 sm:pt-8 pb-2' : 'pb-2'}>
-                        <div className="flex flex-col items-start gap-1 sm:block">
-                          {item.priceLabel && (
-                            <span
-                              className={`sm:hidden inline-block ${tagStyle.bg} border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
-                            >
-                              {item.priceLabel}
-                            </span>
-                          )}
-                          <h3
-                            className={`w-full font-editorial text-[13px] sm:text-[17px] font-bold transition-colors leading-snug line-clamp-2 min-w-0 ${
-                              isWinter
-                                ? 'text-[#21463A] group-hover:text-[#B82E3D]'
-                                : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
-                            }`}
-                          >
-                            {item.name}
-                          </h3>
-                        </div>
+                      <div className={!showPhoto ? 'pt-3 sm:pt-8 pb-2' : 'pt-2 pb-2'}>
+                        {(() => {
+                          const linkedSlug = resolveInternalProductSlug(item.productUrl);
+                          const backingProd = (shopProducts || []).find(
+                            (p) =>
+                              p.id === item.id ||
+                              (linkedSlug && (p.slug === linkedSlug || p.id === linkedSlug))
+                          );
+                          const releaseTs = Number(
+                            backingProd?.createdAt || item.publishedAt || 0
+                          );
+                          const releaseDateLabel = releaseTs
+                            ? new Date(releaseTs).toLocaleDateString('fr-FR', {
+                                timeZone: 'Europe/Paris',
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '';
+
+                          return (
+                            <div className="flex flex-col items-start gap-1">
+                              {(item.priceLabel || releaseDateLabel) && (
+                                <div className="w-full flex items-center justify-between gap-1.5 flex-wrap">
+                                  {item.priceLabel && (
+                                    <span
+                                      className={`sm:hidden inline-block ${tagStyle.bg} border ${tagStyle.border} ${tagStyle.text} px-1.5 py-0.5 rounded-md font-editorial font-bold tabular-nums text-[10.5px] leading-none whitespace-nowrap`}
+                                    >
+                                      {item.priceLabel}
+                                    </span>
+                                  )}
+                                  {releaseDateLabel && (
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold tabular-nums leading-tight ${
+                                        isWinter ? 'text-[#4B7066]' : 'text-[#7A7065]'
+                                      }`}
+                                    >
+                                      <Calendar className="w-3 h-3 shrink-0 opacity-75" />
+                                      <span>Sorti le {releaseDateLabel}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <h3
+                                className={`w-full font-editorial text-[13px] sm:text-[17px] font-bold transition-colors leading-snug line-clamp-2 min-w-0 ${
+                                  isWinter
+                                    ? 'text-[#21463A] group-hover:text-[#B82E3D]'
+                                    : 'text-[#1E1B18] group-hover:text-[#C83E4D]'
+                                }`}
+                              >
+                                {item.name}
+                              </h3>
+                            </div>
+                          );
+                        })()}
 
                         {(() => {
                           const linkedSlug = resolveInternalProductSlug(item.productUrl);
@@ -4137,65 +5013,80 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className={`hidden md:grid ${desktopGridClass} gap-4 lg:gap-5 items-stretch`}>
           {cards.map((card, idx) => {
             const st = getUniverseCardStyle(card.themeColor);
+            const isBlogCard =
+              /blog/i.test(String(card.title || '')) ||
+              /blog/i.test(String(card.customUrl || ''));
+            const showCardRibbon = isDraftWorkspace || isBlogCard;
             return (
               <article
                 key={card.id || idx}
-                className={`bg-white border rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-4 shadow-2xs ${
-                  isWinter ? 'border-[#D4E0DC]' : 'border-[#E5DDD0]'
+                className={`bg-white border rounded-2xl overflow-hidden flex flex-col justify-between shadow-2xs ${
+                  showCardRibbon
+                    ? isNoelTheme
+                      ? 'border-2 border-[#C99A3B]/60'
+                      : siteTheme === 'hiver'
+                      ? 'border-[#BFD6E8]'
+                      : 'border-[#DACAEF]'
+                    : isWinter
+                    ? 'border-[#D4E0DC]'
+                    : 'border-[#E5DDD0]'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <span
-                    className={`w-10 h-10 rounded-xl ${st.desktopIconBoxClass} flex items-center justify-center`}
-                  >
-                    {st.icon === 'mail' ? (
-                      <Mail className="w-4 h-4" />
-                    ) : st.icon === 'games' ? (
-                      <Gamepad2 className="w-4 h-4" />
-                    ) : (
-                      <Sparkles className="w-4 h-4" />
+                {showCardRibbon && <CandyCaneRibbonTrim className="shrink-0" />}
+                <div className="p-4 lg:p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div className="space-y-2.5">
+                    <span
+                      className={`w-10 h-10 rounded-xl ${st.desktopIconBoxClass} flex items-center justify-center`}
+                    >
+                      {st.icon === 'mail' ? (
+                        <Mail className="w-4 h-4" />
+                      ) : st.icon === 'games' ? (
+                        <Gamepad2 className="w-4 h-4" />
+                      ) : (
+                        <Sparkles className="w-4 h-4" />
+                      )}
+                    </span>
+                    <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
+                      {card.title}
+                    </h3>
+                    {card.description && (
+                      <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
+                        {card.description}
+                      </p>
                     )}
-                  </span>
-                  <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
-                    {card.title}
-                  </h3>
-                  {card.description && (
-                    <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
-                      {card.description}
-                    </p>
+                  </div>
+
+                  {card.action === 'url' ? (
+                    <a
+                      {...getShopLinkProps(card.customUrl, '#boutique')}
+                      className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                    >
+                      <span>{card.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </a>
+                  ) : card.action === 'games' ? (
+                    <a
+                      href="/jeux"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        triggerUniverseCardAction(card);
+                      }}
+                      className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                    >
+                      <span>{card.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => triggerUniverseCardAction(card)}
+                      className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                    >
+                      <span>{card.ctaLabel || 'Découvrir'}</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </button>
                   )}
                 </div>
-
-                {card.action === 'url' ? (
-                  <a
-                    {...getShopLinkProps(card.customUrl, '#boutique')}
-                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
-                  >
-                    <span>{card.ctaLabel || 'Découvrir'}</span>
-                    <ChevronRight className="w-4 h-4 shrink-0" />
-                  </a>
-                ) : card.action === 'games' ? (
-                  <a
-                    href="/jeux"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      triggerUniverseCardAction(card);
-                    }}
-                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
-                  >
-                    <span>{card.ctaLabel || 'Découvrir'}</span>
-                    <ChevronRight className="w-4 h-4 shrink-0" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => triggerUniverseCardAction(card)}
-                    className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
-                  >
-                    <span>{card.ctaLabel || 'Découvrir'}</span>
-                    <ChevronRight className="w-4 h-4 shrink-0" />
-                  </button>
-                )}
               </article>
             );
           })}
@@ -4362,7 +5253,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
-  const renderPublicSection = (secId: string) => {
+  const renderPublicSection = (secId: string, compactInPair: boolean = false) => {
     const resolved = resolveBlockTypeAndData(secId, activeData);
     if (!resolved) return null;
     const blockData = resolved.customBlock || activeData;
@@ -4371,7 +5262,9 @@ export const HomePage: React.FC<HomePageProps> = ({
       case 'vitrine':
         return renderVitrineSection(secId, blockData);
       case 'advent':
-        return renderAdventSection(blockData);
+        return renderAdventSection(blockData, compactInPair);
+      case 'gift_finder':
+        return renderGiftFinderSection(compactInPair);
       case 'novelties':
         return renderNoveltiesSection(secId, blockData);
       case 'club_formulas':
@@ -5401,6 +6294,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderAdventEditor = (secId: string) => {
+    if (isDraftWorkspace) {
+      return (
+        <div className="p-4 bg-[#EEF6F3] border border-[#D4E0DC] rounded-xl space-y-2 text-xs text-[#21463A]">
+          <p className="font-bold">
+            15 Surprises d’Après-Noël (du 26 décembre au 9 janvier)
+          </p>
+          <p className="text-[#4E463E] leading-relaxed">
+            Ce bloc remplace le calendrier de l’Avent uniquement sur votre accueil brouillon privé. Vous pouvez modifier l’en-tête et chacune des 15 enveloppes directement sur la page (en cliquant sur l’icône crayon de chaque enveloppe ou sur « Modifier l’en-tête »).
+          </p>
+        </div>
+      );
+    }
     const b = getBlockFields(secId, draft);
     return (
       <div className="space-y-4">
@@ -6438,14 +7343,27 @@ export const HomePage: React.FC<HomePageProps> = ({
         .filter((item) => Boolean(item.info))
     : [];
 
+  const currentPickerAmbianceId = editMode ? draftPageAmbianceId : activePageAmbianceId;
+
   return (
+    <ScopedSiteThemeProvider theme={hasScopedPageAmbiance ? effectivePageAmbiance.baseTheme : null}>
     <div
+      data-sk-scope-theme={
+        hasScopedPageAmbiance
+          ? effectivePageAmbiance.isCustom
+            ? 'custom'
+            : effectivePageAmbiance.baseTheme
+          : undefined
+      }
+      style={scopedCssVars}
       className={`min-h-screen font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip relative ${
+        hasScopedPageAmbiance ? 'sk-ambiance-scope ' : ''
+      }${
         siteTheme === 'classique'
           ? 'sk-themed-page-bg bg-[#FAF6FE]'
           : isWinter
           ? 'sk-themed-page-bg bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9]'
-          : 'bg-[#FAF6FE]'
+          : 'sk-themed-page-bg bg-[#FAF6FE]'
       }`}
     >
       <OfficialShopHeader
@@ -6479,14 +7397,80 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       )}
 
-      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (ACCUEIL & BV) */}
-      <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
-          <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
-            Accueil
-          </span>
+      {/* SOUS-MENU ÉDITORIAL UNIFIÉ (ACCUEIL & BV / BROUILLON PRIVÉ) */}
+      <div
+        className={`w-full border-b font-postal-sans z-30 ${
+          isDraftWorkspace
+            ? 'bg-[#FFF9EC] border-[#E7C992]'
+            : 'bg-white/95 border-[#D4E0DC]'
+        }`}
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-6">
+          <div className="min-w-0 flex-1 lg:flex-initial">
+            {isDraftWorkspace ? (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                <span className="inline-flex items-center gap-1.5 font-editorial text-base sm:text-lg font-bold text-[#7A4409]">
+                  <Lock className="w-4 h-4 text-[#B46914] shrink-0" />
+                  <span>Nouvel accueil · Brouillon privé</span>
+                </span>
+                <span className="text-xs text-[#7A5928]">
+                  Visible uniquement par vous · Indépendant de l’accueil actuel
+                </span>
+              </div>
+            ) : (
+              <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate block">
+                Accueil
+              </span>
+            )}
+          </div>
 
           <div className="shrink-0 order-2 lg:order-3 flex flex-wrap items-center gap-2">
+            {isAdmin && isDraftWorkspace && onSwitchToLiveHome && (
+              <button
+                type="button"
+                onClick={onSwitchToLiveHome}
+                className="px-3 py-1.5 bg-white hover:bg-[#FAF3E3] border border-[#DFC799] text-[#5C3A0B] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Accueil actuel (public)</span>
+              </button>
+            )}
+
+            {isAdmin && isDraftWorkspace && !editMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => startEditing()}
+                  className="px-3 py-1.5 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Modifier tout le brouillon</span>
+                </button>
+                {onResetDraftFromLive && (
+                  <button
+                    type="button"
+                    onClick={() => setDraftActionConfirm('reset_from_live')}
+                    className="px-3 py-1.5 bg-white hover:bg-[#FAF3E3] border border-[#DFC799] text-[#5C3A0B] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                    title="Remplacer ce brouillon par une copie fraîche de la page d'accueil actuelle"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Recopier l’actuelle</span>
+                  </button>
+                )}
+                {onPublishDraftToLive && (
+                  <button
+                    type="button"
+                    onClick={() => setDraftActionConfirm('publish_to_live')}
+                    className="px-3 py-1.5 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shadow-2xs"
+                    title="Remplacer la page d'accueil publique par ce brouillon"
+                  >
+                    <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                    <span>Publier en officiel</span>
+                  </button>
+                )}
+              </>
+            )}
+
             {isAdmin && (
               editMode ? (
                 <>
@@ -6519,29 +7503,135 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onOpenShopBV) {
-                      onOpenShopBV();
-                    } else if (typeof (window as any).__onOpenShopBV === 'function') {
-                      (window as any).__onOpenShopBV();
-                    } else {
-                      navigateToPath('/bv');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                  }}
-                  className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                  title="Bureau Admin (BV)"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                  <span>Bureau Admin (BV)</span>
-                </button>
+                <>
+                  {!isDraftWorkspace && onOpenHomeDraft && (
+                    <button
+                      type="button"
+                      onClick={onOpenHomeDraft}
+                      className="px-3 py-1.5 sm:py-2 bg-[#FFF9EC] hover:bg-[#FBF0D9] border border-[#E2C282] text-[#7A4409] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      title="Ouvrir votre doublon privé pour préparer la nouvelle page d'accueil sans modifier l'actuelle"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-[#B46914] shrink-0" />
+                      <span>Nouvel accueil (Brouillon)</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenShopBV) {
+                        onOpenShopBV();
+                      } else if (typeof (window as any).__onOpenShopBV === 'function') {
+                        (window as any).__onOpenShopBV();
+                      } else {
+                        navigateToPath('/bv');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                    }}
+                    className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
+                    title="Bureau Admin (BV)"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                    <span>Bureau Admin (BV)</span>
+                  </button>
+                </>
               )
             )}
           </div>
         </div>
       </div>
+
+      {isAdmin && isDraftWorkspace && !editMode && (
+        <div className="w-full bg-white/95 border-b border-[#E5DDD0] z-30">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5 mr-1">
+                <Palette className="w-3.5 h-3.5 shrink-0" />
+                <span>Ambiance de ce nouvel accueil :</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => handleSelectPageAmbiance('')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                  !currentPickerAmbianceId
+                    ? 'bg-[#1E1B18] text-white border-[#1E1B18] shadow-2xs'
+                    : 'bg-[#FAF7F2] text-[#37322D] border-[#D6CEC2] hover:bg-white'
+                }`}
+                title={`Suivre automatiquement le thème actif du BV (${bvGlobalResolvedAmbiance.label})`}
+              >
+                <span>Suivre le BV ({bvGlobalResolvedAmbiance.shortLabel})</span>
+              </button>
+
+              {allBvAmbiances.map((amb) => {
+                const isSelected = currentPickerAmbianceId === amb.id;
+                return (
+                  <div
+                    key={amb.id}
+                    className={`inline-flex items-center rounded-lg border transition-all ${
+                      isSelected
+                        ? 'bg-[#21463A] text-white border-[#21463A] shadow-2xs'
+                        : 'bg-[#FAF7F2] text-[#1E1B18] border-[#D6CEC2] hover:bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPageAmbiance(amb.id)}
+                      className={`${
+                        amb.isCustom ? 'pl-2 pr-1' : 'px-2.5'
+                      } py-1 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5`}
+                    >
+                      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                        {amb.previewSwatches.slice(0, 2).map((hex) => (
+                          <span
+                            key={hex}
+                            className="w-2.5 h-2.5 rounded-full border border-white/60"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                      <span>{amb.iconEmoji}</span>
+                      <span>{amb.shortLabel}</span>
+                    </button>
+                    {amb.isCustom && amb.custom && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCustomAmbiance(amb.custom!);
+                          setAmbianceModalOpen(true);
+                        }}
+                        className={`pr-2 pl-0.5 py-1 cursor-pointer ${
+                          isSelected
+                            ? 'text-white/80 hover:text-white'
+                            : 'text-[#6E655B] hover:text-[#1E1B18]'
+                        }`}
+                        title={`Modifier l’ambiance « ${amb.label} »`}
+                        aria-label={`Modifier l’ambiance ${amb.label}`}
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCustomAmbiance(null);
+                  setAmbianceModalOpen(true);
+                }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-dashed border-[#8A5EB0] bg-[#FAF6FE] hover:bg-[#F1E7FB] text-[#5D3B82] transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Créer une ambiance</span>
+              </button>
+            </div>
+            <span className="text-[11px] text-[#6E655B]">
+              Ne modifie pas l’accueil actuel · Toute ambiance créée est partagée avec le BV
+            </span>
+          </div>
+        </div>
+      )}
 
       {isWinter && <FestivePineGarland />}
 
@@ -6577,48 +7667,108 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
-            {/* CLEAN AMBIANCE TOGGLE CARD */}
+            {/* CLEAN AMBIANCE PICKER CARD (SHARED WITH BV) */}
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:p-5 shadow-2xs">
-              <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5">
-                    <TreePine className="w-4 h-4" />
-                    <span>Ambiance de la page :</span>
-                  </span>
-                  <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#D6CEC2] rounded-lg">
+              <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="space-y-2 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5">
+                      <Palette className="w-4 h-4" />
+                      <span>Ambiance de la page (issues du BV) :</span>
+                    </span>
+                    <span className="text-[11px] text-[#5C534A]">
+                      Active :{' '}
+                      <strong className="text-[#1E1B18]">
+                        {draftPageAmbianceId
+                          ? `${effectivePageAmbiance.iconEmoji} ${effectivePageAmbiance.label}`
+                          : `Suivre le BV (${bvGlobalResolvedAmbiance.iconEmoji} ${bvGlobalResolvedAmbiance.shortLabel})`}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        setDraft((p) => ({
-                          ...p,
-                          seasonalTheme: 'christmas_winter',
-                        }))
-                      }
-                      className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                        (draft.seasonalTheme || 'christmas_winter') ===
-                        'christmas_winter'
-                          ? 'bg-[#21463A] text-white'
-                          : 'text-[#5C534A] hover:text-[#1E1B18]'
+                      onClick={() => handleSelectPageAmbiance('')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        !draftPageAmbianceId
+                          ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
+                          : 'bg-white text-[#5C534A] border-[#D6CEC2] hover:text-[#1E1B18]'
                       }`}
                     >
-                      <Snowflake className="w-3.5 h-3.5" />
-                      <span>Noël &amp; Hiver</span>
+                      Suivre le BV
                     </button>
+                    {allBvAmbiances.map((amb) => {
+                      const isSelected = draftPageAmbianceId === amb.id;
+                      return (
+                        <div
+                          key={amb.id}
+                          className={`inline-flex items-center rounded-lg border transition-colors ${
+                            isSelected
+                              ? 'bg-[#21463A] text-white border-[#21463A]'
+                              : 'bg-white text-[#37322D] border-[#D6CEC2] hover:border-[#21463A]/50'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSelectPageAmbiance(amb.id)}
+                            className={`${
+                              amb.isCustom ? 'pl-2.5 pr-1' : 'px-2.5'
+                            } py-1.5 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5`}
+                          >
+                            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                              {amb.previewSwatches.slice(0, 2).map((hex) => (
+                                <span
+                                  key={hex}
+                                  className="w-2.5 h-2.5 rounded-full border border-white/60"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </span>
+                            <span>{amb.iconEmoji}</span>
+                            <span>{amb.shortLabel}</span>
+                          </button>
+                          {amb.isCustom && amb.custom && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCustomAmbiance(amb.custom!);
+                                setAmbianceModalOpen(true);
+                              }}
+                              className={`pr-2 pl-0.5 py-1.5 cursor-pointer ${
+                                isSelected
+                                  ? 'text-white/80 hover:text-white'
+                                  : 'text-[#6E655B] hover:text-[#1E1B18]'
+                              }`}
+                              title={`Modifier l’ambiance « ${amb.label} »`}
+                              aria-label={`Modifier l’ambiance ${amb.label}`}
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                     <button
                       type="button"
-                      onClick={() =>
-                        setDraft((p) => ({ ...p, seasonalTheme: 'classic' }))
-                      }
-                      className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
-                        draft.seasonalTheme === 'classic'
-                          ? 'bg-[#1E1B18] text-white'
-                          : 'text-[#5C534A] hover:text-[#1E1B18]'
-                      }`}
+                      onClick={() => {
+                        setEditingCustomAmbiance(null);
+                        setAmbianceModalOpen(true);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-dashed border-[#8A5EB0] bg-[#FAF6FE] hover:bg-[#F1E7FB] text-[#5D3B82] transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
-                      Classique
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Créer une ambiance</span>
                     </button>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setAddBlockModalMode('editor')}
+                  className="px-3.5 py-2 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs shrink-0 self-start lg:self-center"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter / recréer un bloc</span>
+                </button>
               </div>
             </div>
 
@@ -6701,16 +7851,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </>
                         )}
                       </button>
-                      {info.isDuplicate && (
-                        <button
-                          type="button"
-                          onClick={() => deleteDuplicateInDraft(secId)}
-                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-semibold text-[#C83E4D] cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Supprimer</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteBlockConfirm({
+                            secId,
+                            label: info.label,
+                            isEditor: true,
+                          })
+                        }
+                        className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-semibold text-[#C83E4D] cursor-pointer inline-flex items-center gap-1"
+                        title="Supprimer ce bloc"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Supprimer</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -6819,6 +7974,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div>
                       {info.type === 'vitrine' && renderVitrineEditor(secId)}
                       {info.type === 'advent' && renderAdventEditor(secId)}
+                      {info.type === 'gift_finder' && (
+                        <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs text-[#5C534A] leading-relaxed">
+                          <strong className="text-[#1E1B18]">La Boussole d’Hiver</strong> est désormais un bloc indépendant sur votre accueil brouillon : vous pouvez le déplacer, le masquer ou le supprimer librement, et modifier ses questions / créations conseillées via le bouton « Configurer » directement sur la carte.
+                        </div>
+                      )}
                       {info.type === 'novelties' && renderNoveltiesEditor(secId)}
                       {info.type === 'club_formulas' &&
                         renderClubFormulasEditor(secId)}
@@ -6837,26 +7997,57 @@ export const HomePage: React.FC<HomePageProps> = ({
               );
             })}
 
-            <div className="flex justify-end gap-3 pb-4">
+            {draftOrder.length === 0 && (
+              <div className="bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center space-y-3">
+                <p className="font-editorial text-lg font-semibold text-[#1E1B18]">
+                  Aucun bloc pour le moment
+                </p>
+                <p className="text-xs text-[#5C534A]">
+                  Ajoute ou recrée les blocs de ton choix pour construire cette page d’accueil.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAddBlockModalMode('editor')}
+                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Ajouter / recréer un bloc</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
               <button
                 type="button"
-                onClick={() => setEditMode(false)}
-                className="px-5 py-2.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer"
+                onClick={() => setAddBlockModalMode('editor')}
+                className="px-4 py-2.5 bg-[#F4F8F6] hover:bg-[#E6F0EC] border border-[#C6D8D1] text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
               >
-                Annuler
+                <Plus className="w-4 h-4" />
+                <span>Ajouter / recréer un bloc</span>
               </button>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="px-6 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs"
-              >
-                <Save className="w-4 h-4" />
-                <span>
-                  {isSaving
-                    ? 'Enregistrement...'
-                    : 'Enregistrer la page d’accueil'}
-                </span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditMode(false)}
+                  className="px-5 py-2.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-6 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>
+                    {isSaving
+                      ? 'Enregistrement...'
+                      : isDraftWorkspace
+                      ? 'Enregistrer ce brouillon privé'
+                      : 'Enregistrer la page d’accueil'}
+                  </span>
+                </button>
+              </div>
             </div>
           </form>
         ) : isSettingsLoading ? (
@@ -6866,86 +8057,236 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         ) : (
           <div className="space-y-6 sm:space-y-8">
-            {visibleActiveOrder.map((secId) => {
-              const info = resolveBlockTypeAndData(secId, activeData);
-              const fullIndex = activeOrder.indexOf(secId);
-
-              return (
+            {!isDraftWorkspace && calaisMarketBanner.visible && (
+              <section
+                aria-label="Marché de Noël à Calais Cœur de Vie"
+                className="relative overflow-hidden rounded-[22px] border border-[#DFC799] bg-gradient-to-r from-[#FFFDF9] via-[#FDF7EC] to-[#F7EFE0] shadow-xs"
+              >
                 <div
-                  id={`live-block-${secId}`}
-                  key={secId}
-                  className="space-y-2 scroll-mt-8"
-                >
-                  {isAdmin && !previewDraft && info && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white/85 backdrop-blur-xs border border-[#E5DDD0] rounded-xl text-[11px]">
-                      <span className="font-semibold text-[#5C534A] truncate">
-                        Bloc {fullIndex + 1}/{activeOrder.length} · {info.label}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={fullIndex <= 0}
-                          onClick={() => handleQuickMoveLive(secId, -1)}
-                          className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                          title="Monter ce bloc"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                          <span className="hidden sm:inline">Monter</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={fullIndex >= activeOrder.length - 1}
-                          onClick={() => handleQuickMoveLive(secId, 1)}
-                          className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                          title="Descendre ce bloc"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                          <span className="hidden sm:inline">Descendre</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDuplicateLive(secId)}
-                          className="px-2.5 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#532989] cursor-pointer inline-flex items-center gap-1 font-semibold"
-                          title="Dupliquer ce bloc"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>Dupliquer</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openDisableModalLive(secId)}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-amber-900 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                          title="Désactiver ce bloc (manuellement ou avec date de réapparition)"
-                        >
-                          <EyeOff className="w-3 h-3" />
-                          <span>Désactiver</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startEditing(secId)}
-                          className="px-2.5 py-1 bg-[#1E1B18] hover:bg-[#C83E4D] text-white rounded-lg cursor-pointer inline-flex items-center gap-1 font-semibold"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>Modifier</span>
-                        </button>
-                        {info.isDuplicate && (
-                          <button
-                            type="button"
-                            onClick={() => handleQuickDeleteLive(secId)}
-                            className="p-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[#C83E4D] cursor-pointer"
-                            title="Supprimer cette copie"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
+                  className="h-1 w-full bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]"
+                  aria-hidden="true"
+                />
+                <div className="px-5 sm:px-7 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 lg:gap-7">
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#B82E3D] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                      <span>Marché de Noël</span>
+                      <span className="text-[#C99A3B]" aria-hidden="true">·</span>
+                      <span className="text-[#21463A]">{calaisMarketBanner.scheduleTag}</span>
+                    </p>
+                    <h2 className="font-editorial text-lg sm:text-xl lg:text-[22px] font-bold text-[#1D3B31] leading-snug">
+                      {calaisMarketBanner.headline}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#4D443C] leading-relaxed max-w-3xl">
+                      Venez me retrouver sur place pour découvrir et acheter mes créations, mais aussi{' '}
+                      <strong className="font-semibold text-[#1E1B18]">
+                        composer votre propre coffret de Noël
+                      </strong>{' '}
+                      selon vos envies !
+                    </p>
+                  </div>
+
+                  <div className="border-t lg:border-t-0 lg:border-l border-[#E6D6B8] pt-3 lg:pt-0 lg:pl-6 shrink-0 flex flex-col sm:flex-row lg:flex-col gap-2.5 sm:gap-5 lg:gap-2 text-xs sm:text-[13px] text-[#2B2622]">
+                    <div className="flex items-start gap-2">
+                      <Calendar className="w-4 h-4 text-[#B82E3D] shrink-0 mt-0.5" />
+                      <div className="tabular-nums leading-tight">
+                        <span className="font-bold text-[#1E1B18]">19 &amp; 20 décembre</span>
+                        <span className="text-[#6E645A]"> · 10h à 18h</span>
                       </div>
                     </div>
-                  )}
-
-                  {renderPublicSection(secId)}
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
+                      <div className="tabular-nums leading-tight">
+                        <span className="font-bold text-[#1E1B18]">Calais Cœur de Vie</span>
+                        <span className="text-[#6E645A]"> · Calais (62100)</span>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Gift className="w-4 h-4 text-[#B87C1E] shrink-0 mt-0.5" />
+                      <div className="leading-tight text-[#4D443C]">
+                        Créations &amp; coffrets de Noël à composer
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              );
-            })}
+              </section>
+            )}
+
+            {(() => {
+              const renderManagedBlock = (
+                secId: string,
+                compactInPair: boolean = false,
+                extraClass: string = ''
+              ) => {
+                const info = resolveBlockTypeAndData(secId, activeData);
+                const fullIndex = activeOrder.indexOf(secId);
+
+                return (
+                  <div
+                    id={`live-block-${secId}`}
+                    key={secId}
+                    className={`${
+                      compactInPair ? 'flex flex-col gap-2' : 'space-y-2'
+                    } scroll-mt-8 ${extraClass}`}
+                  >
+                    {isAdmin && !previewDraft && info && (
+                      <div
+                        className={`flex items-center justify-between gap-2 px-3 py-1.5 bg-white/85 backdrop-blur-xs border border-[#E5DDD0] rounded-xl text-[11px] shrink-0 ${
+                          compactInPair ? 'flex-nowrap min-h-[38px]' : 'flex-wrap'
+                        }`}
+                      >
+                        <span className="font-semibold text-[#5C534A] truncate min-w-0">
+                          Bloc {fullIndex + 1}/{activeOrder.length} ·{' '}
+                          {compactInPair
+                            ? info.type === 'advent'
+                              ? '15 Surprises'
+                              : info.type === 'gift_finder'
+                              ? 'Boussole d’Hiver'
+                              : info.label
+                            : info.label}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={fullIndex <= 0}
+                            onClick={() => handleQuickMoveLive(secId, -1)}
+                            className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
+                            title="Monter ce bloc"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                            {!compactInPair && <span className="hidden sm:inline">Monter</span>}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={fullIndex >= activeOrder.length - 1}
+                            onClick={() => handleQuickMoveLive(secId, 1)}
+                            className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
+                            title="Descendre ce bloc"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                            {!compactInPair && <span className="hidden sm:inline">Descendre</span>}
+                          </button>
+                          {!compactInPair && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickDuplicateLive(secId)}
+                              className="px-2.5 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#532989] cursor-pointer inline-flex items-center gap-1 font-semibold"
+                              title="Dupliquer ce bloc"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Dupliquer</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openDisableModalLive(secId)}
+                            className="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-amber-900 cursor-pointer inline-flex items-center gap-1 font-semibold"
+                            title="Désactiver ce bloc (manuellement ou avec date de réapparition)"
+                          >
+                            <EyeOff className="w-3 h-3" />
+                            <span>{compactInPair ? 'Masquer' : 'Désactiver'}</span>
+                          </button>
+                          {!compactInPair && (
+                            <button
+                              type="button"
+                              onClick={() => startEditing(secId)}
+                              className="px-2.5 py-1 bg-[#1E1B18] hover:bg-[#C83E4D] text-white rounded-lg cursor-pointer inline-flex items-center gap-1 font-semibold"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Modifier</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteBlockConfirm({
+                                secId,
+                                label: info.label,
+                                isEditor: false,
+                              })
+                            }
+                            className="px-2 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[#C83E4D] cursor-pointer inline-flex items-center gap-1 font-semibold"
+                            title="Supprimer ce bloc"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            {!compactInPair && <span className="hidden sm:inline">Supprimer</span>}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {renderPublicSection(secId, compactInPair)}
+                  </div>
+                );
+              };
+
+              const nodes: React.ReactNode[] = [];
+              for (let i = 0; i < visibleActiveOrder.length; i += 1) {
+                const secId = visibleActiveOrder[i];
+                const nextId = visibleActiveOrder[i + 1];
+                const curInfo = resolveBlockTypeAndData(secId, activeData);
+                const nextInfo = nextId
+                  ? resolveBlockTypeAndData(nextId, activeData)
+                  : null;
+                const isPairedRow =
+                  isDraftWorkspace &&
+                  curInfo &&
+                  nextInfo &&
+                  ((curInfo.type === 'advent' && nextInfo.type === 'gift_finder') ||
+                    (curInfo.type === 'gift_finder' && nextInfo.type === 'advent'));
+
+                if (isPairedRow && nextId) {
+                  const firstColClass =
+                    curInfo.type === 'advent' ? 'lg:col-span-7' : 'lg:col-span-5';
+                  const secondColClass =
+                    nextInfo.type === 'advent' ? 'lg:col-span-7' : 'lg:col-span-5';
+                  nodes.push(
+                    <div
+                      key={`pair-${secId}-${nextId}`}
+                      className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+                    >
+                      {renderManagedBlock(secId, true, firstColClass)}
+                      {renderManagedBlock(nextId, true, secondColClass)}
+                    </div>
+                  );
+                  i += 1;
+                } else {
+                  nodes.push(renderManagedBlock(secId, false));
+                }
+              }
+              return nodes;
+            })()}
+
+            {isAdmin && !previewDraft && visibleActiveOrder.length === 0 && (
+              <div className="bg-white/95 border border-dashed border-[#D6CEC2] rounded-2xl p-8 sm:p-10 text-center space-y-3">
+                <p className="font-editorial text-xl font-bold text-[#1E1B18]">
+                  Page vierge prête à composer
+                </p>
+                <p className="text-xs sm:text-sm text-[#5C534A] max-w-md mx-auto">
+                  Tous les blocs ont été supprimés ou masqués. Ajoute ou recrée les blocs de ton choix ci-dessous.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAddBlockModalMode('live')}
+                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Ajouter / recréer un bloc</span>
+                </button>
+              </div>
+            )}
+
+            {isAdmin && !previewDraft && visibleActiveOrder.length > 0 && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddBlockModalMode('live')}
+                  className="px-4 py-2 bg-white hover:bg-[#F4F8F6] border border-[#C6D8D1] text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter / recréer un bloc</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -7041,6 +8382,256 @@ export const HomePage: React.FC<HomePageProps> = ({
             onClose={() => setPatienceAdventDay(null)}
           />
         </Suspense>
+      )}
+
+      {deleteBlockConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDeleteBlockConfirm(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFEAE1] pb-3">
+              <div className="space-y-1">
+                <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                  Supprimer ce bloc ?
+                </h3>
+                <p className="text-xs font-semibold text-[#C83E4D]">
+                  {deleteBlockConfirm.label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteBlockConfirm(null)}
+                className="p-1 text-[#8E8478] hover:text-[#1E1B18] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#5C534A] leading-relaxed">
+              Ce bloc sera retiré de la page (il n’apparaîtra pas non plus dans les blocs masqués). Tu pourras le recréer à tout moment via « Ajouter / recréer un bloc ».
+              {isDraftWorkspace && (
+                <span className="block mt-1.5 font-semibold text-[#7A4409]">
+                  La page d’accueil publique actuelle reste intacte.
+                </span>
+              )}
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteBlockConfirm(null)}
+                className="px-4 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = deleteBlockConfirm;
+                  setDeleteBlockConfirm(null);
+                  if (target.isEditor) {
+                    deleteSectionInDraft(target.secId);
+                  } else {
+                    await handleQuickDeleteLive(target.secId);
+                  }
+                }}
+                className="px-4 py-2 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Oui, supprimer</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addBlockModalMode && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setAddBlockModalMode(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[85dvh] bg-white border border-[#E5DDD0] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFEAE1] px-5 sm:px-6 py-4">
+              <div className="space-y-0.5">
+                <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                  Ajouter ou recréer un bloc
+                </h3>
+                <p className="text-xs text-[#5C534A]">
+                  Choisis le type de bloc à ajouter en bas de cette page (tu pourras ensuite le déplacer et le personnaliser).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddBlockModalMode(null)}
+                className="p-1 text-[#8E8478] hover:text-[#1E1B18] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(() => {
+                const refSettings = addBlockModalMode === 'editor' ? draft : settings;
+                const deletedCoreSet = new Set(
+                  extractDeletedCoreSections(refSettings.customBlocks)
+                );
+                const availableCoreTypes = isDraftWorkspace
+                  ? CORE_SECTION_IDS
+                  : CORE_SECTION_IDS.filter((t) => t !== 'gift_finder');
+                return availableCoreTypes.map((blockType) => {
+                  const meta = getSectionMeta(blockType);
+                  const isDeletedCore = deletedCoreSet.has(blockType);
+                  return (
+                    <button
+                      key={blockType}
+                      type="button"
+                      onClick={() => {
+                        if (addBlockModalMode === 'editor') {
+                          addOrRecreateBlockInDraft(blockType);
+                        } else {
+                          void handleQuickAddOrRecreateLive(blockType);
+                        }
+                      }}
+                      className="text-left p-3.5 rounded-xl border border-[#E5DDD0] hover:border-[#21463A] hover:bg-[#FAF7F2] transition-colors cursor-pointer flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-editorial text-sm font-bold text-[#1E1B18] leading-snug">
+                            {meta.label}
+                          </span>
+                          <span
+                            className={`shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                              isDeletedCore
+                                ? 'bg-[#E1F3EB] text-[#1E5643]'
+                                : 'bg-[#F4EFE6] text-[#5C534A]'
+                            }`}
+                          >
+                            {isDeletedCore ? 'Recréer' : 'Ajouter'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#5C534A] leading-relaxed">
+                          {meta.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isDraftWorkspace && draftActionConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-[#1E1B18]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!draftActionBusy) setDraftActionConfirm(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFEAE1] pb-3">
+              <div className="space-y-1">
+                <h3 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                  {draftActionConfirm === 'publish_to_live'
+                    ? 'Publier ce brouillon en accueil officiel ?'
+                    : 'Recopier la page d’accueil actuelle ?'}
+                </h3>
+                <p className="text-xs text-[#5C534A] leading-relaxed">
+                  {draftActionConfirm === 'publish_to_live'
+                    ? 'La page d’accueil publique visible par tous vos visiteurs sera remplacée par le contenu de ce brouillon privé.'
+                    : 'Le contenu de ce brouillon privé sera remplacé par une copie fraîche de votre page d’accueil actuelle. La page publique ne sera pas modifiée.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={draftActionBusy}
+                onClick={() => setDraftActionConfirm(null)}
+                className="p-1 text-[#8E8478] hover:text-[#1E1B18] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={draftActionBusy}
+                onClick={() => setDraftActionConfirm(null)}
+                className="px-4 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={draftActionBusy}
+                onClick={async () => {
+                  setDraftActionBusy(true);
+                  try {
+                    if (draftActionConfirm === 'reset_from_live' && onResetDraftFromLive) {
+                      const res = await onResetDraftFromLive();
+                      if (res && typeof res === 'object' && res.cloudSaved === false) {
+                        showToast(
+                          res.error || 'Brouillon recopié localement uniquement.',
+                          'warning'
+                        );
+                      } else {
+                        showToast(
+                          'Brouillon mis à jour avec une copie fraîche de l’accueil actuel.',
+                          'success'
+                        );
+                      }
+                    } else if (draftActionConfirm === 'publish_to_live' && onPublishDraftToLive) {
+                      const res = await onPublishDraftToLive();
+                      if (res && typeof res === 'object' && res.cloudSaved === false) {
+                        showToast(
+                          res.error || 'Échec de la publication Cloud : vérifiez votre connexion Admin.',
+                          'warning'
+                        );
+                      } else {
+                        showToast(
+                          'Nouvelle page d’accueil publiée en officiel !',
+                          'success'
+                        );
+                      }
+                    }
+                    setDraftActionConfirm(null);
+                  } finally {
+                    setDraftActionBusy(false);
+                  }
+                }}
+                className={`px-4 py-2 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50 ${
+                  draftActionConfirm === 'publish_to_live'
+                    ? 'bg-[#21463A] hover:bg-[#17332A]'
+                    : 'bg-[#B46914] hover:bg-[#8F520E]'
+                }`}
+              >
+                {draftActionBusy
+                  ? 'En cours...'
+                  : draftActionConfirm === 'publish_to_live'
+                  ? 'Oui, publier en officiel'
+                  : 'Oui, recopier l’actuelle'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {disableModalState && (
@@ -7327,6 +8918,22 @@ export const HomePage: React.FC<HomePageProps> = ({
           />
         </Suspense>
       )}
+      <AmbianceCreatorModal
+        isOpen={ambianceModalOpen}
+        initialAmbiance={editingCustomAmbiance}
+        contextHint={
+          isDraftWorkspace
+            ? 'Appliquée uniquement à ce nouvel accueil (sans changer l’accueil actuel) et ajoutée automatiquement dans les choix du BV.'
+            : 'Appliquée à cette page d’accueil et ajoutée automatiquement dans les choix du BV.'
+        }
+        onClose={() => {
+          setAmbianceModalOpen(false);
+          setEditingCustomAmbiance(null);
+        }}
+        onSave={handleSaveCustomAmbianceFromHome}
+        onDelete={handleDeleteCustomAmbianceFromHome}
+      />
     </div>
+    </ScopedSiteThemeProvider>
   );
 };

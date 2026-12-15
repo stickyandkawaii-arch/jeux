@@ -20,20 +20,16 @@ export const FeaturedArticleHero: React.FC<FeaturedArticleHeroProps> = ({
   return (
     <div
       id="featured-article-hero"
-      className={`relative mb-8 rounded-3xl overflow-hidden transition-all duration-300 group ${
+      className={`relative mb-8 rounded-[26px] overflow-hidden transition-all duration-300 group ${
         isNoel
-          ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB] shadow-[0_8px_24px_rgba(184,46,61,0.08)] hover:shadow-[0_14px_32px_rgba(184,46,61,0.13)]'
+          ? 'bg-[#FFFDFB] border-2 border-[#C99A3B]/60 shadow-[0_8px_24px_rgba(184,46,61,0.08)] hover:shadow-[0_14px_32px_rgba(184,46,61,0.13)]'
           : isHiver
-          ? 'bg-white border-2 border-[#C7DCEB] shadow-sm hover:shadow-md'
-          : 'bg-white border border-[#D4E0DC] shadow-sm hover:shadow-md'
+          ? 'bg-white border border-[#BFD6E8] shadow-sm hover:shadow-md'
+          : 'bg-white border border-[#DACAEF] shadow-sm hover:shadow-md'
       }`}
     >
-      {siteTheme !== 'classique' ? (
-        <CandyCaneRibbonTrim />
-      ) : (
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#8A5EB0] via-[#B896D8] to-[#5D3B82]" />
-      )}
-      <HollySprigCorner className="top-3 right-3 opacity-90 z-10" />
+      <CandyCaneRibbonTrim className="shrink-0" />
+      {isNoel && <HollySprigCorner className="top-3 right-3 opacity-90 z-10" />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
         {/* Cover Image Side (7 cols on lg) */}

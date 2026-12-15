@@ -374,8 +374,80 @@ function buildWorkerBrandedEmailHtml({ subject, bodyText, siteTheme }) {
 </html>`;
 }
 
+function cleanBrevoKey(raw) {
+  return String(raw || '')
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/^BREVO_API_KEY=/i, '')
+    .trim();
+}
+
+async function resolveValidBrevoSenderWorker(brevoKey, requestedEmail, requestedName) {
+  const cleanReqEmail = String(requestedEmail || '').trim();
+  const cleanReqName = String(requestedName || 'Sticky & Kawaii').trim() || 'Sticky & Kawaii';
+  try {
+    const headers = { 'api-key': brevoKey, Accept: 'application/json' };
+    const [sndRes, domRes] = await Promise.all([
+      fetch('https://api.brevo.com/v3/senders', { headers }),
+      fetch('https://api.brevo.com/v3/senders/domains', { headers }),
+    ]);
+    const sndData = sndRes.ok ? await sndRes.json().catch(() => ({})) : {};
+    const domData = domRes.ok ? await domRes.json().catch(() => ({})) : {};
+    const senders = Array.isArray(sndData?.senders)
+      ? sndData.senders
+          .map((s) => ({
+            email: String(s.email || '').trim(),
+            name: String(s.name || '').trim(),
+            active: Boolean(s.active),
+          }))
+          .filter((s) => s.email.includes('@'))
+      : [];
+    const authenticatedDomains = Array.isArray(domData?.domains)
+      ? domData.domains
+          .filter((d) => Boolean(d.authenticated))
+          .map((d) => String(d.domain_name || d.domainName || '').trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+
+    const reqLower = cleanReqEmail.toLowerCase();
+    const reqDomain = reqLower.includes('@') ? reqLower.split('@')[1] : '';
+    const exactActive = senders.find((s) => s.active && s.email.toLowerCase() === reqLower);
+    const isAuthDom = Boolean(reqDomain && authenticatedDomains.includes(reqDomain));
+    if (exactActive || isAuthDom) {
+      return { email: cleanReqEmail, name: exactActive?.name || cleanReqName };
+    }
+    const bestSender =
+      senders.find((s) => {
+        const d = s.email.toLowerCase().split('@')[1] || '';
+        return s.active && authenticatedDomains.includes(d);
+      }) || senders.find((s) => s.active);
+    if (bestSender) {
+      return {
+        email: bestSender.email,
+        name: bestSender.name || cleanReqName,
+        adjustedFrom: cleanReqEmail !== bestSender.email ? cleanReqEmail : undefined,
+      };
+    }
+    if (authenticatedDomains.length > 0) {
+      const fallbackEmail = `contact@${authenticatedDomains[0]}`;
+      return {
+        email: fallbackEmail,
+        name: cleanReqName,
+        adjustedFrom: cleanReqEmail !== fallbackEmail ? cleanReqEmail : undefined,
+      };
+    }
+    if (senders.length > 0) {
+      return {
+        invalidSenderError: `Aucun expéditeur validé actif dans Brevo (${senders.map((s) => s.email).join(', ')}). Valide ton e-mail dans Brevo -> Expéditeurs et IP.`,
+        email: cleanReqEmail,
+        name: cleanReqName,
+      };
+    }
+  } catch (e) {}
+  return { email: cleanReqEmail, name: cleanReqName };
+}
+
 async function sendEmailViaBrevo(env, { to, subject, text, html, replyTo, siteTheme }) {
-  const brevoKey = (env.BREVO_API_KEY || '').trim();
+  const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
   if (!brevoKey || !to) {
     return { sent: false, delivered: false, reason: 'BREVO_NOT_CONFIGURED' };
   }
@@ -542,7 +614,7 @@ export default {
         merchantCodeSet: Boolean((env.SUMUP_MERCHANT_CODE || '').trim()),
         currency: cfg.currency,
         blockReason: cfg.blockReason || null,
-        brevoConfigured: Boolean((env.BREVO_API_KEY || '').trim()),
+        brevoConfigured: Boolean(cleanBrevoKey(env.BREVO_API_KEY)),
       });
     }
 
@@ -1142,25 +1214,28 @@ export default {
     // 6. Optional Brevo Newsletter Sync
     if (url.pathname === '/api/shop/newsletter-sync' && request.method === 'POST') {
       try {
-        const brevoKey = (env.BREVO_API_KEY || '').trim();
-        const brevoListId = Number(env.BREVO_LIST_ID || 0);
+        const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
         const body = await request.json();
+        const bodyListId = body?.listId ? Number(body.listId) : NaN;
+        const envListId = Number(env.BREVO_LIST_ID || 0);
+        const brevoListId = Number.isFinite(bodyListId) && bodyListId > 0 ? bodyListId : envListId;
         const email = String(body?.email || '').trim().toLowerCase();
-        const action = String(body?.action || 'subscribe');
+        const firstName = String(body?.firstName || '').trim().slice(0, 80);
+        const isUnsubscribed = Boolean(body?.unsubscribed) || String(body?.action || '') === 'unsubscribe';
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return jsonResponse({ success: false, error: 'E-mail invalide.' }, 400);
         }
         if (!brevoKey) {
-          return jsonResponse({ success: true, synced: false, reason: 'BREVO_NOT_CONFIGURED' });
+          return jsonResponse({ success: true, synced: false, provider: 'local_only', reason: 'BREVO_NOT_CONFIGURED' });
         }
 
         const payload = {
           email,
           updateEnabled: true,
-          emailBlacklisted: action === 'unsubscribe',
-          ...(body?.firstName ? { attributes: { PRENOM: String(body.firstName).slice(0, 80) } } : {}),
-          ...(action === 'subscribe' && brevoListId > 0 ? { listIds: [brevoListId] } : {}),
-          ...(action === 'unsubscribe' && brevoListId > 0 ? { unlinkListIds: [brevoListId] } : {}),
+          emailBlacklisted: isUnsubscribed,
+          ...(firstName ? { attributes: { PRENOM: firstName, FIRSTNAME: firstName } } : {}),
+          ...(!isUnsubscribed && brevoListId > 0 ? { listIds: [brevoListId] } : {}),
+          ...(isUnsubscribed && brevoListId > 0 ? { unlinkListIds: [brevoListId] } : {}),
         };
 
         const r = await fetch('https://api.brevo.com/v3/contacts', {
@@ -1172,9 +1247,1300 @@ export default {
           },
           body: JSON.stringify(payload),
         });
-        return jsonResponse({ success: true, synced: r.ok, status: r.status });
+        if (!r.ok) {
+          const errBody = await r.json().catch(() => ({}));
+          return jsonResponse({
+            success: true,
+            synced: false,
+            provider: 'brevo',
+            warning: errBody?.message || `HTTP ${r.status}`,
+          });
+        }
+        return jsonResponse({ success: true, synced: true, provider: 'brevo' });
       } catch (err) {
         return jsonResponse({ success: false, error: err?.message || 'Erreur sync Brevo.' }, 500);
+      }
+    }
+
+    // 6B. Brevo Newsletter Studio Status, Events, Stats, Drafts & Sending
+    if (url.pathname === '/api/shop/brevo-status' && request.method === 'GET') {
+      const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
+      const listIdRaw = String(env.BREVO_LIST_ID || '').trim();
+      const activeListId = listIdRaw && /^\d+$/.test(listIdRaw) ? parseInt(listIdRaw, 10) : null;
+      const defaultSenderEmail = String(env.MAIL_FROM_EMAIL || env.SMTP_USER || 'contact@stickyandkawaii.eu').trim();
+      const defaultSenderName = String(env.MAIL_FROM_NAME || 'Sticky & Kawaii').trim();
+
+      if (!brevoKey) {
+        return jsonResponse({
+          success: true,
+          configured: false,
+          connected: false,
+          activeListId,
+          lists: [],
+          senders: [],
+          defaultSenderEmail,
+          defaultSenderName,
+          message: 'Clé serveur BREVO_API_KEY non renseignée.',
+        });
+      }
+
+      try {
+        const headers = { 'api-key': brevoKey, Accept: 'application/json' };
+        const [accRes, listsRes, sendersRes] = await Promise.all([
+          fetch('https://api.brevo.com/v3/account', { headers }),
+          fetch('https://api.brevo.com/v3/contacts/lists?limit=50&offset=0', { headers }),
+          fetch('https://api.brevo.com/v3/senders', { headers }),
+        ]);
+
+        const accData = await accRes.json().catch(() => ({}));
+        const listsData = await listsRes.json().catch(() => ({}));
+        const sendersData = await sendersRes.json().catch(() => ({}));
+
+        if (!accRes.ok) {
+          return jsonResponse({
+            success: true,
+            configured: true,
+            connected: false,
+            activeListId,
+            lists: [],
+            senders: [],
+            defaultSenderEmail,
+            defaultSenderName,
+            message: accData?.message || `Erreur Brevo HTTP ${accRes.status}`,
+          });
+        }
+
+        const lists = Array.isArray(listsData?.lists)
+          ? listsData.lists.map((l) => ({
+              id: Number(l.id),
+              name: String(l.name || `Liste #${l.id}`),
+              totalSubscribers: Number(l.uniqueSubscribers ?? l.totalSubscribers ?? 0),
+            }))
+          : [];
+        const senders = Array.isArray(sendersData?.senders)
+          ? sendersData.senders.map((s) => ({
+              id: Number(s.id),
+              name: String(s.name || defaultSenderName),
+              email: String(s.email || ''),
+              active: Boolean(s.active),
+            }))
+          : [];
+
+        const activeBrevoSender = senders.find((s) => s.active) || senders[0];
+        return jsonResponse({
+          success: true,
+          configured: true,
+          connected: true,
+          accountEmail: String(accData?.email || ''),
+          companyName: String(accData?.companyName || ''),
+          activeListId: activeListId || (lists[0]?.id ?? null),
+          lists,
+          senders,
+          defaultSenderEmail: activeBrevoSender?.email || defaultSenderEmail,
+          defaultSenderName: activeBrevoSender?.name || defaultSenderName,
+        });
+      } catch (err) {
+        return jsonResponse({
+          success: true,
+          configured: true,
+          connected: false,
+          activeListId,
+          lists: [],
+          senders: [],
+          defaultSenderEmail,
+          defaultSenderName,
+          message: err?.message || "Impossible de joindre l'API Brevo.",
+        });
+      }
+    }
+
+    if (url.pathname === '/api/shop/brevo-events' && request.method === 'GET') {
+      const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
+      if (!brevoKey) {
+        return jsonResponse({ success: true, configured: false, events: [], domains: [] });
+      }
+      try {
+        const headers = { 'api-key': brevoKey, Accept: 'application/json' };
+        const limitRaw = Number(url.searchParams.get('limit') || 10);
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(25, Math.round(limitRaw))) : 10;
+        const emailFilter = String(url.searchParams.get('email') || '').trim().toLowerCase();
+
+        const eventsUrl = new URL('https://api.brevo.com/v3/smtp/statistics/events');
+        eventsUrl.searchParams.set('limit', String(limit));
+        eventsUrl.searchParams.set('sort', 'desc');
+        if (emailFilter && emailFilter.includes('@')) {
+          eventsUrl.searchParams.set('email', emailFilter);
+        }
+
+        const [eventsRes, domainsRes] = await Promise.all([
+          fetch(eventsUrl.toString(), { headers }),
+          fetch('https://api.brevo.com/v3/senders/domains', { headers }),
+        ]);
+        const eventsData = await eventsRes.json().catch(() => ({}));
+        const domainsData = await domainsRes.json().catch(() => ({}));
+
+        const events = Array.isArray(eventsData?.events)
+          ? eventsData.events.map((ev) => ({
+              date: String(ev.date || ''),
+              email: String(ev.email || ''),
+              from: String(ev.from || ''),
+              subject: String(ev.subject || ''),
+              event: String(ev.event || ''),
+              reason: ev.reason ? String(ev.reason) : undefined,
+              messageId: String(ev.messageId || ''),
+            }))
+          : [];
+        const domains = Array.isArray(domainsData?.domains)
+          ? domainsData.domains.map((d) => ({
+              domainName: String(d.domain_name || d.domainName || ''),
+              authenticated: Boolean(d.authenticated),
+              verified: Boolean(d.verified),
+            }))
+          : [];
+        return jsonResponse({ success: true, configured: true, events, domains });
+      } catch (err) {
+        return jsonResponse(
+          { success: false, events: [], domains: [], error: err?.message || 'Impossible de lire les événements Brevo.' },
+          500
+        );
+      }
+    }
+
+    if (url.pathname === '/api/shop/brevo-campaigns-stats' && request.method === 'GET') {
+      const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
+      const round1 = (val) => Math.round(val * 10) / 10;
+      const computeRates = (raw) => {
+        const sent = Math.max(0, raw.sent);
+        const delivered = Math.max(0, raw.delivered);
+        const failed = Math.max(0, raw.hardBounces + raw.softBounces);
+        const rateBaseOpen = delivered > 0 ? delivered : sent;
+        return {
+          sent,
+          delivered,
+          deliveryRate: sent > 0 ? round1((delivered / sent) * 100) : 0,
+          failed,
+          hardBounces: raw.hardBounces,
+          softBounces: raw.softBounces,
+          failureRate: sent > 0 ? round1((failed / sent) * 100) : 0,
+          unsubscribed: raw.unsubscribed,
+          unsubscribeRate: rateBaseOpen > 0 ? round1((raw.unsubscribed / rateBaseOpen) * 100) : 0,
+          complaints: raw.complaints,
+          uniqueOpens: raw.uniqueOpens,
+          totalOpens: raw.totalOpens,
+          openRate: rateBaseOpen > 0 ? round1((raw.uniqueOpens / rateBaseOpen) * 100) : 0,
+          uniqueClicks: raw.uniqueClicks,
+          totalClicks: raw.totalClicks,
+          clickRate: rateBaseOpen > 0 ? round1((raw.uniqueClicks / rateBaseOpen) * 100) : 0,
+        };
+      };
+
+      if (!brevoKey) {
+        return jsonResponse({
+          success: true,
+          configured: false,
+          connected: false,
+          campaigns: [],
+          summary: {
+            totalCampaigns: 0,
+            sentCampaigns: 0,
+            totalSent: 0,
+            totalDelivered: 0,
+            totalFailed: 0,
+            totalUnsubscribed: 0,
+            avgDeliveryRate: 0,
+            avgFailureRate: 0,
+            avgOpenRate: 0,
+            avgClickRate: 0,
+          },
+        });
+      }
+
+      try {
+        const headers = { 'api-key': brevoKey, Accept: 'application/json' };
+        const listRes = await fetch(
+          'https://api.brevo.com/v3/emailCampaigns?limit=50&offset=0&sort=desc&statistics=globalStats',
+          { headers }
+        );
+        const listData = await listRes.json().catch(() => ({}));
+        if (!listRes.ok) {
+          return jsonResponse(
+            {
+              success: false,
+              connected: false,
+              campaigns: [],
+              error: listData?.message || `Erreur Brevo HTTP ${listRes.status}`,
+            },
+            400
+          );
+        }
+
+        const brevoRawList = (Array.isArray(listData?.campaigns) ? listData.campaigns : []).filter(
+          (camp) => String(camp?.name || '').trim() !== '__studio_test_draft__'
+        );
+
+        const allCampaigns = await Promise.all(
+          brevoRawList.map(async (camp, idx) => {
+            let gs = camp?.statistics?.globalStats;
+            if (!gs && idx < 15 && camp?.id && camp?.status === 'sent') {
+              try {
+                const detailRes = await fetch(`https://api.brevo.com/v3/emailCampaigns/${camp.id}`, { headers });
+                if (detailRes.ok) {
+                  const detailData = await detailRes.json().catch(() => ({}));
+                  gs = detailData?.statistics?.globalStats || gs;
+                }
+              } catch {}
+            }
+            const g = gs || {};
+            const rawStatus = String(camp.status || 'draft').toLowerCase();
+            const normalizedStatus =
+              rawStatus === 'sent'
+                ? 'sent'
+                : rawStatus === 'queued' || rawStatus === 'in_process' || rawStatus === 'inprocess'
+                ? 'in_process'
+                : rawStatus === 'scheduled'
+                ? 'scheduled'
+                : rawStatus === 'suspended'
+                ? 'suspended'
+                : rawStatus === 'archive'
+                ? 'archive'
+                : 'draft';
+            return {
+              id: `brevo_${camp.id}`,
+              brevoCampaignId: Number(camp.id),
+              name: String(camp.name || `Campagne #${camp.id}`),
+              subject: String(camp.subject || ''),
+              status: normalizedStatus,
+              source: 'brevo_campaign',
+              sentAt: camp.sentDate || camp.scheduledAt || camp.createdAt,
+              stats: computeRates({
+                sent: Number(g.sent || 0),
+                delivered: Number(g.delivered || 0),
+                hardBounces: Number(g.hardBounces || 0),
+                softBounces: Number(g.softBounces || 0),
+                unsubscribed: Number(g.unsubscriptions || 0),
+                complaints: Number(g.complaints || 0),
+                uniqueOpens: Number(g.uniqueViews ?? g.viewed ?? 0),
+                totalOpens: Number(g.viewed ?? g.uniqueViews ?? 0),
+                uniqueClicks: Number(g.uniqueClicks ?? g.clickers ?? 0),
+                totalClicks: Number(g.clicksCount ?? g.uniqueClicks ?? 0),
+              }),
+            };
+          })
+        );
+
+        allCampaigns.sort((a, b) => {
+          const ta = a.sentAt ? new Date(a.sentAt).getTime() : 0;
+          const tb = b.sentAt ? new Date(b.sentAt).getTime() : 0;
+          return tb - ta;
+        });
+
+        const sentWithVolume = allCampaigns.filter((c) => c.stats.sent > 0);
+        const totalSent = sentWithVolume.reduce((acc, c) => acc + c.stats.sent, 0);
+        const totalDelivered = sentWithVolume.reduce((acc, c) => acc + c.stats.delivered, 0);
+        const totalFailed = sentWithVolume.reduce((acc, c) => acc + c.stats.failed, 0);
+        const totalUnsubscribed = sentWithVolume.reduce((acc, c) => acc + c.stats.unsubscribed, 0);
+        const totalUniqueOpens = sentWithVolume.reduce((acc, c) => acc + c.stats.uniqueOpens, 0);
+        const totalUniqueClicks = sentWithVolume.reduce((acc, c) => acc + c.stats.uniqueClicks, 0);
+        const rateDenom = totalDelivered > 0 ? totalDelivered : totalSent;
+
+        return jsonResponse({
+          success: true,
+          configured: true,
+          connected: true,
+          campaigns: allCampaigns,
+          summary: {
+            totalCampaigns: allCampaigns.length,
+            sentCampaigns: allCampaigns.filter((c) => c.status === 'sent').length,
+            totalSent,
+            totalDelivered,
+            totalFailed,
+            totalUnsubscribed,
+            avgDeliveryRate: totalSent > 0 ? round1((totalDelivered / totalSent) * 100) : 0,
+            avgFailureRate: totalSent > 0 ? round1((totalFailed / totalSent) * 100) : 0,
+            avgOpenRate: rateDenom > 0 ? round1((totalUniqueOpens / rateDenom) * 100) : 0,
+            avgClickRate: rateDenom > 0 ? round1((totalUniqueClicks / rateDenom) * 100) : 0,
+          },
+        });
+      } catch (err) {
+        return jsonResponse(
+          {
+            success: false,
+            connected: false,
+            campaigns: [],
+            error: err?.message || 'Impossible de récupérer les statistiques Brevo.',
+          },
+          500
+        );
+      }
+    }
+
+    if (url.pathname === '/api/shop/brevo-campaign-recipients' && request.method === 'GET') {
+      const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
+      if (!brevoKey) {
+        return jsonResponse(
+          { success: false, error: 'Clé BREVO_API_KEY manquante côté serveur.' },
+          400
+        );
+      }
+
+      const source = String(url.searchParams.get('source') || 'brevo_campaign').trim();
+      const campaignIdRaw = String(url.searchParams.get('campaignId') || '').trim();
+      const brevoCampaignIdRaw = Number(
+        url.searchParams.get('brevoCampaignId') ||
+          (campaignIdRaw.startsWith('brevo_') ? campaignIdRaw.slice(6) : campaignIdRaw)
+      );
+
+      const headers = {
+        'api-key': brevoKey,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      };
+
+      const parseBrevoCsv = (csvText) => {
+        const cleaned = String(csvText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        const lines = cleaned.split('\n').filter((l) => l.trim().length > 0);
+        if (lines.length === 0) return [];
+        const firstLine = lines[0];
+        const semiCount = (firstLine.match(/;/g) || []).length;
+        const commaCount = (firstLine.match(/,/g) || []).length;
+        const tabCount = (firstLine.match(/\t/g) || []).length;
+        const delimiter = semiCount >= commaCount && semiCount >= tabCount && semiCount > 0 ? ';' : tabCount > commaCount ? '\t' : ',';
+
+        const splitRow = (line) => {
+          const cells = [];
+          let cur = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+              if (inQuotes && line[i + 1] === '"') {
+                cur += '"';
+                i++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (ch === delimiter && !inQuotes) {
+              cells.push(cur.trim());
+              cur = '';
+            } else {
+              cur += ch;
+            }
+          }
+          cells.push(cur.trim());
+          return cells;
+        };
+
+        const rawHeaders = splitRow(lines[0]).map((h) => h.replace(/^"|"$/g, '').trim());
+        const upperHeaders = rawHeaders.map((h) => h.toUpperCase());
+        const rows = [];
+        for (let r = 1; r < lines.length; r++) {
+          const vals = splitRow(lines[r]);
+          const upper = {};
+          const urlCols = [];
+          upperHeaders.forEach((h, idx) => {
+            const val = String(vals[idx] ?? '').trim();
+            upper[h] = val;
+            if (/^https?:\/\//i.test(rawHeaders[idx] || '') && val && val !== '0') {
+              urlCols.push({ url: rawHeaders[idx], val });
+            }
+          });
+          if (!upper.EMAIL && !upper.EMAIL_ID) {
+            const anyEmail = vals.find((v) => v.includes('@') && v.includes('.'));
+            if (anyEmail) upper.EMAIL = anyEmail.trim();
+          }
+          rows.push({ upper, urlCols });
+        }
+        return rows;
+      };
+
+      const pickField = (row, keys) => {
+        for (const k of keys) {
+          if (row[k]) return row[k];
+        }
+        return '';
+      };
+
+      const buildName = (row) => {
+        const full = pickField(row, ['NAME', 'NOM_COMPLET', 'FULLNAME']);
+        if (full) return full;
+        const first = pickField(row, ['FIRSTNAME', 'PRENOM', 'FIRST_NAME']);
+        const last = pickField(row, ['LASTNAME', 'NOM', 'LAST_NAME']);
+        const combined = [first, last].filter(Boolean).join(' ').trim();
+        return combined || undefined;
+      };
+
+      try {
+        if (source === 'subscribers_batch' || !Number.isFinite(brevoCampaignIdRaw) || brevoCampaignIdRaw <= 0) {
+          const tagId = campaignIdRaw.startsWith('nl_') ? campaignIdRaw : `nl_${campaignIdRaw}`;
+          const eventsUrl = new URL('https://api.brevo.com/v3/smtp/statistics/events');
+          eventsUrl.searchParams.set('tag', tagId);
+          eventsUrl.searchParams.set('limit', '1000');
+          eventsUrl.searchParams.set('days', '90');
+          eventsUrl.searchParams.set('sort', 'desc');
+
+          const evRes = await fetch(eventsUrl.toString(), { headers });
+          const evData = await evRes.json().catch(() => ({}));
+          if (!evRes.ok) {
+            return jsonResponse(
+              { success: false, error: evData?.message || `Erreur Brevo HTTP ${evRes.status}` },
+              400
+            );
+          }
+
+          const rawEvents = Array.isArray(evData?.events) ? evData.events : [];
+          const errorsMap = new Map();
+          const openedMap = new Map();
+          const clickedMap = new Map();
+          const unsubMap = new Map();
+          const linksAgg = new Map();
+
+          for (const ev of rawEvents) {
+            const email = String(ev?.email || '').trim().toLowerCase();
+            if (!email) continue;
+            const kind = String(ev?.event || '').toLowerCase();
+            const date = ev?.date ? String(ev.date) : undefined;
+            const reason = ev?.reason ? String(ev.reason) : undefined;
+            const link = ev?.link ? String(ev.link) : undefined;
+
+            if (
+              kind === 'hardbounces' ||
+              kind === 'hardbounce' ||
+              kind === 'softbounces' ||
+              kind === 'softbounce' ||
+              kind === 'blocked' ||
+              kind === 'invalid' ||
+              kind === 'error' ||
+              kind === 'spam' ||
+              kind === 'complaint' ||
+              kind === 'complaints' ||
+              kind === 'deferred'
+            ) {
+              const label =
+                kind.includes('hard')
+                  ? 'Rebond permanent'
+                  : kind.includes('soft')
+                  ? 'Rebond temporaire'
+                  : kind === 'blocked'
+                  ? 'Bloqué'
+                  : kind === 'invalid'
+                  ? 'Adresse invalide'
+                  : kind.includes('spam') || kind.includes('complaint')
+                  ? 'Plainte spam'
+                  : kind === 'deferred'
+                  ? 'Différé'
+                  : 'Erreur d’envoi';
+              const k = `${email}__${label}`;
+              if (!errorsMap.has(k)) {
+                errorsMap.set(k, { email, type: label, reason, date });
+              }
+            } else if (kind === 'opened' || kind === 'uniqueopened' || kind === 'unique_opened') {
+              const prev = openedMap.get(email);
+              if (prev) {
+                prev.count += 1;
+                if (!prev.date && date) prev.date = date;
+              } else {
+                openedMap.set(email, { email, count: 1, date });
+              }
+            } else if (kind === 'clicks' || kind === 'click' || kind === 'clicked' || kind === 'uniqueclicked') {
+              const k = `${email}__${link || ''}`;
+              const prev = clickedMap.get(k);
+              if (prev) {
+                prev.count += 1;
+                if (!prev.date && date) prev.date = date;
+              } else {
+                clickedMap.set(k, { email, link, count: 1, date });
+              }
+              if (link) {
+                const lPrev = linksAgg.get(link) || { url: link, totalClicks: 0, emails: new Set() };
+                lPrev.totalClicks += 1;
+                lPrev.emails.add(email);
+                linksAgg.set(link, lPrev);
+              }
+            } else if (kind === 'unsubscribed' || kind === 'unsubscription') {
+              if (!unsubMap.has(email)) {
+                unsubMap.set(email, { email, date });
+              }
+            }
+          }
+
+          return jsonResponse({
+            success: true,
+            source: 'subscribers_batch',
+            errors: Array.from(errorsMap.values()),
+            opened: Array.from(openedMap.values()),
+            clicked: Array.from(clickedMap.values()),
+            unsubscribed: Array.from(unsubMap.values()),
+            links: Array.from(linksAgg.values()).map((l) => ({
+              url: l.url,
+              uniqueClicks: l.emails.size,
+              totalClicks: l.totalClicks,
+            })),
+            warnings: [],
+          });
+        }
+
+        const forceRefresh = String(url.searchParams.get('force') || '') === '1';
+        const campRes = await fetch(
+          `https://api.brevo.com/v3/emailCampaigns/${brevoCampaignIdRaw}?excludeHtmlContent=true`,
+          { headers }
+        );
+        const campData = await campRes.json().catch(() => ({}));
+        if (!campRes.ok) {
+          return jsonResponse(
+            { success: false, error: campData?.message || `Erreur Brevo HTTP ${campRes.status}` },
+            400
+          );
+        }
+
+        const rawGs = campData?.statistics?.globalStats || {};
+        const campStatsArr = Array.isArray(campData?.statistics?.campaignStats)
+          ? campData.statistics.campaignStats
+          : [];
+        const sumStat = (key) =>
+          Math.max(
+            Number(rawGs[key] || 0),
+            campStatsArr.reduce((acc, item) => acc + Number(item?.[key] || 0), 0)
+          );
+        const gs = {
+          sent: sumStat('sent'),
+          delivered: sumStat('delivered'),
+          hardBounces: sumStat('hardBounces'),
+          softBounces: sumStat('softBounces'),
+          uniqueViews: sumStat('uniqueViews'),
+          viewed: sumStat('viewed'),
+          uniqueClicks: Math.max(sumStat('uniqueClicks'), sumStat('clickers')),
+          unsubscriptions: sumStat('unsubscriptions'),
+          complaints: sumStat('complaints'),
+        };
+        const linksStatsObj = campData?.statistics?.linksStats || {};
+        const links = Object.entries(linksStatsObj)
+          .map(([linkUrl, info]) => ({
+            url: String(linkUrl),
+            uniqueClicks: Number(info?.uniqueClickCount ?? info?.uniqueClicks ?? info?.clickers ?? 0),
+            totalClicks: Number(info?.clickCount ?? info?.clicks ?? info?.totalClicks ?? 0),
+          }))
+          .sort((a, b) => b.totalClicks - a.totalClicks);
+
+        const warnings = [];
+        const errors = [];
+        const opened = [];
+        const clicked = [];
+        const unsubscribed = [];
+
+        const seenErr = new Set();
+        const seenOpen = new Set();
+        const seenClick = new Set();
+        const seenUnsub = new Set();
+
+        const ingestCsvRows = (rows) => {
+          for (const { upper: row, urlCols } of rows) {
+            const email = pickField(row, ['EMAIL_ID', 'EMAIL', 'E-MAIL', 'MAIL', 'RECIPIENT']).toLowerCase();
+            if (!email) continue;
+            const name = buildName(row);
+
+            const hbDate = pickField(row, ['HARD_BOUNCE_DATE']);
+            const hbReason = pickField(row, ['HARD_BOUNCE_REASON']);
+            if (hbDate || hbReason) {
+              const k = `${email}__Rebond permanent`;
+              if (!seenErr.has(k)) {
+                seenErr.add(k);
+                errors.push({
+                  email,
+                  name,
+                  type: 'Rebond permanent',
+                  reason: hbReason || undefined,
+                  date: hbDate || undefined,
+                });
+              }
+            }
+
+            const sbDate = pickField(row, ['SOFT_BOUNCE_DATE']);
+            const sbReason = pickField(row, ['SOFT_BOUNCE_REASON']);
+            if (sbDate || sbReason) {
+              const k = `${email}__Rebond temporaire`;
+              if (!seenErr.has(k)) {
+                seenErr.add(k);
+                errors.push({
+                  email,
+                  name,
+                  type: 'Rebond temporaire',
+                  reason: sbReason || undefined,
+                  date: sbDate || undefined,
+                });
+              }
+            }
+
+            const complaintDate = pickField(row, ['COMPLAINT_DATE']);
+            if (complaintDate) {
+              const k = `${email}__Plainte spam`;
+              if (!seenErr.has(k)) {
+                seenErr.add(k);
+                errors.push({
+                  email,
+                  name,
+                  type: 'Plainte spam',
+                  reason: 'Signalé comme spam par le destinataire',
+                  date: complaintDate,
+                });
+              }
+            }
+
+            const openDate = pickField(row, ['OPEN_DATE']);
+            const rawOpens = Number(pickField(row, ['TOTAL OPENS', 'OPENS', 'OPEN_COUNT']) || 0);
+            const mppOpens = Number(pickField(row, ['TOTAL APPLE MPP OPENS']) || 0);
+            const totalOpens = rawOpens > 0 ? rawOpens : mppOpens;
+            if (openDate || totalOpens > 0) {
+              if (!seenOpen.has(email)) {
+                seenOpen.add(email);
+                opened.push({
+                  email,
+                  name,
+                  count: totalOpens > 0 ? totalOpens : undefined,
+                  date: openDate || undefined,
+                });
+              }
+            }
+
+            const clickedCount = Number(
+              pickField(row, ['CLICKED_LINKS_COUNT', 'CLICKS', 'CLICK_COUNT']) || 0
+            );
+            if (urlCols.length > 0) {
+              for (const u of urlCols) {
+                const k = `${email}__${u.url}`;
+                if (!seenClick.has(k)) {
+                  seenClick.add(k);
+                  const numericCount = /^\d+$/.test(u.val) ? Number(u.val) : undefined;
+                  const clickDate = !numericCount ? u.val : openDate || pickField(row, ['SEND_DATE']) || undefined;
+                  clicked.push({
+                    email,
+                    name,
+                    link: u.url,
+                    count: numericCount && numericCount > 0 ? numericCount : undefined,
+                    date: clickDate,
+                  });
+                }
+              }
+            } else if (clickedCount > 0) {
+              const fallbackLink = pickField(row, ['LINK', 'URL', 'CLICKED_URL']) || undefined;
+              const k = `${email}__${fallbackLink || ''}`;
+              if (!seenClick.has(k)) {
+                seenClick.add(k);
+                const clickDate = pickField(row, ['CLICK_DATE', 'OPEN_DATE', 'SEND_DATE']) || undefined;
+                clicked.push({
+                  email,
+                  name,
+                  link: fallbackLink,
+                  count: clickedCount,
+                  date: clickDate,
+                });
+              }
+            }
+
+            const unsubDate = pickField(row, ['UNSUBSCRIBE_DATE']);
+            if (unsubDate) {
+              if (!seenUnsub.has(email)) {
+                seenUnsub.add(email);
+                unsubscribed.push({ email, name, date: unsubDate });
+              }
+            }
+          }
+        };
+
+        const runSingleAllExport = async () => {
+          const expRes = await fetch(
+            `https://api.brevo.com/v3/emailCampaigns/${brevoCampaignIdRaw}/exportRecipients`,
+            {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ recipientsType: 'all' }),
+            }
+          );
+          const expRawText = await expRes.text().catch(() => '');
+          let expData = {};
+          try {
+            expData = expRawText ? JSON.parse(expRawText) : {};
+          } catch {
+            expData = {};
+          }
+          if (!expRes.ok) {
+            const msg = String(expData?.message || expRawText || `HTTP ${expRes.status}`);
+            if (!msg.toLowerCase().includes('no data') && !msg.toLowerCase().includes('empty')) {
+              warnings.push(`Export Brevo : ${msg}`);
+            }
+            return { ok: false, throttled: false, rows: [] };
+          }
+          const processId = expData?.processId;
+          if (!processId) {
+            if (expRawText && (expRawText.includes('Email_ID') || expRawText.includes(';'))) {
+              return { ok: true, throttled: false, rows: parseBrevoCsv(expRawText) };
+            }
+            return { ok: false, throttled: true, rows: [] };
+          }
+
+          const delays = [400, 600, 800, 1000, 1100, 1300, 1500];
+          for (const ms of delays) {
+            await new Promise((resolve) => setTimeout(resolve, ms));
+            const pRes = await fetch(`https://api.brevo.com/v3/processes/${processId}`, { headers });
+            const pData = await pRes.json().catch(() => ({}));
+            if (pRes.ok && pData?.status === 'completed') {
+              if (!pData?.export_url) {
+                return { ok: true, throttled: false, rows: [] };
+              }
+              const csvRes = await fetch(String(pData.export_url));
+              if (csvRes.ok) {
+                const csvText = await csvRes.text();
+                return { ok: true, throttled: false, rows: parseBrevoCsv(csvText) };
+              }
+              return { ok: false, throttled: false, rows: [] };
+            }
+            if (pRes.ok && (pData?.status === 'failed' || pData?.status === 'error')) {
+              return { ok: false, throttled: false, rows: [] };
+            }
+          }
+          warnings.push('L’export Brevo est encore en cours de préparation (clique sur Rafraîchir dans quelques secondes).');
+          return { ok: false, throttled: false, rows: [] };
+        };
+
+        const loadExistingProcessCsvs = async () => {
+          try {
+            const prRes = await fetch('https://api.brevo.com/v3/processes?limit=50&offset=0&sort=desc', {
+              headers,
+            });
+            if (!prRes.ok) return 0;
+            const prData = await prRes.json().catch(() => ({}));
+            const procs = Array.isArray(prData?.processes) ? prData.processes : [];
+            const encodedMarker = `campaign-%5B${brevoCampaignIdRaw}%5D`;
+            const plainMarker = `campaign-[${brevoCampaignIdRaw}]`;
+            const matching = procs
+              .filter(
+                (p) =>
+                  p?.status === 'completed' &&
+                  String(p?.name || '').toUpperCase() === 'CAMPAIGN_USER_DETAILS' &&
+                  typeof p?.export_url === 'string' &&
+                  (p.export_url.includes(encodedMarker) || p.export_url.includes(plainMarker))
+              )
+              .slice(0, 6);
+
+            if (matching.length === 0) return 0;
+            const csvTexts = await Promise.all(
+              matching.map(async (p) => {
+                try {
+                  const r = await fetch(String(p.export_url));
+                  return r.ok ? await r.text() : '';
+                } catch {
+                  return '';
+                }
+              })
+            );
+            let loadedFiles = 0;
+            for (const txt of csvTexts) {
+              if (txt) {
+                loadedFiles += 1;
+                ingestCsvRows(parseBrevoCsv(txt));
+              }
+            }
+            return loadedFiles;
+          } catch {
+            return 0;
+          }
+        };
+
+        let freshExportRan = false;
+        let wasThrottled = false;
+
+        if (forceRefresh) {
+          const fresh = await runSingleAllExport();
+          freshExportRan = fresh.ok;
+          wasThrottled = fresh.throttled;
+          if (fresh.rows.length > 0) {
+            ingestCsvRows(fresh.rows);
+          }
+        }
+
+        if (!freshExportRan) {
+          const existingFiles = await loadExistingProcessCsvs();
+          const expectedBounces = gs.hardBounces + gs.softBounces;
+          const missingData =
+            existingFiles === 0 ||
+            errors.length < expectedBounces ||
+            opened.length < gs.uniqueViews ||
+            clicked.length < gs.uniqueClicks ||
+            unsubscribed.length < gs.unsubscriptions;
+
+          if (!forceRefresh && missingData) {
+            const fresh = await runSingleAllExport();
+            wasThrottled = fresh.throttled;
+            if (fresh.rows.length > 0) {
+              ingestCsvRows(fresh.rows);
+            }
+          }
+        }
+
+        const expectedTotalEvents =
+          gs.hardBounces + gs.softBounces + gs.complaints + gs.uniqueViews + gs.uniqueClicks + gs.unsubscriptions;
+        const recoveredTotalEvents =
+          errors.length + opened.length + clicked.length + unsubscribed.length;
+
+        if (wasThrottled) {
+          if (recoveredTotalEvents > 0 && forceRefresh) {
+            warnings.push(
+              'Brevo limite temporairement les nouveaux exports CSV : affichage du dernier relevé Brevo disponible.'
+            );
+          } else if (recoveredTotalEvents === 0 && expectedTotalEvents > 0) {
+            warnings.push(
+              'Brevo limite temporairement les exports CSV nominatifs sur ce compte. Réessaie un peu plus tard ou consulte le rapport dans Brevo.'
+            );
+          }
+        }
+
+        return jsonResponse({
+          success: true,
+          source: 'brevo_campaign',
+          brevoCampaignId: brevoCampaignIdRaw,
+          errors,
+          opened,
+          clicked,
+          unsubscribed,
+          links,
+          warnings,
+        });
+      } catch (err) {
+        return jsonResponse(
+          { success: false, error: err?.message || 'Impossible de récupérer le détail des destinataires Brevo.' },
+          500
+        );
+      }
+    }
+
+    if (url.pathname === '/api/shop/newsletter-campaigns') {
+      if (request.method === 'GET') {
+        return jsonResponse({ success: true, campaigns: [] });
+      }
+      if (request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const campaign = body?.campaign || body;
+        return jsonResponse({ success: true, campaign });
+      }
+    }
+
+    if (url.pathname.startsWith('/api/shop/newsletter-campaigns/') && request.method === 'DELETE') {
+      return jsonResponse({ success: true });
+    }
+
+    if (url.pathname === '/api/shop/brevo-newsletter/send' && request.method === 'POST') {
+      try {
+        const brevoKey = cleanBrevoKey(env.BREVO_API_KEY);
+        if (!brevoKey) {
+          return jsonResponse(
+            {
+              success: false,
+              error: 'Clé BREVO_API_KEY manquante côté serveur. Ajoute BREVO_API_KEY dans les secrets serveur puis actualise le statut Brevo.',
+            },
+            400
+          );
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const mode = String(body?.mode || 'test');
+        const subject = String(body?.subject || '').trim();
+        const htmlContentRaw = String(body?.htmlContent || '').trim();
+        const textContent = String(body?.textContent || '').trim();
+        const previewText = String(body?.previewText || '').trim();
+        const campaignName = String(
+          body?.campaignName || subject || `Newsletter ${new Date().toLocaleDateString('fr-FR')}`
+        ).trim();
+
+        if (!subject || !htmlContentRaw) {
+          return jsonResponse(
+            { success: false, error: "L'objet et le contenu visuel de la newsletter sont requis." },
+            400
+          );
+        }
+
+        const defaultSenderEmail = String(env.MAIL_FROM_EMAIL || env.SMTP_USER || 'contact@stickyandkawaii.eu').trim();
+        const defaultSenderName = String(env.MAIL_FROM_NAME || 'Sticky & Kawaii').trim();
+        const requestedSenderEmail = String(body?.senderEmail || defaultSenderEmail).trim();
+        const requestedSenderName = String(body?.senderName || defaultSenderName).trim();
+
+        if (!requestedSenderEmail || !requestedSenderEmail.includes('@')) {
+          return jsonResponse({ success: false, error: "Adresse e-mail d'expéditeur invalide." }, 400);
+        }
+
+        const senderCheck = await resolveValidBrevoSenderWorker(brevoKey, requestedSenderEmail, requestedSenderName);
+        if (senderCheck.invalidSenderError) {
+          return jsonResponse({ success: false, error: senderCheck.invalidSenderError }, 400);
+        }
+        const senderEmail = senderCheck.email;
+        const senderName = String(body?.senderName || senderCheck.name || defaultSenderName).trim();
+        const rawReplyTo = String(body?.replyTo || '').trim();
+        const replyToEmail =
+          rawReplyTo && (!senderCheck.adjustedFrom || rawReplyTo.toLowerCase() !== senderCheck.adjustedFrom.toLowerCase())
+            ? rawReplyTo
+            : senderEmail;
+
+        const htmlToPlainText = (rawHtml) =>
+          String(rawHtml || '')
+            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+            .replace(/<(br|\/p|\/div|\/h[1-6]|\/tr|\/li)[^>]*>/gi, '\n')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/[ \t]{2,}/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+
+        const LOGO_ASSET_FALLBACKS = [
+          {
+            transparentUrl: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_noel_logo_transparent.png',
+            liveJpgFallback: 'https://stickyandkawaii.eu/assets/sticky-kawaii-logo.jpg',
+          },
+          {
+            transparentUrl: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_transparent.png',
+            liveJpgFallback: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_winter_logo_1796897240927.jpg',
+          },
+          {
+            transparentUrl: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_transparent.png',
+            liveJpgFallback: 'https://stickyandkawaii.eu/assets/images/sticky_kawaii_violet_logo_1796897242096.jpg',
+          },
+        ];
+
+        const resolveLiveLogoUrlsWorker = async (rawHtml) => {
+          let out = rawHtml;
+          let usedJpgFallback = false;
+          for (const item of LOGO_ASSET_FALLBACKS) {
+            if (!out.includes(item.transparentUrl)) continue;
+            let isLive = false;
+            try {
+              const headRes = await fetch(item.transparentUrl, { method: 'HEAD' });
+              const ct = String(headRes.headers.get('content-type') || '').toLowerCase();
+              isLive = headRes.ok && ct.startsWith('image/');
+            } catch {
+              isLive = false;
+            }
+            if (!isLive) {
+              out = out.split(item.transparentUrl).join(item.liveJpgFallback);
+              usedJpgFallback = true;
+            }
+          }
+          return { html: out, usedJpgFallback };
+        };
+
+        if (mode === 'test') {
+          const testEmail = String(body?.testEmail || '').trim().toLowerCase();
+          if (!testEmail || !testEmail.includes('@')) {
+            return jsonResponse({ success: false, error: 'Renseigne une adresse e-mail de test valide.' }, 400);
+          }
+          const testSubject =
+            subject.startsWith('[TEST]') || subject.startsWith('[Test]') ? subject : `[Test] ${subject}`;
+
+          try {
+            const resolvedInline = await resolveLiveLogoUrlsWorker(htmlContentRaw);
+            let inlineCampaignHtml = resolvedInline.html
+              .replace(/\{prenom\}/gi, 'Karine')
+              .replace(/\{\{\s*mirror\s*\}\}/gi, 'https://stickyandkawaii.eu');
+            if (!/\{\{\s*unsubscribe\s*\}\}/i.test(inlineCampaignHtml)) {
+              inlineCampaignHtml = inlineCampaignHtml.replace(
+                /<\/body>/i,
+                `<p style="text-align:center;font-size:11px;color:#78716C;margin:12px 0 24px 0;"><a href="{{ unsubscribe }}" style="color:#78716C;text-decoration:underline;">Se désinscrire</a></p></body>`
+              );
+            }
+            const brHeaders = {
+              'api-key': brevoKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            };
+            const envListId = env.BREVO_LIST_ID ? parseInt(String(env.BREVO_LIST_ID), 10) : NaN;
+            const bodyListIds = Array.isArray(body?.listIds)
+              ? body.listIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0)
+              : Number.isFinite(envListId) && envListId > 0
+              ? [envListId]
+              : [];
+
+            let testCampaignId = null;
+            const draftsRes = await fetch(
+              'https://api.brevo.com/v3/emailCampaigns?status=draft&limit=50&offset=0',
+              { headers: { 'api-key': brevoKey, Accept: 'application/json' } }
+            );
+            if (draftsRes.ok) {
+              const draftsData = await draftsRes.json().catch(() => ({}));
+              const existingDraft = (Array.isArray(draftsData?.campaigns) ? draftsData.campaigns : []).find(
+                (c) => String(c?.name || '').trim() === '__studio_test_draft__'
+              );
+              if (existingDraft?.id) testCampaignId = Number(existingDraft.id);
+            }
+
+            const draftPayload = {
+              name: '__studio_test_draft__',
+              subject: testSubject,
+              previewText: previewText || undefined,
+              sender: { name: senderName, email: senderEmail },
+              replyTo: replyToEmail,
+              type: 'classic',
+              htmlContent: inlineCampaignHtml,
+              inlineImageActivation: true,
+              mirrorActive: true,
+              ...(bodyListIds.length > 0 ? { recipients: { listIds: bodyListIds } } : {}),
+            };
+
+            if (testCampaignId) {
+              const putRes = await fetch(`https://api.brevo.com/v3/emailCampaigns/${testCampaignId}`, {
+                method: 'PUT',
+                headers: brHeaders,
+                body: JSON.stringify(draftPayload),
+              });
+              if (!putRes.ok) testCampaignId = null;
+            }
+            if (!testCampaignId) {
+              const postRes = await fetch('https://api.brevo.com/v3/emailCampaigns', {
+                method: 'POST',
+                headers: brHeaders,
+                body: JSON.stringify(draftPayload),
+              });
+              const postData = await postRes.json().catch(() => ({}));
+              if (postRes.ok && postData?.id) testCampaignId = Number(postData.id);
+            }
+
+            if (testCampaignId) {
+              const sendTestRes = await fetch(
+                `https://api.brevo.com/v3/emailCampaigns/${testCampaignId}/sendTest`,
+                {
+                  method: 'POST',
+                  headers: brHeaders,
+                  body: JSON.stringify({ emailTo: [testEmail] }),
+                }
+              );
+              if (sendTestRes.ok) {
+                return jsonResponse({
+                  success: true,
+                  mode: 'test',
+                  messageId: `campaign_test_${testCampaignId}_${Date.now()}`,
+                  sentTo: testEmail,
+                  senderEmail,
+                  adjustedSenderFrom: senderCheck.adjustedFrom,
+                  deliveryStatus: 'delivered',
+                  usedLogoFallback: resolvedInline.usedJpgFallback,
+                  inlineEmbedded: true,
+                  provider: 'brevo',
+                });
+              }
+            }
+          } catch {}
+
+          const resolvedLogo = await resolveLiveLogoUrlsWorker(htmlContentRaw);
+          const personalizedHtml = resolvedLogo.html
+            .replace(/\{prenom\}/gi, 'Karine')
+            .replace(/\{\{\s*unsubscribe\s*\}\}/gi, 'https://stickyandkawaii.eu/mon-compte')
+            .replace(/\{\{\s*mirror\s*\}\}/gi, 'https://stickyandkawaii.eu');
+          const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'api-key': brevoKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              sender: { name: senderName, email: senderEmail },
+              to: [{ email: testEmail }],
+              replyTo: { email: replyToEmail },
+              subject: testSubject,
+              htmlContent: personalizedHtml,
+              textContent: textContent || htmlToPlainText(personalizedHtml) || undefined,
+              tags: ['newsletter-test'],
+            }),
+          });
+          const brData = await brRes.json().catch(() => ({}));
+          if (!brRes.ok) {
+            return jsonResponse(
+              {
+                success: false,
+                error:
+                  brData?.message ||
+                  `Brevo a refusé l'envoi test (HTTP ${brRes.status}). Vérifie que l'expéditeur "${senderEmail}" est validé dans Brevo.`,
+              },
+              400
+            );
+          }
+
+          return jsonResponse({
+            success: true,
+            mode: 'test',
+            messageId: String(brData?.messageId || '').trim(),
+            sentTo: testEmail,
+            senderEmail,
+            adjustedSenderFrom: senderCheck.adjustedFrom,
+            deliveryStatus: 'requests',
+            usedLogoFallback: resolvedLogo.usedJpgFallback,
+            provider: 'brevo',
+          });
+        }
+
+        if (mode === 'brevo_campaign') {
+          const envListId = env.BREVO_LIST_ID ? parseInt(String(env.BREVO_LIST_ID), 10) : NaN;
+          const incomingListIds = Array.isArray(body?.listIds)
+            ? body.listIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0)
+            : [];
+          const targetListIds =
+            incomingListIds.length > 0
+              ? incomingListIds
+              : Number.isFinite(envListId) && envListId > 0
+              ? [envListId]
+              : [];
+
+          if (targetListIds.length === 0) {
+            return jsonResponse(
+              {
+                success: false,
+                error: 'Sélectionne au moins une liste Brevo (ou configure BREVO_LIST_ID) pour envoyer une campagne Brevo.',
+              },
+              400
+            );
+          }
+
+          const resolvedCampaignLogo = await resolveLiveLogoUrlsWorker(htmlContentRaw);
+          let campaignHtml = resolvedCampaignLogo.html.replace(/\{prenom\}/gi, '{{ contact.PRENOM | default : "toi" }}');
+          if (!/\{\{\s*unsubscribe\s*\}\}/i.test(campaignHtml)) {
+            campaignHtml = campaignHtml.replace(
+              /<\/body>/i,
+              `<p style="text-align:center;font-size:11px;color:#78716C;margin:12px 0 24px 0;"><a href="{{ unsubscribe }}" style="color:#78716C;text-decoration:underline;">Se désinscrire de cette newsletter</a> · <a href="{{ mirror }}" style="color:#78716C;text-decoration:underline;">Afficher dans le navigateur</a></p></body>`
+            );
+          }
+
+          const saveAsBrevoDraft = Boolean(body?.saveAsBrevoDraft);
+          const scheduleAt = String(body?.scheduleAt || '').trim();
+          const createPayload = {
+            name: campaignName.slice(0, 120),
+            subject,
+            previewText: previewText || undefined,
+            sender: { name: senderName, email: senderEmail },
+            replyTo: replyToEmail,
+            type: 'classic',
+            htmlContent: campaignHtml,
+            recipients: { listIds: targetListIds },
+            inlineImageActivation: true,
+            mirrorActive: true,
+            ...(scheduleAt && !saveAsBrevoDraft ? { scheduledAt: new Date(scheduleAt).toISOString() } : {}),
+          };
+
+          const createRes = await fetch('https://api.brevo.com/v3/emailCampaigns', {
+            method: 'POST',
+            headers: {
+              'api-key': brevoKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(createPayload),
+          });
+          const createData = await createRes.json().catch(() => ({}));
+          if (!createRes.ok || !createData?.id) {
+            return jsonResponse(
+              {
+                success: false,
+                error:
+                  createData?.message ||
+                  `Impossible de créer la campagne Brevo (HTTP ${createRes.status}). Vérifie l'expéditeur et le nom de campagne.`,
+              },
+              400
+            );
+          }
+
+          const brevoCampaignId = Number(createData.id);
+          if (!saveAsBrevoDraft && !scheduleAt) {
+            const sendRes = await fetch(`https://api.brevo.com/v3/emailCampaigns/${brevoCampaignId}/sendNow`, {
+              method: 'POST',
+              headers: { 'api-key': brevoKey, Accept: 'application/json' },
+            });
+            if (!sendRes.ok) {
+              const sendErr = await sendRes.json().catch(() => ({}));
+              return jsonResponse(
+                {
+                  success: false,
+                  brevoCampaignId,
+                  error:
+                    sendErr?.message ||
+                    `Campagne créée dans Brevo (#${brevoCampaignId}) mais envoi bloqué (HTTP ${sendRes.status}).`,
+                },
+                400
+              );
+            }
+          }
+
+          const savedStatus = saveAsBrevoDraft ? 'brevo_draft' : scheduleAt ? 'scheduled' : 'sent';
+          return jsonResponse({
+            success: true,
+            mode: 'brevo_campaign',
+            status: savedStatus,
+            brevoCampaignId,
+          });
+        }
+
+        // MODE 3: subscribers_batch
+        const rawRecipients = Array.isArray(body?.subscribers) ? body.subscribers : [];
+        const activeRecipients = [];
+        const seenEmails = new Set();
+        for (const s of rawRecipients) {
+          if (!s || !s.email) continue;
+          const em = String(s.email).trim().toLowerCase();
+          if (!em.includes('@') || seenEmails.has(em)) continue;
+          if (s.status === 'unsubscribed' || s.subscribed === false) continue;
+          seenEmails.add(em);
+          activeRecipients.push({ email: em, firstName: s.firstName ? String(s.firstName).trim() : '' });
+        }
+
+        if (activeRecipients.length === 0) {
+          return jsonResponse({ success: false, error: 'Aucun abonné actif à qui envoyer cette newsletter.' }, 400);
+        }
+
+        const resolvedBatchLogo = await resolveLiveLogoUrlsWorker(htmlContentRaw);
+        const batchCampaignId = String(body?.campaignId || `nl_${Date.now()}`);
+        let sentCount = 0;
+        let failedCount = 0;
+        let lastError = '';
+        for (const recipient of activeRecipients) {
+          const personalizedHtml = resolvedBatchLogo.html
+            .replace(/\{prenom\}/gi, recipient.firstName || 'toi')
+            .replace(/\{\{\s*unsubscribe\s*\}\}/gi, 'https://stickyandkawaii.eu/mon-compte')
+            .replace(/\{\{\s*mirror\s*\}\}/gi, 'https://stickyandkawaii.eu');
+          const personalizedSubject = subject.replace(/\{prenom\}/gi, recipient.firstName || 'toi');
+          const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'api-key': brevoKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              sender: { name: senderName, email: senderEmail },
+              to: [{ email: recipient.email, name: recipient.firstName || undefined }],
+              replyTo: { email: replyToEmail },
+              subject: personalizedSubject,
+              htmlContent: personalizedHtml,
+              textContent: textContent || htmlToPlainText(personalizedHtml) || undefined,
+              tags: ['newsletter-batch', `nl_${batchCampaignId}`],
+            }),
+          });
+          if (brRes.ok) {
+            sentCount++;
+          } else {
+            failedCount++;
+            const errD = await brRes.json().catch(() => ({}));
+            lastError = errD?.message || `HTTP ${brRes.status}`;
+          }
+        }
+
+        return jsonResponse({
+          success: sentCount > 0,
+          mode: 'subscribers_batch',
+          sentCount,
+          failedCount,
+          error: sentCount === 0 ? lastError || "Aucun e-mail n'a pu être envoyé via Brevo." : undefined,
+        });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err?.message || "Erreur d'envoi Brevo." }, 500);
       }
     }
 

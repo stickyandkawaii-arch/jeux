@@ -133,20 +133,16 @@ export const NewsletterSection: React.FC<NewsletterSectionProps> = ({ onSubscrib
   return (
     <section id="newsletter-section" className="w-full pt-4 pb-8">
       <div
-        className={`relative overflow-hidden rounded-[24px] shadow-sm ${
+        className={`relative overflow-hidden rounded-[26px] shadow-sm ${
           isNoel
-            ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
+            ? 'bg-[#FFFDFB] border-2 border-[#C99A3B]/60'
             : siteTheme === 'hiver'
-            ? 'bg-white border-2 border-[#C7DCEB]'
-            : 'bg-white border border-[#D4E0DC]'
+            ? 'bg-white border border-[#BFD6E8]'
+            : 'bg-white border border-[#DACAEF]'
         }`}
       >
-        {siteTheme !== 'classique' ? (
-          <CandyCaneRibbonTrim />
-        ) : (
-          <div className="h-1.5 w-full bg-gradient-to-r from-[#8A5EB0] via-[#B896D8] to-[#5D3B82]" />
-        )}
-        <HollySprigCorner className="top-3 right-3 opacity-85" />
+        <CandyCaneRibbonTrim className="shrink-0" />
+        {isNoel && <HollySprigCorner className="top-3 right-3 opacity-85" />}
 
         {copyFeedback && (
           <div className="mx-6 mt-4 px-3.5 py-2 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A] flex items-center gap-2">

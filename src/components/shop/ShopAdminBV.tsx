@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import {
   ContactPageSettings,
+  CustomSiteAmbiance,
   HomePageSettings,
   MailClubPageSettings,
   ShopAnalyticsDailyDoc,
@@ -72,11 +73,14 @@ import {
   SiteThemeMode,
 } from '../../types';
 import {
+  CALAIS_PICKUP_SHIPPING_RULE,
   ORDER_STATUS_META,
   SHOP_CATEGORY_LABELS,
   formatPriceCents,
   getEffectiveProductStock,
+  isPickupShippingRule,
   isShopProductVisible,
+  markCalaisPickupDismissed,
   mergeWithLaPosteProShippingRules,
 } from '../../data/defaultShopSettings';
 import { buildThemedShopEmailHtml, getMissingLegalFields } from '../../data/defaultLegalContent';
@@ -101,9 +105,12 @@ import {
 } from '../../utils/shopDataService';
 import {
   SITE_THEMES_META,
-  applySiteThemeToDom,
+  applySiteAmbianceToDom,
+  getActiveCustomAmbianceFromSettings,
+  getCustomAmbiancesFromSettings,
   normalizeSiteThemeMode,
 } from '../../utils/siteTheme';
+import { AmbianceCreatorModal } from '../common/AmbianceCreatorModal';
 import {
   ShopInvoiceData,
   buildOrderInvoiceData,
@@ -371,15 +378,90 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const [showRulesPreview, setShowRulesPreview] = useState(false);
 
   const activeThemeMode: SiteThemeMode = normalizeSiteThemeMode(settings.siteTheme);
+  const customAmbiances = useMemo(() => getCustomAmbiancesFromSettings(settings), [settings]);
+  const activeCustomAmbiance = useMemo(
+    () => getActiveCustomAmbianceFromSettings(settings),
+    [settings]
+  );
+  const [ambianceModalOpen, setAmbianceModalOpen] = useState(false);
+  const [editingAmbiance, setEditingAmbiance] = useState<CustomSiteAmbiance | null>(null);
 
   const handleSelectSiteTheme = async (mode: SiteThemeMode) => {
-    applySiteThemeToDom(mode);
+    const baseCompany = getEffectiveCompanySettings(settings);
+    applySiteAmbianceToDom(mode, null);
     await onSaveSettings({
       ...settings,
       siteTheme: mode,
+      companySettings: {
+        ...baseCompany,
+        customAmbiances,
+        activeCustomAmbianceId: '',
+      },
       updatedAt: Date.now(),
     });
-    showToast(`Thème « ${SITE_THEMES_META[mode].label} » activé sur tout le site et les e-mails !`);
+    showToast(`Ambiance « ${SITE_THEMES_META[mode].label} » activée sur tout le site et les e-mails !`);
+  };
+
+  const handleSelectCustomAmbiance = async (ambiance: CustomSiteAmbiance) => {
+    const baseCompany = getEffectiveCompanySettings(settings);
+    applySiteAmbianceToDom(ambiance.baseTheme, ambiance);
+    await onSaveSettings({
+      ...settings,
+      siteTheme: ambiance.baseTheme,
+      companySettings: {
+        ...baseCompany,
+        customAmbiances,
+        activeCustomAmbianceId: ambiance.id,
+      },
+      updatedAt: Date.now(),
+    });
+    showToast(`Ambiance « ${ambiance.name} » activée sur tout le site et les e-mails !`);
+  };
+
+  const handleSaveCustomAmbianceInBV = async (saved: CustomSiteAmbiance) => {
+    const baseCompany = getEffectiveCompanySettings(settings);
+    const exists = customAmbiances.some((a) => a.id === saved.id);
+    const nextList = exists
+      ? customAmbiances.map((a) => (a.id === saved.id ? saved : a))
+      : [...customAmbiances, saved];
+    applySiteAmbianceToDom(saved.baseTheme, saved);
+    await onSaveSettings({
+      ...settings,
+      siteTheme: saved.baseTheme,
+      companySettings: {
+        ...baseCompany,
+        customAmbiances: nextList,
+        activeCustomAmbianceId: saved.id,
+      },
+      updatedAt: Date.now(),
+    });
+    showToast(
+      exists
+        ? `Ambiance « ${saved.name} » mise à jour dans le BV et l’accueil !`
+        : `Nouvelle ambiance « ${saved.name} » créée et disponible dans le BV et le nouvel accueil !`
+    );
+  };
+
+  const handleDeleteCustomAmbianceInBV = async (ambianceId: string) => {
+    const baseCompany = getEffectiveCompanySettings(settings);
+    const target = customAmbiances.find((a) => a.id === ambianceId);
+    const nextList = customAmbiances.filter((a) => a.id !== ambianceId);
+    const wasActive = activeCustomAmbiance?.id === ambianceId;
+    const nextBaseTheme = wasActive ? target?.baseTheme || activeThemeMode : activeThemeMode;
+    if (wasActive) {
+      applySiteAmbianceToDom(nextBaseTheme, null);
+    }
+    await onSaveSettings({
+      ...settings,
+      siteTheme: nextBaseTheme,
+      companySettings: {
+        ...baseCompany,
+        customAmbiances: nextList,
+        activeCustomAmbianceId: wasActive ? '' : activeCustomAmbiance?.id || '',
+      },
+      updatedAt: Date.now(),
+    });
+    showToast(`Ambiance « ${target?.name || 'personnalisée'} » supprimée.`);
   };
 
   const handleCopyFirestoreRules = async () => {
@@ -2030,17 +2112,21 @@ L'Atelier Sticky & Kawaii`;
         <div className="pt-3 border-t border-[#E5DDD0] flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="space-y-0.5">
             <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
-              <span>🎨 Thème global du site &amp; des e-mails :</span>
-              <span className="text-[#B82E3D]">{SITE_THEMES_META[activeThemeMode].label}</span>
+              <span>🎨 Ambiance globale du site &amp; des e-mails :</span>
+              <span className="text-[#B82E3D]">
+                {activeCustomAmbiance
+                  ? `${activeCustomAmbiance.iconEmoji} ${activeCustomAmbiance.name}`
+                  : SITE_THEMES_META[activeThemeMode].label}
+              </span>
             </p>
             <p className="text-[11px] text-[#5C534A]">
-              Désactive le mode Noël ou bascule instantanément toute la boutique, l’accueil, le logo et les e-mails clients.
+              Bascule instantanément toute la boutique, l’accueil et les e-mails, ou crée une nouvelle ambiance partagée avec le nouvel accueil.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {(['noel', 'hiver', 'classique'] as SiteThemeMode[]).map((mode) => {
               const meta = SITE_THEMES_META[mode];
-              const isSelected = activeThemeMode === mode;
+              const isSelected = !activeCustomAmbiance && activeThemeMode === mode;
               return (
                 <button
                   key={mode}
@@ -2066,6 +2152,65 @@ L'Atelier Sticky & Kawaii`;
                 </button>
               );
             })}
+
+            {customAmbiances.map((amb) => {
+              const isSelected = activeCustomAmbiance?.id === amb.id;
+              return (
+                <div
+                  key={amb.id}
+                  className={`inline-flex items-center rounded-xl border transition-all ${
+                    isSelected
+                      ? 'bg-[#21463A] text-white border-[#21463A] shadow-xs'
+                      : 'bg-[#FAF7F2] text-[#1E1B18] border-[#D6CEC2] hover:bg-white'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCustomAmbiance(amb)}
+                    className="pl-2.5 pr-1.5 py-1.5 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/60"
+                        style={{ backgroundColor: amb.primaryColor }}
+                      />
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/60"
+                        style={{ backgroundColor: amb.accentColor }}
+                      />
+                    </span>
+                    <span>{amb.iconEmoji}</span>
+                    <span>{amb.shortLabel || amb.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAmbiance(amb);
+                      setAmbianceModalOpen(true);
+                    }}
+                    className={`pr-2 pl-1 py-1.5 cursor-pointer transition-opacity ${
+                      isSelected ? 'text-white/80 hover:text-white' : 'text-[#6E655B] hover:text-[#1E1B18]'
+                    }`}
+                    title={`Modifier l’ambiance « ${amb.name} »`}
+                    aria-label={`Modifier l’ambiance ${amb.name}`}
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingAmbiance(null);
+                setAmbianceModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-[#8A5EB0] bg-[#FAF6FE] hover:bg-[#F1E7FB] text-[#5D3B82] transition-colors cursor-pointer inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Créer une ambiance</span>
+            </button>
           </div>
         </div>
 
@@ -4289,6 +4434,23 @@ L'Atelier Sticky & Kawaii`;
                   <Truck className="w-3.5 h-3.5" />
                   <span>Appliquer tarifs Pro La Poste (Lettre Verte Suivie)</span>
                 </button>
+                {!(settingsDraft.shippingRules || []).some((r) => isPickupShippingRule(r)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markCalaisPickupDismissed(false);
+                      setSettingsDraft((prev) => ({
+                        ...prev,
+                        shippingRules: [...(prev.shippingRules || []), CALAIS_PICKUP_SHIPPING_RULE],
+                      }));
+                      showToast('Remise en main propre sur Calais (62) ajoutée. Cliquez sur Enregistrer !');
+                    }}
+                    className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#21463A]" />
+                    <span>Ajouter remise Calais (62)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleAddShippingRule}
@@ -4325,12 +4487,15 @@ L'Atelier Sticky & Kawaii`;
                     </label>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        if (isPickupShippingRule(rule)) {
+                          markCalaisPickupDismissed(true);
+                        }
                         setSettingsDraft((p) => ({
                           ...p,
                           shippingRules: p.shippingRules.filter((_, i) => i !== idx),
-                        }))
-                      }
+                        }));
+                      }}
                       className="text-xs font-semibold text-[#C83E4D] hover:underline cursor-pointer inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -5762,6 +5927,18 @@ npx wrangler secret put SUMUP_CURRENCY`}
         onCreateCategory={handleCreateCustomCategoryByName}
         onDeleteCategory={handleDeleteCustomCategory}
         onAssignProducts={handleAssignMultipleProductsToCategory}
+      />
+
+      <AmbianceCreatorModal
+        isOpen={ambianceModalOpen}
+        initialAmbiance={editingAmbiance}
+        contextHint="L’ambiance enregistrée sera activée sur le site et proposée dans le BV ainsi que dans le nouvel accueil."
+        onClose={() => {
+          setAmbianceModalOpen(false);
+          setEditingAmbiance(null);
+        }}
+        onSave={handleSaveCustomAmbianceInBV}
+        onDelete={handleDeleteCustomAmbianceInBV}
       />
     </div>
   );

@@ -1029,7 +1029,9 @@ export function renderLegalPlaceholders(
           .filter((r) => r.active)
           .map(
             (r) =>
-              `<li><strong>${r.name}</strong> (${r.zone}) : ${formatPriceCents(r.priceCents)}${
+              `<li><strong>${r.name}</strong> (${r.zone}) : ${
+                r.priceCents === 0 ? 'Gratuit (0,00 €)' : formatPriceCents(r.priceCents)
+              }${
                 r.estimatedDays ? ` — délai indicatif : ${r.estimatedDays}` : ''
               }${
                 r.freeThresholdCents

@@ -21,6 +21,7 @@ import {
 import { formatPriceCents } from '../../data/defaultShopSettings';
 import { resolveProductPricing } from '../../utils/shopPricingEngine';
 import { useSiteTheme } from '../../utils/siteTheme';
+import { isBeforeChristmasOrderCutoff } from '../../utils/seasonalNotices';
 
 export interface SantaWishlistModalProps {
   isOpen: boolean;
@@ -989,7 +990,9 @@ export const SantaWishlistModal: React.FC<SantaWishlistModalProps> = ({
                       onChange={(e) => setPersonalMessage(e.target.value)}
                       placeholder={
                         recipientType === 'self'
-                          ? 'Ex : Idées à commander avant le 15 décembre…'
+                          ? isBeforeChristmasOrderCutoff()
+                            ? 'Ex : Idées à commander avant le 15 décembre…'
+                            : 'Ex : Mes petites envies cadeaux à garder de côté…'
                           : isNoel
                           ? 'Coucou ! Voici les petites créations qui me feraient trop plaisir sous le sapin…'
                           : 'Voici ma petite sélection coup de cœur du moment…'

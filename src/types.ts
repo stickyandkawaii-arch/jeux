@@ -542,6 +542,7 @@ export interface HomeNoveltyProduct {
   tagColor?: HomeTagColor;
   hideImage?: boolean;
   thumbnailCrop?: ThumbnailCropSettings;
+  publishedAt?: number;
 }
 
 export interface HomeReassuranceItem {
@@ -571,9 +572,30 @@ export type HomeBaseBlockType =
   | 'novelties'
   | 'club_formulas'
   | 'advent'
+  | 'gift_finder'
   | 'pillars'
   | 'community_wall'
   | 'universes';
+
+export interface PostChristmasDayItem {
+  day: number;
+  title: string;
+  categoryLabel?: string;
+  message: string;
+  promoCode?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  imageUrl?: string;
+  stampEmoji?: string;
+}
+
+export interface PostChristmasCalendarConfig {
+  kicker?: string;
+  title?: string;
+  subtitle?: string;
+  days: PostChristmasDayItem[];
+  updatedAt?: number;
+}
 
 export type HomeSectionId = string;
 
@@ -639,6 +661,9 @@ export interface HomeCustomBlock {
   spacesSubtitle?: string;
   universeCards?: HomeUniverseCard[];
   sectionSchedules?: Record<string, number>;
+  deletedCoreIds?: string[];
+  pageAmbianceId?: string;
+  postChristmasConfig?: PostChristmasCalendarConfig;
 }
 
 export interface HomeGiftFinderProfile {
@@ -1053,6 +1078,8 @@ export interface ShopCompanySettings {
   mediatorAddress: string;
   mediatorWebsite: string;
   emailTemplates: Record<ShopEmailTemplateKey, ShopEmailTemplate>;
+  customAmbiances?: CustomSiteAmbiance[];
+  activeCustomAmbianceId?: string;
   updatedAt?: number;
 }
 
@@ -1092,6 +1119,23 @@ export interface ShopNewsletterBlockSettings {
 }
 
 export type SiteThemeMode = 'noel' | 'hiver' | 'classique';
+
+export interface CustomSiteAmbiance {
+  id: string;
+  name: string;
+  shortLabel?: string;
+  description?: string;
+  iconEmoji: string;
+  baseTheme: SiteThemeMode;
+  primaryColor: string;
+  accentColor: string;
+  pageBgColor: string;
+  softSurfaceColor: string;
+  borderColor: string;
+  highlightColor: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
 
 export interface ShopMailClubMonthlyWeight {
   formula1Grams?: number;

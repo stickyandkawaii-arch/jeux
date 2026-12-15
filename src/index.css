@@ -641,6 +641,355 @@ html[data-sk-theme="classique"] .article-content table {
   border-color: #D8C8EC;
 }
 
+/* ============================================================================
+   CUSTOM AMBIANCES (GLOBAL VIA BV & SCOPED PER-PAGE ON ACCUEIL / BROUILLON)
+   ============================================================================ */
+
+html[data-sk-custom-ambiance="true"],
+html[data-sk-custom-ambiance="true"] body {
+  background-color: var(--sk-bg, #FAF6EE);
+}
+
+html[data-sk-custom-ambiance="true"] .sk-themed-page-bg {
+  background-color: var(--sk-bg, #FAF6EE) !important;
+  background-image: linear-gradient(
+    to bottom,
+    var(--sk-bg, #FAF6EE),
+    #FFFFFF,
+    var(--sk-soft, #F4F8F6)
+  ) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .bg-\[\#21463A\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#1D3B31\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#1A382E\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#19362C\],
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#21463A\]:hover,
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#19362C\]:hover,
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: var(--sk-primary, #5D3B82) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .text-\[\#21463A\],
+html[data-sk-custom-ambiance="true"] .text-\[\#1D3B31\],
+html[data-sk-custom-ambiance="true"] .hover\:text-\[\#21463A\]:hover {
+  color: var(--sk-primary, #5D3B82) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .border-\[\#21463A\],
+html[data-sk-custom-ambiance="true"] .border-\[\#1D3B31\],
+html[data-sk-custom-ambiance="true"] .border-\[\#2E5547\] {
+  border-color: var(--sk-primary, #5D3B82) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .bg-\[\#B82E3D\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#C83E4D\],
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#B82E3D\]:hover,
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#A9313F\]:hover,
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: var(--sk-accent, #8A5EB0) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .text-\[\#B82E3D\],
+html[data-sk-custom-ambiance="true"] .text-\[\#C83E4D\],
+html[data-sk-custom-ambiance="true"] .hover\:text-\[\#B82E3D\]:hover {
+  color: var(--sk-accent, #8A5EB0) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .border-\[\#B82E3D\],
+html[data-sk-custom-ambiance="true"] .border-\[\#C83E4D\] {
+  border-color: var(--sk-accent, #8A5EB0) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .bg-\[\#EEF6F3\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#F3F8F6\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#F4F8F6\],
+html[data-sk-custom-ambiance="true"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: var(--sk-soft, #EFE7F8) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .bg-\[\#FAF6EE\],
+html[data-sk-custom-ambiance="true"] .bg-\[\#FAF4EC\] {
+  background-color: var(--sk-bg, #F6F2FB) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .border-\[\#D4E0DC\],
+html[data-sk-custom-ambiance="true"] .border-\[\#CBE0D8\] {
+  border-color: var(--sk-border, #D8C8EC) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .text-\[\#F3D27A\],
+html[data-sk-custom-ambiance="true"] .hover\:text-\[\#FBE192\]:hover {
+  color: var(--sk-highlight, #E7D4FA) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .border-\[\#C99A3B\],
+html[data-sk-custom-ambiance="true"] .border-\[\#C99A3B\]\/45,
+html[data-sk-custom-ambiance="true"] .border-\[\#C99A3B\]\/40 {
+  border-color: var(--sk-border, #D8C8EC) !important;
+}
+
+html[data-sk-custom-ambiance="true"] .article-content th {
+  background-color: var(--sk-soft, #EFE7F8);
+  color: var(--sk-primary, #5D3B82);
+  border-color: var(--sk-border, #D8C8EC);
+}
+
+html[data-sk-custom-ambiance="true"] .article-content td,
+html[data-sk-custom-ambiance="true"] .article-content table {
+  border-color: var(--sk-border, #D8C8EC);
+}
+
+/* --- SCOPED PER-PAGE AMBIANCE OVERRIDES (HOME / DRAFT WORKSPACE) --- */
+/* Specificity (0,3,1) cleanly overrides global html[data-sk-theme] (0,2,1) inside the page container */
+
+/* Scoped: NOËL */
+html .sk-ambiance-scope.sk-themed-page-bg[data-sk-scope-theme="noel"] {
+  background-color: #FAF6F4 !important;
+  background-image: linear-gradient(to bottom, #EDF4F8, #FAF6F4, #F6EFE9) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#1A382E\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#19362C\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#21463A\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#19362C\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: #21463A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .text-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .text-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:text-\[\#21463A\]:hover {
+  color: #21463A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#2E5547\] {
+  border-color: #21463A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#B82E3D\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#A9313F\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: #B82E3D !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .text-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .text-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:text-\[\#B82E3D\]:hover {
+  color: #B82E3D !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#C83E4D\] {
+  border-color: #B82E3D !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#EEF6F3\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#F3F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#F4F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: #EEF6F3 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#FAF6EE\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .bg-\[\#FAF4EC\] {
+  background-color: #FAF6EE !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#D4E0DC\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .border-\[\#CBE0D8\] {
+  border-color: #D4E0DC !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .text-\[\#F3D27A\],
+html .sk-ambiance-scope[data-sk-scope-theme="noel"] .hover\:text-\[\#FBE192\]:hover {
+  color: #F3D27A !important;
+}
+
+/* Scoped: HIVER */
+html .sk-ambiance-scope.sk-themed-page-bg[data-sk-scope-theme="hiver"] {
+  background-color: #EDF5FA !important;
+  background-image: linear-gradient(to bottom, #EBF4FA, #F4F9FC, #EDF5FA) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#1A382E\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#19362C\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#21463A\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#19362C\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: #2B5B7A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .text-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .text-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:text-\[\#21463A\]:hover {
+  color: #2B5B7A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#2E5547\] {
+  border-color: #2B5B7A !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#B82E3D\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#A9313F\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: #4E82A6 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .text-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .text-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:text-\[\#B82E3D\]:hover {
+  color: #3D7195 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#C83E4D\] {
+  border-color: #4E82A6 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#EEF6F3\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#F3F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#F4F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: #EBF4FA !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#FAF6EE\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .bg-\[\#FAF4EC\] {
+  background-color: #EDF5FA !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#D4E0DC\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .border-\[\#CBE0D8\] {
+  border-color: #C4D9E8 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .text-\[\#F3D27A\],
+html .sk-ambiance-scope[data-sk-scope-theme="hiver"] .hover\:text-\[\#FBE192\]:hover {
+  color: #CFE6F5 !important;
+}
+
+/* Scoped: CLASSIQUE (VIOLET PARME) */
+html .sk-ambiance-scope.sk-themed-page-bg[data-sk-scope-theme="classique"] {
+  background-color: #F6F2FB !important;
+  background-image: linear-gradient(to bottom, #F6F2FB, #FAF7FD, #F3ECF9) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#1A382E\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#19362C\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#21463A\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#19362C\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: #5D3B82 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .text-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .text-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:text-\[\#21463A\]:hover {
+  color: #5D3B82 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#2E5547\] {
+  border-color: #5D3B82 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#B82E3D\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#A9313F\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: #8A5EB0 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .text-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .text-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:text-\[\#B82E3D\]:hover {
+  color: #734998 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#C83E4D\] {
+  border-color: #8A5EB0 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#EEF6F3\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#F3F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#F4F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: #EFE7F8 !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#FAF6EE\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .bg-\[\#FAF4EC\] {
+  background-color: #F6F1FC !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#D4E0DC\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .border-\[\#CBE0D8\] {
+  border-color: #D8C8EC !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .text-\[\#F3D27A\],
+html .sk-ambiance-scope[data-sk-scope-theme="classique"] .hover\:text-\[\#FBE192\]:hover {
+  color: #E7D4FA !important;
+}
+
+/* Scoped: CUSTOM AMBIANCE */
+html .sk-ambiance-scope.sk-themed-page-bg[data-sk-scope-theme="custom"] {
+  background-color: var(--sk-bg, #FAF6EE) !important;
+  background-image: linear-gradient(
+    to bottom,
+    var(--sk-bg, #FAF6EE),
+    #FFFFFF,
+    var(--sk-soft, #F4F8F6)
+  ) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#1A382E\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#19362C\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#21463A\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#19362C\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#1D3B31\]:hover {
+  background-color: var(--sk-primary, #5D3B82) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .text-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .text-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:text-\[\#21463A\]:hover {
+  color: var(--sk-primary, #5D3B82) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#21463A\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#1D3B31\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#2E5547\] {
+  border-color: var(--sk-primary, #5D3B82) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#B82E3D\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#A9313F\]:hover,
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#9C2331\]:hover {
+  background-color: var(--sk-accent, #8A5EB0) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .text-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .text-\[\#C83E4D\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:text-\[\#B82E3D\]:hover {
+  color: var(--sk-accent, #8A5EB0) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#B82E3D\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#C83E4D\] {
+  border-color: var(--sk-accent, #8A5EB0) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#EEF6F3\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#F3F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#F4F8F6\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:bg-\[\#EEF6F3\]:hover {
+  background-color: var(--sk-soft, #EFE7F8) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#FAF6EE\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .bg-\[\#FAF4EC\] {
+  background-color: var(--sk-bg, #F6F2FB) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#D4E0DC\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#CBE0D8\] {
+  border-color: var(--sk-border, #D8C8EC) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .text-\[\#F3D27A\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .hover\:text-\[\#FBE192\]:hover {
+  color: var(--sk-highlight, #E7D4FA) !important;
+}
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#C99A3B\],
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#C99A3B\]\/45,
+html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#C99A3B\]\/40 {
+  border-color: var(--sk-border, #D8C8EC) !important;
+}
+
+
 
 
 

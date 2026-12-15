@@ -41,6 +41,10 @@ import {
   getProductNewUntilMs,
   isProductNewActive,
 } from '../../utils/shopPricingEngine';
+import {
+  timestampToParisDatetimeLocal,
+  parisDatetimeLocalToTimestamp,
+} from '../../utils/shopPricing';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
@@ -1363,6 +1367,23 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
                       />
                     </label>
                   </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-bold">
+                      Date de sortie / publication (affichée sur les Nouveautés)
+                    </span>
+                    <input
+                      type="datetime-local"
+                      value={timestampToParisDatetimeLocal(draft.createdAt || Date.now())}
+                      onChange={(e) => {
+                        const ts = parisDatetimeLocalToTimestamp(e.target.value);
+                        if (ts) {
+                          updateDraft((p) => ({ ...p, createdAt: ts }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs font-postal-mono"
+                    />
+                  </label>
 
                   <div className="flex flex-wrap gap-4">
                     <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">

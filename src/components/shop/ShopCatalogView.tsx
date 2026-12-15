@@ -63,6 +63,7 @@ import {
 } from '../../utils/fastBootstrapAndPreload';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
+import { getChristmasDeliveryNotice } from '../../utils/seasonalNotices';
 import { ProductQuickEditModal } from './ProductQuickEditModal';
 import {
   AnimatedCountdownBoxes,
@@ -112,31 +113,6 @@ function formatCountdown(endMs: number, nowMs: number): string | null {
   const secs = totalSec % 60;
   if (days > 0) return `${days}j ${hours}h ${String(mins).padStart(2, '0')}m`;
   return `${String(hours).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-}
-
-function getChristmasDeliveryNotice(nowMs: number): { isAfterDeadline: boolean; text: string } {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Paris',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date(nowMs));
-    const month = Number(parts.find((p) => p.type === 'month')?.value || 0);
-    const day = Number(parts.find((p) => p.type === 'day')?.value || 0);
-    if ((month === 12 && day >= 16) || month === 1) {
-      return {
-        isAfterDeadline: true,
-        text: 'Arrivera après Noël · Expédition sous 2 à 4 jours ouvrés',
-      };
-    }
-  } catch {
-    // Fallback below if Intl fails
-  }
-  return {
-    isAfterDeadline: false,
-    text: "Pour Noël, commandez jusqu'au 15 décembre · Expédition sous 2 à 4 jours ouvrés",
-  };
 }
 
 export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
@@ -236,13 +212,14 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   const [detailGalleryIndex, setDetailGalleryIndex] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
 
-  // Live 1-second tick for both active AND upcoming flash sale countdowns
+  // Live 1-second tick for active/upcoming flash sales, or 1-minute tick for seasonal cutoffs
   useEffect(() => {
     const hasLiveOrUpcomingFlash = flashSales.some((fs) => {
       const st = getFlashSaleStatus(fs, Date.now());
       return st === 'active' || st === 'upcoming';
     });
-    if (!hasLiveOrUpcomingFlash && !isNoelTheme) return;
+    const hasActiveSeasonalNotice = Boolean(getChristmasDeliveryNotice(Date.now(), { isNoelTheme }));
+    if (!hasLiveOrUpcomingFlash && !isNoelTheme && !hasActiveSeasonalNotice) return;
     const intervalMs = hasLiveOrUpcomingFlash ? 1000 : 60_000;
     const timer = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(timer);
@@ -746,19 +723,26 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 );
               })()}
 
-              {/* Delivery delays & Atelier commitments directly under product name (inspired by reference screenshot) */}
+              {/* Delivery delays & Atelier commitments directly under product name */}
               <div className="pt-1 space-y-2">
                 {(() => {
-                  const xmasNotice = isNoelTheme ? getChristmasDeliveryNotice(nowMs) : null;
+                  const xmasNotice = getChristmasDeliveryNotice(nowMs, { isNoelTheme });
+                  if (xmasNotice?.isAfterDeadline) {
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="rounded-xl bg-[#FFF6E8] text-[#7A4409] border border-[#E7C992] px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold leading-relaxed flex items-start gap-2.5">
+                          <Clock className="w-4 h-4 text-[#B46914] shrink-0 mt-0.5" />
+                          <span>{xmasNotice.text}</span>
+                        </div>
+                        <p className="text-xs font-medium text-[#21463A]">
+                          Délai habituel de l’atelier : expédition sous 2 à 4 jours ouvrés
+                        </p>
+                      </div>
+                    );
+                  }
                   return (
                     <div>
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-bold shadow-2xs ${
-                          xmasNotice?.isAfterDeadline
-                            ? 'bg-[#FFF3E0] text-[#8A4F09] border border-[#E5C98B]'
-                            : 'bg-[#E1F3EB] text-[#1E5643]'
-                        }`}
-                      >
+                      <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-bold shadow-2xs bg-[#E1F3EB] text-[#1E5643]">
                         {xmasNotice
                           ? xmasNotice.text
                           : 'Délai de livraison : expédition sous 2 à 4 jours ouvrés'}

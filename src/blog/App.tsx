@@ -1077,14 +1077,16 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
               <div className="min-h-[320px] w-full" aria-hidden="true" />
             ) : filteredArticles.length === 0 ? (
               <div
-                className={`relative rounded-3xl overflow-hidden text-center max-w-lg mx-auto shadow-xs ${
+                className={`relative rounded-[26px] overflow-hidden text-center max-w-lg mx-auto shadow-xs ${
                   isNoel
-                    ? 'bg-[#FFFDFB] border-2 border-[#EAC8CB]'
-                    : 'bg-white border border-[#D4E0DC]'
+                    ? 'bg-[#FFFDFB] border-2 border-[#C99A3B]/60'
+                    : siteTheme === 'hiver'
+                    ? 'bg-white border border-[#BFD6E8]'
+                    : 'bg-white border border-[#DACAEF]'
                 }`}
               >
-                {siteTheme !== 'classique' && <CandyCaneRibbonTrim />}
-                <HollySprigCorner className="top-3 right-3 opacity-85" />
+                <CandyCaneRibbonTrim className="shrink-0" />
+                {isNoel && <HollySprigCorner className="top-3 right-3 opacity-85" />}
                 <div className="p-12">
                   <div
                     className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 border ${

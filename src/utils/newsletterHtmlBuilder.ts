@@ -1,5 +1,6 @@
 import {
   NewsletterCampaignType,
+  NewsletterHighlightCard,
   NewsletterVisualTheme,
   ShopNewsletterCampaign,
   ShopProduct,
@@ -845,3 +846,302 @@ export function buildNewsletterCampaignHtml(
 </body>
 </html>`;
 }
+
+export interface NewsletterJsonPayload {
+  type: NewsletterCampaignType;
+  visualTheme: NewsletterVisualTheme;
+  name: string;
+  eyebrow: string;
+  subject: string;
+  previewText: string;
+  headline: string;
+  heroImageUrl: string;
+  heroImageAlt: string;
+  heroImageLink: string;
+  introParagraph: string;
+  showPromoSection: boolean;
+  promoBadge: string;
+  promoCode: string;
+  promoTitle: string;
+  promoDescription: string;
+  promoExpiryText: string;
+  showProductsSection: boolean;
+  productsSectionTitle: string;
+  selectedProductIds: string[];
+  showHighlightsSection: boolean;
+  highlightsTitle: string;
+  highlights: Array<{
+    eyebrow: string;
+    title: string;
+    body: string;
+    linkLabel: string;
+    linkUrl: string;
+  }>;
+  ctaLabel: string;
+  ctaUrl: string;
+  closingNote: string;
+}
+
+export function serializeNewsletterCampaignToJson(
+  campaign: ShopNewsletterCampaign
+): NewsletterJsonPayload {
+  return {
+    type: campaign.type,
+    visualTheme: normalizeSiteThemeMode(campaign.visualTheme),
+    name: campaign.name || '',
+    eyebrow: campaign.eyebrow || '',
+    subject: campaign.subject || '',
+    previewText: campaign.previewText || '',
+    headline: campaign.headline || '',
+    heroImageUrl: campaign.heroImageUrl || '',
+    heroImageAlt: campaign.heroImageAlt || '',
+    heroImageLink: campaign.heroImageLink || '',
+    introParagraph: campaign.introParagraph || '',
+    showPromoSection: Boolean(campaign.showPromoSection),
+    promoBadge: campaign.promoBadge || '',
+    promoCode: campaign.promoCode || '',
+    promoTitle: campaign.promoTitle || '',
+    promoDescription: campaign.promoDescription || '',
+    promoExpiryText: campaign.promoExpiryText || '',
+    showProductsSection: Boolean(campaign.showProductsSection),
+    productsSectionTitle: campaign.productsSectionTitle || '',
+    selectedProductIds: Array.isArray(campaign.selectedProductIds)
+      ? campaign.selectedProductIds.slice(0, 6)
+      : [],
+    showHighlightsSection: Boolean(campaign.showHighlightsSection),
+    highlightsTitle: campaign.highlightsTitle || '',
+    highlights: Array.isArray(campaign.highlights)
+      ? campaign.highlights.map((h) => ({
+          eyebrow: h.eyebrow || '',
+          title: h.title || '',
+          body: h.body || '',
+          linkLabel: h.linkLabel || '',
+          linkUrl: h.linkUrl || '',
+        }))
+      : [],
+    ctaLabel: campaign.ctaLabel || '',
+    ctaUrl: campaign.ctaUrl || '',
+    closingNote: campaign.closingNote || '',
+  };
+}
+
+export function buildNewsletterJsonTemplate(
+  type: NewsletterCampaignType,
+  products: ShopProduct[] = [],
+  settings?: ShopStoreSettings
+): NewsletterJsonPayload {
+  const preset = createNewsletterPresetCampaign(type, products, settings);
+  return serializeNewsletterCampaignToJson(preset);
+}
+
+const VALID_NEWSLETTER_TYPES: NewsletterCampaignType[] = [
+  'news',
+  'products',
+  'promo',
+  'mail_club',
+  'seasonal',
+];
+
+function resolveNewsletterTypeAlias(
+  rawType: unknown,
+  fallbackType: NewsletterCampaignType
+): NewsletterCampaignType {
+  if (typeof rawType !== 'string') return fallbackType;
+  const clean = rawType.trim().toLowerCase();
+  if ((VALID_NEWSLETTER_TYPES as string[]).includes(clean)) {
+    return clean as NewsletterCampaignType;
+  }
+  if (clean.includes('prod') || clean.includes('nouveaut') || clean.includes('reassort')) {
+    return 'products';
+  }
+  if (clean.includes('promo') || clean.includes('offre') || clean.includes('vente') || clean.includes('code')) {
+    return 'promo';
+  }
+  if (clean.includes('mail') || clean.includes('club')) {
+    return 'mail_club';
+  }
+  if (clean.includes('season') || clean.includes('noel') || clean.includes('fete') || clean.includes('saison')) {
+    return 'seasonal';
+  }
+  if (clean.includes('news') || clean.includes('gazette') || clean.includes('actu')) {
+    return 'news';
+  }
+  return fallbackType;
+}
+
+export function parseNewsletterFromJson(
+  rawText: string,
+  fallbackDraft: ShopNewsletterCampaign,
+  products: ShopProduct[] = [],
+  settings?: ShopStoreSettings
+): {
+  campaign: ShopNewsletterCampaign;
+  senderName?: string;
+  senderEmail?: string;
+} {
+  let cleaned = String(rawText || '').trim();
+  if (!cleaned) {
+    throw new Error('Colle ou importe d’abord un contenu JSON valide.');
+  }
+
+  // Strip optional markdown ```json ... ``` code fences
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    cleaned = fenceMatch[1].trim();
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Le format JSON est invalide. Vérifie les guillemets, accolades et virgules.');
+  }
+
+  if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object') {
+    parsed = parsed[0];
+  }
+  if (parsed && typeof parsed === 'object') {
+    if (parsed.campaign && typeof parsed.campaign === 'object') parsed = parsed.campaign;
+    else if (parsed.newsletter && typeof parsed.newsletter === 'object') parsed = parsed.newsletter;
+    else if (parsed.data && typeof parsed.data === 'object' && !parsed.subject && !parsed.headline) {
+      parsed = parsed.data;
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Le JSON doit contenir un objet avec les champs de la newsletter.');
+  }
+
+  const resolvedType = resolveNewsletterTypeAlias(parsed.type, fallbackDraft.type);
+  const presetBase = createNewsletterPresetCampaign(resolvedType, products, settings);
+  const now = Date.now();
+
+  const pickStr = (val: unknown, fallback = ''): string =>
+    typeof val === 'string' ? val : typeof val === 'number' ? String(val) : fallback;
+
+  const activeProducts = products.filter((p) => p.status === 'active');
+  const rawProductInputs: unknown[] = Array.isArray(parsed.selectedProductIds)
+    ? parsed.selectedProductIds
+    : Array.isArray(parsed.productIds)
+    ? parsed.productIds
+    : Array.isArray(parsed.products)
+    ? parsed.products
+    : [];
+
+  const resolvedProductIds: string[] = [];
+  for (const entry of rawProductInputs) {
+    const key =
+      typeof entry === 'string'
+        ? entry.trim()
+        : entry && typeof entry === 'object'
+        ? String((entry as any).id || (entry as any).slug || (entry as any).name || '').trim()
+        : '';
+    if (!key) continue;
+    const match =
+      activeProducts.find((p) => p.id === key) ||
+      activeProducts.find((p) => p.slug?.toLowerCase() === key.toLowerCase()) ||
+      activeProducts.find((p) => p.name.toLowerCase() === key.toLowerCase()) ||
+      activeProducts.find((p) => p.name.toLowerCase().includes(key.toLowerCase())) ||
+      products.find((p) => p.id === key);
+    const idToUse = match ? match.id : key;
+    if (!resolvedProductIds.includes(idToUse)) {
+      resolvedProductIds.push(idToUse);
+    }
+    if (resolvedProductIds.length >= 6) break;
+  }
+
+  const rawHighlights: unknown[] | null = Array.isArray(parsed.highlights)
+    ? parsed.highlights
+    : Array.isArray(parsed.encarts)
+    ? parsed.encarts
+    : null;
+
+  const highlights: NewsletterHighlightCard[] = rawHighlights
+    ? rawHighlights
+        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+        .map((h, idx) => ({
+          id: pickStr(h.id, `hl_${now}_${idx + 1}`),
+          eyebrow: pickStr(h.eyebrow ?? h.badge, ''),
+          title: pickStr(h.title ?? h.titre, ''),
+          body: pickStr(h.body ?? h.description ?? h.texte, ''),
+          linkLabel: pickStr(h.linkLabel, 'En savoir plus →'),
+          linkUrl: pickStr(h.linkUrl ?? h.url, 'https://stickyandkawaii.eu/boutique'),
+        }))
+        .filter((h) => h.title || h.body || h.eyebrow)
+    : presetBase.highlights;
+
+  const promoCode = pickStr(parsed.promoCode, presetBase.promoCode || '');
+  const promoTitle = pickStr(parsed.promoTitle, presetBase.promoTitle || '');
+  const showPromoSection =
+    typeof parsed.showPromoSection === 'boolean'
+      ? parsed.showPromoSection
+      : Boolean(promoCode || promoTitle);
+
+  const selectedProductIds =
+    rawProductInputs.length > 0 ? resolvedProductIds : presetBase.selectedProductIds;
+  const showProductsSection =
+    typeof parsed.showProductsSection === 'boolean'
+      ? parsed.showProductsSection
+      : rawProductInputs.length > 0
+      ? resolvedProductIds.length > 0
+      : presetBase.showProductsSection;
+
+  const showHighlightsSection =
+    typeof parsed.showHighlightsSection === 'boolean'
+      ? parsed.showHighlightsSection
+      : rawHighlights !== null
+      ? highlights.length > 0
+      : presetBase.showHighlightsSection;
+
+  const campaign: ShopNewsletterCampaign = {
+    ...presetBase,
+    id: fallbackDraft.status === 'draft' ? fallbackDraft.id : `nl_${now}`,
+    type: resolvedType,
+    visualTheme: normalizeSiteThemeMode(
+      parsed.visualTheme ?? parsed.theme ?? fallbackDraft.visualTheme ?? presetBase.visualTheme
+    ),
+    name: pickStr(parsed.name ?? parsed.campaignName, presetBase.name),
+    eyebrow: pickStr(parsed.eyebrow ?? parsed.badge, presetBase.eyebrow),
+    subject: pickStr(parsed.subject ?? parsed.objet, presetBase.subject),
+    previewText: pickStr(parsed.previewText ?? parsed.preview, presetBase.previewText || ''),
+    headline: pickStr(parsed.headline ?? parsed.title ?? parsed.titre, presetBase.headline),
+    heroImageUrl: pickStr(parsed.heroImageUrl ?? parsed.imageUrl, presetBase.heroImageUrl || ''),
+    heroImageAlt: pickStr(parsed.heroImageAlt, presetBase.heroImageAlt || ''),
+    heroImageLink: pickStr(parsed.heroImageLink, presetBase.heroImageLink || ''),
+    introParagraph: pickStr(
+      parsed.introParagraph ?? parsed.intro ?? parsed.body ?? parsed.message,
+      presetBase.introParagraph
+    ),
+    showPromoSection,
+    promoBadge: pickStr(parsed.promoBadge, presetBase.promoBadge || ''),
+    promoCode,
+    promoTitle,
+    promoDescription: pickStr(parsed.promoDescription, presetBase.promoDescription || ''),
+    promoExpiryText: pickStr(parsed.promoExpiryText, presetBase.promoExpiryText || ''),
+    showProductsSection,
+    productsSectionTitle: pickStr(
+      parsed.productsSectionTitle,
+      presetBase.productsSectionTitle || ''
+    ),
+    selectedProductIds,
+    showHighlightsSection,
+    highlightsTitle: pickStr(parsed.highlightsTitle, presetBase.highlightsTitle || ''),
+    highlights,
+    ctaLabel: pickStr(parsed.ctaLabel ?? parsed.ctaText, presetBase.ctaLabel),
+    ctaUrl: pickStr(parsed.ctaUrl ?? parsed.ctaLink, presetBase.ctaUrl),
+    closingNote: pickStr(parsed.closingNote ?? parsed.signature, presetBase.closingNote || ''),
+    senderName: fallbackDraft.senderName,
+    senderEmail: fallbackDraft.senderEmail,
+    brevoListIds: fallbackDraft.brevoListIds,
+    status: 'draft',
+    createdAt: fallbackDraft.status === 'draft' ? fallbackDraft.createdAt : now,
+    updatedAt: now,
+  };
+
+  return {
+    campaign,
+    senderName: typeof parsed.senderName === 'string' && parsed.senderName.trim() ? parsed.senderName.trim() : undefined,
+    senderEmail: typeof parsed.senderEmail === 'string' && parsed.senderEmail.includes('@') ? parsed.senderEmail.trim() : undefined,
+  };
+}
+

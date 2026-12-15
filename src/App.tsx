@@ -39,6 +39,7 @@ import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopSlideCartDrawer } from './components/shop/ShopSlideCartDrawer';
 import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from './data/giftCardProduct';
 import type { ShopBVTab } from './components/shop/ShopAdminBV';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Shared route/component chunk loaders so we can both lazy-load and silently prefetch them in background
 const loadHeader = () => import('./components/Header');
@@ -65,34 +66,34 @@ const loadCustomerViews = () => import('./components/shop/CustomerServiceAndAcco
 const loadCloudSyncBar = () => import('./components/CloudSyncBar');
 const loadAdminChangelogModal = () => import('./components/AdminChangelogModal');
 
-// Route-level & modal-level code splitting so the initial bundle stays small and fast
-const Header = React.lazy(() => loadHeader().then((m) => ({ default: m.Header })));
-const GameCard = React.lazy(() => loadGameCard().then((m) => ({ default: m.GameCard })));
-const GameCreator = React.lazy(() => loadGameCreator().then((m) => ({ default: m.GameCreator })));
-const GeneratorHub = React.lazy(() => loadGeneratorHub().then((m) => ({ default: m.GeneratorHub })));
-const ImageUploader = React.lazy(() => loadImageUploader().then((m) => ({ default: m.ImageUploader })));
-const SharedImageViewer = React.lazy(() => loadSharedImageViewer().then((m) => ({ default: m.SharedImageViewer })));
-const SubscriberStatsModal = React.lazy(() => loadSubscriberStatsModal().then((m) => ({ default: m.SubscriberStatsModal })));
-const SingleGamePortal = React.lazy(() => loadSingleGamePortal().then((m) => ({ default: m.SingleGamePortal })));
-const MemberDashboardView = React.lazy(() => loadMemberDashboardView().then((m) => ({ default: m.MemberDashboardView })));
-const VisitorPortalView = React.lazy(() => loadVisitorPortalView().then((m) => ({ default: m.VisitorPortalView })));
-const LoginScreen = React.lazy(() => loadSubscriberViews().then((m) => ({ default: m.LoginScreen })));
-const PostOfficePortal = React.lazy(() => loadPostOfficePortal().then((m) => ({ default: m.PostOfficePortal })));
-const AdventCalendarPortal = React.lazy(() => loadAdventCalendarPortal().then((m) => ({ default: m.AdventCalendarPortal })));
-const MailClubPage = React.lazy(() => loadMailClubPage().then((m) => ({ default: m.MailClubPage })));
-const ContactPage = React.lazy(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
-const ShopPortal = React.lazy(() => loadShopPortal().then((m) => ({ default: m.ShopPortal })));
-const SantaWishlistModal = React.lazy(() => loadSantaWishlistModal().then((m) => ({ default: m.SantaWishlistModal })));
-const MailClubSubscribeModal = React.lazy(() => loadMailClubSubscribeModal().then((m) => ({ default: m.MailClubSubscribeModal })));
-const BlogPortal = React.lazy(() => loadBlogPortal().then((m) => ({ default: m.BlogPortal })));
-const ShopFaqPage = React.lazy(() => loadShopFaqPage().then((m) => ({ default: m.ShopFaqPage })));
-const CustomerAccountView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.CustomerAccountView })));
-const LegalPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.LegalPageView })));
-const NewsletterPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.NewsletterPageView })));
-const OrderTrackingView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.OrderTrackingView })));
-const RetractionPageView = React.lazy(() => loadCustomerViews().then((m) => ({ default: m.RetractionPageView })));
-const CloudSyncBar = React.lazy(() => loadCloudSyncBar().then((m) => ({ default: m.CloudSyncBar })));
-const AdminChangelogModal = React.lazy(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
+// Route-level & modal-level code splitting with automatic retry on transient module fetch errors
+const Header = lazyWithRetry(() => loadHeader().then((m) => ({ default: m.Header })));
+const GameCard = lazyWithRetry(() => loadGameCard().then((m) => ({ default: m.GameCard })));
+const GameCreator = lazyWithRetry(() => loadGameCreator().then((m) => ({ default: m.GameCreator })));
+const GeneratorHub = lazyWithRetry(() => loadGeneratorHub().then((m) => ({ default: m.GeneratorHub })));
+const ImageUploader = lazyWithRetry(() => loadImageUploader().then((m) => ({ default: m.ImageUploader })));
+const SharedImageViewer = lazyWithRetry(() => loadSharedImageViewer().then((m) => ({ default: m.SharedImageViewer })));
+const SubscriberStatsModal = lazyWithRetry(() => loadSubscriberStatsModal().then((m) => ({ default: m.SubscriberStatsModal })));
+const SingleGamePortal = lazyWithRetry(() => loadSingleGamePortal().then((m) => ({ default: m.SingleGamePortal })));
+const MemberDashboardView = lazyWithRetry(() => loadMemberDashboardView().then((m) => ({ default: m.MemberDashboardView })));
+const VisitorPortalView = lazyWithRetry(() => loadVisitorPortalView().then((m) => ({ default: m.VisitorPortalView })));
+const LoginScreen = lazyWithRetry(() => loadSubscriberViews().then((m) => ({ default: m.LoginScreen })));
+const PostOfficePortal = lazyWithRetry(() => loadPostOfficePortal().then((m) => ({ default: m.PostOfficePortal })));
+const AdventCalendarPortal = lazyWithRetry(() => loadAdventCalendarPortal().then((m) => ({ default: m.AdventCalendarPortal })));
+const MailClubPage = lazyWithRetry(() => loadMailClubPage().then((m) => ({ default: m.MailClubPage })));
+const ContactPage = lazyWithRetry(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
+const ShopPortal = lazyWithRetry(() => loadShopPortal().then((m) => ({ default: m.ShopPortal })));
+const SantaWishlistModal = lazyWithRetry(() => loadSantaWishlistModal().then((m) => ({ default: m.SantaWishlistModal })));
+const MailClubSubscribeModal = lazyWithRetry(() => loadMailClubSubscribeModal().then((m) => ({ default: m.MailClubSubscribeModal })));
+const BlogPortal = lazyWithRetry(() => loadBlogPortal().then((m) => ({ default: m.BlogPortal })));
+const ShopFaqPage = lazyWithRetry(() => loadShopFaqPage().then((m) => ({ default: m.ShopFaqPage })));
+const CustomerAccountView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.CustomerAccountView })));
+const LegalPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.LegalPageView })));
+const NewsletterPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.NewsletterPageView })));
+const OrderTrackingView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.OrderTrackingView })));
+const RetractionPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.RetractionPageView })));
+const CloudSyncBar = lazyWithRetry(() => loadCloudSyncBar().then((m) => ({ default: m.CloudSyncBar })));
+const AdminChangelogModal = lazyWithRetry(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
 import {
   deleteShopCart,
   deleteShopCustomer,
@@ -150,7 +151,9 @@ import {
 import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
 import {
   fetchFreshHomeSettingsFromCloud,
+  fetchHomeDraftSettingsFromCloud,
   saveHomeSettingsToCloud,
+  saveHomeDraftSettingsToCloud,
   HomeCloudSaveResult,
 } from './utils/homeSettingsCloud';
 import { idbGet, idbSet } from './utils/shopIdbCache';
@@ -177,7 +180,10 @@ import {
   ChaletAwningStrip,
   HollySprigCorner,
 } from './components/common/ChristmasThemeDecor';
-import { applySiteThemeToDom } from './utils/siteTheme';
+import {
+  applySiteAmbianceToDom,
+  getActiveCustomAmbianceFromSettings,
+} from './utils/siteTheme';
 import {
   arrayBufferToBase64,
   inferMimeType,
@@ -962,6 +968,21 @@ export default function App() {
     return false;
   });
 
+  // Admin-only duplicate homepage ("Nouvel accueil" private workspace) — 100% isolated from live homeSettings
+  const [homeDraftSettings, setHomeDraftSettings] = useState<HomePageSettings | null>(() => {
+    try {
+      const saved = localStorage.getItem('mailclub_home_draft_v2_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...parsed });
+        }
+      }
+    } catch (e) {}
+    return null;
+  });
+  const [isHomeDraftLoading, setIsHomeDraftLoading] = useState<boolean>(false);
+
   // Never block rendering behind any loading screen or blank veil; used purely to schedule background prefetching right after first paint
   const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(true);
   const hasStartedBgPrefetchRef = useRef<boolean>(false);
@@ -1051,7 +1072,10 @@ export default function App() {
             (fsShopSettings.updatedAt || 0) >= (prev.updatedAt || 0)
               ? upgradeLegacyDefaultShippingIfNeeded({ ...DEFAULT_SHOP_SETTINGS, ...fsShopSettings })
               : prev;
-          applySiteThemeToDom(chosen.siteTheme || 'noel');
+          applySiteAmbianceToDom(
+            chosen.siteTheme || 'noel',
+            getActiveCustomAmbianceFromSettings(chosen)
+          );
           try {
             localStorage.setItem('sticky_shop_settings', JSON.stringify(chosen));
           } catch {}
@@ -1321,6 +1345,101 @@ export default function App() {
     return cloudResult;
   };
 
+  // Load admin-only duplicate homepage from Firestore (home_settings/draft_v2) & dev server when admin opens it
+  useEffect(() => {
+    if (subApp !== 'home_draft') return;
+    if (!isAdminEmail(currentUserEmail)) return;
+
+    let cancelled = false;
+    setIsHomeDraftLoading(true);
+
+    (async () => {
+      try {
+        const [cloudDraft, apiDraft] = await Promise.all([
+          fetchHomeDraftSettingsFromCloud().catch(() => null),
+          fetch('/api/home-draft-settings')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => (d?.settings && typeof d.settings === 'object' ? (d.settings as HomePageSettings) : null))
+            .catch(() => null),
+        ]);
+        if (cancelled) return;
+
+        const candidates: HomePageSettings[] = [];
+        if (cloudDraft && typeof cloudDraft === 'object') candidates.push(cloudDraft);
+        if (apiDraft && typeof apiDraft === 'object') candidates.push(apiDraft);
+
+        setHomeDraftSettings((prev) => {
+          let best: HomePageSettings | null = prev;
+          for (const cand of candidates) {
+            if (!best || (cand.updatedAt || 0) >= (best.updatedAt || 0)) {
+              best = normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...cand });
+            }
+          }
+          if (best) {
+            try {
+              localStorage.setItem('mailclub_home_draft_v2_settings', JSON.stringify(best));
+            } catch {}
+            return best;
+          }
+          // First time opening the draft: initialize with an independent deep clone of current live homeSettings
+          const cloned = normalizeHomeSettingsData(
+            JSON.parse(JSON.stringify({ ...DEFAULT_HOME_SETTINGS, ...homeSettings }))
+          );
+          try {
+            localStorage.setItem('mailclub_home_draft_v2_settings', JSON.stringify(cloned));
+          } catch {}
+          return cloned;
+        });
+      } finally {
+        if (!cancelled) setIsHomeDraftLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [subApp, currentUserEmail]);
+
+  const handleSaveHomeDraftSettings = async (
+    nextSettings: HomePageSettings
+  ): Promise<HomeCloudSaveResult> => {
+    const withTs: HomePageSettings = normalizeHomeSettingsData({
+      ...nextSettings,
+      updatedAt: Date.now(),
+    });
+    setHomeDraftSettings(withTs);
+    try {
+      localStorage.setItem('mailclub_home_draft_v2_settings', JSON.stringify(withTs));
+    } catch (e) {}
+    try {
+      await fetch('/api/home-draft-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: withTs }),
+      });
+    } catch (e) {}
+    const cloudResult = await saveHomeDraftSettingsToCloud(withTs);
+    if (!cloudResult.cloudSaved) {
+      console.warn('Could not save home_settings/draft_v2 to Firestore:', cloudResult.error);
+    }
+    return cloudResult;
+  };
+
+  const handleResetHomeDraftFromLive = async (): Promise<HomeCloudSaveResult> => {
+    const cloned: HomePageSettings = normalizeHomeSettingsData(
+      JSON.parse(JSON.stringify({ ...DEFAULT_HOME_SETTINGS, ...homeSettings }))
+    );
+    return handleSaveHomeDraftSettings(cloned);
+  };
+
+  const handlePublishHomeDraftToLive = async (): Promise<HomeCloudSaveResult> => {
+    const source = homeDraftSettings || homeSettings;
+    const cloned: HomePageSettings = normalizeHomeSettingsData(
+      JSON.parse(JSON.stringify({ ...DEFAULT_HOME_SETTINGS, ...source }))
+    );
+    return handleSaveHomeSettings(cloned);
+  };
+
   const [contactSettings, setContactSettings] = useState<ContactPageSettings>(() => {
     try {
       const saved = localStorage.getItem('sticky_contact_settings');
@@ -1454,22 +1573,28 @@ export default function App() {
               } catch (e) {}
             }
           }
-          if (typeof document !== 'undefined') {
-            document.documentElement.dataset.skTheme = merged.siteTheme || 'noel';
-          }
+          applySiteAmbianceToDom(
+            merged.siteTheme || 'noel',
+            getActiveCustomAmbianceFromSettings(merged)
+          );
           return merged;
         }
       }
     } catch (e) {}
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.skTheme = DEFAULT_SHOP_SETTINGS.siteTheme || 'noel';
-    }
+    applySiteAmbianceToDom(DEFAULT_SHOP_SETTINGS.siteTheme || 'noel', null);
     return DEFAULT_SHOP_SETTINGS;
   });
 
   useEffect(() => {
-    applySiteThemeToDom(shopSettings.siteTheme || 'noel');
-  }, [shopSettings.siteTheme]);
+    applySiteAmbianceToDom(
+      shopSettings.siteTheme || 'noel',
+      getActiveCustomAmbianceFromSettings(shopSettings)
+    );
+  }, [
+    shopSettings.siteTheme,
+    shopSettings.companySettings?.activeCustomAmbianceId,
+    shopSettings.companySettings?.customAmbiances,
+  ]);
 
   const [shopOrders, setShopOrders] = useState<ShopOrder[]>(() => {
     try {
@@ -1609,6 +1734,10 @@ export default function App() {
       nextTitle = 'Le Mail Club - Sticky & Kawaii';
     } else if (subApp === 'home') {
       nextTitle = 'Boutique & Accueil - Sticky & Kawaii';
+    } else if (subApp === 'home_draft') {
+      nextTitle = isAdminEmail(currentUserEmail)
+        ? 'Nouvel accueil (Brouillon privé) - Sticky & Kawaii'
+        : 'Boutique & Accueil - Sticky & Kawaii';
     } else if (subApp === 'contact') {
       nextTitle = 'Contactez-moi - Sticky & Kawaii';
     } else if (subApp === 'blog') {
@@ -1635,8 +1764,10 @@ export default function App() {
     }
     document.title = nextTitle;
 
-    const gaPath = `/${subApp}${subApp === 'shop' && shopTab ? `/${shopTab}` : ''}`;
-    trackGaPageView(gaPath, nextTitle, shopSettings.googleAnalytics, currentUserEmail);
+    if (subApp !== 'home_draft') {
+      const gaPath = `/${subApp}${subApp === 'shop' && shopTab ? `/${shopTab}` : ''}`;
+      trackGaPageView(gaPath, nextTitle, shopSettings.googleAnalytics, currentUserEmail);
+    }
   }, [subApp, shopTab, playingGame, activePostInteraction, activeAdventDayNum, shopSettings.googleAnalytics, currentUserEmail]);
 
   useEffect(() => {
@@ -3165,12 +3296,12 @@ export default function App() {
       }
 
       // 0d. Handle Storefront Home Page URLs (stickyandkawaii.eu/, www.stickyandkawaii.eu/, /accueil, #accueil)
-      if (resolved.subApp === 'home') {
+      if (resolved.subApp === 'home' || resolved.subApp === 'home_draft') {
         setSharedImageViewing(null);
         setPlayingGame(null);
         setActivePostInteraction(null);
         setActiveAdventDayNum(null);
-        setSubApp('home');
+        setSubApp(resolved.subApp);
         return;
       }
 
@@ -4031,6 +4162,20 @@ export default function App() {
     });
   };
 
+  const handleOpenHomeDraft = () => {
+    if (!isAdminEmail(currentUserEmail)) {
+      handleOpenHome();
+      return;
+    }
+    setPlayingGame(null);
+    setSharedImageViewing(null);
+    setActivePostInteraction(null);
+    setActiveAdventDayNum(null);
+    setSubApp('home_draft');
+    navigateToPath('/accueil-brouillon', { silent: true });
+    window.scrollTo({ top: 0, behavior: 'instant' as any });
+  };
+
   const handleOpenGames = () => {
     navigateToGamesSalon(() => {
       setPlayingGame(null);
@@ -4701,13 +4846,37 @@ export default function App() {
   };
 
   const handleSaveShopSettings = async (next: ShopStoreSettings) => {
+    const incomingCompany = next.companySettings;
+    const prevCompany = shopSettings.companySettings;
+    const mergedCompanySettings =
+      incomingCompany || prevCompany
+        ? {
+            ...(prevCompany || {}),
+            ...(incomingCompany || {}),
+            ...(incomingCompany && 'customAmbiances' in incomingCompany
+              ? { customAmbiances: incomingCompany.customAmbiances }
+              : prevCompany?.customAmbiances
+              ? { customAmbiances: prevCompany.customAmbiances }
+              : {}),
+            ...(incomingCompany && 'activeCustomAmbianceId' in incomingCompany
+              ? { activeCustomAmbianceId: incomingCompany.activeCustomAmbianceId }
+              : prevCompany?.activeCustomAmbianceId
+              ? { activeCustomAmbianceId: prevCompany.activeCustomAmbianceId }
+              : {}),
+          }
+        : undefined;
+
     const withTs: ShopStoreSettings = stripUndefinedFields({
       ...DEFAULT_SHOP_SETTINGS,
       ...next,
+      ...(mergedCompanySettings ? { companySettings: mergedCompanySettings as any } : {}),
       updatedAt: Date.now(),
     });
     setShopSettings(withTs);
-    applySiteThemeToDom(withTs.siteTheme || 'noel');
+    applySiteAmbianceToDom(
+      withTs.siteTheme || 'noel',
+      getActiveCustomAmbianceFromSettings(withTs)
+    );
     try { localStorage.setItem('sticky_shop_settings', JSON.stringify(withTs)); } catch (e) {}
     try {
       await fetch('/api/shop/settings', {
@@ -5343,12 +5512,24 @@ export default function App() {
     );
   }
 
-  if (subApp === 'home') {
+  if (subApp === 'home' || subApp === 'home_draft') {
+    const isAdminForHome = isAdminEmail(currentUserEmail);
+    const isPrivateDraftActive = subApp === 'home_draft' && isAdminForHome;
+    const effectiveHomeSettings = isPrivateDraftActive
+      ? homeDraftSettings || homeSettings
+      : homeSettings;
+
     return (
       <>
         <HomePage
-          settings={homeSettings}
-          isSettingsLoading={!isHomeSettingsHydrated}
+          key={isPrivateDraftActive ? 'home-draft-workspace' : 'home-live-public'}
+          isDraftWorkspace={isPrivateDraftActive}
+          settings={effectiveHomeSettings}
+          isSettingsLoading={
+            isPrivateDraftActive
+              ? isHomeDraftLoading && !homeDraftSettings
+              : !isHomeSettingsHydrated
+          }
           mailClubSettings={mailClubSettings}
           storeSettings={shopSettings}
           shopProducts={shopProducts}
@@ -5359,15 +5540,18 @@ export default function App() {
           adventOpenedDays={openedAdventDays}
           games={games}
           onOpenAdventDay={handleRecordAdventOpen}
-          onSaveAdventDay={handleSaveAdventDay}
+          onSaveAdventDay={isPrivateDraftActive ? undefined : handleSaveAdventDay}
           onPlayGame={(game) => {
             setSubApp('games');
             setPlayingGame(game);
             navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
           }}
-          onSaveSettings={handleSaveHomeSettings}
-          onSaveMailClubSettings={handleSaveMailClubSettings}
-          onSaveShopProduct={handleSaveShopProduct}
+          onSaveSettings={
+            isPrivateDraftActive ? handleSaveHomeDraftSettings : handleSaveHomeSettings
+          }
+          onSaveShopSettings={handleSaveShopSettings}
+          onSaveMailClubSettings={isPrivateDraftActive ? undefined : handleSaveMailClubSettings}
+          onSaveShopProduct={isPrivateDraftActive ? undefined : handleSaveShopProduct}
           onSwitchToGames={handleOpenGames}
           onSwitchToPostOffice={handleOpenPostOffice}
           onSwitchToMailClub={handleOpenMailClub}
@@ -5376,6 +5560,10 @@ export default function App() {
           onOpenShopProduct={(slugOrId) => handleChangeShopTab('product', slugOrId)}
           onOpenShopBV={handleOpenShopBV}
           onOpenProductInBV={handleOpenShopProductInBV}
+          onOpenHomeDraft={isAdminForHome && !isPrivateDraftActive ? handleOpenHomeDraft : undefined}
+          onSwitchToLiveHome={isPrivateDraftActive ? handleOpenHome : undefined}
+          onResetDraftFromLive={isPrivateDraftActive ? handleResetHomeDraftFromLive : undefined}
+          onPublishDraftToLive={isPrivateDraftActive ? handlePublishHomeDraftToLive : undefined}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
           onSubscribeFormula={(formula, initialPlan) =>
             setSubscribeModalState({ formula, initialPlan })

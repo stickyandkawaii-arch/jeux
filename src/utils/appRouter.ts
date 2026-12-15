@@ -6,6 +6,7 @@ export type SubAppRoute =
   | 'avent'
   | 'mailclub'
   | 'home'
+  | 'home_draft'
   | 'contact'
   | 'shop'
   | 'legal'
@@ -75,6 +76,9 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'formules',
   'formules-mail-club',
   'accueil',
+  'accueil-brouillon',
+  'accueil-v2',
+  'nouvel-accueil',
   'home',
   'boutique-accueil',
   'contact',
@@ -294,6 +298,41 @@ export function parseMailClubRoute(loc?: LocationInput): boolean {
   ) {
     return true;
   }
+  return false;
+}
+
+export function parseHomeDraftRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  if (
+    cleanHash === 'accueil-brouillon' ||
+    cleanHash === 'accueil-v2' ||
+    cleanHash === 'nouvel-accueil' ||
+    cleanHash === 'home-draft'
+  ) {
+    return true;
+  }
+
+  if (
+    !cleanHash &&
+    (lowPath === 'accueil-brouillon' ||
+      lowPath === 'accueil-v2' ||
+      lowPath === 'nouvel-accueil' ||
+      lowPath === 'home-draft')
+  ) {
+    return true;
+  }
+
+  if (!cleanHash && search) {
+    const s = new URLSearchParams(search);
+    if (s.has('accueil-brouillon') || s.has('accueil-v2')) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -681,6 +720,16 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
     };
   }
 
+  if (parseHomeDraftRoute(current)) {
+    return {
+      subApp: 'home_draft',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
   if (parseExplicitHomeRoute(current)) {
     return {
       subApp: 'home',
@@ -875,6 +924,8 @@ export function getCanonicalPathForRoute(resolved: ResolvedAppRoute): string {
   switch (resolved.subApp) {
     case 'home':
       return isMainHomeHost() ? '/' : '/accueil';
+    case 'home_draft':
+      return '/accueil-brouillon';
     case 'shop':
       if (resolved.shopTab === 'bv') return '/bv';
       if (resolved.shopTab === 'cart') return '/panier';

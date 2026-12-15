@@ -51,13 +51,13 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onClick={() => onReadArticle(article)}
       className={`rounded-2xl overflow-hidden transition-all duration-300 flex flex-col cursor-pointer group ${
         isNoel
-          ? 'bg-gradient-to-b from-white via-[#FFFDFB] to-[#FFF7F4] border-2 border-[#EAC8CB] shadow-[0_6px_18px_rgba(184,46,61,0.06)] hover:shadow-[0_12px_28px_rgba(184,46,61,0.13)] hover:border-[#C62839]'
+          ? 'bg-gradient-to-b from-white via-[#FFFDFB] to-[#FFF7F4] border-2 border-[#C99A3B]/60 shadow-[0_6px_18px_rgba(184,46,61,0.06)] hover:shadow-[0_12px_28px_rgba(184,46,61,0.13)] hover:border-[#C62839]'
           : isHiver
-          ? 'bg-white border-2 border-[#C7DCEB] shadow-xs hover:shadow-md hover:border-[#3A7CA5]'
-          : 'bg-white border border-[#D4E0DC] shadow-xs hover:shadow-md hover:border-[#7A4FA6]/60'
+          ? 'bg-white border border-[#BFD6E8] shadow-xs hover:shadow-md hover:border-[#3A7CA5]'
+          : 'bg-white border border-[#DACAEF] shadow-xs hover:shadow-md hover:border-[#7A4FA6]/60'
       }`}
     >
-      {siteTheme !== 'classique' && <CandyCaneRibbonTrim className="shrink-0" />}
+      <CandyCaneRibbonTrim className="shrink-0" />
 
       {/* Thumbnail */}
       <div
@@ -76,7 +76,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           referrerPolicy="no-referrer"
         />
 
-        {siteTheme !== 'classique' && (
+        {isNoel && (
           <HollySprigCorner className="top-1 right-1 !w-9 !h-9 z-10 opacity-95" />
         )}
 

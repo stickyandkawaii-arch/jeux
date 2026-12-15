@@ -179,6 +179,33 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
   },
 ];
 
+export const CALAIS_PICKUP_SHIPPING_RULE: ShopShippingRule = {
+  id: 'ship-fr-calais-pickup',
+  name: 'Remise en main propre · Calais (62)',
+  description: 'Remise en main propre gratuite sur Calais (62), lieu et créneau convenus après validation de ta commande.',
+  zone: 'FR',
+  carrier: 'Remise en main propre',
+  priceCents: 0,
+  estimatedDays: 'Sur rendez-vous à Calais (62)',
+  active: true,
+};
+
+export function isPickupShippingRule(
+  rule?: Pick<ShopShippingRule, 'id' | 'name' | 'carrier'> | string | null
+): boolean {
+  if (!rule) return false;
+  if (typeof rule === 'string') {
+    return (
+      rule === 'ship-fr-calais-pickup' ||
+      /remise\s+en\s+main\s+propre|main[\s-]propre|retrait\s+calais|calais\s*\(62\)/i.test(rule)
+    );
+  }
+  if (rule.id === 'ship-fr-calais-pickup') return true;
+  return /remise\s+en\s+main\s+propre|main[\s-]propre|retrait\s+calais|calais\s*\(62\)/i.test(
+    `${rule.carrier || ''} ${rule.name || ''}`
+  );
+}
+
 export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
   ...LA_POSTE_PRO_FR_RULES,
   {
@@ -192,6 +219,7 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
     estimatedDays: '2 à 3 jours ouvrés',
     active: true,
   },
+  CALAIS_PICKUP_SHIPPING_RULE,
   {
     id: 'ship-eu-suivi',
     name: 'Envoi Suivi · Europe & Suisse',
@@ -392,9 +420,12 @@ export function selectOptimalShippingBrackets(
     pickedFromGroups.push(sorted[0]);
   }
 
-  return [...pickedFromGroups, ...standalone].sort(
-    (a, b) => (a.priceCents || 0) - (b.priceCents || 0)
-  );
+  return [...pickedFromGroups, ...standalone].sort((a, b) => {
+    const aPickup = isPickupShippingRule(a) ? 1 : 0;
+    const bPickup = isPickupShippingRule(b) ? 1 : 0;
+    if (aPickup !== bPickup) return aPickup - bPickup;
+    return (a.priceCents || 0) - (b.priceCents || 0);
+  });
 }
 
 export function getEligibleShippingRules(
@@ -441,6 +472,26 @@ export function getEligibleShippingRules(
   return optimal;
 }
 
+const CALAIS_PICKUP_DISMISSED_KEY = 'sk_calais_pickup_dismissed_v1';
+
+function isCalaisPickupDismissed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage?.getItem(CALAIS_PICKUP_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCalaisPickupDismissed(dismissed: boolean) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (dismissed) window.localStorage.setItem(CALAIS_PICKUP_DISMISSED_KEY, '1');
+    else window.localStorage.removeItem(CALAIS_PICKUP_DISMISSED_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function mergeWithLaPosteProShippingRules(
   existingRules?: ShopShippingRule[]
 ): ShopShippingRule[] {
@@ -454,7 +505,11 @@ export function mergeWithLaPosteProShippingRules(
         /lettre\s*(verte\s*)?suivie/i.test(r.name || '')
       )
   );
-  return [...LA_POSTE_PRO_FR_RULES, ...nonLvsRules];
+  const merged = [...LA_POSTE_PRO_FR_RULES, ...nonLvsRules];
+  if (!merged.some((r) => isPickupShippingRule(r)) && !isCalaisPickupDismissed()) {
+    merged.push(CALAIS_PICKUP_SHIPPING_RULE);
+  }
+  return merged;
 }
 
 export function upgradeLegacyDefaultShippingIfNeeded(
@@ -472,6 +527,12 @@ export function upgradeLegacyDefaultShippingIfNeeded(
       currentRules.length === 0
         ? DEFAULT_SHIPPING_RULES
         : mergeWithLaPosteProShippingRules(currentRules);
+  } else if (
+    nextRules.length > 0 &&
+    !nextRules.some((r) => isPickupShippingRule(r)) &&
+    !isCalaisPickupDismissed()
+  ) {
+    nextRules = [...nextRules, CALAIS_PICKUP_SHIPPING_RULE];
   }
 
   const nextF1 =
