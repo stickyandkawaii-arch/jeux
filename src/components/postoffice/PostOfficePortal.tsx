@@ -827,11 +827,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               >
                 <div>
                   <h2
-                    className={`font-editorial text-2xl font-semibold ${
+                    className={`font-editorial text-xl sm:text-2xl font-semibold ${
                       isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
                     }`}
                   >
-                    Guichets & Interactions disponibles
+                    Bureau de poste de Valbrume
                   </h2>
                   <p className="text-xs text-[#6E655B] mt-0.5">
                     {visibleInteractions.length} interaction
@@ -839,15 +839,15 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="relative">
+                <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+                  <div className="relative flex-1 sm:w-56">
                     <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Rechercher un mois..."
-                      className={`pl-8 pr-3 py-2 bg-white border rounded-xl text-xs text-[#1E1B18] focus:outline-none focus:border-[#B82E3D] ${
+                      className={`w-full pl-8 pr-3 py-2 bg-white border rounded-xl text-xs text-[#1E1B18] focus:outline-none focus:border-[#B82E3D] ${
                         isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
                       }`}
                     />
@@ -856,7 +856,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value)}
-                    className={`px-3 py-2 bg-white border rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer ${
+                    className={`px-3 py-2 bg-white border rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer shrink-0 ${
                       isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
                     }`}
                   >

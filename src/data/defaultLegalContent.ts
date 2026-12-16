@@ -1033,19 +1033,14 @@ export function renderLegalPlaceholders(
                 r.priceCents === 0 ? 'Gratuit (0,00 €)' : formatPriceCents(r.priceCents)
               }${
                 r.estimatedDays ? ` — délai indicatif : ${r.estimatedDays}` : ''
-              }${
-                r.freeThresholdCents
-                  ? ` · Offert dès ${formatPriceCents(r.freeThresholdCents)}`
-                  : ''
               }</li>`
           )
-          .join('')}</ul>${
-          freeGlobalThresholdCents && freeGlobalThresholdCents > 0
-            ? `<p>Frais de port standard offerts en France métropolitaine dès <strong>${formatPriceCents(
-                freeGlobalThresholdCents
-              )}</strong> d’achat.</p>`
-            : ''
-        }`
+          .join('')}</ul>
+          <p><strong>Conditions de livraison :</strong></p>
+          <ul>
+            <li><strong>Envoi en France métropolitaine :</strong> Frais de port offerts dès <strong>30,00 €</strong> d’achat (peu importe le poids du colis). Les tarifs par tranche de poids s'appliquent en dessous de 30,00 €.</li>
+            <li><strong>Envoi International & Europe :</strong> Frais de port offerts dès <strong>65,00 €</strong> d’achat.</li>
+          </ul>`
       : '<p>Les modes et tarifs de livraison en vigueur sont affichés avant validation du panier.</p>';
 
   return (html || '')

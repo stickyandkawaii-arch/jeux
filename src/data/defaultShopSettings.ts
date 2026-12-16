@@ -100,7 +100,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 180,
-    freeThresholdCents: 4500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 20,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -112,7 +112,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 266,
-    freeThresholdCents: 4500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 50,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -124,7 +124,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 364,
-    freeThresholdCents: 4500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 100,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -136,7 +136,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 565,
-    freeThresholdCents: 4500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 250,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -148,7 +148,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 765,
-    freeThresholdCents: 6500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 500,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -160,7 +160,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 959,
-    freeThresholdCents: 6500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 1000,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -172,7 +172,7 @@ export const LA_POSTE_PRO_FR_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'La Poste · Lettre Verte Suivie',
     priceCents: 1151,
-    freeThresholdCents: 7500,
+    freeThresholdCents: 3000,
     maxWeightGrams: 2000,
     estimatedDays: 'J+3 indicatif',
     active: true,
@@ -215,7 +215,7 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
     zone: 'FR',
     carrier: 'Colissimo',
     priceCents: 690,
-    freeThresholdCents: 6500,
+    freeThresholdCents: 3000,
     estimatedDays: '2 à 3 jours ouvrés',
     active: true,
   },
@@ -227,7 +227,7 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
     zone: 'EU',
     carrier: 'La Poste Internationale',
     priceCents: 990,
-    freeThresholdCents: 8500,
+    freeThresholdCents: 6500,
     estimatedDays: '4 à 8 jours ouvrés',
     active: true,
   },
@@ -238,6 +238,7 @@ export const DEFAULT_SHIPPING_RULES: ShopShippingRule[] = [
     zone: 'WORLD',
     carrier: 'La Poste Internationale',
     priceCents: 1490,
+    freeThresholdCents: 6500,
     estimatedDays: '7 à 14 jours ouvrés',
     active: true,
   },
@@ -248,7 +249,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopStoreSettings = {
   currency: 'EUR',
   siteTheme: 'noel',
   lowStockDefaultThreshold: 3,
-  freeShippingGlobalThresholdCents: 4500,
+  freeShippingGlobalThresholdCents: 3000,
   orderConfirmationNote:
     'Merci pour ta commande ! Chaque pli est préparé à la main par mes soins.',
   sumupStatementDescriptor: 'STICKY AND KAWAII',
@@ -535,6 +536,23 @@ export function upgradeLegacyDefaultShippingIfNeeded(
     nextRules = [...nextRules, CALAIS_PICKUP_SHIPPING_RULE];
   }
 
+  // Always ensure standard shipping rules have correct free thresholds (FR: 30€ / 3000c, EU/WORLD: 65€ / 6500c)
+  nextRules = nextRules.map((r) => {
+    if (!r) return r;
+    if (r.zone === 'FR') {
+      return { ...r, freeThresholdCents: 3000 };
+    }
+    if (r.zone === 'EU' || r.zone === 'WORLD') {
+      return { ...r, freeThresholdCents: 6500 };
+    }
+    return r;
+  });
+
+  const nextGlobalThr =
+    !settings.freeShippingGlobalThresholdCents || settings.freeShippingGlobalThresholdCents === 4500
+      ? 3000
+      : settings.freeShippingGlobalThresholdCents;
+
   const nextF1 =
     settings.mailClubFormula1WeightGrams === 80 || !settings.mailClubFormula1WeightGrams
       ? 35
@@ -549,17 +567,9 @@ export function upgradeLegacyDefaultShippingIfNeeded(
       ? settings.packagingWeightGrams
       : 11;
 
-  if (
-    nextRules === currentRules &&
-    nextF1 === settings.mailClubFormula1WeightGrams &&
-    nextF2 === settings.mailClubFormula2WeightGrams &&
-    nextPackagingWeight === settings.packagingWeightGrams
-  ) {
-    return settings;
-  }
-
   return {
     ...settings,
+    freeShippingGlobalThresholdCents: nextGlobalThr,
     shippingRules: nextRules,
     packagingWeightGrams: nextPackagingWeight,
     mailClubFormula1WeightGrams: nextF1,

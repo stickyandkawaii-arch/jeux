@@ -1,8 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { GameItem, GameType } from '../types';
 import { getPublicBaseUrl } from '../utils/categoriesAndUrls';
-import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle, Scissors } from 'lucide-react';
+import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle, Scissors, Download, FileJson } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import { GameJsonImportExportModal } from './common/GameJsonImportExportModal';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
 import { LogigrammeGenerator } from './LogigrammeGenerator';
@@ -78,6 +79,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
   const [allowPngDownload, setAllowPngDownload] = useState<boolean>(initialGame?.settings?.allowPngDownload ?? true);
   const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
+  const [showJsonModal, setShowJsonModal] = useState<'import' | 'export' | null>(null);
 
   // Filter & Search states for Game Model selection
   const [templateCategoryFilter, setTemplateCategoryFilter] = useState<'all' | 'mots' | 'logique' | 'visuel' | 'reflexion' | 'aventure'>('all');
@@ -532,6 +534,65 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     return gameData;
   };
 
+  const getCurrentGameExportObject = () => {
+    return {
+      gameType,
+      title,
+      description,
+      shortCode,
+      accessType,
+      isClubGame,
+      releaseDate,
+      isDraft,
+      featuredInHome,
+      settings: { allowPngDownload },
+      data: getCurrentGameData()
+    };
+  };
+
+  const handleImportGameJson = (imported: any) => {
+    if (imported.gameType) setGameType(imported.gameType);
+    if (imported.title !== undefined) setTitle(imported.title);
+    if (imported.description !== undefined) setDescription(imported.description);
+    if (imported.shortCode !== undefined) setShortCode(imported.shortCode);
+    if (imported.accessType) setAccessType(imported.accessType === 'subscribers' ? 'subscribers' : 'public');
+    if (imported.isClubGame !== undefined) setIsClubGame(Boolean(imported.isClubGame));
+    if (imported.releaseDate !== undefined) setReleaseDate(imported.releaseDate || '');
+    if (imported.isDraft !== undefined) setIsDraft(Boolean(imported.isDraft));
+    if (imported.featuredInHome !== undefined) setFeaturedInHome(Boolean(imported.featuredInHome));
+    if (imported.settings?.allowPngDownload !== undefined) setAllowPngDownload(Boolean(imported.settings.allowPngDownload));
+
+    if (imported.data !== undefined) {
+      setCustomGameData(imported.data);
+      if (imported.gameType === 'quiz' && Array.isArray(imported.data?.questions)) {
+        setQuizQuestions(imported.data.questions);
+      } else if (imported.gameType === 'wordsearch') {
+        if (Array.isArray(imported.data?.words)) setWordSearchWords(imported.data.words);
+        if (Array.isArray(imported.data?.wordMedia)) setWordSearchWordMedia(imported.data.wordMedia);
+        if (imported.data?.hiddenWord !== undefined) setWordSearchHiddenWord(imported.data.hiddenWord);
+        if (imported.data?.hiddenWordClue !== undefined) setWordSearchHiddenWordClue(imported.data.hiddenWordClue);
+      } else if (imported.gameType === 'hangman' && Array.isArray(imported.data)) {
+        setHangmanItems(imported.data);
+      } else if (imported.gameType === 'memory' && Array.isArray(imported.data)) {
+        setMemoryItems(imported.data);
+      } else if (imported.gameType === 'flashcards' && Array.isArray(imported.data)) {
+        setFlashcardItems(imported.data);
+      } else if (imported.gameType === 'scramble' && Array.isArray(imported.data)) {
+        setScrambleItems(imported.data);
+      } else if (imported.gameType === 'crossword' && Array.isArray(imported.data)) {
+        setCrosswordItems(imported.data);
+      } else if (imported.gameType === 'association' && Array.isArray(imported.data)) {
+        setAssociationItems(imported.data);
+      } else if (imported.gameType === 'categorization' && Array.isArray(imported.data)) {
+        setCategorizationItems(imported.data);
+      } else if (imported.gameType === 'mathpuzzle' && Array.isArray(imported.data)) {
+        setMathItems(imported.data);
+      } else if (imported.gameType === 'sorting' && Array.isArray(imported.data)) {
+        setSortingItems(imported.data);
+      }
+    }
+  };
+
   const handleSaveWithDraftStatus = (overrideDraft?: boolean) => {
     if (!title.trim()) {
       setError("Veuillez donner un titre à votre jeu.");
@@ -798,13 +859,31 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             {isEditing ? "Modifiez le contenu, les questions, mots ou réglages du jeu puis enregistrez les modifications." : "Générez un jeu interactif élégant pour votre communauté"}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-bold px-4 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 rounded-2xl transition-colors cursor-pointer"
-        >
-          Annuler
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowJsonModal('import')}
+            className="text-xs font-bold px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Importer JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowJsonModal('export')}
+            className="text-xs font-bold px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-800 rounded-2xl transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Exporter JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-xs font-bold px-4 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 rounded-2xl transition-colors cursor-pointer"
+          >
+            Annuler
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -1977,6 +2056,15 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showJsonModal && (
+        <GameJsonImportExportModal
+          mode={showJsonModal}
+          currentGame={getCurrentGameExportObject()}
+          onImport={handleImportGameJson}
+          onClose={() => setShowJsonModal(null)}
+        />
       )}
     </div>
   );
