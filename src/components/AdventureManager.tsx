@@ -882,6 +882,148 @@ export const AdventureManager: React.FC<AdventureManagerProps> = ({
             <span>Enregistrer en brouillon (masquée aux joueurs)</span>
           </label>
         </div>
+
+        {/* MAP THEME CUSTOMIZATION */}
+        <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#C99A3B]/45 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-black uppercase text-[#1D3B31]">
+            <Compass className="w-4 h-4 text-[#8C641D]" />
+            <span>Thème et apparence de la carte d’enquête</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
+                Couleur de fond de la carte
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={editing.mapTheme?.backgroundColor || editing.mapBackgroundColor || '#FAF6EE'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapBackgroundColor: e.target.value,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        backgroundColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="w-8 h-8 rounded-lg cursor-pointer border border-stone-300 p-0.5"
+                />
+                <input
+                  type="text"
+                  value={editing.mapTheme?.backgroundColor || editing.mapBackgroundColor || '#FAF6EE'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapBackgroundColor: e.target.value,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        backgroundColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-xl text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
+                Couleur principale (Titres & médaillons)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={editing.mapTheme?.primaryColor || '#1D3B31'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        primaryColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="w-8 h-8 rounded-lg cursor-pointer border border-stone-300 p-0.5"
+                />
+                <input
+                  type="text"
+                  value={editing.mapTheme?.primaryColor || '#1D3B31'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        primaryColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-xl text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
+                Couleur d’accent (Chemin sinueux & sceaux)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={editing.mapTheme?.accentColor || '#C99A3B'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        accentColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="w-8 h-8 rounded-lg cursor-pointer border border-stone-300 p-0.5"
+                />
+                <input
+                  type="text"
+                  value={editing.mapTheme?.accentColor || '#C99A3B'}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      mapTheme: {
+                        ...(editing.mapTheme || {}),
+                        accentColor: e.target.value,
+                      },
+                    })
+                  }
+                  className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-xl text-xs font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
+              URL de l’image de fond personnalisée pour la carte (facultative)
+            </label>
+            <input
+              type="text"
+              value={editing.mapTheme?.mapBackgroundImageUrl || editing.mapBackgroundImageUrl || ''}
+              onChange={(e) =>
+                setEditing({
+                  ...editing,
+                  mapBackgroundImageUrl: e.target.value,
+                  mapTheme: {
+                    ...(editing.mapTheme || {}),
+                    mapBackgroundImageUrl: e.target.value,
+                  },
+                })
+              }
+              placeholder="https://... ou chemin local d'illustration de carte"
+              className="w-full px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs"
+            />
+          </div>
+        </div>
       </div>
 
       {/* 2. VISUAL FLOWCHART / GRAPH PREVIEW */}
@@ -1113,6 +1255,24 @@ export const AdventureManager: React.FC<AdventureManagerProps> = ({
                     className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-600 mb-1">
+                  Description narrative de cette étape (affichée sous le titre du jeu)
+                </label>
+                <textarea
+                  rows={2}
+                  value={selectedStep.introText || selectedStep.description || ''}
+                  onChange={(e) =>
+                    updateStep(selectedStep.id, {
+                      introText: e.target.value,
+                      description: e.target.value,
+                    })
+                  }
+                  placeholder="Ex : Retrouve ton chemin à travers les ruelles enneigées de Valbrume jusqu’au pied du beffroi..."
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs whitespace-pre-line"
+                />
               </div>
 
               <div>

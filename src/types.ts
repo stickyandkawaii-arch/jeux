@@ -191,6 +191,7 @@ export interface AdventureStep {
   gameId: string;
   titleOverride?: string;
   introText?: string;
+  description?: string;
   transitionText?: string;
   transitionImageUrl?: string;
   continueButtonLabel?: string;
@@ -200,6 +201,14 @@ export interface AdventureStep {
   branchPrompt?: string;
   branches?: AdventureBranchChoice[];
   endingId?: string; // If reaching/completing this step triggers a specific ending
+}
+
+export interface AdventureMapTheme {
+  backgroundColor?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  mapBackgroundImageUrl?: string;
+  parchmentStyle?: 'notebook' | 'winter' | 'sepia' | 'emerald';
 }
 
 export interface AdventureEnding {
@@ -234,6 +243,9 @@ export interface AdventureItem {
   virtualRewardTitle?: string;
   virtualRewardDescription?: string;
   virtualRewardImageUrl?: string;
+  mapTheme?: AdventureMapTheme;
+  mapBackgroundImageUrl?: string;
+  mapBackgroundColor?: string;
   createdAt: number;
   updatedAt?: number;
 }

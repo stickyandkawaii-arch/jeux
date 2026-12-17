@@ -173,8 +173,14 @@ export function evaluateStepUnlock(
     }
   }
 
+  const stepIdx = adventure.steps.findIndex((s) => s.id === step.id);
+  const isFirstOrStartStep =
+    stepIdx <= 0 ||
+    step.id === adventure.startStepId ||
+    step.id === adventure.steps[0]?.id;
+
   const cond = step.unlockCondition;
-  if (!cond || cond.type === 'free') {
+  if (!cond || cond.type === 'free' || (isFirstOrStartStep && cond.type === 'previous_game_won')) {
     return { unlocked: true };
   }
 
@@ -182,8 +188,7 @@ export function evaluateStepUnlock(
 
   switch (cond.type) {
     case 'previous_game_won': {
-      const idx = adventure.steps.findIndex((s) => s.id === step.id);
-      if (idx <= 0) return { unlocked: true };
+      if (isFirstOrStartStep) return { unlocked: true };
 
       // Find steps that point to this step (via nextStepId, branches, or linear predecessor)
       const explicitPredecessors = adventure.steps.filter(
@@ -192,7 +197,7 @@ export function evaluateStepUnlock(
           (s.branches || []).some((b) => b.targetStepId === step.id)
       );
       const predecessors =
-        explicitPredecessors.length > 0 ? explicitPredecessors : [adventure.steps[idx - 1]];
+        explicitPredecessors.length > 0 ? explicitPredecessors : [adventure.steps[stepIdx - 1]];
 
       const anyPredecessorDone = predecessors.some(
         (p) => completedStepSet.has(p.id) || completedGameSet.has(p.gameId)
@@ -625,7 +630,17 @@ export function markAdventureStepCompletedInMap(
       reachedEndingId = step.endingId;
     } else if (!step.branches || step.branches.length === 0) {
       const nextStep = getDefaultNextStepForStep(adventure, stepId);
-      if (nextStep) {
+      // Replay safety: Do NOT regress currentStepId if an existing further step was already reached or current
+      const currentStepIdx = existing.currentStepId
+        ? adventure.steps.findIndex((s) => s.id === existing.currentStepId)
+        : -1;
+      const candidateNextIdx = nextStep
+        ? adventure.steps.findIndex((s) => s.id === nextStep.id)
+        : -1;
+
+      if (currentStepIdx > candidateNextIdx && existing.currentStepId) {
+        nextStepId = existing.currentStepId;
+      } else if (nextStep) {
         nextStepId = nextStep.id;
       } else {
         // Reached natural end of linear adventure

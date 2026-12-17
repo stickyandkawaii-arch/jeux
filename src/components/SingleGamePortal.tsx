@@ -229,6 +229,21 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     return activeAdventure.steps.find((s) => s.gameId === game.id) || null;
   }, [activeAdventure, activeAdventureStepId, game.id]);
 
+  const effectiveGameTitle = useMemo(() => {
+    if (activeAdventure && activeAdventureStep?.titleOverride?.trim()) {
+      return activeAdventureStep.titleOverride.trim();
+    }
+    return game.title;
+  }, [activeAdventure, activeAdventureStep?.titleOverride, game.title]);
+
+  const effectiveGameDescription = useMemo(() => {
+    if (activeAdventure) {
+      const stepDesc = activeAdventureStep?.introText?.trim() || activeAdventureStep?.description?.trim();
+      if (stepDesc) return stepDesc;
+    }
+    return game.description || (game.data as any)?.introText || '';
+  }, [activeAdventure, activeAdventureStep?.introText, activeAdventureStep?.description, game.description, game.data]);
+
   // Universal auto-save, exact state restore & effective play-time tracking
   const ownerKey = useMemo(() => normalizeOwnerKey(currentUserEmail), [currentUserEmail]);
   const schemaFingerprint = useMemo(() => computeGameSchemaFingerprint(game), [game]);
@@ -1594,9 +1609,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   <span>🎄</span>
                   <span>{category}</span> • <span>{game.gameType.toUpperCase()}</span>
                 </div>
-                <h1 className="text-2xl font-black text-[#1D3B31] leading-tight">{game.title}</h1>
+                <h1 className="text-2xl font-black text-[#1D3B31] leading-tight">{effectiveGameTitle}</h1>
                 <p className="text-[#5C534A] text-xs sm:text-sm font-medium leading-relaxed bg-[#FAF6EE] p-3.5 rounded-2xl border border-[#C99A3B]/35">
-                  {game.description || "Jeu interactif exclusif du Club Sticky. Choisis ton mode de jeu ci-dessous pour démarrer !"}
+                  {effectiveGameDescription || "Jeu interactif exclusif du Club Sticky. Choisis ton mode de jeu ci-dessous pour démarrer !"}
                 </p>
 
                 {/* Game Thumbnail Vignette */}
@@ -2196,8 +2211,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'wordsearch' && (
                     <WordSearchPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       allowPngDownload={game.settings?.allowPngDownload ?? true}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
@@ -2209,8 +2224,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'quiz' && (
                     <QuizPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2221,8 +2236,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'hangman' && (
                     <HangmanPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2232,8 +2247,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'memory' && (
                     <MemoryPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       playerName={userFirstName}
@@ -2245,8 +2260,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'scramble' && (
                     <ScramblePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2257,8 +2272,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'flashcards' && (
                     <FlashcardPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2268,8 +2283,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'crossword' && (
                     <CrosswordPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2279,8 +2294,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'slidingpuzzle' && (
                     <SlidingPuzzlePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2291,8 +2306,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'fortune_wheel' && (
                     <FortuneWheelPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       gameId={game.id}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
@@ -2304,8 +2319,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'nonogram' && (
                     <NonogramPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2318,8 +2333,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <LogigrammePlayer
                       gameId={game.id}
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={(score, maxScore, timeSpent, extraStats) => {
                         const pausedSec = Math.floor(totalPausedMs / 1000);
                         const adjustedTimeSpent = timeSpent > 0 ? Math.max(1, timeSpent - pausedSec) : 0;
@@ -2378,8 +2393,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'takuzu' && (
                     <TakuzuPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2389,8 +2404,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'kakuro' && (
                     <KakuroPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2400,8 +2415,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {(game.gameType === 'secret_code' || game.gameType === 'digital_lock') && (
                     <SecretCodePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2412,8 +2427,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     <MazePlayer
                       gameId={game.id}
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       onBackToPortal={handleBackToPortalWithFlush}
                       isPaused={effectiveGamePaused}
@@ -2427,8 +2442,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'odd_one_out' && (
                     <OddOneOutPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2438,8 +2453,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'hidden_objects' && (
                     <HiddenObjectsPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2450,8 +2465,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'sudoku' && (
                     <SudokuPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2461,8 +2476,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'spot_difference' && (
                     <SpotDifferencePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2473,8 +2488,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'cryptogram' && (
                     <CryptogramPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2484,8 +2499,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {(game.gameType === 'coded_phrase' || game.gameType === 'phrase') && (
                     <CodedPhrasePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       isFullScreen={isFullScreen}
@@ -2503,8 +2518,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'logical_sequence' && (
                     <LogicSequencePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2514,8 +2529,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'true_false' && (
                     <TrueFalsePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2525,8 +2540,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'who_am_i' && (
                     <WhoAmIPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       onBackToPortal={handleBackToPortalWithFlush}
                       isPaused={effectiveGamePaused}
@@ -2537,8 +2552,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'association' && (
                     <AssociationPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2548,8 +2563,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'battleship' && (
                     <BattleshipPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2559,8 +2574,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'magic_square' && (
                     <MagicSquarePlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2570,8 +2585,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'hitori' && (
                     <HitoriPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2581,8 +2596,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'futoshiki' && (
                     <FutoshikiPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2592,8 +2607,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'hashi' && (
                     <HashiPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2603,8 +2618,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'slitherlink' && (
                     <SlitherlinkPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2614,8 +2629,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   {game.gameType === 'shadow_match' && (
                     <ShadowMatchPlayer
                       gameData={game.data}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
@@ -2634,8 +2649,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                           }
                         ]
                       }}
-                      title={game.title}
-                      description={game.description}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
                       onComplete={handleComplete}
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}

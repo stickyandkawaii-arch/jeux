@@ -32,6 +32,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'step-1-ruelles',
           gameId: 'game-valbrume-maze',
           titleOverride: 'Étape 1 : Les ruelles sous la neige',
+          introText:
+            'Retrouve ton chemin à travers les ruelles enneigées de Valbrume jusqu’au pied du beffroi.',
+          description:
+            'Retrouve ton chemin à travers les ruelles enneigées de Valbrume jusqu’au pied du beffroi.',
           transitionText:
             'Tu atteins enfin le beffroi. Auguste te remet un feuillet couvert de petits symboles kawaii.',
           continueButtonLabel: 'Déchiffrer le message codé',
@@ -48,6 +52,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'step-2-phrase',
           gameId: 'game-valbrume-coded',
           titleOverride: 'Étape 2 : Le billet chiffré',
+          introText:
+            'Déchiffre le mot secret dissimulé sous les symboles de l’enveloppe argentée.',
+          description:
+            'Déchiffre le mot secret dissimulé sous les symboles de l’enveloppe argentée.',
           transitionText:
             'Le message décodé te conduit au salon de thé où trois habitants échangent leurs souvenirs.',
           continueButtonLabel: 'Interroger les témoins',
@@ -57,6 +65,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'step-3-logigramme',
           gameId: 'game-valbrume-logic',
           titleOverride: 'Étape 3 : L’emploi du temps des témoins',
+          introText:
+            'Recoupe les déclarations des trois témoins au salon de thé pour identifier le bon horaire.',
+          description:
+            'Recoupe les déclarations des trois témoins au salon de thé pour identifier le bon horaire.',
           transitionText:
             'En recoupant les horaires, un détail étrange ressort : quelqu’un a laissé une trace invisible sur les vitres.',
           continueButtonLabel: 'Résoudre la devinette',
@@ -66,6 +78,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'step-4-devinette',
           gameId: 'game-valbrume-whoami',
           titleOverride: 'Étape 4 : L’artiste invisible',
+          introText:
+            'Trouve qui a dessiné les mystérieux motifs givrés sur les carreaux du beffroi.',
+          description:
+            'Trouve qui a dessiné les mystérieux motifs givrés sur les carreaux du beffroi.',
           transitionText:
             'Sous le rebord givré de la fenêtre, tu repères quatre chiffres gravés sur une plaque de laiton.',
           continueButtonLabel: 'Ouvrir le coffre du beffroi',
@@ -82,6 +98,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'step-5-coffre',
           gameId: 'game-valbrume-lock',
           titleOverride: 'Étape 5 : Le cadenas du beffroi',
+          introText:
+            'Aligne les quatre chiffres découverts sur la plaque de laiton pour déverrouiller le cadenas.',
+          description:
+            'Aligne les quatre chiffres découverts sur la plaque de laiton pour déverrouiller le cadenas.',
           continueButtonLabel: 'Découvrir l’épilogue',
           unlockCondition: {
             type: 'required_item',
@@ -332,6 +352,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'branch-step-1',
           gameId: 'game-branch-intro-whoami',
           titleOverride: 'Le seuil de la forêt',
+          introText:
+            'Interroge l’énigmatique passeur à l’orée de la forêt pour obtenir ton premier indice.',
+          description:
+            'Interroge l’énigmatique passeur à l’orée de la forêt pour obtenir ton premier indice.',
           unlockCondition: { type: 'free' },
           rewardItem: {
             id: 'item-mot-clairiere',
@@ -363,6 +387,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'branch-step-2a',
           gameId: 'game-branch-moulin-words',
           titleOverride: 'Le sentier du moulin',
+          introText:
+            'Repère les mots cachés dans la clairière du vieux moulin pour dégager le passage.',
+          description:
+            'Repère les mots cachés dans la clairière du vieux moulin pour dégager le passage.',
           nextStepId: 'branch-step-3-sanctuaire',
           transitionText:
             'Les deux sentiers finissent par se rejoindre devant la porte du sanctuaire.',
@@ -373,6 +401,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'branch-step-2b',
           gameId: 'game-branch-serre-quiz',
           titleOverride: 'La serre aux étoiles',
+          introText:
+            'Réponds aux énigmes botaniques de la serre aux étoiles pour ouvrir la verrière.',
+          description:
+            'Réponds aux énigmes botaniques de la serre aux étoiles pour ouvrir la verrière.',
           nextStepId: 'branch-step-3-sanctuaire',
           transitionText:
             'Un passage discret te mène directement devant la grande porte du sanctuaire.',
@@ -383,6 +415,10 @@ export function buildAdventureTemplatesSpecification() {
           id: 'branch-step-3-sanctuaire',
           gameId: 'game-branch-sanctuaire-tf',
           titleOverride: 'La porte du sanctuaire',
+          introText:
+            'Saisis le mot de passe secret découvert sur le parchemin pour franchir le sanctuaire.',
+          description:
+            'Saisis le mot de passe secret découvert sur le parchemin pour franchir le sanctuaire.',
           unlockCondition: {
             type: 'password',
             password: 'AURORE',
@@ -582,6 +618,9 @@ export function buildAdventureTemplatesSpecification() {
           'virtualRewardTitle',
           'virtualRewardDescription',
           'virtualRewardImageUrl',
+          'mapTheme',
+          'mapBackgroundImageUrl',
+          'mapBackgroundColor',
         ],
       },
       step: {
@@ -589,6 +628,7 @@ export function buildAdventureTemplatesSpecification() {
         optional: [
           'titleOverride',
           'introText',
+          'description',
           'transitionText',
           'transitionImageUrl',
           'continueButtonLabel',

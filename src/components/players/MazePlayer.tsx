@@ -247,6 +247,10 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   const theme = config.theme;
   const mechanics = config.mechanics;
 
+  const effectiveDescription = useMemo(() => {
+    return description?.trim() || config.introText?.trim() || '';
+  }, [description, config.introText]);
+
   const hasValidInitialSave = Boolean(
     !autoStart &&
       initialSavedState &&
@@ -1864,13 +1868,20 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
     <div className={shellClasses}>
       {/* TOP BAR: TITLE, DIFFICULTY & LIVE METRICS */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#E6DEC8]">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <MazeAssetBadge asset={theme.playerAsset} size={28} />
-          <div className="text-left min-w-0">
-            <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1D3B31] truncate">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+          <div className="pt-0.5 sm:pt-0 shrink-0">
+            <MazeAssetBadge asset={theme.playerAsset} size={28} />
+          </div>
+          <div className="text-left min-w-0 flex-1">
+            <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1D3B31] leading-snug">
               {title}
             </h2>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#5C534A]">
+            {effectiveDescription ? (
+              <p className="text-xs sm:text-[13px] text-[#4B6158] font-medium leading-relaxed mt-0.5 whitespace-pre-line">
+                {effectiveDescription}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#5C534A] mt-1">
               <span className="text-[#21463A] font-extrabold">
                 {layout?.isCustomGrid
                   ? `Grille sur mesure (${layout.rows} × ${layout.cols})`

@@ -37,6 +37,8 @@ import {
   SaveStatusBadgeAndWarning,
 } from './SaveStatusAndResumeModals';
 import { AdventureInventoryModal } from './AdventureInventoryModal';
+import { AdventureInvestigationMap } from './adventure/AdventureInvestigationMap';
+import { AdventureSatchelModal } from './adventure/AdventureSatchelModal';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import {
@@ -101,14 +103,35 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
     [ownerKey, adventure.id, progress?.updatedAt]
   );
 
-  const gameById = useMemo(
-    () => new Map(allGames.map((g) => [g.id, g])),
-    [allGames]
-  );
+  const gameById = useMemo(() => {
+    const map = new Map(allGames.map((g) => [g.id, g]));
+    const embedded = (adventure as any).games || (adventure as any).embeddedGames;
+    if (Array.isArray(embedded)) {
+      for (const eg of embedded) {
+        if (eg && eg.id && !map.has(eg.id)) {
+          map.set(eg.id, eg);
+        }
+      }
+    }
+    return map;
+  }, [allGames, adventure]);
 
-  const completedStepIds = new Set(progress?.completedStepIds || []);
+  const completedStepIds = useMemo(() => {
+    const set = new Set(progress?.completedStepIds || []);
+    // Include completed step IDs from step saves
+    for (const save of stepSaves) {
+      if (save.completed && save.stepId) {
+        set.add(save.stepId);
+      }
+    }
+    return set;
+  }, [progress?.completedStepIds, stepSaves]);
+
   const totalSteps = adventure.steps.length;
-  const completedCount = adventure.steps.filter((s) => completedStepIds.has(s.id)).length;
+  const completedCount = adventure.steps.filter(
+    (s) => completedStepIds.has(s.id) || (s.gameId && completedGameIds.includes(s.gameId))
+  ).length;
+
   const currentUnfinishedSave = useMemo(
     () => stepSaves.find((s) => !s.completed && s.stepId === progress?.currentStepId) || stepSaves.find((s) => !s.completed),
     [stepSaves, progress?.currentStepId]
@@ -146,14 +169,31 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
         isAdmin,
         completedGameIds,
       });
+
+      const isCompleted =
+        completedStepIds.has(step.id) ||
+        (step.gameId && completedGameIds.includes(step.gameId));
+
+      const foundGame = gameById.get(step.gameId);
+      const effectiveGame =
+        foundGame ||
+        ({
+          id: step.gameId,
+          title: step.titleOverride || 'Jeu d’aventure',
+          description: step.introText || step.description || '',
+          gameType: 'maze',
+          accessType: 'public',
+          data: {},
+        } as GameItem);
+
       return {
         step,
-        game: gameById.get(step.gameId) || null,
-        completed: completedStepIds.has(step.id),
+        game: effectiveGame,
+        completed: isCompleted,
         unlock,
       };
     });
-  }, [adventure, progress, currentUserEmail, isSubscriber, isAdmin, completedGameIds, gameById]);
+  }, [adventure, progress, currentUserEmail, isSubscriber, isAdmin, completedGameIds, gameById, completedStepIds]);
 
   // Determine the best step to launch on "Commencer" / "Reprendre"
   const resumeEntry = useMemo(() => {
@@ -412,193 +452,25 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
           </section>
         )}
 
-        {/* Steps Journey */}
+        {/* CARTE D'ENQUÊTE IMMERSIVE & CHEMIN SINUEUX EN POINTILLÉS */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg sm:text-xl font-black text-[#1D3B31]">
-              Les étapes de ton parcours
-            </h2>
-            <span className="text-xs font-bold text-[#5C534A]">
-              {totalSteps} étape{totalSteps > 1 ? 's' : ''}
-            </span>
-          </div>
-
-          <div className="space-y-3.5">
-            {stepStatuses.map(({ step, game, completed, unlock }, idx) => {
-              const hideTitle = Boolean(adventure.hideFutureStepTitles && !unlock.unlocked && !completed);
-              const stepTitle = hideTitle
-                ? `Étape mystère n°${idx + 1}`
-                : step.titleOverride?.trim() || game?.title || `Étape ${idx + 1}`;
-
-              return (
-                <div
-                  key={step.id}
-                  className={`rounded-3xl border-2 p-5 transition-all ${
-                    completed
-                      ? 'bg-[#EEF6F3] border-emerald-300/80'
-                      : unlock.unlocked
-                      ? 'bg-white border-[#C99A3B]/60 shadow-sm'
-                      : 'bg-[#F5EFE5]/80 border-stone-300/70 opacity-90'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 border ${
-                          completed
-                            ? 'bg-emerald-600 text-white border-emerald-700'
-                            : unlock.unlocked
-                            ? 'bg-[#21463A] text-[#F3D27A] border-[#C99A3B]'
-                            : 'bg-stone-200 text-stone-500 border-stone-300'
-                        }`}
-                      >
-                        {completed ? (
-                          <CheckCircle2 className="w-5 h-5" />
-                        ) : unlock.unlocked ? (
-                          idx + 1
-                        ) : (
-                          <Lock className="w-5 h-5" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-[#8C641D]">
-                            Étape {idx + 1}
-                          </span>
-                          {completed && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
-                              Terminée
-                            </span>
-                          )}
-                          {step.branches && step.branches.length > 0 && !hideTitle && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black">
-                              <GitBranch className="w-3 h-3" />
-                              <span>Choix narratif</span>
-                            </span>
-                          )}
-                          {step.rewardItem && !hideTitle && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FAF6EE] border border-[#C99A3B]/45 text-[#8C641D] text-[10px] font-black">
-                              <Sparkles className="w-3 h-3" />
-                              <span>Objet : {step.rewardItem.name}</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="text-base sm:text-lg font-black text-[#1D3B31]">
-                          {stepTitle}
-                        </h3>
-
-                        {!hideTitle && (step.introText || game?.description) && (
-                          <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                            {step.introText || game?.description}
-                          </p>
-                        )}
-
-                        {!unlock.unlocked && unlock.reason && (
-                          <p className="text-xs font-bold text-[#8C641D] pt-1">
-                            {unlock.reason}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 flex items-center gap-2">
-                      {unlock.unlocked && game ? (
-                        <button
-                          type="button"
-                          onClick={() => onPlayStep(adventure, step, game)}
-                          className={`w-full sm:w-auto px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-black cursor-pointer transition-all active:scale-95 inline-flex items-center justify-center gap-2 ${
-                            completed
-                              ? 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border border-[#21463A]/30'
-                              : 'bg-[#B82E3D] hover:bg-[#9C2331] text-white shadow-sm'
-                          }`}
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>{completed ? 'Rejouer cette étape' : 'Jouer cette étape'}</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-stone-200/80 text-stone-600 text-xs font-black">
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>Verrouillée</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Inline Password Unlock Form */}
-                  {!unlock.unlocked && unlock.needsPassword && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const ok = onUnlockStepPassword(
-                          adventure.id,
-                          step.id,
-                          passwordInputs[step.id] || ''
-                        );
-                        if (!ok) {
-                          setPasswordErrors((prev) => ({
-                            ...prev,
-                            [step.id]: 'Ce code ne correspond pas encore. Vérifie ton inventaire et tes indices !',
-                          }));
-                        } else {
-                          setPasswordErrors((prev) => {
-                            const next = { ...prev };
-                            delete next[step.id];
-                            return next;
-                          });
-                          setPasswordInputs((prev) => ({ ...prev, [step.id]: '' }));
-                        }
-                      }}
-                      className="mt-4 pt-4 border-t border-stone-300/60 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
-                    >
-                      <div className="flex-1 space-y-1">
-                        {unlock.passwordHint && (
-                          <p className="text-[11px] font-semibold text-[#8C641D] italic">
-                            Indice : {unlock.passwordHint}
-                          </p>
-                        )}
-                        <div className="relative">
-                          <KeyRound className="w-4 h-4 text-[#8C641D] absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={passwordInputs[step.id] || ''}
-                            onChange={(e) =>
-                              setPasswordInputs((prev) => ({
-                                ...prev,
-                                [step.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Entre le mot de passe secret..."
-                            className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#C99A3B]/50 rounded-xl text-xs font-bold text-[#1D3B31]"
-                          />
-                        </div>
-                        {passwordErrors[step.id] && (
-                          <p className="text-xs font-bold text-[#B82E3D]">
-                            {passwordErrors[step.id]}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="submit"
-                        className="px-5 py-2.5 rounded-xl bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] text-xs font-black cursor-pointer shrink-0"
-                      >
-                        Débloquer l’étape
-                      </button>
-                    </form>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <AdventureInvestigationMap
+            adventure={adventure}
+            stepStatuses={stepStatuses}
+            progress={progress}
+            onPlayStep={onPlayStep}
+            onUnlockStepPassword={onUnlockStepPassword}
+            onOpenInventory={() => setShowInventory(true)}
+            currentStepId={progress?.currentStepId || resumeEntry?.step.id}
+          />
         </section>
       </main>
 
       <Footer />
 
-      {/* Inventory Modal */}
+      {/* SATCHEL INVENTORY MODAL (BESACE D'ENQUÊTEUR) */}
       {showInventory && (
-        <AdventureInventoryModal
+        <AdventureSatchelModal
           adventureTitle={adventure.title}
           items={progress?.collectedItems || []}
           onClose={() => setShowInventory(false)}
