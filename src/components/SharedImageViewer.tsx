@@ -33,8 +33,8 @@ export const SharedImageViewer: React.FC<SharedImageViewerProps> = ({ image, onB
             <span>Fermer</span>
           </button>
 
-          <div className="flex items-center gap-2 text-xs font-black text-[#FF758F]">
-            <span>🐌 Sticky & Kawaii</span>
+          <div className="flex items-center gap-2 text-xs font-black text-[#B82E3D]">
+            <span>🎄 Sticky & Kawaii</span>
             <span className="text-slate-300">•</span>
             <span className="text-slate-500 font-bold hidden sm:inline">Image Partagée</span>
           </div>

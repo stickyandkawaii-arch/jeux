@@ -15,7 +15,7 @@ interface SpotDifferenceEditorProps {
 }
 
 const DEFAULT_DIFFERENCES: DifferenceItem[] = [
-  { id: 'diff1', name: 'Nœud papillon sur l’escargot', x: 42, y: 55, radius: 8 },
+  { id: 'diff1', name: 'Nœud papillon sur le sapin', x: 42, y: 55, radius: 8 },
   { id: 'diff2', name: 'Couleur du champignon', x: 78, y: 72, radius: 8 },
   { id: 'diff3', name: 'Nuage supplémentaire', x: 22, y: 20, radius: 9 },
   { id: 'diff4', name: 'Étoile brillante', x: 80, y: 25, radius: 8 },

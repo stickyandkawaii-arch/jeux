@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, KeyRound, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface CryptogramPlayerProps {
   gameData?: any;
@@ -7,30 +8,73 @@ interface CryptogramPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
-const DEFAULT_SENTENCE = "L ESCARGOT AVANCE DOUCEMENT MAIS SUREMENT";
-const DEFAULT_AUTHOR = "The Snail's Gazette";
+const DEFAULT_SENTENCE = "LES FLOCONS DE NOEL SCINTILLENT AU CHALET STICKY";
+const DEFAULT_AUTHOR = "Club Sticky";
 
 export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
   gameData,
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
-  const sentence: string = (gameData?.sentence || DEFAULT_SENTENCE).toUpperCase();
-  const author: string = gameData?.author || DEFAULT_AUTHOR;
+  const sentence: string = (gameData?.sentence || gameData?.phrase || gameData?.text || DEFAULT_SENTENCE).toUpperCase();
+  const rawAuthor: string = gameData?.author || DEFAULT_AUTHOR;
+  const normalizedAuthor = rawAuthor.trim().toLowerCase().replace(/[\u2019\u2018]/g, "'");
+  const author: string =
+    normalizedAuthor === "the snail's gazette" ||
+    normalizedAuthor === "snail's gazette" ||
+    normalizedAuthor.includes("snail's gazette")
+      ? DEFAULT_AUTHOR
+      : rawAuthor;
+
+  const hasSavedCipher =
+    initialSavedState?.cipherMap &&
+    typeof initialSavedState.cipherMap === 'object' &&
+    Object.keys(initialSavedState.cipherMap).length > 0;
 
   // Build symbol/number mapping for each letter A-Z
-  const [cipherMap, setCipherMap] = useState<Record<string, number>>({});
-  const [userDecodedMap, setUserDecodedMap] = useState<Record<number, string>>({});
-  const [selectedCipherNum, setSelectedCipherNum] = useState<number | null>(null);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [cipherMap, setCipherMap] = useState<Record<string, number>>(() =>
+    hasSavedCipher ? initialSavedState!.cipherMap : {}
+  );
+  const [userDecodedMap, setUserDecodedMap] = useState<Record<number, string>>(() =>
+    initialSavedState?.userDecodedMap && typeof initialSavedState.userDecodedMap === 'object'
+      ? initialSavedState.userDecodedMap
+      : {}
+  );
+  const [selectedCipherNum, setSelectedCipherNum] = useState<number | null>(() =>
+    typeof initialSavedState?.selectedCipherNum === 'number' ? initialSavedState.selectedCipherNum : null
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const skipInitialInitRef = useRef<boolean>(Boolean(hasSavedCipher));
+  const hintTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (skipInitialInitRef.current) {
+      skipInitialInitRef.current = false;
+      return;
+    }
     // Generate static mapping for each unique character
     const uniqueChars = Array.from(new Set(sentence.replace(/[^A-Z]/g, ''))).sort();
     const map: Record<string, number> = {};
@@ -45,13 +89,15 @@ export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
         [map[uniqueChars[0]]]: uniqueChars[0],
         [map[uniqueChars[1]]]: uniqueChars[1]
       });
+    } else {
+      setUserDecodedMap({});
     }
   }, [sentence]);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
   // Check victory condition
@@ -71,6 +117,34 @@ export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
       onComplete(100, 100, seconds);
     }
   }, [userDecodedMap, cipherMap, isCompleted, onComplete, seconds]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || Object.keys(cipherMap).length === 0) return;
+    const totalKeys = Object.keys(cipherMap).length;
+    const decodedCount = Object.entries(cipherMap).filter(
+      ([letter, code]) => Boolean(userDecodedMap[Number(code)]) && userDecodedMap[Number(code)] === letter
+    ).length;
+    const filledCount = Object.values(cipherMap).filter((code) => Boolean(userDecodedMap[Number(code)])).length;
+    const progressPercent = isCompleted
+      ? 100
+      : totalKeys > 0
+        ? Math.min(99, Math.round((Math.max(decodedCount, Math.floor(filledCount * 0.6)) / totalKeys) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: userDecodedMap,
+      usedHints,
+      gameState: {
+        cipherMap,
+        userDecodedMap,
+        selectedCipherNum,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [cipherMap, userDecodedMap, selectedCipherNum, seconds, isCompleted, usedHints, onSaveStateChange]);
 
   const handleSelectCode = (code: number) => {
     setSelectedCipherNum(code);
@@ -99,8 +173,10 @@ export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
       const code = Number(codeVal);
       if (userDecodedMap[code] !== letter) {
         setUserDecodedMap(prev => ({ ...prev, [code]: letter }));
+        setUsedHints(prev => prev + 1);
         setHintMessage(`Indice : le chiffre ${code} correspond à la lettre "${letter}" !`);
-        setTimeout(() => setHintMessage(null), 3000);
+        if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
         return;
       }
     }
@@ -118,6 +194,7 @@ export const CryptogramPlayer: React.FC<CryptogramPlayerProps> = ({
     }
     setSelectedCipherNum(null);
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

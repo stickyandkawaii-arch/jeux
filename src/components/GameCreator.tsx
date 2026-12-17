@@ -1,9 +1,16 @@
 import React, { useState, useRef } from 'react';
-import { GameItem, GameType } from '../types';
+import {
+  GameItem,
+  GameSequelConfig,
+  GameType,
+  GameVictoryConfig,
+  GameVisibilityMode,
+} from '../types';
 import { getPublicBaseUrl } from '../utils/categoriesAndUrls';
 import { Sparkles, Wand2, Plus, Trash2, CheckCircle2, ArrowRight, BookOpen, Brain, HelpCircle, Gamepad2, Grid, Layers, Calculator, Shuffle, FileText, Keyboard, Type, Upload, Image as ImageIcon, Table, Mail, Send, Copy, Check, Lock, Compass, Search, KeyRound, Filter, X, Puzzle, Scissors, Download, FileJson } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { GameJsonImportExportModal } from './common/GameJsonImportExportModal';
+import { GameVictoryAndSequelConfigPanel } from './common/GameVictoryAndSequelConfigPanel';
 import { WordSearchEditor } from './WordSearchEditor';
 import { FortuneWheelGenerator } from './FortuneWheelGenerator';
 import { LogigrammeGenerator } from './LogigrammeGenerator';
@@ -32,9 +39,11 @@ import { CodedPhraseEditor } from './editors/CodedPhraseEditor';
 import { TextAjoureEditor } from './editors/TextAjoureEditor';
 import { WordSearchDirection, WordSearchShape, ALL_DIRECTIONS } from '../utils/wordSearchGenerator';
 import { getGameCategory } from '../utils/categoriesAndUrls';
+import { normalizeAnyGameData } from '../utils/gameModelRegistry';
 
 interface GameCreatorProps {
   initialGame?: GameItem | null;
+  allGames?: GameItem[];
   onSaveGame: (newGame: GameItem) => void;
   onPreviewGame?: (previewGame: GameItem) => void;
   onCancel: () => void;
@@ -43,6 +52,7 @@ interface GameCreatorProps {
 
 export const GameCreator: React.FC<GameCreatorProps> = ({
   initialGame,
+  allGames = [],
   onSaveGame,
   onPreviewGame,
   onCancel,
@@ -78,6 +88,29 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   const [isDraft, setIsDraft] = useState<boolean>(initialGame?.isDraft ?? false);
   const [featuredInHome, setFeaturedInHome] = useState<boolean>(initialGame?.featuredInHome ?? false);
   const [allowPngDownload, setAllowPngDownload] = useState<boolean>(initialGame?.settings?.allowPngDownload ?? true);
+  const [visibility, setVisibility] = useState<GameVisibilityMode>(initialGame?.visibility || 'individual');
+  const [victoryConfig, setVictoryConfig] = useState<GameVictoryConfig>(() => ({
+    title: initialGame?.victory?.title || '',
+    message: initialGame?.victory?.message || '',
+    story: initialGame?.victory?.story || '',
+    imageUrl: initialGame?.victory?.imageUrl || '',
+    animation: initialGame?.victory?.animation || 'sparkles',
+    replayLabel: initialGame?.victory?.replayLabel || '',
+    returnLabel: initialGame?.victory?.returnLabel || '',
+    nextGameId: initialGame?.victory?.nextGameId || initialGame?.sequel?.nextGameId || '',
+    nextGameLabel: initialGame?.victory?.nextGameLabel || initialGame?.sequel?.buttonLabel || '',
+    hideStats: Boolean(initialGame?.victory?.hideStats),
+  }));
+  const [sequelConfig, setSequelConfig] = useState<GameSequelConfig>(() => ({
+    enabled: Boolean(initialGame?.sequel?.enabled || initialGame?.victory?.nextGameId),
+    nextGameId: initialGame?.sequel?.nextGameId || initialGame?.victory?.nextGameId || '',
+    buttonLabel: initialGame?.sequel?.buttonLabel || initialGame?.victory?.nextGameLabel || '',
+    transitionText: initialGame?.sequel?.transitionText || '',
+    transitionImageUrl: initialGame?.sequel?.transitionImageUrl || '',
+    unlockCondition: initialGame?.sequel?.unlockCondition || 'after_success',
+    availabilityMode: initialGame?.sequel?.availabilityMode || 'immediate',
+    availableAt: initialGame?.sequel?.availableAt || '',
+  }));
   const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
   const [showJsonModal, setShowJsonModal] = useState<'import' | 'export' | null>(null);
 
@@ -523,7 +556,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       };
     }
     else if (gameType === 'logigramme') {
-       gameData = { categories: logigrammeCategories, clues: logigrammeClues };
+       gameData = customGameData || initialGame?.data || { categories: logigrammeCategories, clues: logigrammeClues };
     }
     else if (gameType === 'nonogram') {
        gameData = nonogramData;
@@ -535,6 +568,8 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
   };
 
   const getCurrentGameExportObject = () => {
+    const cleanedVictory = cleanVictoryConfig(victoryConfig);
+    const cleanedSequel = cleanSequelConfig(sequelConfig);
     return {
       gameType,
       title,
@@ -542,11 +577,56 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       shortCode,
       accessType,
       isClubGame,
+      visibility,
       releaseDate,
       isDraft,
       featuredInHome,
+      ...(cleanedVictory ? { victory: cleanedVictory } : {}),
+      ...(cleanedSequel ? { sequel: cleanedSequel } : {}),
       settings: { allowPngDownload },
       data: getCurrentGameData()
+    };
+  };
+
+  const cleanVictoryConfig = (v: GameVictoryConfig): GameVictoryConfig | undefined => {
+    const hasContent = Boolean(
+      v.title?.trim() ||
+      v.message?.trim() ||
+      v.story?.trim() ||
+      v.imageUrl?.trim() ||
+      v.replayLabel?.trim() ||
+      v.returnLabel?.trim() ||
+      v.nextGameId?.trim() ||
+      v.nextGameLabel?.trim() ||
+      v.hideStats ||
+      (v.animation && v.animation !== 'sparkles')
+    );
+    if (!hasContent) return undefined;
+    return {
+      ...(v.title?.trim() ? { title: v.title.trim() } : {}),
+      ...(v.message?.trim() ? { message: v.message.trim() } : {}),
+      ...(v.story?.trim() ? { story: v.story } : {}),
+      ...(v.imageUrl?.trim() ? { imageUrl: v.imageUrl.trim() } : {}),
+      animation: v.animation || 'sparkles',
+      ...(v.replayLabel?.trim() ? { replayLabel: v.replayLabel.trim() } : {}),
+      ...(v.returnLabel?.trim() ? { returnLabel: v.returnLabel.trim() } : {}),
+      ...(v.nextGameId?.trim() ? { nextGameId: v.nextGameId.trim() } : {}),
+      ...(v.nextGameLabel?.trim() ? { nextGameLabel: v.nextGameLabel.trim() } : {}),
+      ...(v.hideStats ? { hideStats: true } : {}),
+    };
+  };
+
+  const cleanSequelConfig = (s: GameSequelConfig): GameSequelConfig | undefined => {
+    if (!s.enabled || !s.nextGameId?.trim()) return undefined;
+    return {
+      enabled: true,
+      nextGameId: s.nextGameId.trim(),
+      ...(s.buttonLabel?.trim() ? { buttonLabel: s.buttonLabel.trim() } : {}),
+      ...(s.transitionText?.trim() ? { transitionText: s.transitionText } : {}),
+      ...(s.transitionImageUrl?.trim() ? { transitionImageUrl: s.transitionImageUrl.trim() } : {}),
+      unlockCondition: s.unlockCondition || 'after_success',
+      availabilityMode: s.availabilityMode || 'immediate',
+      ...(s.availabilityMode === 'scheduled_date' && s.availableAt ? { availableAt: s.availableAt } : {}),
     };
   };
 
@@ -557,38 +637,75 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     if (imported.shortCode !== undefined) setShortCode(imported.shortCode);
     if (imported.accessType) setAccessType(imported.accessType === 'subscribers' ? 'subscribers' : 'public');
     if (imported.isClubGame !== undefined) setIsClubGame(Boolean(imported.isClubGame));
+    if (imported.visibility) setVisibility(imported.visibility);
+    if (imported.victory && typeof imported.victory === 'object') {
+      setVictoryConfig({
+        title: imported.victory.title || '',
+        message: imported.victory.message || '',
+        story: imported.victory.story || '',
+        imageUrl: imported.victory.imageUrl || '',
+        animation: imported.victory.animation || 'sparkles',
+        replayLabel: imported.victory.replayLabel || '',
+        returnLabel: imported.victory.returnLabel || '',
+        nextGameId: imported.victory.nextGameId || '',
+        nextGameLabel: imported.victory.nextGameLabel || '',
+        hideStats: Boolean(imported.victory.hideStats),
+      });
+    }
+    if (imported.sequel && typeof imported.sequel === 'object') {
+      setSequelConfig({
+        enabled: Boolean(imported.sequel.enabled),
+        nextGameId: imported.sequel.nextGameId || '',
+        buttonLabel: imported.sequel.buttonLabel || '',
+        transitionText: imported.sequel.transitionText || '',
+        transitionImageUrl: imported.sequel.transitionImageUrl || '',
+        unlockCondition: imported.sequel.unlockCondition || 'after_success',
+        availabilityMode: imported.sequel.availabilityMode || 'immediate',
+        availableAt: imported.sequel.availableAt || '',
+      });
+    }
     if (imported.releaseDate !== undefined) setReleaseDate(imported.releaseDate || '');
     if (imported.isDraft !== undefined) setIsDraft(Boolean(imported.isDraft));
     if (imported.featuredInHome !== undefined) setFeaturedInHome(Boolean(imported.featuredInHome));
     if (imported.settings?.allowPngDownload !== undefined) setAllowPngDownload(Boolean(imported.settings.allowPngDownload));
 
     if (imported.data !== undefined) {
-      setCustomGameData(imported.data);
-      if (imported.gameType === 'quiz' && Array.isArray(imported.data?.questions)) {
-        setQuizQuestions(imported.data.questions);
-      } else if (imported.gameType === 'wordsearch') {
-        if (Array.isArray(imported.data?.words)) setWordSearchWords(imported.data.words);
-        if (Array.isArray(imported.data?.wordMedia)) setWordSearchWordMedia(imported.data.wordMedia);
-        if (imported.data?.hiddenWord !== undefined) setWordSearchHiddenWord(imported.data.hiddenWord);
-        if (imported.data?.hiddenWordClue !== undefined) setWordSearchHiddenWordClue(imported.data.hiddenWordClue);
-      } else if (imported.gameType === 'hangman' && Array.isArray(imported.data)) {
-        setHangmanItems(imported.data);
-      } else if (imported.gameType === 'memory' && Array.isArray(imported.data)) {
-        setMemoryItems(imported.data);
-      } else if (imported.gameType === 'flashcards' && Array.isArray(imported.data)) {
-        setFlashcardItems(imported.data);
-      } else if (imported.gameType === 'scramble' && Array.isArray(imported.data)) {
-        setScrambleItems(imported.data);
-      } else if (imported.gameType === 'crossword' && Array.isArray(imported.data)) {
-        setCrosswordItems(imported.data);
-      } else if (imported.gameType === 'association' && Array.isArray(imported.data)) {
-        setAssociationItems(imported.data);
-      } else if (imported.gameType === 'categorization' && Array.isArray(imported.data)) {
-        setCategorizationItems(imported.data);
-      } else if (imported.gameType === 'mathpuzzle' && Array.isArray(imported.data)) {
-        setMathItems(imported.data);
-      } else if (imported.gameType === 'sorting' && Array.isArray(imported.data)) {
-        setSortingItems(imported.data);
+      const targetType = (imported.gameType || gameType) as GameType;
+      const normRes = normalizeAnyGameData(targetType, imported.data);
+      const normalizedData = normRes?.normalized ?? imported.data;
+      setCustomGameData(normalizedData);
+      if (targetType === 'nonogram') {
+        setNonogramData(normalizedData);
+      } else if (targetType === 'cryptogram') {
+        setCryptogramData(normalizedData);
+      } else if (targetType === 'decomposer') {
+        setDecomposerData(normalizedData);
+      } else if (targetType === 'quiz' && Array.isArray(normalizedData?.questions)) {
+        setQuizQuestions(normalizedData.questions);
+      } else if (targetType === 'wordsearch') {
+        if (Array.isArray(normalizedData?.words)) setWordSearchWords(normalizedData.words);
+        if (Array.isArray(normalizedData?.wordMedia)) setWordSearchWordMedia(normalizedData.wordMedia);
+        if (normalizedData?.hiddenWord !== undefined) setWordSearchHiddenWord(normalizedData.hiddenWord);
+        if (normalizedData?.hiddenWordClue !== undefined) setWordSearchHiddenWordClue(normalizedData.hiddenWordClue);
+      } else if (targetType === 'hangman' && Array.isArray(normalizedData)) {
+        setHangmanItems(normalizedData);
+      } else if (targetType === 'memory' && Array.isArray(normalizedData)) {
+        setMemoryItems(normalizedData);
+      } else if (targetType === 'flashcards' && Array.isArray(normalizedData)) {
+        setFlashcardItems(normalizedData);
+      } else if (targetType === 'scramble' && Array.isArray(normalizedData)) {
+        setScrambleItems(normalizedData);
+      } else if (targetType === 'crossword' && Array.isArray(normalizedData)) {
+        setCrosswordItems(normalizedData);
+      } else if (targetType === 'association') {
+        if (Array.isArray(normalizedData?.pairs)) setAssociationItems(normalizedData.pairs);
+        else if (Array.isArray(normalizedData)) setAssociationItems(normalizedData);
+      } else if (targetType === 'categorization' && Array.isArray(normalizedData)) {
+        setCategorizationItems(normalizedData);
+      } else if (targetType === 'mathpuzzle' && Array.isArray(normalizedData)) {
+        setMathItems(normalizedData);
+      } else if (targetType === 'sorting' && Array.isArray(normalizedData)) {
+        setSortingItems(normalizedData);
       }
     }
   };
@@ -606,6 +723,9 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     const finalGameType = (title.toLowerCase().includes('mots mêlés') || title.toLowerCase().includes('mots meles')) ? 'wordsearch' : gameType;
     const finalCategory = initialGame?.category || getGameCategory({ gameType: finalGameType } as any) || 'Mots';
 
+    const cleanedVictory = cleanVictoryConfig(victoryConfig);
+    const cleanedSequel = cleanSequelConfig(sequelConfig);
+
     const savedGame: GameItem = {
       id: initialGame ? initialGame.id : ('game-' + cleanCode),
       shortCode: cleanCode,
@@ -618,6 +738,9 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       createdAt: initialGame?.createdAt || Date.now(),
       accessType,
       isClubGame,
+      visibility,
+      ...(cleanedVictory ? { victory: cleanedVictory } : {}),
+      ...(cleanedSequel ? { sequel: cleanedSequel } : {}),
       ...(releaseDate ? { releaseDate } : {}),
       isDraft: finalDraft,
       featuredInHome,
@@ -1532,6 +1655,12 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   {gameType === 'logigramme' && (
                     <LogigrammeGenerator
                       initialGame={initialGame}
+                      data={customGameData}
+                      setData={setCustomGameData}
+                      title={title}
+                      onTitleChange={setTitle}
+                      description={description}
+                      onDescriptionChange={setDescription}
                       logigrammeCategories={logigrammeCategories}
                       setLogigrammeCategories={setLogigrammeCategories}
                       logigrammeClues={logigrammeClues}
@@ -1561,7 +1690,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     <TrueFalseEditor data={customGameData} setData={setCustomGameData} />
                   )}
                   {gameType === 'who_am_i' && (
-                    <WhoAmIEditor data={customGameData} setData={setCustomGameData} />
+                    <WhoAmIEditor
+                      data={customGameData}
+                      setData={setCustomGameData}
+                      title={title}
+                      onTitleChange={setTitle}
+                      description={description}
+                      onDescriptionChange={setDescription}
+                    />
                   )}
                   {gameType === 'association' && (
                     <AssociationEditor data={customGameData} setData={setCustomGameData} />
@@ -1606,7 +1742,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                     <SecretCodeEditor data={customGameData} setData={setCustomGameData} />
                   )}
                   {gameType === 'maze' && (
-                    <MazeEditor data={customGameData} setData={setCustomGameData} />
+                    <MazeEditor data={customGameData} setData={setCustomGameData} title={title} />
                   )}
 
                 </div>
@@ -1796,6 +1932,18 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
               </div>
             </div>
 
+            {/* ÉCRAN DE VICTOIRE PERSONNALISÉ, VISIBILITÉ & SUITE DE L'AVENTURE (TOUS MODÈLES) */}
+            <GameVictoryAndSequelConfigPanel
+              currentGameId={initialGame?.id}
+              allGames={allGames}
+              visibility={visibility}
+              onVisibilityChange={setVisibility}
+              victory={victoryConfig}
+              onVictoryChange={setVictoryConfig}
+              sequel={sequelConfig}
+              onSequelChange={setSequelConfig}
+            />
+
             <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 bg-[#FFF0F3] border border-[#FECDD3] px-3.5 py-2 rounded-2xl">
                 <label htmlFor="notifySubscribers" className="flex items-center gap-2 cursor-pointer text-xs font-black text-[#E11D48] select-none">
@@ -1876,13 +2024,16 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                       const gameData = getCurrentGameData();
                       if (onPreviewGame) {
                         onPreviewGame({
-                          id: 'preview',
+                          id: initialGame?.id || 'preview',
                           title: title + " (Aperçu)",
                           description,
                           gameType,
                           creatorName: "Aperçu",
                           themeColor: "sky",
                           createdAt: Date.now(),
+                          visibility,
+                          victory: cleanVictoryConfig(victoryConfig),
+                          sequel: cleanSequelConfig(sequelConfig),
                           data: gameData,
                         });
                       }

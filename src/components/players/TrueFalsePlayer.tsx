@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, CheckCircle2, XCircle, ArrowRight, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { RefreshCw, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface TrueFalseItem {
   id: string;
@@ -14,38 +15,40 @@ interface TrueFalsePlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_ITEMS: TrueFalseItem[] = [
   {
     id: 'tf1',
-    statement: "Les escargots ont jusqu'à 14 000 dents minuscules sur leur langue appelée radula.",
+    statement: "Les flocons de neige possèdent presque toujours 6 branches grâce à la structure moléculaire de la glace.",
     isTrue: true,
-    explanation: "C'est VRAI ! La radula est recouverte de milliers de dents microscopiques pour râper la nourriture."
+    explanation: "C'est VRAI ! Les molécules d'eau s'assemblent en cristaux hexagonaux, créant des flocons à 6 branches."
   },
   {
     id: 'tf2',
-    statement: "Un escargot peut hiberner pendant près de 3 ans s'il fait trop sec ou froid.",
+    statement: "La tradition de décorer un sapin de Noël est apparue pour la première fois en Alsace au XVIe siècle.",
     isTrue: true,
-    explanation: "C'est VRAI ! Ils s'enferment dans leur coquille avec du mucus protecteur et peuvent dormir des années."
+    explanation: "C'est VRAI ! Les premiers sapins décorés de pommes et d'hosties sont attestés en Alsace dès le XVIe siècle."
   },
   {
     id: 'tf3',
-    statement: "La coquille d'un escargot grandit uniquement pendant la nuit de pleine lune.",
+    statement: "Le houx perd toutes ses feuilles dès les premières gelées de décembre.",
     isTrue: false,
-    explanation: "C'est FAUX ! La coquille grandit en continu à mesure que le manteau de l'escargot sécrète du calcium."
+    explanation: "C'est FAUX ! Le houx possède un feuillage persistant qui reste bien vert tout l'hiver."
   },
   {
     id: 'tf4',
-    statement: "La bave d'escargot est tellement protectrice qu'il peut ramper sur le tranchant d'un rasoir sans se blesser.",
+    statement: "En France, les enfants écrivant au Père Noël reçoivent une réponse officielle grâce au secrétariat de La Poste créé en 1962.",
     isTrue: true,
-    explanation: "C'est VRAI ! Leur mucus forme un gel protecteur d'une résistance remarquable."
+    explanation: "C'est VRAI ! Chaque hiver depuis 1962, les lutins du secrétariat du Père Noël répondent gratuitement aux lettres."
   },
   {
     id: 'tf5',
-    statement: "Les escargots terrestres ont des branchies pour respirer sous l'eau.",
+    statement: "Le pain d'épices traditionnel ne contient aucune épice, seulement du sucre blanc.",
     isTrue: false,
-    explanation: "C'est FAUX ! Les escargots terrestres possèdent un poumon simple et respirent par un orifice nommé pneumostome."
+    explanation: "C'est FAUX ! Il est parfumé au miel et aux épices chaleureuses comme la cannelle, la badiane et le gingembre."
   }
 ];
 
@@ -54,25 +57,67 @@ export const TrueFalsePlayer: React.FC<TrueFalsePlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
-  const items: TrueFalseItem[] = gameData?.items || DEFAULT_ITEMS;
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [userChoice, setUserChoice] = useState<boolean | null>(null);
-  const [score, setScore] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const rawList = gameData?.items || gameData?.statements || gameData?.questions || (Array.isArray(gameData) ? gameData : DEFAULT_ITEMS);
+  const items: TrueFalseItem[] = useMemo(() => {
+    if (!Array.isArray(rawList)) return DEFAULT_ITEMS;
+    return rawList.map((it: any, idx: number) => ({
+      id: it?.id ? String(it.id) : `tf_${idx + 1}`,
+      statement: String(it?.statement || it?.text || it?.question || `Affirmation ${idx + 1}`),
+      isTrue: typeof it?.isTrue === 'boolean' ? it.isTrue : (typeof it?.correctAnswer === 'boolean' ? it.correctAnswer : true),
+      explanation: String(it?.explanation || it?.feedback || '')
+    }));
+  }, [rawList]);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentIndex), Math.max(0, items.length - 1))
+      : 0
+  );
+  const [userChoice, setUserChoice] = useState<boolean | null>(() =>
+    typeof initialSavedState?.userChoice === 'boolean' ? initialSavedState.userChoice : null
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
 
   const currentItem = items[currentIndex];
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
+  useEffect(() => {
+    if (!onSaveStateChange || items.length === 0) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(99, Math.round(((currentIndex + (userChoice !== null ? 1 : 0)) / items.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentIndex, userChoice },
+      gameState: {
+        currentIndex,
+        userChoice,
+        score,
+        seconds,
+        isCompleted,
+      },
+    });
+  }, [currentIndex, userChoice, score, seconds, isCompleted, items.length, onSaveStateChange]);
+
   const handleAnswer = (choice: boolean) => {
-    if (userChoice !== null || isCompleted) return;
+    if (userChoice !== null || isCompleted || isPaused) return;
     setUserChoice(choice);
     const isCorrect = choice === currentItem.isTrue;
     if (isCorrect) {
@@ -86,8 +131,7 @@ export const TrueFalsePlayer: React.FC<TrueFalsePlayerProps> = ({
       setUserChoice(null);
     } else {
       setIsCompleted(true);
-      const finalScore = score + (userChoice === currentItem.isTrue ? 20 : 0);
-      onComplete(finalScore, items.length * 20, seconds);
+      onComplete(score, items.length * 20, seconds);
     }
   };
 
@@ -120,7 +164,7 @@ export const TrueFalsePlayer: React.FC<TrueFalsePlayerProps> = ({
         <div className="w-full flex flex-col items-center space-y-6">
           {/* Statement card */}
           <div className="w-full bg-slate-50 p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-inner flex flex-col items-center text-center">
-            <span className="text-3xl mb-3">🐌</span>
+            <span className="text-3xl mb-3">🎄</span>
             <p className="text-base sm:text-lg font-bold text-slate-800 leading-relaxed max-w-xl">
               « {currentItem.statement} »
             </p>

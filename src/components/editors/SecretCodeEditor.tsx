@@ -3,8 +3,8 @@ import { Lock, Sparkles, Palette, Smile, Sliders, Dices, RefreshCw, Check } from
 
 export interface SecretSymbol {
   id: string;
-  type: 'color' | 'emoji';
-  value: string; // color hex/class or emoji char
+  type: 'color' | 'emoji' | 'digit';
+  value: string; // color hex/class, emoji char, or digit string
   label: string;
   bg?: string;
   colorHex?: string;
@@ -79,7 +79,7 @@ export const CLASSIC_COLORS: SecretSymbol[] = [
 
 // 2. KAWAII & GARDEN EMOJIS
 export const KAWAII_EMOJIS: SecretSymbol[] = [
-  { id: 'snail', type: 'emoji', value: '🐌', label: 'Escargot', bg: 'bg-rose-100 border-rose-300' },
+  { id: 'tree', type: 'emoji', value: '🎄', label: 'Sapin', bg: 'bg-emerald-100 border-emerald-300' },
   { id: 'strawberry', type: 'emoji', value: '🍓', label: 'Fraise', bg: 'bg-red-100 border-red-300' },
   { id: 'star', type: 'emoji', value: '⭐', label: 'Étoile', bg: 'bg-amber-100 border-amber-300' },
   { id: 'mushroom', type: 'emoji', value: '🍄', label: 'Champi', bg: 'bg-orange-100 border-orange-300' },
@@ -121,7 +121,21 @@ export const ANIMALS_EMOJIS: SecretSymbol[] = [
   { id: 'koala', type: 'emoji', value: '🐨', label: 'Koala', bg: 'bg-slate-200 border-slate-300' }
 ];
 
-export type ThemeType = 'colors' | 'kawaii' | 'sweets' | 'animals' | 'custom';
+// 5. DIGITS 0-9 (pour coffres, cadenas et énigmes d'aventure)
+export const DIGITS_SYMBOLS: SecretSymbol[] = [
+  { id: '0', type: 'color', value: '0', label: '0', colorHex: '#334155', bg: 'bg-slate-700 text-white font-mono font-bold' },
+  { id: '1', type: 'color', value: '1', label: '1', colorHex: '#2563EB', bg: 'bg-blue-600 text-white font-mono font-bold' },
+  { id: '2', type: 'color', value: '2', label: '2', colorHex: '#16A34A', bg: 'bg-emerald-600 text-white font-mono font-bold' },
+  { id: '3', type: 'color', value: '3', label: '3', colorHex: '#DC2626', bg: 'bg-red-600 text-white font-mono font-bold' },
+  { id: '4', type: 'color', value: '4', label: '4', colorHex: '#D97706', bg: 'bg-amber-600 text-white font-mono font-bold' },
+  { id: '5', type: 'color', value: '5', label: '5', colorHex: '#9333EA', bg: 'bg-purple-600 text-white font-mono font-bold' },
+  { id: '6', type: 'color', value: '6', label: '6', colorHex: '#DB2777', bg: 'bg-pink-600 text-white font-mono font-bold' },
+  { id: '7', type: 'color', value: '7', label: '7', colorHex: '#0891B2', bg: 'bg-cyan-600 text-white font-mono font-bold' },
+  { id: '8', type: 'color', value: '8', label: '8', colorHex: '#4F46E5', bg: 'bg-indigo-600 text-white font-mono font-bold' },
+  { id: '9', type: 'color', value: '9', label: '9', colorHex: '#059669', bg: 'bg-teal-600 text-white font-mono font-bold' }
+];
+
+export type ThemeType = 'colors' | 'kawaii' | 'sweets' | 'animals' | 'digits' | 'custom';
 
 interface SecretCodeEditorProps {
   data: any;
@@ -131,6 +145,13 @@ interface SecretCodeEditorProps {
 export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setData }) => {
   const [theme, setTheme] = useState<ThemeType>(() => {
     if (data?.theme) return data.theme;
+    if (
+      (Array.isArray(data?.secretCode) && data.secretCode.some((s: string) => /^\d$/.test(String(s)))) ||
+      (typeof data?.code === 'string' && /^\d+$/.test(data.code.trim())) ||
+      (Array.isArray(data?.code) && data.code.some((s: any) => /^\d$/.test(String(s))))
+    ) {
+      return 'digits';
+    }
     if (data?.symbols?.[0]?.type === 'color') return 'colors';
     return 'kawaii';
   });
@@ -141,12 +162,16 @@ export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setDat
   );
 
   const [codeLength, setCodeLength] = useState<number>(() => {
+    if (Array.isArray(data?.secretCode) && data.secretCode.length >= 3) return data.secretCode.length;
+    if (typeof data?.code === 'string' && data.code.trim().length >= 3) return data.code.trim().length;
+    if (Array.isArray(data?.code) && data.code.length >= 3) return data.code.length;
     if (data?.codeLength) return data.codeLength;
     return DIFFICULTY_PRESETS[difficulty as keyof typeof DIFFICULTY_PRESETS]?.codeLength || 4;
   });
 
   const [symbolsCount, setSymbolsCount] = useState<number>(() => {
     if (data?.symbolsCount) return data.symbolsCount;
+    if (theme === 'digits') return 10;
     return DIFFICULTY_PRESETS[difficulty as keyof typeof DIFFICULTY_PRESETS]?.symbolsCount || 6;
   });
 
@@ -155,9 +180,17 @@ export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setDat
     return DIFFICULTY_PRESETS[difficulty as keyof typeof DIFFICULTY_PRESETS]?.maxAttempts || 12;
   });
 
-  const [codeMode, setCodeMode] = useState<'random' | 'fixed'>(data?.codeMode || 'random');
+  const [codeMode, setCodeMode] = useState<'random' | 'fixed'>(() => {
+    if (data?.codeMode) return data.codeMode;
+    if (data?.secretCode || data?.code) return 'fixed';
+    return 'random';
+  });
+
   const [secretCode, setSecretCode] = useState<string[]>(() => {
-    return data?.secretCode || ['snail', 'strawberry', 'star', 'flower'];
+    if (Array.isArray(data?.secretCode) && data.secretCode.length > 0) return data.secretCode.map(String);
+    if (typeof data?.code === 'string' && data.code.trim().length > 0) return data.code.trim().split('');
+    if (Array.isArray(data?.code) && data.code.length > 0) return data.code.map(String);
+    return ['tree', 'strawberry', 'star', 'flower'];
   });
 
   // Get current active symbol pack based on theme
@@ -169,6 +202,8 @@ export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setDat
         return SWEETS_EMOJIS;
       case 'animals':
         return ANIMALS_EMOJIS;
+      case 'digits':
+        return DIGITS_SYMBOLS;
       case 'kawaii':
       default:
         return KAWAII_EMOJIS;
@@ -264,9 +299,9 @@ export const SecretCodeEditor: React.FC<SecretCodeEditorProps> = ({ data, setDat
                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <div className="text-base">🐌 🍓 ⭐</div>
-            <div className="text-xs font-black">Jardin & Kawaii</div>
-            <div className="text-[10px] text-slate-500 font-medium">L'univers de la Gazette</div>
+            <div className="text-base">🎄 🍓 ⭐</div>
+            <div className="text-xs font-black">Noël & Kawaii</div>
+            <div className="text-[10px] text-slate-500 font-medium">L'univers du Club Sticky</div>
           </button>
 
           <button

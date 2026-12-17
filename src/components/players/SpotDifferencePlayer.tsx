@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface DifferenceItem {
   id: string;
@@ -16,10 +17,12 @@ interface SpotDifferencePlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
   isFullScreen?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_DIFFERENCES: DifferenceItem[] = [
-  { id: 'diff1', name: 'Nœud papillon sur l’escargot', x: 42, y: 55, radius: 8 },
+  { id: 'diff1', name: 'Nœud papillon sur le sapin', x: 42, y: 55, radius: 8 },
   { id: 'diff2', name: 'Couleur du champignon', x: 78, y: 72, radius: 8 },
   { id: 'diff3', name: 'Nuage supplémentaire', x: 22, y: 20, radius: 9 },
   { id: 'diff4', name: 'Étoile brillante', x: 80, y: 25, radius: 8 },
@@ -32,30 +35,75 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
   description,
   onComplete,
   isPaused = false,
-  isFullScreen = false
+  isFullScreen = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const differences: DifferenceItem[] = gameData?.differences || DEFAULT_DIFFERENCES;
   const totalDiffs = differences.length;
 
-  const [foundIds, setFoundIds] = useState<string[]>([]);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [foundIds, setFoundIds] = useState<string[]>(() =>
+    Array.isArray(initialSavedState?.foundIds) ? initialSavedState!.foundIds : []
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
+  const [discoveredHints, setDiscoveredHints] = useState<string[]>(() =>
+    Array.isArray(initialSavedState?.discoveredHints) ? initialSavedState!.discoveredHints : []
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
   const [clickMissEffect, setClickMissEffect] = useState<{ x: number; y: number } | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+  const missTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+      if (missTimerRef.current !== null) window.clearTimeout(missTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    const progressPercent = isCompleted
+      ? 100
+      : totalDiffs > 0
+        ? Math.min(99, Math.round((foundIds.length / totalDiffs) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      collectedItems: foundIds,
+      discoveredHints,
+      usedHints,
+      gameState: {
+        foundIds,
+        seconds,
+        isCompleted,
+        usedHints,
+        discoveredHints,
+      },
+    });
+  }, [foundIds, seconds, isCompleted, usedHints, discoveredHints, totalDiffs, onSaveStateChange]);
+
   const handleSceneClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = ((e.clientX - rect.left) / rect.width) * 100;
     const clickY = ((e.clientY - rect.top) / rect.height) * 100;
 
-    // Check hit against unfound differences
     let hitFound = false;
     for (const diff of differences) {
       if (foundIds.includes(diff.id)) continue;
@@ -75,7 +123,8 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
 
     if (!hitFound) {
       setClickMissEffect({ x: clickX, y: clickY });
-      setTimeout(() => setClickMissEffect(null), 600);
+      if (missTimerRef.current !== null) window.clearTimeout(missTimerRef.current);
+      missTimerRef.current = window.setTimeout(() => setClickMissEffect(null), 600);
     }
   };
 
@@ -83,13 +132,18 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
     const unfound = differences.filter(d => !foundIds.includes(d.id));
     if (unfound.length === 0) return;
     const target = unfound[0];
+    setUsedHints(prev => prev + 1);
+    setDiscoveredHints(prev => (prev.includes(target.name) ? prev : [...prev, target.name]));
     setHintMessage(`Regarde vers : "${target.name}" !`);
-    setTimeout(() => setHintMessage(null), 3000);
+    if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
   };
 
   const handleReset = () => {
     setFoundIds([]);
     setSeconds(0);
+    setUsedHints(0);
+    setDiscoveredHints([]);
     setIsCompleted(false);
   };
 
@@ -135,10 +189,10 @@ export const SpotDifferencePlayer: React.FC<SpotDifferencePlayerProps> = ({
           {isSceneB ? '🍓' : '🍀'}
         </div>
 
-        {/* Main Character: Snail */}
+        {/* Main Character: Christmas Tree */}
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center">
-          <div className="text-5xl drop-shadow-md transition-transform hover:scale-110">🐌</div>
-          {/* Difference 1: Bowtie on Snail */}
+          <div className="text-5xl drop-shadow-md transition-transform hover:scale-110">🎄</div>
+          {/* Difference 1: Bowtie on Christmas Tree */}
           {isSceneB && (
             <div className="absolute top-4 -right-1 text-sm animate-bounce">🎀</div>
           )}

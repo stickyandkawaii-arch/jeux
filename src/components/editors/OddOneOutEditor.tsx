@@ -21,15 +21,15 @@ interface OddOneOutEditorProps {
 
 const DEFAULT_ROUNDS: OddOneOutRound[] = [
   {
-    question: "Trouvez l'intrus parmi ces éléments du jardin !",
+    question: "Trouvez l'intrus parmi ces trésors de Noël !",
     items: [
-      { id: '1', label: 'Escargot', emoji: '🐌' },
-      { id: '2', label: 'Limace', emoji: '🪱' },
+      { id: '1', label: 'Sapin de Noël', emoji: '🎄' },
+      { id: '2', label: 'Flocon de neige', emoji: '❄️' },
       { id: '3', label: 'Fusée spatiale', emoji: '🚀' },
-      { id: '4', label: 'Coccinelle', emoji: '🐞' }
+      { id: '4', label: 'Cadeau', emoji: '🎁' }
     ],
     intruderId: '3',
-    explanation: "La fusée 🚀 est un véhicule spatial, les autres sont de gentils petits animaux de notre jardin !"
+    explanation: "La fusée 🚀 est un véhicule spatial, les autres évoquent la magie de Noël !"
   }
 ];
 
@@ -148,7 +148,7 @@ export const OddOneOutEditor: React.FC<OddOneOutEditorProps> = ({ data, setData 
                           setRounds(copy);
                         }}
                         className="w-8 text-center text-sm px-1 py-1 bg-slate-50 border border-slate-200 rounded-lg"
-                        placeholder="🐌"
+                        placeholder="🎄"
                       />
                       <input
                         type="text"

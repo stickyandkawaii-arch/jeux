@@ -10,7 +10,9 @@ service cloud.firestore {
 
     // Helper function to check if the user is the owner of the document
     function isOwner(email) {
-      return request.auth != null && request.auth.token.email == email;
+      return request.auth != null &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email.lower() == email.lower();
     }
 
     // Games collection
@@ -19,10 +21,95 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Adventures collection (multi-game interactive adventures)
+    function isValidAdventure(data) {
+      return data.keys().hasAll(['id', 'title', 'steps', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'shortCode', 'title', 'description', 'coverImageUrl',
+          'difficulty', 'estimatedDuration', 'accessType', 'requiredClubFormulas',
+          'isDraft', 'hideFutureStepTitles', 'prologue', 'epilogue', 'epilogueImageUrl',
+          'finalRewardLabel', 'finalRewardCode', 'finalRewardImageUrl',
+          'startStepId', 'steps', 'endings', 'themeColor', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 240 &&
+        data.steps is list && data.steps.size() <= 100 &&
+        data.createdAt is number &&
+        (!('updatedAt' in data) || data.updatedAt is number) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 4000)) &&
+        (!('prologue' in data) || (data.prologue is string && data.prologue.size() <= 8000)) &&
+        (!('epilogue' in data) || (data.epilogue is string && data.epilogue.size() <= 8000)) &&
+        (!('isDraft' in data) || data.isDraft is bool) &&
+        (!('hideFutureStepTitles' in data) || data.hideFutureStepTitles is bool) &&
+        (!('endings' in data) || (data.endings is list && data.endings.size() <= 20));
+    }
+
+    match /adventures/{adventureId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        adventureId is string &&
+        adventureId.size() > 0 &&
+        adventureId.size() <= 128 &&
+        adventureId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidAdventure(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Universal per-game & per-adventure-step cloud saves (private to owner or admin)
+    function isValidGameSave(data) {
+      return data.keys().hasAll([
+          'saveVersion', 'id', 'saveDocId', 'ownerKey', 'gameId', 'gameType',
+          'gameTitle', 'effectivePlaySeconds', 'progressPercent', 'completed',
+          'gameState', 'schemaFingerprint', 'createdAt', 'savedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'saveVersion', 'id', 'saveDocId', 'ownerKey', 'gameId', 'gameType',
+          'gameTitle', 'adventureId', 'stepId', 'stepTitle', 'selectedDifficulty',
+          'effectivePlaySeconds', 'progressPercent', 'completed', 'enteredResponses',
+          'discoveredHints', 'usedHints', 'collectedItems', 'narrativeChoices',
+          'gameState', 'schemaFingerprint', 'createdAt', 'savedAt', 'dirtySync'
+        ]) &&
+        data.saveVersion is number && data.saveVersion >= 1 && data.saveVersion <= 100 &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 300 &&
+        data.saveDocId is string && data.saveDocId.size() > 0 && data.saveDocId.size() <= 128 &&
+        data.ownerKey is string && data.ownerKey.size() > 0 && data.ownerKey.size() <= 200 &&
+        data.gameId is string && data.gameId.size() > 0 && data.gameId.size() <= 128 &&
+        data.gameType is string && data.gameType.size() > 0 && data.gameType.size() <= 80 &&
+        data.gameTitle is string && data.gameTitle.size() <= 240 &&
+        data.effectivePlaySeconds is number && data.effectivePlaySeconds >= 0 &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.completed is bool &&
+        data.gameState is map &&
+        data.schemaFingerprint is string && data.schemaFingerprint.size() > 0 && data.schemaFingerprint.size() <= 128 &&
+        data.createdAt is number && data.createdAt > 0 &&
+        data.savedAt is number && data.savedAt > 0 &&
+        (!('adventureId' in data) || (data.adventureId is string && data.adventureId.size() <= 128)) &&
+        (!('stepId' in data) || (data.stepId is string && data.stepId.size() <= 128)) &&
+        (!('stepTitle' in data) || (data.stepTitle is string && data.stepTitle.size() <= 240)) &&
+        (!('selectedDifficulty' in data) || (data.selectedDifficulty is string && data.selectedDifficulty.size() <= 64)) &&
+        (!('enteredResponses' in data) || (data.enteredResponses is map || data.enteredResponses is list || data.enteredResponses is string || data.enteredResponses is number || data.enteredResponses is bool)) &&
+        (!('discoveredHints' in data) || (data.discoveredHints is list && data.discoveredHints.size() <= 200)) &&
+        (!('usedHints' in data) || (data.usedHints is number && data.usedHints >= 0)) &&
+        (!('collectedItems' in data) || (data.collectedItems is list && data.collectedItems.size() <= 200)) &&
+        (!('narrativeChoices' in data) || data.narrativeChoices is map) &&
+        (!('dirtySync' in data) || data.dirtySync is bool);
+    }
+
     // Subscribers collection
     match /subscribers/{email} {
       allow read: if isAdmin() || isOwner(email);
       allow write: if isAdmin() || isOwner(email);
+
+      match /game_saves/{saveId} {
+        allow read: if isAdmin() || isOwner(email);
+        allow create, update: if (isAdmin() || isOwner(email)) &&
+          saveId is string &&
+          saveId.size() > 0 &&
+          saveId.size() <= 128 &&
+          saveId.matches('^[a-zA-Z0-9_\\-]+$') &&
+          isValidGameSave(request.resource.data);
+        allow delete: if isAdmin() || isOwner(email);
+      }
     }
 
     // Plays collection (leaderboard/scores)

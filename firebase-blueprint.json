@@ -16,9 +16,43 @@
         "accessType": { "type": "string" },
         "releaseDate": { "type": "string" },
         "featuredInHome": { "type": "boolean" },
+        "visibility": { "type": "string" },
+        "victory": { "type": "object" },
+        "sequel": { "type": "object" },
         "data": { "type": "object" },
         "settings": { "type": "object" },
         "stats": { "type": "object" }
+      },
+      "accessControl": {
+        "read": "allow",
+        "write": "isAdmin()"
+      }
+    },
+    "adventures": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "shortCode": { "type": "string" },
+        "title": { "type": "string", "required": true },
+        "description": { "type": "string" },
+        "coverImageUrl": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "estimatedDuration": { "type": "string" },
+        "accessType": { "type": "string" },
+        "requiredClubFormulas": { "type": "array" },
+        "isDraft": { "type": "boolean" },
+        "hideFutureStepTitles": { "type": "boolean" },
+        "prologue": { "type": "string" },
+        "epilogue": { "type": "string" },
+        "epilogueImageUrl": { "type": "string" },
+        "finalRewardLabel": { "type": "string" },
+        "finalRewardCode": { "type": "string" },
+        "finalRewardImageUrl": { "type": "string" },
+        "startStepId": { "type": "string" },
+        "steps": { "type": "array", "required": true },
+        "endings": { "type": "array" },
+        "themeColor": { "type": "string" },
+        "createdAt": { "type": "number", "required": true },
+        "updatedAt": { "type": "number" }
       },
       "accessControl": {
         "read": "allow",
@@ -33,6 +67,8 @@
         "isSubscriber": { "type": "boolean" },
         "unlockedGameIds": { "type": "array" },
         "favorites": { "type": "array" },
+        "adventureProgress": { "type": "object" },
+        "gameSaves": { "type": "object" },
         "lastActive": { "type": "number" },
         "createdAt": { "type": "number" },
         "deleteRequested": { "type": "boolean" },
@@ -883,6 +919,38 @@
       "accessControl": {
         "read": "isAdmin()",
         "write": "isAdmin()"
+      }
+    },
+    "subscriber_game_saves": {
+      "fields": {
+        "saveVersion": { "type": "number", "required": true },
+        "id": { "type": "string", "required": true },
+        "saveDocId": { "type": "string", "required": true },
+        "ownerKey": { "type": "string", "required": true },
+        "gameId": { "type": "string", "required": true },
+        "gameType": { "type": "string", "required": true },
+        "gameTitle": { "type": "string", "required": true },
+        "adventureId": { "type": "string" },
+        "stepId": { "type": "string" },
+        "stepTitle": { "type": "string" },
+        "selectedDifficulty": { "type": "string" },
+        "effectivePlaySeconds": { "type": "number", "required": true },
+        "progressPercent": { "type": "number", "required": true },
+        "completed": { "type": "boolean", "required": true },
+        "enteredResponses": { "type": "object" },
+        "discoveredHints": { "type": "array" },
+        "usedHints": { "type": "number" },
+        "collectedItems": { "type": "array" },
+        "narrativeChoices": { "type": "object" },
+        "gameState": { "type": "object", "required": true },
+        "schemaFingerprint": { "type": "string", "required": true },
+        "createdAt": { "type": "number", "required": true },
+        "savedAt": { "type": "number", "required": true },
+        "dirtySync": { "type": "boolean" }
+      },
+      "accessControl": {
+        "read": "isAdmin() || isOwner(email)",
+        "write": "isAdmin() || isOwner(email)"
       }
     }
   }

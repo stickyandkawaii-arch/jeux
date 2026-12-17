@@ -17,10 +17,10 @@ interface LogicalSequenceEditorProps {
 const DEFAULT_QUESTIONS: SequenceQuestion[] = [
   {
     id: 'seq1',
-    sequence: ['🐌', '🌿', '🐌', '🌿', '🐌', '?'],
-    options: ['🌿', '🍄', '🐌', '🍓'],
+    sequence: ['🎄', '❄️', '🎄', '❄️', '🎄', '?'],
+    options: ['❄️', '🎁', '🎄', '⭐'],
     correctIndex: 0,
-    explanation: 'Alternance simple entre l’escargot et la feuille de salade.'
+    explanation: 'Alternance simple entre le sapin de Noël et le flocon de neige.'
   },
   {
     id: 'seq2',

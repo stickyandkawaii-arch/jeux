@@ -21,8 +21,8 @@ interface ShadowMatchEditorProps {
 const DEFAULT_ROUNDS: ShadowRound[] = [
   {
     id: 'round1',
-    name: "L'Escargot Kawaii",
-    originalEmoji: "🐌",
+    name: "Le Sapin de Noël",
+    originalEmoji: "🎄",
     silhouetteOptions: [
       { id: 's1', label: "A", variant: 'wrong1' },
       { id: 's2', label: "B", variant: 'exact' },

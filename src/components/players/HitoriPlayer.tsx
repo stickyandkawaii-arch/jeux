@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2, HelpCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface HitoriPlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface HitoriPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // 5x5 Hitori Grid with duplicates to eliminate
@@ -33,35 +36,89 @@ export const HitoriPlayer: React.FC<HitoriPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const gridNumbers: number[][] = gameData?.grid || DEFAULT_HITORI_GRID;
   const solutionBlackout: number[][] = gameData?.solution || DEFAULT_BLACKOUT_SOLUTION;
   const size = gridNumbers.length;
 
   // 0: Unmarked, 1: Blacked out, 2: Circled (white)
-  const [cellStates, setCellStates] = useState<number[][]>(() =>
-    Array.from({ length: size }, () => Array(size).fill(0))
+  const [cellStates, setCellStates] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.cellStates) &&
+      initialSavedState!.cellStates.length === size &&
+      initialSavedState!.cellStates.every((row: any) => Array.isArray(row) && row.length === size)
+    ) {
+      return initialSavedState!.cellStates.map((row: number[]) => [...row]);
+    }
+    return Array.from({ length: size }, () => Array(size).fill(0));
+  });
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
   );
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let totalBlackTarget = 0;
+    let matchedBlack = 0;
+    let markedCount = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (solutionBlackout[r]?.[c] === 1) {
+          totalBlackTarget++;
+          if (cellStates[r]?.[c] === 1) matchedBlack++;
+        }
+        if (cellStates[r]?.[c] !== 0) markedCount++;
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : totalBlackTarget > 0
+        ? Math.min(99, Math.max(markedCount > 0 ? 5 : 0, Math.round((matchedBlack / totalBlackTarget) * 100)))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: cellStates,
+      usedHints,
+      gameState: {
+        cellStates,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [cellStates, seconds, isCompleted, usedHints, solutionBlackout, size, onSaveStateChange]);
 
   // Click cycles: 0 -> 1 (black) -> 2 (circle) -> 0
   const handleCellClick = (r: number, c: number) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const nextStates = cellStates.map(row => [...row]);
     nextStates[r][c] = (nextStates[r][c] + 1) % 3;
     setCellStates(nextStates);
 
-    // Verify rules
-    // 1. Check if all solution black cells are 1 and non-solution are not 1
     let solved = true;
     for (let i = 0; i < size; i++) {
       for (let j = 0; j < size; j++) {
@@ -88,8 +145,10 @@ export const HitoriPlayer: React.FC<HitoriPlayerProps> = ({
           const nextStates = cellStates.map(row => [...row]);
           nextStates[r][c] = shouldBeBlack ? 1 : 2;
           setCellStates(nextStates);
-          setHintMessage(`Indice : la case [${r+1}, ${c+1}] doit être ${shouldBeBlack ? 'NOIRCIE' : 'CONSERVÉE'} !`);
-          setTimeout(() => setHintMessage(null), 3000);
+          setUsedHints(prev => prev + 1);
+          setHintMessage(`Indice : la case [${r + 1}, ${c + 1}] doit être ${shouldBeBlack ? 'NOIRCIE' : 'CONSERVÉE'} !`);
+          if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+          hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
           return;
         }
       }
@@ -99,6 +158,7 @@ export const HitoriPlayer: React.FC<HitoriPlayerProps> = ({
   const handleReset = () => {
     setCellStates(Array.from({ length: size }, () => Array(size).fill(0)));
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

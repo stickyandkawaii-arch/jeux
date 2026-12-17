@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Trophy, RotateCcw, Clock } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface MemoryItem {
   term: string;
@@ -14,6 +15,8 @@ interface MemoryPlayerProps {
   isPaused?: boolean;
   playerName?: string;
   isFullScreen?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 interface Card {
@@ -31,23 +34,52 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   description,
   isPaused = false,
   playerName,
-  isFullScreen = false
+  isFullScreen = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const items: MemoryItem[] = Array.isArray(gameData) ? gameData : [
     { term: "France", match: "Paris" },
     { term: "Japon", match: "Tokyo" },
     { term: "Italie", match: "Rome" }
   ];
+  const itemsSignature = JSON.stringify(items);
 
-  const [cards, setCards] = useState<Card[]>([]);
-  const [firstSelection, setFirstSelection] = useState<Card | null>(null);
+  const hasSavedDeck = Array.isArray(initialSavedState?.cards) && initialSavedState!.cards.length > 0;
+
+  const [cards, setCards] = useState<Card[]>(() =>
+    hasSavedDeck ? initialSavedState!.cards : []
+  );
+  const [firstSelection, setFirstSelection] = useState<Card | null>(() =>
+    initialSavedState?.firstSelection && typeof initialSavedState.firstSelection === 'object'
+      ? initialSavedState.firstSelection
+      : null
+  );
   const [isChecking, setIsChecking] = useState(false);
-  const [matchesCount, setMatchesCount] = useState(0);
-  const [moves, setMoves] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
+  const [matchesCount, setMatchesCount] = useState<number>(() =>
+    typeof initialSavedState?.matchesCount === 'number' ? initialSavedState.matchesCount : 0
+  );
+  const [moves, setMoves] = useState<number>(() =>
+    typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isFinished, setIsFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFinished)
+  );
+
+  const skipInitialResetRef = useRef<boolean>(hasSavedDeck);
+  const flipBackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flipBackTimerRef.current !== null) window.clearTimeout(flipBackTimerRef.current);
+    };
+  }, []);
 
   const resetGame = () => {
+    if (flipBackTimerRef.current !== null) window.clearTimeout(flipBackTimerRef.current);
     const deck: Card[] = [];
     items.forEach((item, index) => {
       deck.push({ id: index * 2, text: item.term, pairId: index, isFlipped: false, isMatched: false });
@@ -63,21 +95,52 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
   };
 
   useEffect(() => {
+    if (skipInitialResetRef.current) {
+      skipInitialResetRef.current = false;
+      return;
+    }
     resetGame();
-  }, [items]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsSignature]);
 
   useEffect(() => {
     if (isFinished || isPaused) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setElapsedSeconds(prev => prev + 1);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isFinished, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || cards.length === 0) return;
+    const progressPercent = isFinished
+      ? 100
+      : items.length > 0
+        ? Math.min(99, Math.round((matchesCount / items.length) * 100))
+        : 0;
+
+    // Never persist a transient unflipped second card mid-animation
+    const sanitizedCards = isChecking
+      ? cards.map((c) => (c.isMatched || (firstSelection && c.id === firstSelection.id) ? c : { ...c, isFlipped: false }))
+      : cards;
+
+    onSaveStateChange({
+      progressPercent,
+      collectedItems: cards.filter(c => c.isMatched).map(c => c.text),
+      gameState: {
+        cards: sanitizedCards,
+        firstSelection,
+        matchesCount,
+        moves,
+        elapsedSeconds,
+        isFinished,
+      },
+    });
+  }, [cards, firstSelection, isChecking, matchesCount, moves, elapsedSeconds, isFinished, items.length, onSaveStateChange]);
 
   const handleCardClick = (clickedCard: Card) => {
     if (isChecking || clickedCard.isFlipped || clickedCard.isMatched || isFinished || isPaused) return;
 
-    // Flip card
     setCards(prev => prev.map(c => c.id === clickedCard.id ? { ...c, isFlipped: true } : c));
 
     if (!firstSelection) {
@@ -87,7 +150,6 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
       setIsChecking(true);
 
       if (firstSelection.pairId === clickedCard.pairId && firstSelection.id !== clickedCard.id) {
-        // Match found!
         setCards(prev => prev.map(c => c.pairId === clickedCard.pairId ? { ...c, isMatched: true } : c));
         setFirstSelection(null);
         setIsChecking(false);
@@ -99,9 +161,10 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
           onComplete(items.length, items.length, elapsedSeconds);
         }
       } else {
-        // No match, flip back after 1 second
-        setTimeout(() => {
-          setCards(prev => prev.map(c => c.id === firstSelection.id || c.id === clickedCard.id ? { ...c, isFlipped: false } : c));
+        const firstId = firstSelection.id;
+        const clickedId = clickedCard.id;
+        flipBackTimerRef.current = window.setTimeout(() => {
+          setCards(prev => prev.map(c => c.id === firstId || c.id === clickedId ? { ...c, isFlipped: false } : c));
           setFirstSelection(null);
           setIsChecking(false);
         }, 1000);

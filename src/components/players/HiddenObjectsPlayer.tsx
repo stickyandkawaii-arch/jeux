@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Trophy, RotateCcw, Clock, Sparkles, Check, Lightbulb, Search, Eye } from 'lucide-react';
 
+import { PlayerSaveSnapshot } from '../../types';
+
 export interface HiddenItem {
   id: string;
   name: string;
@@ -21,13 +23,15 @@ interface HiddenObjectsPlayerProps {
   description: string;
   isPaused?: boolean;
   isFullScreen?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // Default Kawaii Garden Scene items
 const DEFAULT_HIDDEN_ITEMS: HiddenItem[] = [
-  { id: 'snail_gold_1', name: 'Escargot Doré', emoji: '🐌', x: 18, y: 32 },
-  { id: 'snail_gold_2', name: 'Escargot Doré', emoji: '🐌', x: 74, y: 68 },
-  { id: 'snail_gold_3', name: 'Escargot Doré', emoji: '🐌', x: 86, y: 22 },
+  { id: 'bell_gold_1', name: 'Cloche Dorée', emoji: '🔔', x: 18, y: 32 },
+  { id: 'bell_gold_2', name: 'Cloche Dorée', emoji: '🔔', x: 74, y: 68 },
+  { id: 'bell_gold_3', name: 'Cloche Dorée', emoji: '🔔', x: 86, y: 22 },
   { id: 'clover_1', name: 'Trèfle Magique', emoji: '🍀', x: 35, y: 78 },
   { id: 'clover_2', name: 'Trèfle Magique', emoji: '🍀', x: 52, y: 44 },
   { id: 'star_1', name: 'Étoile Céleste', emoji: '⭐', x: 12, y: 15 },
@@ -59,7 +63,9 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
   title,
   description,
   isPaused = false,
-  isFullScreen = false
+  isFullScreen = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const initialItems = useMemo<HiddenItem[]>(() => {
     if (gameData?.items && Array.isArray(gameData.items) && gameData.items.length > 0) {
@@ -68,12 +74,22 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
     return DEFAULT_HIDDEN_ITEMS;
   }, [gameData]);
 
-  const [foundIds, setFoundIds] = useState<Set<string>>(new Set());
-  const [moves, setMoves] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [foundIds, setFoundIds] = useState<Set<string>>(() =>
+    Array.isArray(initialSavedState?.foundIds) ? new Set(initialSavedState!.foundIds) : new Set()
+  );
+  const [moves, setMoves] = useState<number>(() =>
+    typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
   const [hintItemId, setHintItemId] = useState<string | null>(null);
-  const [hintsRemaining, setHintsRemaining] = useState(3);
+  const [hintsRemaining, setHintsRemaining] = useState<number>(() =>
+    typeof initialSavedState?.hintsRemaining === 'number' ? initialSavedState.hintsRemaining : 3
+  );
   const sceneRef = useRef<HTMLDivElement>(null);
 
   // Group items by name and emoji for checklist
@@ -100,6 +116,26 @@ export const HiddenObjectsPlayer: React.FC<HiddenObjectsPlayerProps> = ({
     }, 1000);
     return () => clearInterval(interval);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    if (foundIds.size === 0 && moves === 0 && elapsedSeconds < 1 && !isCompleted) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(95, Math.max(foundIds.size > 0 ? 5 : 2, Math.round((foundIds.size / Math.max(1, initialItems.length)) * 95)));
+    onSaveStateChange({
+      progressPercent,
+      collectedItems: Array.from(foundIds),
+      usedHints: Math.max(0, 3 - hintsRemaining),
+      gameState: {
+        foundIds: Array.from(foundIds),
+        moves,
+        elapsedSeconds,
+        hintsRemaining,
+        isCompleted,
+      },
+    });
+  }, [foundIds, moves, elapsedSeconds, hintsRemaining, isCompleted, initialItems.length, onSaveStateChange]);
 
   const handleSceneClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (isCompleted || isPaused || !sceneRef.current) return;

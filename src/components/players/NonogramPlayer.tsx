@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Trophy, RotateCcw, Clock, Sparkles, Check, Lightbulb, PenTool, X, Undo2, Download } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface NonogramPlayerProps {
   gameData: {
@@ -16,15 +17,17 @@ interface NonogramPlayerProps {
   isPaused?: boolean;
   isFullScreen?: boolean;
   allowPngDownload?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
-// Default Kawaii Snail 5x5
-const DEFAULT_SNAIL_SOLUTION = [
-  [0, 1, 1, 0, 0],
-  [1, 1, 1, 1, 0],
-  [1, 0, 1, 1, 1],
+// Default Christmas Tree 5x5
+const DEFAULT_CHRISTMAS_SOLUTION = [
+  [0, 0, 1, 0, 0],
+  [0, 1, 1, 1, 0],
+  [0, 1, 1, 1, 0],
   [1, 1, 1, 1, 1],
-  [0, 1, 1, 1, 1]
+  [0, 0, 1, 0, 0]
 ];
 
 function calculateClues(solution: (number | boolean)[][]): { rowClues: number[][]; colClues: number[][] } {
@@ -73,7 +76,9 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
   description,
   isPaused = false,
   isFullScreen = false,
-  allowPngDownload = true
+  allowPngDownload = true,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const solution = useMemo<(number | boolean)[][]>(() => {
     if (gameData?.solution && Array.isArray(gameData.solution) && gameData.solution.length > 0) {
@@ -82,7 +87,7 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
     if (gameData?.grid && Array.isArray(gameData.grid) && gameData.grid.length > 0) {
       return gameData.grid;
     }
-    return DEFAULT_SNAIL_SOLUTION;
+    return DEFAULT_CHRISTMAS_SOLUTION;
   }, [gameData]);
 
   const numRows = solution.length;
@@ -95,21 +100,77 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
     return calculateClues(solution);
   }, [solution, gameData]);
 
-  const revealTitle = gameData?.revealTitle || "Un Adorable Petit Escargot !";
-  const revealEmoji = gameData?.revealEmoji || "🐌";
+  const revealTitle = gameData?.revealTitle || "Un Sapin de Noël Étincelant !";
+  const revealEmoji = gameData?.revealEmoji && gameData.revealEmoji !== "🐌" ? gameData.revealEmoji : "🎄";
 
   type CellState = 0 | 1 | 2; // 0 = empty, 1 = filled, 2 = crossed
-  const [grid, setGrid] = useState<CellState[][]>(() => 
-    Array.from({ length: numRows }, () => Array(numCols).fill(0))
+  const [grid, setGrid] = useState<CellState[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.grid) &&
+      initialSavedState!.grid.length === numRows &&
+      initialSavedState!.grid.every((row: any) => Array.isArray(row) && row.length === numCols)
+    ) {
+      return initialSavedState!.grid.map((row: CellState[]) => [...row]);
+    }
+    return Array.from({ length: numRows }, () => Array(numCols).fill(0));
+  });
+
+  const [activeTool, setActiveTool] = useState<'fill' | 'cross'>(() =>
+    initialSavedState?.activeTool === 'cross' ? 'cross' : 'fill'
+  );
+  const [moves, setMoves] = useState<number>(() =>
+    typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [history, setHistory] = useState<CellState[][][]>(() =>
+    Array.isArray(initialSavedState?.history) ? initialSavedState!.history : []
+  );
+  const [hintsRemaining, setHintsRemaining] = useState<number>(() =>
+    typeof initialSavedState?.hintsRemaining === 'number' ? initialSavedState.hintsRemaining : 3
+  );
+  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>(() =>
+    initialSavedState?.exportFormat === 'a5' ? 'a5' : 'a4'
   );
 
-  const [activeTool, setActiveTool] = useState<'fill' | 'cross'>('fill');
-  const [moves, setMoves] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
-  const [history, setHistory] = useState<CellState[][][]>([]);
-  const [hintsRemaining, setHintsRemaining] = useState(3);
-  const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let totalSol = 0;
+    let matchedSol = 0;
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < numCols; c++) {
+        if (solution[r]?.[c]) {
+          totalSol++;
+          if (grid[r]?.[c] === 1) matchedSol++;
+        }
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : totalSol > 0
+        ? Math.min(99, Math.round((matchedSol / totalSol) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: grid,
+      usedHints: Math.max(0, 3 - hintsRemaining),
+      gameState: {
+        grid,
+        activeTool,
+        moves,
+        elapsedSeconds,
+        isCompleted,
+        history,
+        hintsRemaining,
+        exportFormat,
+      },
+    });
+  }, [grid, activeTool, moves, elapsedSeconds, isCompleted, history, hintsRemaining, exportFormat, numRows, numCols, solution, onSaveStateChange]);
 
   const handleExportPNG = (isSolution: boolean, chosenFormat: 'a4' | 'a5' = exportFormat) => {
     const isA5 = chosenFormat === 'a5';
@@ -139,7 +200,7 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
     ctx.fillStyle = '#64748B';
     ctx.font = 'bold 10px sans-serif';
     ctx.fillText(
-      isA5 ? 'Format A5 (Carnet 148×210 mm) • The Snail\'s Gazette' : 'Format A4 (210×297 mm) • The Snail\'s Gazette',
+      isA5 ? 'Format A5 (Carnet 148×210 mm) • Club Sticky' : 'Format A4 (210×297 mm) • Club Sticky',
       canvasWidth / 2,
       44
     );

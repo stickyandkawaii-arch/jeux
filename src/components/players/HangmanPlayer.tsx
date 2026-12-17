@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Trophy, RotateCcw, AlertTriangle, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface HangmanItem {
   word: string;
@@ -11,34 +12,92 @@ interface HangmanPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const HangmanPlayer: React.FC<HangmanPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const items: HangmanItem[] = Array.isArray(gameData) ? gameData : [
     { word: "REACT", hint: "Bibliothèque JavaScript populaire." },
     { word: "TYPESCRIPT", hint: "Superset de JavaScript typé." }
   ];
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentIndex), Math.max(0, items.length - 1))
+      : 0
+  );
   const currentItem = items[currentIndex] || { word: "TEST", hint: "Indice par défaut" };
   const targetWord = currentItem.word.toUpperCase();
 
-  const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
-  const [mistakes, setMistakes] = useState(0);
+  const [guessedLetters, setGuessedLetters] = useState<string[]>(() =>
+    Array.isArray(initialSavedState?.guessedLetters) ? initialSavedState.guessedLetters : []
+  );
+  const [mistakes, setMistakes] = useState<number>(() =>
+    typeof initialSavedState?.mistakes === 'number' ? initialSavedState.mistakes : 0
+  );
   const maxMistakes = 6;
-  const [startTime] = useState(Date.now());
-  const [score, setScore] = useState(0);
-  const [isGameFinished, setIsGameFinished] = useState(false);
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [isGameFinished, setIsGameFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isGameFinished)
+  );
+  const nextTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (nextTimerRef.current !== null) {
+        window.clearTimeout(nextTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isGameFinished || isPaused) return;
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isGameFinished, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || items.length === 0) return;
+    const uniqueTargetLetters = Array.from(new Set(targetWord.replace(/\s+/g, '').split('')));
+    const matchedInWord = uniqueTargetLetters.filter((ch) => guessedLetters.includes(ch)).length;
+    const currentWordFraction = uniqueTargetLetters.length > 0 ? matchedInWord / uniqueTargetLetters.length : 0;
+    const progressPercent = isGameFinished
+      ? 100
+      : Math.min(99, Math.round(((currentIndex + currentWordFraction) / items.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentIndex, guessedLetters },
+      gameState: {
+        currentIndex,
+        guessedLetters,
+        mistakes,
+        score,
+        seconds,
+        isGameFinished,
+      },
+    });
+  }, [currentIndex, guessedLetters, mistakes, score, seconds, isGameFinished, items.length, targetWord, onSaveStateChange]);
 
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
   const handleGuess = (letter: string) => {
-    if (guessedLetters.includes(letter) || isGameFinished) return;
+    if (guessedLetters.includes(letter) || isGameFinished || isPaused || mistakes >= maxMistakes) return;
 
     const newGuessed = [...guessedLetters, letter];
     setGuessedLetters(newGuessed);
@@ -47,11 +106,9 @@ export const HangmanPlayer: React.FC<HangmanPlayerProps> = ({
       const newMistakes = mistakes + 1;
       setMistakes(newMistakes);
       if (newMistakes >= maxMistakes) {
-        // Lost this word
         handleNextWord(false);
       }
     } else {
-      // Check if word is fully guessed
       const isWon = targetWord.split('').every(char => char === ' ' || newGuessed.includes(char));
       if (isWon) {
         setScore(prev => prev + 1);
@@ -62,15 +119,15 @@ export const HangmanPlayer: React.FC<HangmanPlayerProps> = ({
 
   const handleNextWord = (won: boolean) => {
     if (currentIndex < items.length - 1) {
-      setTimeout(() => {
+      if (nextTimerRef.current !== null) window.clearTimeout(nextTimerRef.current);
+      nextTimerRef.current = window.setTimeout(() => {
         setCurrentIndex(prev => prev + 1);
         setGuessedLetters([]);
         setMistakes(0);
       }, 1200);
     } else {
       setIsGameFinished(true);
-      const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-      onComplete(score + (won ? 1 : 0), items.length, timeSpent);
+      onComplete(score + (won ? 1 : 0), items.length, seconds);
     }
   };
 
@@ -86,10 +143,12 @@ export const HangmanPlayer: React.FC<HangmanPlayerProps> = ({
         </div>
         <button
           onClick={() => {
+            if (nextTimerRef.current !== null) window.clearTimeout(nextTimerRef.current);
             setCurrentIndex(0);
             setGuessedLetters([]);
             setMistakes(0);
             setScore(0);
+            setSeconds(0);
             setIsGameFinished(false);
           }}
           className="inline-flex items-center gap-2 px-6 py-3 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl shadow-md transition-colors"

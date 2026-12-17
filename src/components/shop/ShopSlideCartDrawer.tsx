@@ -313,27 +313,27 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
 
   return (
     <>
-      {/* COLLAPSIBLE / FLOATING RIGHT-EDGE TAB WHEN DRAWER IS FOLDED */}
+      {/* COLLAPSIBLE / FLOATING CART BUTTON WHEN DRAWER IS FOLDED */}
       {!isOpen && !hideFloatingHandle && (
         <button
           type="button"
           onClick={onOpen}
           aria-label="Ouvrir le panier glissant"
           title="Déplier mon panier"
-          className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex group flex-col items-center justify-center gap-1 px-1.5 sm:px-2 py-2 sm:py-2.5 rounded-l-2xl bg-[#21463A] hover:bg-[#18352B] text-white shadow-[0_8px_28px_rgba(29,59,49,0.28)] border-y-2 border-l-2 border-[#C99A3B]/70 transition-all duration-200 hover:pr-3 cursor-pointer"
+          className="fixed right-3 bottom-4 md:bottom-auto md:right-0 md:top-1/2 md:-translate-y-1/2 z-40 flex group flex-row md:flex-col items-center justify-center gap-2 md:gap-1 px-3.5 py-2 md:px-2 md:py-2.5 rounded-full md:rounded-r-none md:rounded-l-2xl bg-[#21463A] hover:bg-[#18352B] text-white shadow-[0_8px_28px_rgba(29,59,49,0.28)] border-2 md:border-r-0 border-[#C99A3B]/70 transition-all duration-200 md:hover:pr-3 cursor-pointer"
         >
-          <div className="relative mt-0.5">
-            <ShoppingCart className="w-5 h-5 text-white group-hover:scale-105 transition-transform" />
+          <div className="relative md:mt-0.5">
+            <ShoppingCart className="w-4 h-4 md:w-5 md:h-5 text-white group-hover:scale-105 transition-transform" />
             <span className="absolute -top-2 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-[#C83E4D] text-white text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
               {totalItemsCount}
             </span>
           </div>
-          <div className="flex flex-col items-center leading-tight text-center pt-0.5">
-            <span className="text-[9px] uppercase tracking-wider text-[#F3D27A] font-bold whitespace-nowrap">
+          <div className="flex flex-row md:flex-col items-center gap-1.5 md:gap-0 leading-tight text-center md:pt-0.5">
+            <span className="text-[10px] md:text-[9px] uppercase tracking-wider text-[#F3D27A] font-bold whitespace-nowrap">
               {isNoel ? 'Ma hotte' : 'Panier'}
             </span>
             {totalItemsCount > 0 && (
-              <span className="text-[11px] font-extrabold tabular-nums whitespace-nowrap mt-0.5">
+              <span className="text-[11px] font-extrabold tabular-nums whitespace-nowrap md:mt-0.5">
                 {formatPriceCents(subtotalCents, currency)}
               </span>
             )}

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface FutoshikiPlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface FutoshikiPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // 4x4 Default Futoshiki
@@ -49,26 +52,53 @@ export const FutoshikiPlayer: React.FC<FutoshikiPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
-  const initialGrid: number[][] = gameData?.initialGrid || DEFAULT_INITIAL_4X4;
+  const initialGrid: number[][] = gameData?.initialGrid || gameData?.grid || DEFAULT_INITIAL_4X4;
   const solution: number[][] = gameData?.solution || DEFAULT_SOLUTION_4X4;
-  const hSigns: (string | null)[][] = gameData?.hSigns || HORIZONTAL_INEQUALITIES;
-  const vSigns: (string | null)[][] = gameData?.vSigns || VERTICAL_INEQUALITIES;
+  const hSigns: (string | null)[][] = gameData?.hSigns || gameData?.horizontalInequalities || HORIZONTAL_INEQUALITIES;
+  const vSigns: (string | null)[][] = gameData?.vSigns || gameData?.verticalInequalities || VERTICAL_INEQUALITIES;
   const size = solution.length;
 
-  const [grid, setGrid] = useState<number[][]>(() =>
-    initialGrid.map(row => [...row])
+  const [grid, setGrid] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.grid) &&
+      initialSavedState!.grid.length === size &&
+      initialSavedState!.grid.every((row: any) => Array.isArray(row) && row.length === size)
+    ) {
+      return initialSavedState!.grid.map((row: number[]) => [...row]);
+    }
+    return initialGrid.map(row => [...row]);
+  });
+  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(() =>
+    Array.isArray(initialSavedState?.selectedCell) && initialSavedState!.selectedCell.length === 2
+      ? [initialSavedState!.selectedCell[0], initialSavedState!.selectedCell[1]]
+      : null
   );
-  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(null);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
   // Check victory
@@ -89,13 +119,45 @@ export const FutoshikiPlayer: React.FC<FutoshikiPlayerProps> = ({
     }
   }, [grid, solution, isCompleted, onComplete, seconds, size]);
 
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let editableCells = 0;
+    let filledEditable = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (initialGrid[r]?.[c] === 0) {
+          editableCells++;
+          if (grid[r]?.[c] !== 0) filledEditable++;
+        }
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : editableCells > 0
+        ? Math.min(99, Math.round((filledEditable / editableCells) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: grid,
+      usedHints,
+      gameState: {
+        grid,
+        selectedCell,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [grid, selectedCell, seconds, isCompleted, usedHints, initialGrid, size, onSaveStateChange]);
+
   const handleCellClick = (r: number, c: number) => {
-    if (initialGrid[r][c] !== 0 || isCompleted) return;
+    if (initialGrid[r][c] !== 0 || isCompleted || isPaused) return;
     setSelectedCell([r, c]);
   };
 
   const handleInputNumber = (num: number) => {
-    if (!selectedCell || isCompleted) return;
+    if (!selectedCell || isCompleted || isPaused) return;
     const [r, c] = selectedCell;
     if (initialGrid[r][c] !== 0) return;
 
@@ -111,8 +173,10 @@ export const FutoshikiPlayer: React.FC<FutoshikiPlayerProps> = ({
           const newGrid = grid.map(row => [...row]);
           newGrid[r][c] = solution[r][c];
           setGrid(newGrid);
-          setHintMessage(`Indice : la case [${r+1}, ${c+1}] vaut ${solution[r][c]} !`);
-          setTimeout(() => setHintMessage(null), 3000);
+          setUsedHints(prev => prev + 1);
+          setHintMessage(`Indice : la case [${r + 1}, ${c + 1}] vaut ${solution[r][c]} !`);
+          if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+          hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
           return;
         }
       }
@@ -123,6 +187,7 @@ export const FutoshikiPlayer: React.FC<FutoshikiPlayerProps> = ({
     setGrid(initialGrid.map(row => [...row]));
     setSelectedCell(null);
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

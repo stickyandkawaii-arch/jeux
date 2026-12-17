@@ -41,7 +41,7 @@ const PALETTE_COLORS = [
   { id: 'black', hex: '#1E293B', label: 'Noir Ardoise' }
 ];
 
-const REVEAL_EMOJIS = ['❤️', '⭐', '🐱', '🦆', '🌲', '🏠', '🐌', '🌸', '🦋', '🍄', '🍀', '🍎', '🚀', '☕'];
+const REVEAL_EMOJIS = ['❤️', '⭐', '🐱', '🦆', '🌲', '🏠', '🎄', '🎁', '❄️', '🔔', '🍀', '🍎', '🚀', '☕'];
 
 // Pre-designed templates scaled to different sizes
 const TEMPLATES: { name: string; emoji: string; size: number; matrix: number[][] }[] = [
@@ -145,15 +145,15 @@ const TEMPLATES: { name: string; emoji: string; size: number; matrix: number[][]
     ]
   },
   {
-    name: 'Escargot Kawaii',
-    emoji: '🐌',
+    name: 'Cadeau de Noël',
+    emoji: '🎁',
     size: 5,
     matrix: [
-      [0, 1, 1, 0, 0],
-      [1, 1, 1, 1, 0],
-      [1, 0, 1, 1, 1],
+      [0, 1, 0, 1, 0],
       [1, 1, 1, 1, 1],
-      [0, 1, 1, 1, 1]
+      [0, 0, 1, 0, 0],
+      [1, 1, 1, 1, 1],
+      [1, 0, 1, 0, 1]
     ]
   }
 ];
@@ -462,7 +462,7 @@ export const NonogramGenerator: React.FC<NonogramGeneratorProps> = ({
     ctx.fillStyle = '#64748B';
     ctx.font = 'bold 10px sans-serif';
     ctx.fillText(
-      isA5 ? 'Format A5 (Carnet 148×210 mm) • The Snail\'s Gazette' : 'Format A4 (210×297 mm) • The Snail\'s Gazette',
+      isA5 ? 'Format A5 (Carnet 148×210 mm) • Club Sticky' : 'Format A4 (210×297 mm) • Club Sticky',
       canvasWidth / 2,
       44
     );

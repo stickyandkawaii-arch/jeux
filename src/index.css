@@ -989,6 +989,137 @@ html .sk-ambiance-scope[data-sk-scope-theme="custom"] .border-\[\#C99A3B\]\/40 {
   border-color: var(--sk-border, #D8C8EC) !important;
 }
 
+/* =========================================================
+   QUI SUIS-JE ? (who_am_i) — ANIMATIONS DOUCES & ÉTOILES
+   ========================================================= */
+@keyframes whoami-clue-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes whoami-gentle-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(4px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes whoami-star-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-18deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) rotate(6deg);
+  }
+  100% {
+    opacity: 0.92;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes whoami-star-twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.86) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14) rotate(10deg);
+  }
+}
+
+.whoami-clue-enter {
+  animation: whoami-clue-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.whoami-gentle-shake {
+  animation: whoami-gentle-shake 0.36s ease-out;
+}
+
+.whoami-star-bloom {
+  animation: whoami-star-bloom 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.whoami-star-twinkle {
+  animation: whoami-star-twinkle 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whoami-clue-enter,
+  .whoami-gentle-shake,
+  .whoami-star-bloom,
+  .whoami-star-twinkle {
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   SALON DES JEUX DE NOËL — HARMONIE CHALET POUR TOUS LES JEUX
+   Harmonise automatiquement les anciens styles roses/violets
+   des 33+ modèles de jeux dans le thème Noël (sapin, cramoisi, or)
+   ========================================================= */
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .border-\[\#FFE3E8\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .border-\[\#FECDD3\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .border-pink-200,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .border-rose-200 {
+  border-color: rgba(201, 154, 59, 0.45) !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-\[\#FFF0F3\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-\[\#FFE4E6\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-\[\#FFFBFB\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-pink-50 {
+  background-color: #FAF6EE !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-\[\#FF758F\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-\[\#FF5277\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-pink-500,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-rose-500 {
+  background-color: #B82E3D !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .hover\:bg-\[\#FF5277\]:hover,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .hover\:bg-\[\#FF4D6D\]:hover {
+  background-color: #9C2331 !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .text-\[\#FF758F\],
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .text-\[\#E11D48\] {
+  color: #B82E3D !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-purple-600,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-indigo-600 {
+  background-color: #21463A !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-purple-50,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .bg-indigo-50 {
+  background-color: #EEF6F3 !important;
+}
+
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .text-purple-700,
+html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-custom-ambiance="true"]) .sk-christmas-game-stage .text-indigo-700 {
+  color: #1D3B31 !important;
+}
+
 
 
 

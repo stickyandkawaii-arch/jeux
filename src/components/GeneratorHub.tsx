@@ -27,7 +27,7 @@ export const GeneratorHub: React.FC<GeneratorHubProps> = ({ games, onPlayGame, o
               Outils de Génération Studio
             </span>
             <h3 className="text-sm sm:text-base font-black text-slate-800 leading-tight mt-0.5">
-              Centre des Générateurs • The Snail's Gazette
+              Centre des Générateurs • Club Sticky
             </h3>
           </div>
         </div>

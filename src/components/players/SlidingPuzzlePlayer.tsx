@@ -3,12 +3,18 @@ import { Trophy, RefreshCw, Pause, Play } from 'lucide-react';
 import { ProtectedWatermarkOverlay } from '../ProtectedWatermarkOverlay';
 import { getGamesSalonPath, navigateToPath } from '../../utils/appRouter';
 
+import { useRef } from 'react';
+import { PlayerSaveSnapshot } from '../../types';
+
 interface SlidingPuzzlePlayerProps {
   gameData: any;
   title: string;
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => void;
   isFullScreen?: boolean;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
@@ -16,21 +22,43 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   title,
   description,
   onComplete,
-  isFullScreen = false
+  isFullScreen = false,
+  isPaused: externalPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const initialImageUrl = gameData?.imageUrl || '/assets/logo.png';
   const showGuide = gameData?.showGuide !== undefined ? gameData.showGuide : true;
-  const [gridSize, setGridSize] = useState<number>(() => gameData?.gridSize || 3);
+  const [gridSize, setGridSize] = useState<number>(() =>
+    typeof initialSavedState?.gridSize === 'number' && initialSavedState.gridSize >= 3
+      ? initialSavedState.gridSize
+      : gameData?.gridSize || 3
+  );
   const totalTiles = gridSize * gridSize;
   const winningState = Array.from({ length: totalTiles }, (_, i) => i === totalTiles - 1 ? null : i);
 
+  const hasRestorableBoard = Boolean(
+    Array.isArray(initialSavedState?.board) &&
+      initialSavedState!.board.length === gridSize * gridSize
+  );
+  const skipInitialShuffleRef = useRef<boolean>(hasRestorableBoard);
+
   const [activeImageUrl, setActiveImageUrl] = useState<string>(initialImageUrl);
-  const [board, setBoard] = useState<(number | null)[]>([]);
-  const [moves, setMoves] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [board, setBoard] = useState<(number | null)[]>(() =>
+    hasRestorableBoard ? initialSavedState!.board : []
+  );
+  const [moves, setMoves] = useState(() =>
+    hasRestorableBoard && typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [seconds, setSeconds] = useState(() =>
+    hasRestorableBoard && typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState(() =>
+    hasRestorableBoard ? Boolean(initialSavedState?.isCompleted) : false
+  );
   const [timerActive, setTimerActive] = useState(true);
-  const [isPaused, setIsPaused] = useState(false);
+  const [localPaused, setLocalPaused] = useState(false);
+  const isPaused = externalPaused || localPaused;
   const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
@@ -83,6 +111,10 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
   };
 
   useEffect(() => {
+    if (skipInitialShuffleRef.current) {
+      skipInitialShuffleRef.current = false;
+      return;
+    }
     initBoard(gridSize);
   }, [gameData, gridSize]);
 
@@ -95,6 +127,29 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
     }
     return () => clearInterval(interval);
   }, [timerActive, isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || board.length === 0) return;
+    if (moves === 0 && seconds < 1 && !isCompleted) return;
+    let correctTiles = 0;
+    for (let i = 0; i < board.length; i++) {
+      if (board[i] === winningState[i]) correctTiles++;
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(95, Math.max(moves > 0 ? 5 : 2, Math.round((correctTiles / Math.max(1, board.length)) * 95)));
+    onSaveStateChange({
+      progressPercent,
+      selectedDifficulty: `${gridSize}x${gridSize}`,
+      gameState: {
+        gridSize,
+        board,
+        moves,
+        seconds,
+        isCompleted,
+      },
+    });
+  }, [board, moves, seconds, isCompleted, gridSize, onSaveStateChange]);
 
   const handleTileClick = (index: number) => {
     if (isCompleted || isPaused) return;
@@ -149,10 +204,10 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
-            onClick={() => setIsPaused(prev => !prev)}
+            onClick={() => setLocalPaused(prev => !prev)}
             className="flex items-center gap-2 text-xs sm:text-sm px-4 py-2 bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 rounded-xl transition-colors font-bold shadow-2xs cursor-pointer w-full sm:w-auto justify-center"
           >
-            {isPaused ? (
+            {localPaused ? (
               <>
                 <Play className="w-4 h-4 text-amber-500 fill-current" /> Reprendre
               </>
@@ -164,7 +219,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
           </button>
           <button
             onClick={() => {
-              setIsPaused(false);
+              setLocalPaused(false);
               initBoard();
             }}
             className="flex items-center gap-2 text-xs sm:text-sm px-4 py-2 bg-white hover:bg-sky-50 text-sky-900 border border-sky-200 rounded-xl transition-colors font-bold shadow-2xs cursor-pointer w-full sm:w-auto justify-center"
@@ -289,7 +344,7 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
 
           <div className="flex gap-3 pt-2">
             <button
-              onClick={initBoard}
+              onClick={() => initBoard()}
               className="flex-1 py-3 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold rounded-2xl text-sm transition-colors cursor-pointer shadow-2xs"
             >
               Rejouer

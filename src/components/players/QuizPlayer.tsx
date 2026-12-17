@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trophy, CheckCircle2, XCircle, ArrowRight, RotateCcw } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface Question {
   question: string;
@@ -14,6 +15,9 @@ interface QuizPlayerProps {
   title: string;
   description: string;
   isFullScreen?: boolean;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const QuizPlayer: React.FC<QuizPlayerProps> = ({
@@ -21,28 +25,84 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   onComplete,
   title,
   description,
-  isFullScreen = false
+  isFullScreen = false,
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const questions = gameData.questions || [];
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [isAnswered, setIsAnswered] = useState(false);
-  const [score, setScore] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
-  const [startTime] = useState(Date.now());
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number' &&
+    initialSavedState.currentIndex >= 0 &&
+    initialSavedState.currentIndex < Math.max(1, questions.length)
+      ? initialSavedState.currentIndex
+      : 0
+  );
+  const [selectedOption, setSelectedOption] = useState<number | null>(() =>
+    typeof initialSavedState?.selectedOption === 'number' ? initialSavedState.selectedOption : null
+  );
+  const [isAnswered, setIsAnswered] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isAnswered)
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [answersByIndex, setAnswersByIndex] = useState<Record<number, number>>(() =>
+    initialSavedState?.answersByIndex && typeof initialSavedState.answersByIndex === 'object'
+      ? initialSavedState.answersByIndex
+      : {}
+  );
+  const [isFinished, setIsFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFinished)
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+
+  useEffect(() => {
+    if (isFinished || isPaused || questions.length === 0) return;
+    const interval = setInterval(() => {
+      setSeconds(prev => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isFinished, isPaused, questions.length]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || questions.length === 0) return;
+    const answeredCount = Object.keys(answersByIndex).length;
+    if (answeredCount === 0 && currentIndex === 0 && seconds < 1 && !isFinished) return;
+    const progressPercent = isFinished
+      ? 100
+      : Math.min(95, Math.max(answeredCount > 0 ? 5 : 2, Math.round((answeredCount / Math.max(1, questions.length)) * 95)));
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: answersByIndex,
+      gameState: {
+        currentIndex,
+        selectedOption,
+        isAnswered,
+        score,
+        answersByIndex,
+        seconds,
+        isFinished,
+      },
+    });
+  }, [currentIndex, selectedOption, isAnswered, score, answersByIndex, seconds, isFinished, questions.length, onSaveStateChange]);
 
   if (questions.length === 0) {
     return <div className="text-center p-8 text-slate-500">Aucune question dans ce quiz.</div>;
   }
 
   const currentQ = questions[currentIndex];
+  const targetCorrectIndex = (currentQ as any)?.correctIndex ?? (currentQ as any)?.correctAnswerIndex ?? 0;
 
   const handleSelectOption = (idx: number) => {
     if (isAnswered || isFinished) return;
     setSelectedOption(idx);
     setIsAnswered(true);
+    setAnswersByIndex(prev => ({ ...prev, [currentIndex]: idx }));
 
-    const isCorrect = idx === currentQ.correctIndex;
+    const isCorrect = idx === targetCorrectIndex;
     if (isCorrect) {
       setScore(prev => prev + 1);
     }
@@ -55,8 +115,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
       setIsAnswered(false);
     } else {
       setIsFinished(true);
-      const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-      onComplete(score + (selectedOption === currentQ.correctIndex ? 1 : 0), questions.length, timeSpent);
+      onComplete(score, questions.length, seconds);
     }
   };
 
@@ -82,6 +141,8 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
             setScore(0);
             setSelectedOption(null);
             setIsAnswered(false);
+            setAnswersByIndex({});
+            setSeconds(0);
             setIsFinished(false);
           }}
           className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md transition-colors"
@@ -123,7 +184,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
           {currentQ.options.map((option, idx) => {
             let btnStyle = "bg-white text-slate-700 border-slate-200 hover:bg-slate-50";
             if (isAnswered) {
-              if (idx === currentQ.correctIndex) {
+              if (idx === targetCorrectIndex) {
                 btnStyle = "bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold";
               } else if (idx === selectedOption) {
                 btnStyle = "bg-rose-50 text-rose-800 border-rose-300 font-semibold";
@@ -140,10 +201,10 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
                 className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between ${btnStyle}`}
               >
                 <span>{option}</span>
-                {isAnswered && idx === currentQ.correctIndex && (
+                {isAnswered && idx === targetCorrectIndex && (
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 )}
-                {isAnswered && idx === selectedOption && idx !== currentQ.correctIndex && (
+                {isAnswered && idx === selectedOption && idx !== targetCorrectIndex && (
                   <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
                 )}
               </button>

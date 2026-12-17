@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RotateCcw, Lightbulb, CheckCircle2, Pause, Play, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RotateCcw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface SudokuPlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface SudokuPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number, extraStats?: { errors?: number }) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // Default 4x4 or 6x6 friendly Sudoku (perfect for kawaii gazette theme, customizable up to 9x9)
@@ -29,27 +32,89 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
-  const initialGrid: number[][] = gameData?.initialGrid || DEFAULT_4X4_INITIAL;
+  const initialGrid: number[][] = gameData?.initialGrid || gameData?.grid || DEFAULT_4X4_INITIAL;
   const solution: number[][] = gameData?.solution || DEFAULT_4X4_SOLUTION;
   const size = solution.length; // usually 4 or 9
   const boxSize = size === 4 ? 2 : 3;
 
-  const [grid, setGrid] = useState<number[][]>(() => 
-    initialGrid.map(row => [...row])
+  const [grid, setGrid] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.grid) &&
+      initialSavedState!.grid.length === size &&
+      initialSavedState!.grid.every((row: any) => Array.isArray(row) && row.length === size)
+    ) {
+      return initialSavedState!.grid.map((row: number[]) => [...row]);
+    }
+    return initialGrid.map(row => [...row]);
+  });
+  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(() =>
+    Array.isArray(initialSavedState?.selectedCell) && initialSavedState!.selectedCell.length === 2
+      ? [initialSavedState!.selectedCell[0], initialSavedState!.selectedCell[1]]
+      : null
   );
-  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(null);
-  const [errors, setErrors] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [errors, setErrors] = useState<number>(() =>
+    typeof initialSavedState?.errors === 'number' ? initialSavedState.errors : 0
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const interval = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(interval);
+    const interval = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(interval);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let editableCells = 0;
+    let filledEditable = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (initialGrid[r]?.[c] === 0) {
+          editableCells++;
+          if (grid[r]?.[c] !== 0) filledEditable++;
+        }
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : editableCells > 0
+        ? Math.min(99, Math.round((filledEditable / editableCells) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: grid,
+      usedHints,
+      gameState: {
+        grid,
+        selectedCell,
+        errors,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [grid, selectedCell, errors, seconds, isCompleted, usedHints, initialGrid, size, onSaveStateChange]);
 
   const handleSelect = (r: number, c: number) => {
     if (initialGrid[r][c] !== 0) return; // cannot edit fixed clues
@@ -57,7 +122,7 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
   };
 
   const handleInputNumber = (num: number) => {
-    if (!selectedCell || isCompleted) return;
+    if (!selectedCell || isCompleted || isPaused) return;
     const [r, c] = selectedCell;
     if (initialGrid[r][c] !== 0) return;
 
@@ -65,12 +130,12 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
     newGrid[r][c] = num;
     setGrid(newGrid);
 
-    // Check if wrong
+    let nextErrors = errors;
     if (num !== 0 && solution[r][c] !== num) {
-      setErrors(e => e + 1);
+      nextErrors = errors + 1;
+      setErrors(nextErrors);
     }
 
-    // Check if whole grid is filled and correct
     let isAllFilled = true;
     let isAllCorrect = true;
     for (let i = 0; i < size; i++) {
@@ -82,21 +147,23 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
 
     if (isAllFilled && isAllCorrect) {
       setIsCompleted(true);
-      onComplete(0, 0, seconds, { errors });
+      onComplete(0, 0, seconds, { errors: nextErrors });
     }
   };
 
   const handleHint = () => {
+    if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
     if (!selectedCell) {
       setHintMessage("Touche d’abord une case vide !");
-      setTimeout(() => setHintMessage(null), 2500);
+      hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 2500);
       return;
     }
     const [r, c] = selectedCell;
     if (initialGrid[r][c] !== 0) return;
+    setUsedHints(prev => prev + 1);
     handleInputNumber(solution[r][c]);
-    setHintMessage(`Indice : la case [${r+1}, ${c+1}] vaut ${solution[r][c]} !`);
-    setTimeout(() => setHintMessage(null), 3000);
+    setHintMessage(`Indice : la case [${r + 1}, ${c + 1}] vaut ${solution[r][c]} !`);
+    hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
   };
 
   const handleReset = () => {
@@ -104,6 +171,7 @@ export const SudokuPlayer: React.FC<SudokuPlayerProps> = ({
     setSelectedCell(null);
     setErrors(0);
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

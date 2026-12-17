@@ -104,6 +104,254 @@ export interface WheelSpinRecord {
   isAnonymous?: boolean;
 }
 
+export type GameVictoryAnimation =
+  | 'sparkles'
+  | 'confetti'
+  | 'stars'
+  | 'snow'
+  | 'fireflies'
+  | 'none';
+
+export interface GameVictoryConfig {
+  title?: string;
+  message?: string;
+  story?: string;
+  imageUrl?: string;
+  animation?: GameVictoryAnimation;
+  replayLabel?: string;
+  returnLabel?: string;
+  nextGameId?: string;
+  nextGameLabel?: string;
+  hideStats?: boolean;
+}
+
+export interface GameSequelConfig {
+  enabled: boolean;
+  nextGameId: string;
+  buttonLabel?: string;
+  transitionText?: string;
+  transitionImageUrl?: string;
+  unlockCondition?: 'after_success' | 'always';
+  availabilityMode?: 'immediate' | 'scheduled_date';
+  availableAt?: string; // ISO date or YYYY-MM-DDTHH:mm
+}
+
+export type GameVisibilityMode =
+  | 'individual'
+  | 'adventure_only'
+  | 'both'
+  | 'link_only';
+
+export type AdventureDifficulty = 'facile' | 'intermediaire' | 'difficile' | 'expert';
+
+export interface AdventureVirtualItem {
+  id: string;
+  name: string;
+  iconSvgId?: string;
+  imageUrl?: string;
+  description: string;
+  readableContent?: string;
+  secretValue?: string;
+}
+
+export type AdventureUnlockConditionType =
+  | 'free'
+  | 'previous_game_won'
+  | 'required_games_won'
+  | 'unlock_date'
+  | 'password'
+  | 'required_item'
+  | 'members_only'
+  | 'club_subscribers_only'
+  | 'club_formula';
+
+export interface AdventureUnlockCondition {
+  type: AdventureUnlockConditionType;
+  requiredGameIds?: string[];
+  unlockDate?: string; // ISO date/time string
+  password?: string;
+  passwordHint?: string;
+  requiredItemId?: string;
+  clubFormula?: string;
+  customLockedMessage?: string;
+}
+
+export interface AdventureBranchChoice {
+  id: string;
+  label: string;
+  description?: string;
+  targetStepId?: string;
+  targetEndingId?: string;
+  transitionText?: string;
+  transitionImageUrl?: string;
+}
+
+export interface AdventureStep {
+  id: string;
+  gameId: string;
+  titleOverride?: string;
+  introText?: string;
+  transitionText?: string;
+  transitionImageUrl?: string;
+  continueButtonLabel?: string;
+  unlockCondition?: AdventureUnlockCondition;
+  rewardItem?: AdventureVirtualItem;
+  nextStepId?: string; // Explicit next step (allows branch convergence or linear order)
+  branchPrompt?: string;
+  branches?: AdventureBranchChoice[];
+  endingId?: string; // If reaching/completing this step triggers a specific ending
+}
+
+export interface AdventureEnding {
+  id: string;
+  title: string;
+  epilogue: string;
+  imageUrl?: string;
+  rewardTitle?: string;
+  rewardDescription?: string;
+  rewardImageUrl?: string;
+  rewardCode?: string;
+}
+
+export interface AdventureItem {
+  id: string;
+  shortCode?: string;
+  title: string;
+  coverImageUrl?: string;
+  description: string;
+  prologue?: string;
+  estimatedDuration?: string;
+  difficulty?: AdventureDifficulty;
+  accessType?: 'public' | 'members' | 'subscribers';
+  clubFormula?: string;
+  isDraft?: boolean;
+  hideFutureStepTitles?: boolean;
+  startStepId?: string;
+  steps: AdventureStep[];
+  endings?: AdventureEnding[];
+  epilogue?: string;
+  endingImageUrl?: string;
+  virtualRewardTitle?: string;
+  virtualRewardDescription?: string;
+  virtualRewardImageUrl?: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface AdventureProgressEntry {
+  adventureId: string;
+  completedStepIds: string[];
+  completedGameIds: string[];
+  unlockedByPasswordStepIds: string[];
+  collectedItems: AdventureVirtualItem[];
+  currentStepId?: string;
+  chosenBranches: Record<string, string>; // stepId -> choiceId
+  reachedEndingId?: string;
+  effectivePlaySeconds?: number;
+  lastSavedAt?: number;
+  saveVersion?: number;
+  startedAt: number;
+  updatedAt: number;
+  completedAt?: number;
+}
+
+export interface UniversalGameSaveRecord {
+  saveVersion: number;
+  id: string; // canonical key: ownerKey::gameId[::adv::step]
+  saveDocId: string; // Firestore-safe doc id
+  ownerKey: string; // 'guest' or lowercased user email
+  gameId: string;
+  gameType: GameType;
+  gameTitle: string;
+  adventureId?: string;
+  stepId?: string;
+  stepTitle?: string;
+  selectedDifficulty?: string;
+  effectivePlaySeconds: number;
+  progressPercent: number; // 0..100
+  completed: boolean;
+  enteredResponses?: any;
+  discoveredHints?: string[];
+  usedHints?: number;
+  collectedItems?: string[];
+  narrativeChoices?: Record<string, string>;
+  gameState: Record<string, any>;
+  schemaFingerprint: string;
+  createdAt: number;
+  savedAt: number;
+  dirtySync?: boolean;
+}
+
+export interface SaveStorageStatus {
+  localError: string | null;
+  cloudError: string | null;
+  lastSavedAt: number | null;
+  lastCloudSyncAt: number | null;
+  pendingSyncCount: number;
+}
+
+export interface GuestMergeCandidateSummary {
+  guestSaves: UniversalGameSaveRecord[];
+  guestAdventures: AdventureProgressEntry[];
+  cloudSavesCount: number;
+  cloudAheadCount: number; // cases where cloud is already more advanced than guest
+  localAheadCount: number; // cases where guest is more advanced or new
+  equalCount: number;
+}
+
+export interface PlayerSaveSnapshot {
+  progressPercent: number;
+  selectedDifficulty?: string;
+  enteredResponses?: any;
+  discoveredHints?: string[];
+  usedHints?: number;
+  collectedItems?: string[];
+  gameState: Record<string, any>;
+}
+
+export interface UniversalPlayerSaveProps {
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
+  userScope?: string;
+}
+
+export interface AdventureImportPayload {
+  schemaVersion?: number;
+  adventure: Partial<AdventureItem>;
+  games: Partial<GameItem>[];
+}
+
+export interface AdventureValidationIssue {
+  level: 'error' | 'warning';
+  code: string;
+  message: string;
+  target?: string;
+}
+
+export interface AdventureValidationReport {
+  valid: boolean;
+  errors: AdventureValidationIssue[];
+  warnings: AdventureValidationIssue[];
+  conflicts: Array<{
+    incomingId: string;
+    incomingTitle: string;
+    existingId: string;
+    existingTitle: string;
+    remappedId: string;
+  }>;
+  summary: {
+    adventureTitle: string;
+    stepsCount: number;
+    embeddedGamesCount: number;
+    branchesCount: number;
+    endingsCount: number;
+    virtualItemsCount: number;
+    reachableEndingsCount: number;
+  };
+  preparedAdventure?: AdventureItem;
+  preparedGames?: GameItem[];
+}
+
 export interface GameItem {
   id: string;
   title: string;
@@ -120,6 +368,9 @@ export interface GameItem {
   releaseDate?: string; // Date de publication planifiée (ex: '2026-09-20' ou format ISO)
   isDraft?: boolean; // Si vrai, le jeu est en mode brouillon
   featuredInHome?: boolean; // Mise en avant à la une sur l'accueil
+  visibility?: GameVisibilityMode; // 'individual' (défaut), 'adventure_only', 'both', 'link_only'
+  victory?: GameVictoryConfig; // Écran de victoire entièrement personnalisable
+  sequel?: GameSequelConfig; // Liaison vers la suite de l'aventure / un autre jeu
   data: any; // specific content depending on gameType
   settings?: {
     timeLimit?: number; // seconds

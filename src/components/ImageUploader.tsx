@@ -16,11 +16,11 @@ export const ImageUploader: React.FC = () => {
       {
         id: 'img-sample-1',
         shortId: 'sn101',
-        name: 'Bannière Kawaii Escargot.png',
+        name: 'Bannière Kawaii Noël.png',
         url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=80',
         sizeFormatted: '1.2 MB',
         createdAt: Date.now() - 3600000,
-        description: 'Illustration officielle pour la gazette The Snail\'s Gazette'
+        description: 'Illustration officielle pour le Club Sticky'
       }
     ];
   });

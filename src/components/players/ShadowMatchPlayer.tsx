@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface ShadowRound {
   id: string;
@@ -19,13 +20,15 @@ interface ShadowMatchPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_SHADOW_ROUNDS: ShadowRound[] = [
   {
     id: 'round1',
-    name: "L'Escargot Kawaii",
-    originalEmoji: "🐌",
+    name: "Le Sapin de Noël",
+    originalEmoji: "🎄",
     silhouetteOptions: [
       { id: 's1', label: "A", variant: 'wrong1' },
       { id: 's2', label: "B", variant: 'exact' },
@@ -65,25 +68,58 @@ export const ShadowMatchPlayer: React.FC<ShadowMatchPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const rounds: ShadowRound[] = gameData?.rounds || DEFAULT_SHADOW_ROUNDS;
-  const [currentRoundIdx, setCurrentRoundIdx] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [score, setScore] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [currentRoundIdx, setCurrentRoundIdx] = useState<number>(() =>
+    typeof initialSavedState?.currentRoundIdx === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentRoundIdx), Math.max(0, rounds.length - 1))
+      : 0
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof initialSavedState?.selectedId === 'string' ? initialSavedState.selectedId : null
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
 
   const currentRound = rounds[currentRoundIdx];
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
+  useEffect(() => {
+    if (!onSaveStateChange || rounds.length === 0) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(99, Math.round(((currentRoundIdx + (selectedId !== null ? 1 : 0)) / rounds.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentRoundIdx, selectedId },
+      gameState: {
+        currentRoundIdx,
+        selectedId,
+        score,
+        seconds,
+        isCompleted,
+      },
+    });
+  }, [currentRoundIdx, selectedId, score, seconds, isCompleted, rounds.length, onSaveStateChange]);
+
   const handleSelect = (id: string) => {
-    if (selectedId !== null || isCompleted) return;
+    if (selectedId !== null || isCompleted || isPaused) return;
     setSelectedId(id);
 
     const isCorrect = id === currentRound.correctId;
@@ -98,8 +134,7 @@ export const ShadowMatchPlayer: React.FC<ShadowMatchPlayerProps> = ({
       setSelectedId(null);
     } else {
       setIsCompleted(true);
-      const finalScore = score + (selectedId === currentRound.correctId ? 35 : 0);
-      onComplete(finalScore, rounds.length * 35, seconds);
+      onComplete(score, rounds.length * 35, seconds);
     }
   };
 

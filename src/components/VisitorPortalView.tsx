@@ -15,7 +15,10 @@ import {
   Gamepad2,
   ShieldCheck,
 } from 'lucide-react';
-import { GameItem, PlayerScore } from '../types';
+import { AdventureItem, AdventureProgressEntry, GameItem, PlayerScore } from '../types';
+import { isGameVisibleInCatalog } from '../utils/adventureEngine';
+import { AdventuresShowcaseSection } from './common/AdventuresShowcaseSection';
+import { InProgressAdventuresSection } from './SaveStatusAndResumeModals';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -32,13 +35,17 @@ import { getGameCategory } from '../utils/categoriesAndUrls';
 
 interface VisitorPortalViewProps {
   games?: GameItem[];
+  adventures?: AdventureItem[];
+  adventureProgressMap?: Record<string, AdventureProgressEntry>;
   onLogin: (email: string, isNewAccount?: boolean, firstName?: string) => void;
   onPlayGame?: (game: GameItem) => void;
+  onOpenAdventure?: (adventure: AdventureItem) => void;
   onPlayCode?: (code: string) => Promise<{ success: boolean; error?: string }> | void;
   onOpenHome?: () => void;
   onOpenMailClub?: () => void;
   onOpenPostOffice?: () => void;
   onOpenAdvent?: () => void;
+  onOpenAccount?: () => void;
   onManualCloudSync?: () => Promise<void>;
   onManualCloudRestore?: () => Promise<void>;
   isSyncingCloud?: boolean;
@@ -50,13 +57,17 @@ interface VisitorPortalViewProps {
 
 export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   games = [],
+  adventures = [],
+  adventureProgressMap = {},
   onLogin,
   onPlayGame,
+  onOpenAdventure,
   onPlayCode,
   onOpenHome,
   onOpenMailClub,
   onOpenPostOffice,
   onOpenAdvent,
+  onOpenAccount,
   scores = [],
 }) => {
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -81,10 +92,10 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const isFeaturedGame = (g: GameItem) =>
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
-  // Published games sorted newest first
+  // Published games visible in main catalog (respecting visibility mode), sorted newest first
   const publishedGames = useMemo(() => {
     return (games || [])
-      .filter((g) => g && !g.isDraft)
+      .filter((g) => g && !g.isDraft && isGameVisibleInCatalog(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [games]);
 
@@ -181,6 +192,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
         onOpenMailClub={onOpenMailClub}
         onOpenPostOffice={onOpenPostOffice}
         onOpenAdvent={onOpenAdvent}
+        onOpenAccount={onOpenAccount}
       />
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (SALON DES JEUX / BUREAU DE POSTE / MON COMPTE) */}
@@ -193,7 +205,15 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleOpenAuth('login')}
+              onClick={() => {
+                if (onOpenAccount) {
+                  onOpenAccount();
+                } else if (typeof (window as any).__onOpenAccount === 'function') {
+                  (window as any).__onOpenAccount();
+                } else {
+                  handleOpenAuth('login');
+                }
+              }}
               className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Mon Compte
@@ -208,6 +228,18 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             >
               Catalogue &amp; Jeux
             </button>
+
+            {adventures.some((a) => !a.isDraft) && (
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById('catalogue-aventures')?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#21463A] font-semibold transition-colors"
+              >
+                Aventures
+              </button>
+            )}
 
             {onOpenPostOffice && (
               <button
@@ -441,6 +473,25 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
         </section>
 
+        {/* SECTION AVENTURES EN COURS & AVENTURES INTERACTIVES */}
+        {onOpenAdventure && (
+          <>
+            <InProgressAdventuresSection
+              adventures={adventures}
+              progressMap={adventureProgressMap}
+              ownerKey="guest"
+              onOpenAdventure={onOpenAdventure}
+            />
+            <AdventuresShowcaseSection
+              adventures={adventures}
+              progressMap={adventureProgressMap}
+              isSubscriber={false}
+              isLoggedIn={false}
+              onOpenAdventure={onOpenAdventure}
+            />
+          </>
+        )}
+
         {/* SECTION CATALOGUE AVEC RECHERCHE ET FILTRES FONCTIONNELS */}
         <section id="catalogue-jeux" className="space-y-5">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
@@ -460,24 +511,31 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           {/* BARRE DE FILTRES ÉDITORIALE */}
           <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 space-y-3 shadow-2xs">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* Filtres d'accès */}
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Filtres d'accès — sur une seule ligne */}
+              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 {[
                   { id: 'all', label: `Tous (${publishedGames.length})` },
                   { id: 'free', label: `Gratuits (${publicGames.length})` },
-                  { id: 'club', label: `Mail Club Sticky (${clubGamesCount})` },
+                  { id: 'club', label: `Club (${clubGamesCount})`, desktopLabel: `Mail Club Sticky (${clubGamesCount})` },
                 ].map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setAccessFilter(tab.id as any)}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                    className={`justify-center px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer tabular-nums whitespace-nowrap min-w-0 truncate ${
                       accessFilter === tab.id
                         ? 'bg-[#1E1B18] text-white'
                         : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#5C534A] border border-[#E5DDD0]'
                     }`}
                   >
-                    {tab.label}
+                    {'desktopLabel' in tab ? (
+                      <>
+                        <span className="sm:hidden">{tab.label}</span>
+                        <span className="hidden sm:inline">{tab.desktopLabel}</span>
+                      </>
+                    ) : (
+                      tab.label
+                    )}
                   </button>
                 ))}
               </div>

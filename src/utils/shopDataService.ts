@@ -25,6 +25,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   where,
@@ -443,12 +444,100 @@ export function parseFormulaPriceCents(formula: Pick<MailClubFormula, 'priceCent
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 900;
 }
 
-export const loadShopSubscriptions = () =>
-  fetchCloudCollection<ShopSubscription>(
+export async function loadShopOrdersForUser(email?: string | null): Promise<ShopOrder[]> {
+  const rawEmail = (email || '').trim();
+  const cleanEmail = rawEmail.toLowerCase();
+  if (!cleanEmail) return [];
+
+  const byId = new Map<string, ShopOrder>();
+  const emailVariants = Array.from(new Set([cleanEmail, rawEmail].filter(Boolean)));
+
+  await Promise.all(
+    emailVariants.map(async (targetEmail) => {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, 'shop_orders'),
+            where('customer.email', '==', targetEmail),
+            limit(50)
+          )
+        );
+        snap.forEach((d) => {
+          const val = deserializeFromFirestore(d.data()) as ShopOrder;
+          if (val && (val.id || d.id)) {
+            const id = val.id || d.id;
+            const existing = byId.get(id);
+            if (!existing || (val.updatedAt || val.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+              byId.set(id, { ...val, id });
+            }
+          }
+        });
+      } catch {
+        // Ignore if not permitted or offline
+      }
+    })
+  );
+
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+export const loadShopSubscriptions = async (): Promise<ShopSubscription[]> => {
+  const byId = new Map<string, ShopSubscription>();
+  const baseList = await fetchCloudCollection<ShopSubscription>(
     'shop_subscriptions',
     '/api/shop/subscriptions',
     'subscriptions'
   );
+  baseList.forEach((sub) => {
+    if (sub?.id) byId.set(sub.id, sub);
+  });
+
+  const currentUser = auth.currentUser;
+  const cleanEmail = (currentUser?.email || '').trim().toLowerCase();
+  const cleanUid = (currentUser?.uid || '').trim();
+
+  if (cleanEmail) {
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'shop_subscriptions'), where('customerEmail', '==', cleanEmail), limit(25))
+      );
+      snap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as ShopSubscription;
+        if (val && (val.id || d.id)) {
+          const id = val.id || d.id;
+          const existing = byId.get(id);
+          if (!existing || Number(val.updatedAt || 0) >= Number(existing.updatedAt || 0)) {
+            byId.set(id, { ...val, id });
+          }
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  if (cleanUid) {
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'shop_subscriptions'), where('customerUid', '==', cleanUid), limit(25))
+      );
+      snap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as ShopSubscription;
+        if (val && (val.id || d.id)) {
+          const id = val.id || d.id;
+          const existing = byId.get(id);
+          if (!existing || Number(val.updatedAt || 0) >= Number(existing.updatedAt || 0)) {
+            byId.set(id, { ...val, id });
+          }
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+};
 
 export const saveShopSubscription = (subscription: ShopSubscription) =>
   upsertCloudRecord(

@@ -1,5 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { GameItem, PlayerScore } from '../types';
+import { AdventureItem, AdventureProgressEntry, GameItem, PlayerScore } from '../types';
+import { isGameVisibleInCatalog } from '../utils/adventureEngine';
+import { AdventuresShowcaseSection } from './common/AdventuresShowcaseSection';
+import { InProgressAdventuresSection } from './SaveStatusAndResumeModals';
 import {
   Play,
   Trophy,
@@ -7,7 +10,6 @@ import {
   Gamepad2,
   History,
   User,
-  AlertTriangle,
   CheckCircle2,
   ShieldAlert,
   Heart,
@@ -36,15 +38,19 @@ interface MemberDashboardViewProps {
   currentUserEmail: string;
   subscriber?: { email: string; firstName?: string; deleteRequested?: boolean; role?: string };
   allGames?: GameItem[];
+  adventures?: AdventureItem[];
+  adventureProgressMap?: Record<string, AdventureProgressEntry>;
   unlockedGames: GameItem[];
   scores: PlayerScore[];
   favorites?: string[];
   onToggleFavorite?: (gameId: string) => void;
   onPlayGame: (game: GameItem) => void;
+  onOpenAdventure?: (adventure: AdventureItem) => void;
   onUnlockGameWithCode?: (code: string) => Promise<{ success: boolean; game?: GameItem; error?: string }>;
   onLogout: () => void;
-  onUpdateAccount: (newFirstName: string, newEmail: string) => Promise<{ success: boolean; error?: string }>;
-  onRequestDeletion: () => Promise<{ success: boolean; error?: string }>;
+  onUpdateAccount?: (newFirstName: string, newEmail: string) => Promise<{ success: boolean; error?: string }>;
+  onRequestDeletion?: () => Promise<{ success: boolean; error?: string }>;
+  onOpenAccount?: () => void;
   onOpenHome?: () => void;
   onOpenMailClub?: () => void;
   onOpenPostOffice?: () => void;
@@ -56,15 +62,17 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   currentUserEmail,
   subscriber,
   allGames = [],
+  adventures = [],
+  adventureProgressMap = {},
   unlockedGames,
   scores,
   favorites = [],
   onToggleFavorite,
   onPlayGame,
+  onOpenAdventure,
   onUnlockGameWithCode,
   onLogout,
-  onUpdateAccount,
-  onRequestDeletion,
+  onOpenAccount,
   onOpenHome,
   onOpenMailClub,
   onOpenPostOffice,
@@ -107,66 +115,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     });
     return map;
   }, [memberScores]);
-
-  // Account Modal state
-  const [showAccountModal, setShowAccountModal] = useState(false);
-  const [editFirstName, setEditFirstName] = useState(subscriber?.firstName || '');
-  const [editEmail, setEditEmail] = useState(currentUserEmail);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [updateError, setUpdateError] = useState('');
-  const [updateSuccess, setUpdateSuccess] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteSuccess, setDeleteSuccess] = useState(subscriber?.deleteRequested || false);
-
-  React.useEffect(() => {
-    if (subscriber) {
-      setEditFirstName(subscriber.firstName || '');
-      setEditEmail(subscriber.email || currentUserEmail);
-      setDeleteSuccess(!!subscriber.deleteRequested);
-    }
-  }, [subscriber, currentUserEmail]);
-
-  const handleSaveAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsUpdating(true);
-    setUpdateError('');
-    setUpdateSuccess(false);
-
-    try {
-      const res = await onUpdateAccount(editFirstName.trim(), editEmail.trim().toLowerCase());
-      if (res.success) {
-        setUpdateSuccess(true);
-        setTimeout(() => setUpdateSuccess(false), 4000);
-      } else {
-        setUpdateError(res.error || 'Une erreur est survenue lors de la mise à jour.');
-      }
-    } catch (err: any) {
-      setUpdateError(err.message || 'Erreur de connexion.');
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleConfirmDeleteRequest = async () => {
-    setIsUpdating(true);
-    setUpdateError('');
-
-    try {
-      const res = await onRequestDeletion();
-      if (res.success) {
-        setDeleteSuccess(true);
-        setShowDeleteConfirm(false);
-        setUpdateSuccess(true);
-        setTimeout(() => setUpdateSuccess(false), 4000);
-      } else {
-        setUpdateError(res.error || "Impossible d'envoyer la demande de suppression.");
-      }
-    } catch (err: any) {
-      setUpdateError(err.message || 'Erreur de connexion.');
-    } finally {
-      setIsUpdating(false);
-    }
-  };
 
   const isPublicGame = (g: GameItem) =>
     g.accessType === 'public' ||
@@ -225,7 +173,10 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   };
 
   const catalogBase = useMemo(
-    () => (allGames.length > 0 ? allGames : unlockedGames).filter((g) => g && !g.isDraft),
+    () =>
+      (allGames.length > 0 ? allGames : unlockedGames).filter(
+        (g) => g && !g.isDraft && isGameVisibleInCatalog(g)
+      ),
     [allGames, unlockedGames]
   );
 
@@ -285,6 +236,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
         onOpenMailClub={onOpenMailClub}
         onOpenPostOffice={onOpenPostOffice}
         onOpenAdvent={onOpenAdvent}
+        onOpenAccount={onOpenAccount}
       />
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ */}
@@ -328,7 +280,16 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setShowAccountModal(true)}
+              onClick={() => {
+                if (onOpenAccount) {
+                  onOpenAccount();
+                } else if (typeof (window as any).__onOpenAccount === 'function') {
+                  (window as any).__onOpenAccount();
+                } else {
+                  navigateToPath('/mon-compte');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
               className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               title="Mon Compte"
             >
@@ -377,18 +338,18 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
         <section className="relative bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
           <ChaletAwningStrip />
           <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-85" />
-          <div className="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 flex-1 min-w-0 pr-12">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
-                <span>🎄</span>
-                <span>
+          <div className="p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2 flex-1 min-w-0 pr-8 sm:pr-12">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-[11px] sm:text-xs font-bold shadow-2xs max-w-full">
+                <span className="shrink-0">🎄</span>
+                <span className="truncate">
                   {isSubscriber
                     ? 'Membre Mail Club Sticky · Accès intégral actif'
                     : 'Chalet de Noël · Jeux publics & codes courrier'}
                 </span>
               </span>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D3B31]">
-                Bonjour{subscriber?.firstName ? `, ${subscriber.firstName}` : ''} !
+              <h1 className="font-editorial text-[clamp(1.2rem,5.2vw,1.875rem)] font-semibold text-[#1D3B31] whitespace-nowrap truncate">
+                Bonjour{subscriber?.firstName ? `, ${subscriber.firstName}` : ''}{'\u00A0'}!
               </h1>
               <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
                 {isSubscriber
@@ -444,212 +405,152 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
         </section>
 
-        {/* SECTION JOURNAL DES SCORES & DÉBLOCAGE PAR CODE */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* DERNIÈRES PARTIES */}
-          {memberScores.length > 0 && (
-            <div className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs flex flex-col">
-              <div className="bg-[#FAF7F2] px-5 py-3.5 border-b border-[#E5DDD0] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-[#C83E4D]" />
-                  <h2 className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
-                    Dernières parties
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowHistoryModal(true)}
-                  className="text-xs font-semibold text-[#1E1B18] bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <History className="w-3.5 h-3.5 text-[#21463A]" />
-                  <span>Tout l’historique</span>
-                </button>
+        {/* SECTION AVENTURES EN COURS & AVENTURES INTERACTIVES */}
+        {onOpenAdventure && (
+          <>
+            <InProgressAdventuresSection
+              adventures={adventures}
+              progressMap={adventureProgressMap}
+              ownerKey={currentUserEmail}
+              onOpenAdventure={onOpenAdventure}
+            />
+            <AdventuresShowcaseSection
+              adventures={adventures}
+              progressMap={adventureProgressMap}
+              isSubscriber={isSubscriber}
+              isLoggedIn={Boolean(currentUserEmail)}
+              onOpenAdventure={onOpenAdventure}
+            />
+          </>
+        )}
+
+        {/* SECTION JOURNAL DES SCORES */}
+        {memberScores.length > 0 && (
+          <section className="bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs flex flex-col">
+            <div className="bg-[#FAF7F2] px-5 py-3.5 border-b border-[#E5DDD0] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-[#C83E4D]" />
+                <h2 className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
+                  Dernières parties
+                </h2>
               </div>
-
-              <div className="divide-y divide-[#E5DDD0]/60 flex-1">
-                {[...memberScores]
-                  .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
-                  .slice(0, 3)
-                  .map((score, idx) => {
-                    const game = catalogBase.find((g) => g.id === score.gameId);
-                    const date = new Date(score.completedAt).toLocaleDateString('fr-FR', {
-                      day: 'numeric',
-                      month: 'short',
-                    });
-
-                    const isTimeBased =
-                      game?.gameType === 'wordsearch' ||
-                      game?.gameType === 'coded_phrase' ||
-                      game?.gameType === 'phrase';
-                    const isMoveBased =
-                      game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
-                    const seconds = score.timeSpentSeconds ?? (score as any).timeSpent ?? 0;
-
-                    const scoreValue = isTimeBased
-                      ? seconds > 0
-                        ? formatDuration(seconds)
-                        : 'Terminé'
-                      : isMoveBased
-                      ? `${score.moves || score.score} ${game?.gameType === 'secret_code' ? 'essais' : 'coups'}`
-                      : `${score.score}/${score.maxScore}`;
-
-                    return (
-                      <div
-                        key={score.id || idx}
-                        className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#FAF7F2]/70 transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => game && onPlayGame(game)}
-                            className="text-sm font-semibold text-[#1E1B18] hover:text-[#C83E4D] truncate block max-w-full text-left cursor-pointer"
-                          >
-                            {game?.title || 'Jeu archivé'}
-                          </button>
-                          <div className="text-[11px] text-[#5C534A] mt-0.5">{date}</div>
-                        </div>
-
-                        <div className="text-xs font-semibold text-[#21463A] tabular-nums shrink-0 bg-[#EEF6F3] border border-[#CBE0D8] px-2.5 py-1 rounded-lg">
-                          {scoreValue}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistoryModal(true)}
+                className="text-xs font-semibold text-[#1E1B18] bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <History className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Tout l’historique</span>
+              </button>
             </div>
-          )}
 
-          {/* DÉBLOCAGE PAR CODE COURRIER */}
-          <div
-            className={`${
-              memberScores.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'
-            } bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4`}
-          >
-            <form
-              onSubmit={handleUnlockSubmit}
-              className={
-                memberScores.length > 0
-                  ? 'space-y-3'
-                  : 'flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5'
-              }
-            >
-              <div className="space-y-1.5 flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#21463A]" />
-                  <h2 className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
-                    Débloquer un jeu par code courrier
-                  </h2>
-                </div>
-                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                  Saisis le code inscrit sur ton courrier Mail Club Sticky pour ouvrir le jeu associé sur ton compte.
-                </p>
-              </div>
+            <div className="divide-y divide-[#E5DDD0]/60 flex-1">
+              {[...memberScores]
+                .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+                .slice(0, 3)
+                .map((score, idx) => {
+                  const game = catalogBase.find((g) => g.id === score.gameId);
+                  const date = new Date(score.completedAt).toLocaleDateString('fr-FR', {
+                    day: 'numeric',
+                    month: 'short',
+                  });
 
-              <div
-                className={`flex flex-col sm:flex-row gap-2.5 ${
-                  memberScores.length > 0 ? '' : 'w-full lg:w-[440px] shrink-0'
-                }`}
-              >
-                <input
-                  id="member-code-input"
-                  type="text"
-                  value={codeInputValue}
-                  onChange={(e) => setCodeInputValue(e.target.value)}
-                  placeholder="Ex: 178868"
-                  className="flex-1 px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
-                />
-                <button
-                  type="submit"
-                  disabled={isUnlocking || !codeInputValue.trim()}
-                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
-                >
-                  {isUnlocking ? 'Vérification...' : 'Débloquer'}
-                </button>
-              </div>
-            </form>
+                  const isTimeBased =
+                    game?.gameType === 'wordsearch' ||
+                    game?.gameType === 'coded_phrase' ||
+                    game?.gameType === 'phrase';
+                  const isMoveBased =
+                    game?.gameType === 'slidingpuzzle' || game?.gameType === 'secret_code';
+                  const seconds = score.timeSpentSeconds ?? (score as any).timeSpent ?? 0;
 
-            {unlockStatus && (
-              <div
-                className={`p-3 rounded-xl text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 border ${
-                  unlockStatus.type === 'success'
-                    ? 'bg-[#F2F7F4] border-[#B6D0C0] text-[#1B4332]'
-                    : 'bg-[#FFF5F5] border-[#F5C2C7] text-[#991B1B]'
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  {unlockStatus.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                  )}
-                  <span>{unlockStatus.message}</span>
-                </div>
-                {unlockStatus.type === 'success' && unlockStatus.game && (
-                  <button
-                    type="button"
-                    onClick={() => onPlayGame(unlockStatus.game!)}
-                    className="px-3 py-1.5 bg-[#1B4332] text-white rounded-lg text-xs font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
-                  >
-                    Jouer
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
+                  const scoreValue = isTimeBased
+                    ? seconds > 0
+                      ? formatDuration(seconds)
+                      : 'Terminé'
+                    : isMoveBased
+                    ? `${score.moves || score.score} ${game?.gameType === 'secret_code' ? 'essais' : 'coups'}`
+                    : `${score.score}/${score.maxScore}`;
+
+                  return (
+                    <div
+                      key={score.id || idx}
+                      className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#FAF7F2]/70 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => game && onPlayGame(game)}
+                          className="text-sm font-semibold text-[#1E1B18] hover:text-[#C83E4D] truncate block max-w-full text-left cursor-pointer"
+                        >
+                          {game?.title || 'Jeu archivé'}
+                        </button>
+                        <div className="text-[11px] text-[#5C534A] mt-0.5">{date}</div>
+                      </div>
+
+                      <div className="text-xs font-semibold text-[#21463A] tabular-nums shrink-0 bg-[#EEF6F3] border border-[#CBE0D8] px-2.5 py-1 rounded-lg">
+                        {scoreValue}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </section>
+        )}
 
         {/* GALERIE UNIFIÉE AVEC ONGLETS, RECHERCHE ET FILTRES */}
         <section className="bg-white border border-[#E5DDD0] rounded-2xl shadow-2xs overflow-hidden flex flex-col">
           {/* TOOLBAR */}
-          <div className="bg-[#FAF7F2] border-b border-[#E5DDD0] p-4 sm:p-5 space-y-3">
+          <div className="bg-[#FAF7F2] border-b border-[#E5DDD0] p-3.5 sm:p-5 space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* Onglets principaux */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('all')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                    activeTab === 'all'
-                      ? 'bg-[#1E1B18] text-white'
-                      : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Tous ({catalogBase.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('favorites')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                    activeTab === 'favorites'
-                      ? 'bg-[#1E1B18] text-white'
-                      : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${
-                      activeTab === 'favorites' ? 'fill-current' : 'text-[#C83E4D] fill-[#C83E4D]'
+              {/* Onglets principaux — toujours sur une seule ligne */}
+              <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 min-w-0">
+                <div className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('all')}
+                    className={`justify-center px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap min-w-0 ${
+                      activeTab === 'all'
+                        ? 'bg-[#1E1B18] text-white'
+                        : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
                     }`}
-                  />
-                  <span>Favoris ({favorites.length})</span>
-                </button>
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Tous ({catalogBase.length})</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('history')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                    activeTab === 'history'
-                      ? 'bg-[#1E1B18] text-white'
-                      : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
-                  }`}
-                >
-                  <History className="w-3.5 h-3.5" />
-                  <span>Joués ({bestScoresMap.size})</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('favorites')}
+                    className={`justify-center px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap min-w-0 ${
+                      activeTab === 'favorites'
+                        ? 'bg-[#1E1B18] text-white'
+                        : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
+                    }`}
+                  >
+                    <Heart
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        activeTab === 'favorites' ? 'fill-current' : 'text-[#C83E4D] fill-[#C83E4D]'
+                      }`}
+                    />
+                    <span className="truncate">Favoris ({favorites.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('history')}
+                    className={`justify-center px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap min-w-0 ${
+                      activeTab === 'history'
+                        ? 'bg-[#1E1B18] text-white'
+                        : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Joués ({bestScoresMap.size})</span>
+                  </button>
+                </div>
 
                 {!isSubscriber && (
-                  <div className="flex flex-wrap items-center gap-1.5 lg:border-l lg:border-[#E5DDD0] lg:pl-3">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar lg:border-l lg:border-[#E5DDD0] lg:pl-3">
                     {[
                       { id: 'all', label: 'Tous accès' },
                       { id: 'free', label: 'Accessibles' },
@@ -659,7 +560,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                         key={f.id}
                         type="button"
                         onClick={() => setAccessFilter(f.id as any)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           accessFilter === f.id
                             ? 'bg-[#C83E4D] text-white'
                             : 'bg-white text-[#5C534A] hover:text-[#1E1B18] border border-[#E5DDD0]'
@@ -814,6 +715,72 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             )}
           </div>
         </section>
+
+        {/* DÉBLOCAGE PAR CODE COURRIER — EN BAS DE PAGE */}
+        <section className="bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4">
+          <form
+            onSubmit={handleUnlockSubmit}
+            className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-5"
+          >
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#21463A] shrink-0" />
+                <h2 className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
+                  Débloquer un jeu par code courrier
+                </h2>
+              </div>
+              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                Saisis le code inscrit sur ton courrier Mail Club Sticky pour ouvrir le jeu associé sur ton compte.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 w-full lg:w-[440px] shrink-0">
+              <input
+                id="member-code-input"
+                type="text"
+                value={codeInputValue}
+                onChange={(e) => setCodeInputValue(e.target.value)}
+                placeholder="Ex: 178868"
+                className="flex-1 px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A] font-postal-mono uppercase"
+              />
+              <button
+                type="submit"
+                disabled={isUnlocking || !codeInputValue.trim()}
+                className="px-4 py-2.5 bg-[#21463A] hover:bg-[#B82E3D] disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
+              >
+                {isUnlocking ? 'Vérification...' : 'Débloquer'}
+              </button>
+            </div>
+          </form>
+
+          {unlockStatus && (
+            <div
+              className={`p-3 rounded-xl text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 border ${
+                unlockStatus.type === 'success'
+                  ? 'bg-[#F2F7F4] border-[#B6D0C0] text-[#1B4332]'
+                  : 'bg-[#FFF5F5] border-[#F5C2C7] text-[#991B1B]'
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {unlockStatus.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <span>{unlockStatus.message}</span>
+              </div>
+              {unlockStatus.type === 'success' && unlockStatus.game && (
+                <button
+                  type="button"
+                  onClick={() => onPlayGame(unlockStatus.game!)}
+                  className="px-3 py-1.5 bg-[#1B4332] text-white rounded-lg text-xs font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
+                >
+                  Jouer
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       </main>
 
       <Footer />
@@ -913,164 +880,6 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   <span>Rejoindre le Mail Club Sticky</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ACCOUNT MODAL */}
-      {showAccountModal && (
-        <div
-          className="fixed inset-0 bg-[#1E1B18]/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in cursor-pointer"
-          onClick={() => {
-            setShowAccountModal(false);
-            setShowDeleteConfirm(false);
-            setUpdateError('');
-            setUpdateSuccess(false);
-          }}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-md w-full border border-[#E5DDD0] shadow-xl overflow-hidden cursor-default"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-[#FAF7F2] px-6 py-4 border-b border-[#E5DDD0] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[#C83E4D]" />
-                <h3 className="font-editorial font-semibold text-base text-[#1E1B18]">Mon Compte</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAccountModal(false);
-                  setShowDeleteConfirm(false);
-                  setUpdateError('');
-                  setUpdateSuccess(false);
-                }}
-                className="text-[#5C534A] hover:text-[#1E1B18] bg-white border border-[#E5DDD0] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fermer
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              {updateSuccess && (
-                <div className="p-3 bg-[#F2F7F4] border border-[#B6D0C0] text-[#1B4332] text-xs font-medium rounded-xl flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Tes informations ont été enregistrées.</span>
-                </div>
-              )}
-
-              {updateError && (
-                <div className="p-3 bg-[#FFF5F5] border border-[#F5C2C7] text-[#991B1B] text-xs font-medium rounded-xl flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>{updateError}</span>
-                </div>
-              )}
-
-              {!showDeleteConfirm ? (
-                <form onSubmit={handleSaveAccount} className="space-y-4">
-                  <div className="p-3 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl flex items-center justify-between text-xs">
-                    <span className="text-[#5C534A]">Statut</span>
-                    <span className="font-semibold text-[#1E1B18]">
-                      {isSubscriber ? 'Membre Mail Club Sticky' : 'Compte joueur gratuit'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
-                      Prénom
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Entre ton prénom"
-                      value={editFirstName}
-                      onChange={(e) => setEditFirstName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#21463A]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#1E1B18] mb-1">
-                      Adresse e-mail
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="Entre ton adresse e-mail"
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-medium text-[#1E1B18] focus:outline-none focus:border-[#21463A]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isUpdating}
-                    className="w-full py-2.5 bg-[#1E1B18] hover:bg-[#37322D] disabled:opacity-50 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
-                  >
-                    {isUpdating ? 'Enregistrement...' : 'Sauvegarder'}
-                  </button>
-
-                  <hr className="border-[#E5DDD0]" />
-
-                  <div className="bg-[#FFF5F5] border border-[#F5C2C7] rounded-xl p-4 space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#991B1B]">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>Suppression de compte</span>
-                    </div>
-                    <p className="text-[11px] text-[#5C534A] leading-relaxed">
-                      Tu peux demander la suppression définitive de ton compte et de tes données associées.
-                    </p>
-
-                    {deleteSuccess ? (
-                      <div className="p-2.5 bg-white border border-[#E5DDD0] text-[#1E1B18] text-[11px] font-semibold rounded-lg text-center">
-                        Demande de suppression transmise à l’administrateur.
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setShowDeleteConfirm(true)}
-                        className="w-full py-2 bg-white hover:bg-[#FFE5E8] border border-[#F5C2C7] text-[#991B1B] font-semibold text-xs rounded-lg transition-colors cursor-pointer"
-                      >
-                        Demander la suppression de mon compte
-                      </button>
-                    )}
-                  </div>
-                </form>
-              ) : (
-                <div className="space-y-4 py-2 text-center">
-                  <div className="w-11 h-11 bg-[#FFF5F5] border border-[#F5C2C7] rounded-xl flex items-center justify-center text-[#991B1B] mx-auto">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <h4 className="font-editorial font-semibold text-[#1E1B18] text-base">
-                      Confirmer la demande ?
-                    </h4>
-                    <p className="text-xs text-[#5C534A] leading-relaxed max-w-xs mx-auto">
-                      L’administrateur recevra ta demande pour supprimer ton compte et tes données.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowDeleteConfirm(false)}
-                      className="flex-1 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] font-semibold text-xs rounded-xl cursor-pointer"
-                    >
-                      Annuler
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmDeleteRequest}
-                      disabled={isUpdating}
-                      className="flex-1 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white font-semibold text-xs rounded-xl cursor-pointer"
-                    >
-                      {isUpdating ? 'Envoi...' : 'Confirmer'}
-                    </button>
-                  </div>
-                </div>
               )}
             </div>
           </div>

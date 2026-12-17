@@ -291,13 +291,13 @@ export const Header: React.FC<HeaderProps> = ({
                     isGazetteDropdownOpen ? 'underline underline-offset-4 decoration-[#3D2E39]' : ''
                   }`}
                 >
-                  THE SNAIL'S GAZETTE
+                  CLUB STICKY
                 </a>
                 <button
                   type="button"
                   onClick={() => setIsGazetteDropdownOpen((prev) => !prev)}
                   className="pb-1.5 text-[#3D2E39] hover:text-[#4C2882] cursor-pointer flex items-center transition-colors"
-                  aria-label="Menu The Snail's Gazette"
+                  aria-label="Menu Club Sticky"
                 >
                   <ChevronDown
                     className={`w-3.5 h-3.5 stroke-[2.5] transition-transform duration-200 ${

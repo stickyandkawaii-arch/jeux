@@ -16,31 +16,42 @@ interface TrueFalseEditorProps {
 const DEFAULT_ITEMS: TrueFalseItem[] = [
   {
     id: 'tf1',
-    statement: "Les escargots ont jusqu'à 14 000 dents minuscules sur leur langue appelée radula.",
+    statement: "Les flocons de neige possèdent presque toujours 6 branches grâce à la structure moléculaire de la glace.",
     isTrue: true,
-    explanation: "C'est VRAI ! La radula est recouverte de milliers de dents microscopiques pour râper la nourriture."
+    explanation: "C'est VRAI ! Les molécules d'eau s'assemblent en cristaux hexagonaux, créant des flocons à 6 branches."
   },
   {
     id: 'tf2',
-    statement: "Un escargot peut hiberner pendant près de 3 ans s'il fait trop sec ou froid.",
+    statement: "La tradition de décorer un sapin de Noël est apparue pour la première fois en Alsace au XVIe siècle.",
     isTrue: true,
-    explanation: "C'est VRAI ! Ils s'enferment dans leur coquille avec du mucus protecteur et peuvent dormir des années."
+    explanation: "C'est VRAI ! Les premiers sapins décorés de pommes et d'hosties sont attestés en Alsace dès le XVIe siècle."
   },
   {
     id: 'tf3',
-    statement: "La coquille d'un escargot grandit uniquement pendant la nuit de pleine lune.",
+    statement: "Le houx perd toutes ses feuilles dès les premières gelées de décembre.",
     isTrue: false,
-    explanation: "C'est FAUX ! La coquille grandit en continu à mesure que le manteau sécrète du calcium."
+    explanation: "C'est FAUX ! Le houx possède un feuillage persistant qui reste bien vert tout l'hiver."
   }
 ];
 
 export const TrueFalseEditor: React.FC<TrueFalseEditorProps> = ({ data, setData }) => {
   const [items, setItems] = useState<TrueFalseItem[]>(() => {
-    return data?.items && Array.isArray(data.items) ? data.items : DEFAULT_ITEMS;
+    const raw = data?.items || data?.statements || data?.questions || (Array.isArray(data) ? data : DEFAULT_ITEMS);
+    if (!Array.isArray(raw)) return DEFAULT_ITEMS;
+    return raw.map((it: any, idx: number) => ({
+      id: it?.id ? String(it.id) : `tf_${idx + 1}`,
+      statement: String(it?.statement || it?.text || it?.question || ''),
+      isTrue: typeof it?.isTrue === 'boolean' ? it.isTrue : (typeof it?.correctAnswer === 'boolean' ? it.correctAnswer : true),
+      explanation: String(it?.explanation || it?.feedback || '')
+    }));
   });
 
   useEffect(() => {
-    setData({ items });
+    setData({
+      items,
+      statements: items,
+      questions: items
+    });
   }, [items, setData]);
 
   const handleAddItem = () => {

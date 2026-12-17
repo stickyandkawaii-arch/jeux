@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Trophy, RefreshCw, CheckCircle2, Sparkles, Link2 } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface PairItem {
   id: string;
@@ -13,10 +14,12 @@ interface AssociationPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_PAIRS: PairItem[] = [
-  { id: 'p1', left: "🐌 Escargot", right: "🥬 Feuille de salade" },
+  { id: 'p1', left: "🦌 Renne de Noël", right: "🛷 Traîneau enneigé" },
   { id: 'p2', left: "🐝 Abeille", right: "🌸 Nectar de fleur" },
   { id: 'p3', left: "🐿️ Écureuil", right: "🌰 Gland doré" },
   { id: 'p4', left: "🦔 Hérisson", right: "🍂 Tas de feuilles d’automne" },
@@ -36,23 +39,52 @@ export const AssociationPlayer: React.FC<AssociationPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
-  const pairs: PairItem[] = gameData?.pairs || (Array.isArray(gameData) ? gameData.map((d: any, idx: number) => ({
-    id: `p${idx}`,
-    left: d.left || d.term || d.a || "Élément",
-    right: d.right || d.match || d.b || "Association"
-  })) : DEFAULT_PAIRS);
+  const pairs: PairItem[] = useMemo(() => {
+    const rawPairs = Array.isArray(gameData?.pairs) ? gameData.pairs : Array.isArray(gameData) ? gameData : DEFAULT_PAIRS;
+    return rawPairs.map((d: any, idx: number) => ({
+      id: d?.id ? String(d.id) : `p_${idx + 1}`,
+      left: String(d?.left || d?.term || d?.a || `Élément ${idx + 1}`),
+      right: String(d?.right || d?.match || d?.b || `Association ${idx + 1}`)
+    }));
+  }, [gameData]);
 
-  const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
-  const [selectedRight, setSelectedRight] = useState<string | null>(null);
-  const [matchedPairs, setMatchedPairs] = useState<Record<string, number>>({}); // id -> color index
+  const hasSavedShuffle = Boolean(
+    Array.isArray(initialSavedState?.shuffledRights) &&
+      initialSavedState!.shuffledRights.length === pairs.length
+  );
+  const skipShuffleRef = useRef<boolean>(hasSavedShuffle);
+
+  const [selectedLeft, setSelectedLeft] = useState<string | null>(() =>
+    typeof initialSavedState?.selectedLeft === 'string' ? initialSavedState.selectedLeft : null
+  );
+  const [selectedRight, setSelectedRight] = useState<string | null>(() =>
+    typeof initialSavedState?.selectedRight === 'string' ? initialSavedState.selectedRight : null
+  );
+  const [matchedPairs, setMatchedPairs] = useState<Record<string, number>>(() =>
+    hasSavedShuffle && initialSavedState?.matchedPairs && typeof initialSavedState.matchedPairs === 'object'
+      ? initialSavedState.matchedPairs
+      : {}
+  ); // id -> color index
   const [mismatched, setMismatched] = useState<boolean>(false);
-  const [shuffledRights, setShuffledRights] = useState<PairItem[]>([]);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [shuffledRights, setShuffledRights] = useState<PairItem[]>(() =>
+    hasSavedShuffle ? initialSavedState!.shuffledRights : []
+  );
+  const [seconds, setSeconds] = useState(() =>
+    hasSavedShuffle && typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState(() =>
+    hasSavedShuffle ? Boolean(initialSavedState?.isCompleted) : false
+  );
 
   useEffect(() => {
+    if (skipShuffleRef.current) {
+      skipShuffleRef.current = false;
+      return;
+    }
     // Shuffle right items so they are not directly facing their match
     const shuffled = [...pairs].sort(() => Math.random() - 0.5);
     setShuffledRights(shuffled);
@@ -63,6 +95,27 @@ export const AssociationPlayer: React.FC<AssociationPlayerProps> = ({
     const timer = setInterval(() => setSeconds(s => s + 1), 1000);
     return () => clearInterval(timer);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || shuffledRights.length === 0) return;
+    const matchedCount = Object.keys(matchedPairs).length;
+    if (matchedCount === 0 && !selectedLeft && !selectedRight && seconds < 1 && !isCompleted) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(95, Math.max(matchedCount > 0 ? 5 : 2, Math.round((matchedCount / Math.max(1, pairs.length)) * 95)));
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: matchedPairs,
+      gameState: {
+        shuffledRights,
+        matchedPairs,
+        selectedLeft,
+        selectedRight,
+        seconds,
+        isCompleted,
+      },
+    });
+  }, [shuffledRights, matchedPairs, selectedLeft, selectedRight, seconds, isCompleted, pairs.length, onSaveStateChange]);
 
   const handleSelectLeft = (pairId: string) => {
     if (matchedPairs[pairId] !== undefined || isCompleted) return;

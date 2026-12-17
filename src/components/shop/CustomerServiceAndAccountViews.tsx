@@ -133,6 +133,7 @@ const PageShell: React.FC<
   onSwitchToGames,
   onSwitchToAdvent,
   onSwitchToContact,
+  onSwitchToShop,
   children,
   pageTitle,
 }) => (
@@ -146,8 +147,9 @@ const PageShell: React.FC<
       onOpenGames={onSwitchToGames}
       onOpenAdvent={onSwitchToAdvent}
       onOpenContact={onSwitchToContact}
+      onOpenShop={(tab) => onSwitchToShop()}
     />
-    {/* SOUS-MENU ÉDITORIAL UNIFIÉ (NOM DE LA PAGE & BV) */}
+    {/* SOUS-MENU ÉDITORIAL UNIFIÉ (NOM DE LA PAGE, RETOUR JEUX / BOUTIQUE & BV) */}
     <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
         <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
@@ -176,10 +178,35 @@ const PageShell: React.FC<
             </button>
           )}
         </div>
+
+        <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-1.5 sm:gap-x-6 pt-2 lg:pt-0 border-t border-[#D4E0DC]/70 lg:border-t-0 text-xs sm:text-sm font-medium text-[#5C534A]">
+          <button
+            type="button"
+            onClick={onSwitchToGames}
+            className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#21463A] font-semibold transition-colors"
+          >
+            Mes Jeux
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchToShop}
+            className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#21463A] transition-colors"
+          >
+            Boutique
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchToPostOffice}
+            className="whitespace-nowrap shrink-0 cursor-pointer py-0.5 hover:text-[#21463A] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Mail className="w-3.5 h-3.5 shrink-0" />
+            <span>Bureau de Poste</span>
+          </button>
+        </nav>
       </div>
     </div>
     <FestivePineGarland />
-    <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-8 py-8">{children}</main>
+    <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-8 py-5 sm:py-8">{children}</main>
     <Footer />
     <ScrollToTopButton />
   </div>
@@ -2392,17 +2419,17 @@ export const CustomerAccountView: React.FC<
           </div>
         </div>
       ) : (
-        <div className="space-y-6 min-w-0 max-w-full">
-          <div className="relative flex flex-wrap items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-5 pr-14 overflow-hidden">
+        <div className="space-y-5 sm:space-y-6 min-w-0 max-w-full">
+          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5 pr-12 sm:pr-14 overflow-hidden">
             <HollySprigCorner className="top-2 right-2 opacity-75" />
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-0.5">
               <p className="text-xs font-bold text-[#B82E3D]">Mon espace client</p>
-              <h1 className="font-editorial text-2xl font-bold text-[#21463A] [overflow-wrap:anywhere]">
-                Coucou {profileName || loggedEmail} !
+              <h1 className="font-editorial text-[clamp(1.2rem,5vw,1.5rem)] font-bold text-[#21463A] [overflow-wrap:anywhere]">
+                Coucou {profileName || loggedEmail}{'\u00A0'}!
               </h1>
               <p className="text-xs text-[#5C534A] [overflow-wrap:anywhere]">{loggedEmail}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {isAdminEmail(loggedEmail) && (
                 <button
                   type="button"
@@ -2416,7 +2443,7 @@ export const CustomerAccountView: React.FC<
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
                   <span>Bureau Admin (BV)</span>
@@ -2429,12 +2456,51 @@ export const CustomerAccountView: React.FC<
                   try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
                   window.location.reload();
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Déconnexion</span>
               </button>
             </div>
+          </div>
+
+          {/* Raccourcis rapides sur mobile & desktop */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => document.getElementById('compte-commandes')?.scrollIntoView({ behavior: 'smooth' })}
+              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
+                <Package className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                <span className="truncate">Commandes</span>
+              </div>
+              <div className="text-lg font-bold text-[#21463A] tabular-nums mt-0.5">{myOrders.length}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => document.getElementById('compte-mailclub')?.scrollIntoView({ behavior: 'smooth' })}
+              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
+                <Sparkles className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                <span className="truncate">Mail Club</span>
+              </div>
+              <div className="text-lg font-bold text-[#21463A] tabular-nums mt-0.5">{mySubscriptions.length}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => document.getElementById('compte-coordonnees')?.scrollIntoView({ behavior: 'smooth' })}
+              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
+                <User className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                <span className="truncate">Mes infos</span>
+              </div>
+              <div className="text-xs font-semibold text-[#21463A] truncate mt-1.5">
+                {addr1 ? 'Complètes' : 'À compléter'}
+              </div>
+            </button>
           </div>
 
           {fbUser && !fbUser.emailVerified && (
@@ -2456,8 +2522,26 @@ export const CustomerAccountView: React.FC<
             </div>
           )}
 
+          {/* Mes commandes (immédiatement visible en haut de l'espace client) */}
+          <section id="compte-commandes" className="bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-4">
+            <h2 className="font-editorial text-xl font-bold text-[#1E1B18] flex items-center gap-2">
+              <Package className="w-5 h-5 text-[#C83E4D] shrink-0" />
+              <span>Mes commandes ({myOrders.length})</span>
+            </h2>
+            <OrderHistoryWithNumberClickOnly
+              orders={myOrders}
+              settings={shopSettings}
+              emptyMessage="Tu n’as pas encore passé de commande avec cette adresse e-mail."
+              onRequestCancellation={async (ord) => {
+                await onRequestCancellation(ord);
+                setSavedNotice(`Demande d’annulation envoyée pour la commande ${ord.orderNumber}.`);
+              }}
+              onOpenRetraction={onOpenRetraction}
+            />
+          </section>
+
           {/* Mon abonnement Mail Club (Self-service SumUp) */}
-          <section className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-5 overflow-hidden min-w-0 max-w-full">
+          <section id="compte-mailclub" className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-5 overflow-hidden min-w-0 max-w-full">
             <HollySprigCorner className="top-2.5 right-2.5 opacity-70" />
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 pr-11">
               <h2 className="font-editorial text-xl font-bold text-[#21463A] flex items-center gap-2 min-w-0">
@@ -3094,29 +3178,11 @@ export const CustomerAccountView: React.FC<
             )}
           </section>
 
-          {/* Order History — Click ONLY on order number to view full details */}
-          <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-6 space-y-4">
-            <h2 className="font-editorial text-xl font-bold text-[#1E1B18] flex items-center gap-2">
-              <Package className="w-5 h-5 text-[#C83E4D]" />
-              <span>Mes commandes ({myOrders.length})</span>
-            </h2>
-            <OrderHistoryWithNumberClickOnly
-              orders={myOrders}
-              settings={shopSettings}
-              emptyMessage="Tu n’as pas encore passé de commande avec cette adresse e-mail."
-              onRequestCancellation={async (ord) => {
-                await onRequestCancellation(ord);
-                setSavedNotice(`Demande d’annulation envoyée pour la commande ${ord.orderNumber}.`);
-              }}
-              onOpenRetraction={onOpenRetraction}
-            />
-          </section>
-
           {/* Profile & Addresses + Newsletter */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div id="compte-coordonnees" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <form
               onSubmit={handleSaveProfile}
-              className="bg-white border border-[#E5DDD0] rounded-[24px] p-6 space-y-3"
+              className="bg-white border border-[#E5DDD0] rounded-[24px] p-4 sm:p-6 space-y-3"
             >
               <h2 className="font-editorial text-lg font-bold text-[#1E1B18] flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[#C83E4D]" />

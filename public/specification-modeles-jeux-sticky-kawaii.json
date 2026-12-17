@@ -1,0 +1,2035 @@
+{
+  "specificationTitle": "Sticky & Kawaii - Guide de spécification des 34 modèles de jeux pour IA externe",
+  "version": "3.5",
+  "instructionsForAI": "Ce fichier liste l'ensemble des 34 modèles de jeux interactifs certifiés et pris en charge par le Salon des Jeux de Sticky & Kawaii (Club Sticky). Chaque modèle indique sa structure, ses champs obligatoires, ses valeurs acceptées et un exemple de données valides prêt à l'emploi. Tous les modèles acceptent également les champs universels `visibility`, `victory` (écran de victoire narratif personnalisable) et `sequel` (liaison vers un autre jeu). Toujours tutoyer le joueur (« tu / ton / ta / tes ») dans l'intégralité des textes.",
+  "totalModels": 34,
+  "universalFields": {
+    "description": "Champs optionnels pris en charge par TOUS les 34 modèles de jeux (rétrocompatibles si absents).",
+    "visibility": {
+      "type": "'individual' | 'adventure_only' | 'both' | 'link_only'",
+      "default": "individual",
+      "values": {
+        "individual": "Visible dans le catalogue principal du Salon de jeux (comportement par défaut)",
+        "adventure_only": "Uniquement dans une aventure (masqué du catalogue principal)",
+        "both": "Visible dans le catalogue principal ET dans une aventure",
+        "link_only": "Accessible uniquement via son lien direct ou un bouton de suite"
+      }
+    },
+    "victory": {
+      "description": "Écran de victoire narratif personnalisable. La conclusion narrative (`story`) est toujours affichée en entier AVANT les statistiques secondaires.",
+      "schema": {
+        "title": "string (ex: 'Le courrier est arrivé !')",
+        "message": "string (ex: 'Bravo, tu as retrouvé ton chemin dans les ruelles enneigées de Valbrume !')",
+        "story": "string (texte narratif complet avec retours à la ligne \\n, jamais tronqué)",
+        "imageUrl": "string (URL ou DataURL facultative d'illustration de victoire)",
+        "animation": "'sparkles' | 'confetti' | 'stars' | 'snow' | 'fireflies' | 'none' (défaut: 'sparkles')",
+        "replayLabel": "string (défaut: 'Rejouer')",
+        "returnLabel": "string (défaut: 'Retour au Salon de jeux')",
+        "nextGameId": "string (ID ou shortCode facultatif d'un jeu suivant)",
+        "nextGameLabel": "string (ex: 'Poursuivre l’enquête')",
+        "hideStats": "boolean (true pour masquer les statistiques secondaires)"
+      },
+      "example": {
+        "title": "Le courrier est arrivé !",
+        "message": "Bravo, tu as retrouvé ton chemin dans les ruelles enneigées de Valbrume !",
+        "story": "Auguste t’attend au pied du beffroi. Il récupère délicatement l’enveloppe argentée et la retourne entre ses doigts.\nUn étrange symbole est gravé dans la cire… Voilà qui pourrait bien être le début d’une nouvelle enquête.",
+        "imageUrl": "",
+        "animation": "sparkles",
+        "replayLabel": "Recommencer l’aventure",
+        "returnLabel": "Retour au Salon de jeux",
+        "nextGameId": "",
+        "nextGameLabel": "Poursuivre l’enquête",
+        "hideStats": false
+      }
+    },
+    "sequel": {
+      "description": "Liaison directe et facultative vers un autre jeu du Salon de jeux.",
+      "schema": {
+        "enabled": "boolean",
+        "nextGameId": "string (ID ou shortCode du jeu suivant)",
+        "buttonLabel": "string (ex: 'Continuer vers l’épisode 2')",
+        "transitionText": "string (texte narratif de transition avant le bouton)",
+        "transitionImageUrl": "string (illustration facultative de transition)",
+        "unlockCondition": "'after_success' | 'always' (défaut: 'after_success')",
+        "availabilityMode": "'immediate' | 'scheduled_date' (défaut: 'immediate')",
+        "availableAt": "string ISO-8601 (ex: '2026-12-20T09:00:00Z' si availabilityMode === 'scheduled_date')"
+      }
+    }
+  },
+  "models": [
+    {
+      "gameType": "wordsearch",
+      "label": "Mots Mêlés",
+      "category": "Mots",
+      "description": "Grille de recherche de mots avec indices, mot mystère et formes géométriques.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.words (tableau de mots non vide)"
+      ],
+      "optionalFields": [
+        "data.hiddenWord (string)",
+        "data.hiddenWordClue (string)",
+        "data.minGridSize (number)",
+        "data.shape (\"square\" | \"circle\" | \"diamond\" | \"star\" | \"heart\")",
+        "data.allowedDirections (tableau de directions)",
+        "data.clueMode (\"words\" | \"definitions\")",
+        "data.wordMedia (record)"
+      ],
+      "examplePayload": {
+        "gameType": "wordsearch",
+        "title": "Mots Mêlés d’Hiver",
+        "description": "Retrouve les mots cachés dans la neige et découvre le mot mystère.",
+        "shortCode": "WS2026",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Grille résolue !",
+          "message": "Tu as déniché tous les mots cachés dans la neige !",
+          "story": "Auguste note soigneusement le mot mystère sur son registre d’hiver.",
+          "animation": "snow"
+        },
+        "data": {
+          "words": [
+            "SAPIN",
+            "FLOCON",
+            "CHALET",
+            "NEIGE",
+            "BOTTES",
+            "BOUGIE"
+          ],
+          "hiddenWord": "MAGIE",
+          "hiddenWordClue": "Ce qui illumine les fêtes de fin d’année",
+          "minGridSize": 12,
+          "shape": "square"
+        }
+      }
+    },
+    {
+      "gameType": "quiz",
+      "label": "Quiz Interactif (QCM)",
+      "category": "Quiz",
+      "description": "Questionnaire à choix multiples avec questions, options, bonne réponse et explications.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.questions (tableau avec question, options et correctIndex / correctAnswerIndex)"
+      ],
+      "optionalFields": [
+        "data.questions[].explanation (string)"
+      ],
+      "examplePayload": {
+        "gameType": "quiz",
+        "title": "Quiz de l’Atelier Sticky",
+        "description": "Teste tes connaissances sur la papeterie et l’univers de Valbrume !",
+        "shortCode": "QUIZ01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Sans-faute au Quiz !",
+          "message": "Tu connais les secrets de l’Atelier sur le bout des doigts !",
+          "story": "L’équipe de l’Atelier t’attribue le badge officiel de connaisseur de Valbrume.",
+          "animation": "sparkles"
+        },
+        "data": {
+          "questions": [
+            {
+              "question": "Quelle est la matière principale des carnets faits main de l’Atelier ?",
+              "options": [
+                "Le papier recyclé japonais",
+                "Le plastique transparent",
+                "Le verre dépoli"
+              ],
+              "correctIndex": 0,
+              "correctAnswerIndex": 0,
+              "explanation": "Nos carnets sont façonnés artisanalement avec du papier recyclé doux et résistant."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "coded_phrase",
+      "label": "Phrase Codée",
+      "category": "Mots",
+      "description": "Message secret où chaque lettre A-Z est remplacée par une illustration SVG kawaii unique.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.text (phrase originale avec accents et ponctuation)"
+      ],
+      "optionalFields": [
+        "data.author (string)",
+        "data.symbolCollection (\"kawaii\" | \"animals\" | \"treats\" | \"nature\" | \"winter\" | \"everyday\" | \"geometric\" | \"random\")",
+        "data.codedLetters (string[])",
+        "data.symbolMap (Record<string, string>)",
+        "data.showHiddenLettersClue (boolean)"
+      ],
+      "examplePayload": {
+        "gameType": "coded_phrase",
+        "title": "Le Billet Secret du Chalet",
+        "description": "Chaque symbole SVG correspond à une lettre. Déchiffre le message secret !",
+        "shortCode": "PHRASE01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Billet déchiffré !",
+          "message": "Tu as percé le code secret de la phrase !",
+          "story": "Les mots s’illuminent d’une douce clarté dorée sous tes yeux.",
+          "animation": "sparkles"
+        },
+        "data": {
+          "text": "LA MAGIE DE NOËL ILLUMINE DOUCEMENT LE CHALET SOUS LA NEIGE !",
+          "author": "Club Sticky",
+          "symbolCollection": "winter",
+          "showHiddenLettersClue": true
+        }
+      }
+    },
+    {
+      "gameType": "text_ajoure",
+      "label": "Texte Ajouré & Pochoir",
+      "category": "Mots",
+      "description": "Texte secret dissimulé sous une grille pochoir avec forme et directions de lecture.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.secretText"
+      ],
+      "optionalFields": [
+        "data.author (string)",
+        "data.gridWidth (number)",
+        "data.gridHeight (number)",
+        "data.shape (string)",
+        "data.letterShape (string)"
+      ],
+      "examplePayload": {
+        "gameType": "text_ajoure",
+        "title": "Le Pochoir Céleste",
+        "description": "Observe la grille ajourée pour reconstituer le mot mystère caché dans la forme.",
+        "shortCode": "TAJ01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "secretText": "ETOILE DU MATIN",
+          "author": "Club Sticky",
+          "gridWidth": 10,
+          "gridHeight": 10,
+          "shape": "star"
+        }
+      }
+    },
+    {
+      "gameType": "fortune_wheel",
+      "label": "Roue de la Fortune",
+      "category": "Logique",
+      "description": "Roue de tirage interactive avec segments colorés, probabilités, cadeaux et codes promos.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.segments (tableau avec au moins 2 segments valides)"
+      ],
+      "optionalFields": [
+        "data.frequencyLimit (\"once_per_day\" | \"once_per_week\" | \"once_per_month\" | \"once_per_account\" | \"unlimited\")",
+        "data.isSurpriseMode (boolean)",
+        "data.spinButtonLabel (string)"
+      ],
+      "examplePayload": {
+        "gameType": "fortune_wheel",
+        "title": "Roue des Surprises de Noël",
+        "description": "Tourne la roue et gagne des privilèges exclusifs pour l’Atelier Sticky !",
+        "shortCode": "ROUE01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "segments": [
+            {
+              "id": "seg-1",
+              "label": "-10% en Boutique",
+              "color": "#9D4EDD",
+              "textColor": "#FFFFFF",
+              "probability": 25,
+              "isWin": true,
+              "prizeCode": "KAWAII10"
+            },
+            {
+              "id": "seg-2",
+              "label": "Sticker Offert",
+              "color": "#00B4D8",
+              "textColor": "#FFFFFF",
+              "probability": 25,
+              "isWin": true,
+              "prizeCode": "STICKERFREE"
+            },
+            {
+              "id": "seg-3",
+              "label": "Livraison Offerte",
+              "color": "#38B000",
+              "textColor": "#FFFFFF",
+              "probability": 25,
+              "isWin": true,
+              "prizeCode": "FREESHIP"
+            },
+            {
+              "id": "seg-4",
+              "label": "Rejoue demain !",
+              "color": "#F77F00",
+              "textColor": "#FFFFFF",
+              "probability": 25,
+              "isWin": false
+            }
+          ],
+          "frequencyLimit": "once_per_day",
+          "isSurpriseMode": true,
+          "spinButtonLabel": "Tourner la Roue Magique"
+        }
+      }
+    },
+    {
+      "gameType": "slidingpuzzle",
+      "label": "Puzzle Coulissant (Taquin)",
+      "category": "Mémoire",
+      "description": "Reconstitue l’illustration originale en faisant coulisser les cases numérotées.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.gridSize (number >= 3)"
+      ],
+      "optionalFields": [
+        "data.imageUrl (string)",
+        "data.showGuide (boolean)",
+        "data.items (string[])"
+      ],
+      "examplePayload": {
+        "gameType": "slidingpuzzle",
+        "title": "Le Taquin d’Hiver",
+        "description": "Reconstitue l’illustration en déplaçant les tuiles dans le bon ordre.",
+        "shortCode": "PUZZLE01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "gridSize": 3,
+          "imageUrl": "/assets/logo.png",
+          "showGuide": true,
+          "items": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8"
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "nonogram",
+      "label": "Nonogramme (Picross)",
+      "category": "Logique",
+      "description": "Grille de logique avec indices chiffrés pour révéler un dessin caché en pixel art.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.solution OU data.grid (matrice binaire 2D)"
+      ],
+      "optionalFields": [
+        "data.gridSize (number)",
+        "data.puzzleTitle (string)",
+        "data.revealTitle (string)",
+        "data.revealEmoji (string)"
+      ],
+      "examplePayload": {
+        "gameType": "nonogram",
+        "title": "Nonogramme du Cœur d’Hiver",
+        "description": "Colorie les cases selon les chiffres pour révéler la surprise.",
+        "shortCode": "NONO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Dessin révélé !",
+          "message": "Bravo, le pixel art est complet !",
+          "story": "Un magnifique cœur kawaii apparaît au centre de la grille.",
+          "animation": "sparkles"
+        },
+        "data": {
+          "gridSize": 5,
+          "solution": [
+            [
+              0,
+              1,
+              0,
+              1,
+              0
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              0,
+              1,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0
+            ]
+          ],
+          "grid": [
+            [
+              0,
+              1,
+              0,
+              1,
+              0
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              0,
+              1,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0
+            ]
+          ],
+          "revealTitle": "Un joli cœur d’hiver !",
+          "revealEmoji": "💖"
+        }
+      }
+    },
+    {
+      "gameType": "logigramme",
+      "label": "Logigramme (Version 2 Multi-niveaux)",
+      "category": "Logique",
+      "description": "Tableau de déduction logique multi-catégories avec solution certifiée et niveaux de difficulté.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.categories (tableau de 2 à 6 catégories avec items)",
+        "data.solution (tableau de lignes complètes associant chaque item)",
+        "data.difficulties (niveaux configurés avec indices et contraintes)"
+      ],
+      "optionalFields": [
+        "data.storyIntro (string)",
+        "data.conclusion (string)",
+        "data.revealImageUrl (string)"
+      ],
+      "examplePayload": {
+        "gameType": "logigramme",
+        "title": "Les Trois Témoins de Valbrume",
+        "description": "Croise les indices pour déterminer qui avait quel objet à quel endroit.",
+        "shortCode": "LOGI01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Déduction sans faille !",
+          "message": "Tu as reconstitué toute l’enquête avec précision !",
+          "story": "Auguste consigne tes conclusions dans le grand registre de Valbrume.",
+          "animation": "stars"
+        },
+        "data": {
+          "version": 2,
+          "storyIntro": "Trois témoins ont aperçu le facteur hier soir dans Valbrume.",
+          "conclusion": "Grâce à ta logique, tous les témoignages concordent parfaitement !",
+          "categories": [
+            {
+              "name": "Habitants",
+              "items": [
+                "Clara",
+                "Léon",
+                "Mina"
+              ]
+            },
+            {
+              "name": "Objets",
+              "items": [
+                "Lanterne",
+                "Écharpe",
+                "Carnet"
+              ]
+            },
+            {
+              "name": "Lieux",
+              "items": [
+                "Place",
+                "Boulangerie",
+                "Beffroi"
+              ]
+            }
+          ],
+          "solution": [
+            {
+              "Habitants": "Clara",
+              "Objets": "Lanterne",
+              "Lieux": "Beffroi"
+            },
+            {
+              "Habitants": "Léon",
+              "Objets": "Carnet",
+              "Lieux": "Place"
+            },
+            {
+              "Habitants": "Mina",
+              "Objets": "Écharpe",
+              "Lieux": "Boulangerie"
+            }
+          ],
+          "difficulties": {
+            "easy": {
+              "enabled": true,
+              "clues": [
+                {
+                  "id": "clue-1",
+                  "text": "1. Clara ne portait pas l’écharpe et ne se trouvait pas à la boulangerie.",
+                  "constraint": {
+                    "type": "not_equals",
+                    "a": {
+                      "category": "Habitants",
+                      "item": "Clara"
+                    },
+                    "b": {
+                      "category": "Objets",
+                      "item": "Écharpe"
+                    }
+                  }
+                },
+                {
+                  "id": "clue-2",
+                  "text": "2. La personne portant la lanterne se trouvait au beffroi.",
+                  "constraint": {
+                    "type": "equals",
+                    "a": {
+                      "category": "Objets",
+                      "item": "Lanterne"
+                    },
+                    "b": {
+                      "category": "Lieux",
+                      "item": "Beffroi"
+                    }
+                  }
+                },
+                {
+                  "id": "clue-3",
+                  "text": "3. Léon avait le carnet sur la place du village.",
+                  "constraint": {
+                    "type": "equals",
+                    "a": {
+                      "category": "Habitants",
+                      "item": "Léon"
+                    },
+                    "b": {
+                      "category": "Objets",
+                      "item": "Carnet"
+                    }
+                  }
+                }
+              ],
+              "hints": [
+                "Commence par croiser la lanterne et le beffroi."
+              ]
+            },
+            "medium": {
+              "enabled": false,
+              "clues": [],
+              "hints": []
+            },
+            "hard": {
+              "enabled": false,
+              "clues": [],
+              "hints": []
+            },
+            "expert": {
+              "enabled": false,
+              "clues": [],
+              "hints": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "gameType": "sudoku",
+      "label": "Sudoku",
+      "category": "Logique",
+      "description": "Grille de chiffres (4x4 ou 9x9) où chaque ligne, colonne et zone contient tous les chiffres.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.initialGrid OU data.grid",
+        "data.solution"
+      ],
+      "optionalFields": [
+        "data.gridSize (number)"
+      ],
+      "examplePayload": {
+        "gameType": "sudoku",
+        "title": "Mini Sudoku de Noël (4x4)",
+        "description": "Remplis la grille pour que chaque chiffre de 1 à 4 apparaisse une seule fois par ligne et bloc.",
+        "shortCode": "SUDO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "initialGrid": [
+            [
+              1,
+              0,
+              0,
+              4
+            ],
+            [
+              0,
+              4,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              4,
+              0
+            ],
+            [
+              4,
+              0,
+              0,
+              1
+            ]
+          ],
+          "grid": [
+            [
+              1,
+              0,
+              0,
+              4
+            ],
+            [
+              0,
+              4,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              4,
+              0
+            ],
+            [
+              4,
+              0,
+              0,
+              1
+            ]
+          ],
+          "solution": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              3,
+              4,
+              1,
+              2
+            ],
+            [
+              2,
+              1,
+              4,
+              3
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "crossword",
+      "label": "Mots Croisés",
+      "category": "Mots",
+      "description": "Mots et définitions entrecroisés.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau de { word, clue })"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "crossword",
+        "title": "Mots Croisés de Valbrume",
+        "description": "Complète les cases en t’aidant des définitions.",
+        "shortCode": "CROSS01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "word": "NEIGE",
+            "clue": "Flocons blancs recouvrant le village de Valbrume"
+          },
+          {
+            "word": "SAPIN",
+            "clue": "Arbre toujours vert décoré pour les fêtes"
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "hangman",
+      "label": "Le Pendu",
+      "category": "Mots",
+      "description": "Devine le mot secret lettre par lettre avec nombre d’erreurs limité.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau ou objet avec mot et indice)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "hangman",
+        "title": "Le Pendu de l’Atelier",
+        "description": "Devine le mot secret lettre par lettre sans dépasser 6 erreurs !",
+        "shortCode": "PEND01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "word": "AUTOCOLLANT",
+            "hint": "Petite merveille adhésive de notre papeterie"
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "scramble",
+      "label": "Brouillage de Mots",
+      "category": "Mots",
+      "description": "Remets les lettres dans le bon ordre pour retrouver le mot.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau de { word, hint })"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "scramble",
+        "title": "Anagramme de l’Atelier",
+        "description": "Reconstitue le mot dont les lettres ont été mélangées.",
+        "shortCode": "SCRAM01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "word": "PAPIER",
+            "hint": "Support noble d’écriture et d’impression"
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "memory",
+      "label": "Jeu de Mémoire",
+      "category": "Mémoire",
+      "description": "Retrouve les paires identiques ou associées en retournant les cartes.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau d’au moins 2 paires { term, match })"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "memory",
+        "title": "Memory des Capitales",
+        "description": "Retrouve les paires pays et capitales cachées sous les cartes.",
+        "shortCode": "MEM01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "term": "France",
+            "match": "Paris"
+          },
+          {
+            "term": "Japon",
+            "match": "Tokyo"
+          },
+          {
+            "term": "Italie",
+            "match": "Rome"
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "flashcards",
+      "label": "Cartes Éclair (Flashcards)",
+      "category": "Mémoire",
+      "description": "Cartes recto-verso pour réviser et mémoriser du vocabulaire ou des notions.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau de { front, back })"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "flashcards",
+        "title": "Flashcards de l’Atelier",
+        "description": "Retourne chaque carte pour découvrir sa réponse.",
+        "shortCode": "FC01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "front": "Qu’est-ce que le papier washi ?",
+            "back": "Un papier artisanal japonais traditionnel réputé pour sa douceur et sa finesse."
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "association",
+      "label": "Association & Paires",
+      "category": "Quiz",
+      "description": "Relie chaque élément de la colonne de gauche à son correspondant de droite.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.pairs (tableau de paires avec id unique, left et right)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "association",
+        "title": "Paires de la Forêt Enchantée",
+        "description": "Relie chaque créature de la forêt à son trésor favori.",
+        "shortCode": "ASSOC01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Toutes les paires sont reliées !",
+          "message": "Bravo, ton sens de l’observation a parfaitement fonctionné !",
+          "story": "Chaque habitant de la forêt a retrouvé son objet fétiche.",
+          "animation": "sparkles"
+        },
+        "data": {
+          "pairs": [
+            {
+              "id": "p1",
+              "left": "🦌 Renne de Noël",
+              "right": "🛷 Traîneau enneigé"
+            },
+            {
+              "id": "p2",
+              "left": "🐝 Petite Abeille",
+              "right": "🌸 Nectar de fleur"
+            },
+            {
+              "id": "p3",
+              "left": "🐿️ Écureuil roux",
+              "right": "🌰 Gland doré"
+            },
+            {
+              "id": "p4",
+              "left": "🦔 Hérisson doux",
+              "right": "🍂 Feuilles d’automne"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "categorization",
+      "label": "Catégorisation",
+      "category": "Logique",
+      "description": "Classe chaque élément dans la bonne boîte ou catégorie.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau de catégories avec items)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "categorization",
+        "title": "Rangement de l’Atelier",
+        "description": "Range chaque article dans son rayon correspondant.",
+        "shortCode": "CAT01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "category": "Papeterie",
+            "items": [
+              "Carnet",
+              "Washi tape",
+              "Stickers"
+            ]
+          },
+          {
+            "category": "Écriture",
+            "items": [
+              "Stylo plume",
+              "Encre dorée",
+              "Crayon"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "mathpuzzle",
+      "label": "Puzzle Mathématique",
+      "category": "Logique",
+      "description": "Énigmes et calculs logiques à résoudre.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau de { problem, answer })"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "mathpuzzle",
+        "title": "Les Petits Comptes de l’Atelier",
+        "description": "Résous les calculs pour valider la commande.",
+        "shortCode": "MATH01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          {
+            "problem": "Combien font 3 sachets de 5 stickers kawaii ?",
+            "answer": "15"
+          },
+          {
+            "problem": "Si un carnet coûte 8€ et un crayon 4€, quel est le total ?",
+            "answer": "12"
+          }
+        ]
+      }
+    },
+    {
+      "gameType": "sorting",
+      "label": "Tri Chronologique / Logique",
+      "category": "Logique",
+      "description": "Remets les étapes ou événements dans l’ordre exact.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data (tableau d’étapes ordonnées)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "sorting",
+        "title": "La Fabrication d’un Carnet",
+        "description": "Remets les étapes de confection du carnet dans le bon ordre chronologique.",
+        "shortCode": "SORT01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": [
+          "1. Préparer la pâte à papier",
+          "2. Presser les feuilles artisanales",
+          "3. Relier le carnet à la main",
+          "4. Poser le tampon doré officiel"
+        ]
+      }
+    },
+    {
+      "gameType": "cryptogram",
+      "label": "Cryptogramme",
+      "category": "Mots",
+      "description": "Texte chiffré par substitution alphabétique ou numérique.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.sentence (phrase secrète)"
+      ],
+      "optionalFields": [
+        "data.author (string)"
+      ],
+      "examplePayload": {
+        "gameType": "cryptogram",
+        "title": "Message Chiffré de l’Hiver",
+        "description": "Substitue les bons chiffres par les lettres pour lire la note secrète.",
+        "shortCode": "CRPT01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "sentence": "LES FLOCONS DE NOEL SCINTILLENT AU CHALET STICKY",
+          "author": "Club Sticky"
+        }
+      }
+    },
+    {
+      "gameType": "decomposer",
+      "label": "Décomposeur de Phrases",
+      "category": "Mots",
+      "description": "Reconstitue la phrase en réordonnant les fragments de mots.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.sentence"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "decomposer",
+        "title": "Puzzle de la Phrase d’Hiver",
+        "description": "Replace les morceaux de phrase dans le bon ordre.",
+        "shortCode": "DECOMP01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "sentence": "L’amitié et la créativité réchauffent tous les hivers."
+        }
+      }
+    },
+    {
+      "gameType": "bingo",
+      "label": "Bingo Sticky",
+      "category": "Quiz",
+      "description": "Grille de tirage ou de coche avec thèmes festifs.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.items (tableau d’éléments à cocher)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "bingo",
+        "title": "Bingo des Fêtes de Valbrume",
+        "description": "Coche les symboles au fil de la journée pour remplir ta grille.",
+        "shortCode": "BINGO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "items": [
+            "Sapin décoré",
+            "Chocolat chaud",
+            "Feu de cheminée",
+            "Flocon de neige",
+            "Cadeau surprise",
+            "Bonnet chaud"
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "typing",
+      "label": "Course de Dactylographie",
+      "category": "Mots",
+      "description": "Tape le texte le plus vite et précisément possible au clavier.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.sentences (tableau de phrases)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "typing",
+        "title": "Course Dactylo de l’Hiver",
+        "description": "Tape la phrase au clavier le plus vite possible sans faire de faute.",
+        "shortCode": "TYP01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "sentences": [
+            "La neige tombe doucement sur les toits de Valbrume."
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "true_false",
+      "label": "Vrai ou Faux",
+      "category": "Quiz",
+      "description": "Affirmations successives à valider en Vrai ou Faux avec explications pédagogiques.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.items (tableau d’affirmations)"
+      ],
+      "optionalFields": [
+        "data.statements (alias rétrocompatible)",
+        "data.questions (alias rétrocompatible)"
+      ],
+      "examplePayload": {
+        "gameType": "true_false",
+        "title": "Vrai ou Faux des Hivers de Valbrume",
+        "description": "Démêle le vrai du faux sur les traditions et mystères de l’hiver.",
+        "shortCode": "VF01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Épreuve Vrai ou Faux réussie !",
+          "message": "Tu as déjoué tous les pièges avec discernement !",
+          "story": "Auguste approuve tes déductions avec un grand sourire chaleureux.",
+          "animation": "sparkles"
+        },
+        "data": {
+          "items": [
+            {
+              "id": "tf1",
+              "statement": "Les flocons de neige possèdent presque toujours 6 branches.",
+              "isTrue": true,
+              "explanation": "La structure moléculaire hexagonale de la glace d’eau engendre toujours 6 branches."
+            },
+            {
+              "id": "tf2",
+              "statement": "Le houx perd toutes ses feuilles dès la première gelée de décembre.",
+              "isTrue": false,
+              "explanation": "Le houx possède un feuillage persistant qui reste vert tout l’hiver."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "who_am_i",
+      "label": "Qui suis-je ?",
+      "category": "Quiz",
+      "description": "Devinette interactive avec indices progressifs, réponses alternatives tolérées et explication.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.answer",
+        "data.clues (tableau de 3 à 8 indices)"
+      ],
+      "optionalFields": [
+        "data.acceptedAnswers (string[])",
+        "data.successTitle (string)",
+        "data.successMessage (string)",
+        "data.solutionExplanation (string)",
+        "data.wrongAnswerMessage (string)",
+        "data.allowGiveUp (boolean)",
+        "data.revealImageUrl (string)"
+      ],
+      "examplePayload": {
+        "gameType": "who_am_i",
+        "title": "L’Artiste Invisible de Valbrume",
+        "description": "Découvre les indices un par un pour deviner qui a décoré les fenêtres durant la nuit.",
+        "shortCode": "WHO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Mystère résolu !",
+          "message": "Tu as démasqué l’artiste silencieux de Valbrume !",
+          "story": "Auguste sourit en observant les cristaux sur la vitre : c’était bien le givre.",
+          "animation": "snow"
+        },
+        "data": {
+          "answer": "Givre",
+          "acceptedAnswers": [
+            "Le givre",
+            "Du givre"
+          ],
+          "clues": [
+            "Je suis arrivé à Valbrume sans laisser de pas dans la neige.",
+            "Je préfère les nuits froides et silencieuses.",
+            "Je recouvre les branches de minuscules cristaux blancs.",
+            "Je dessine de jolies fougères sur les vitres.",
+            "Mon nom commence par G et contient cinq lettres."
+          ],
+          "successTitle": "Mystère résolu !",
+          "successMessage": "Le mystérieux artiste silencieux de Valbrume était bien le givre !",
+          "solutionExplanation": "Le givre se forme lorsque la vapeur d’eau gèle directement sur une surface froide.",
+          "allowGiveUp": true
+        }
+      }
+    },
+    {
+      "gameType": "odd_one_out",
+      "label": "Trouver l’Intrus",
+      "category": "Quiz",
+      "description": "Détecte l’élément qui ne partage pas la même propriété que les autres.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.rounds OU data.items avec oddIndex / intruderId"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "odd_one_out",
+        "title": "L’Intrus des Fêtes",
+        "description": "Observe bien chaque proposition pour débusquer l’élément qui ne va pas avec les autres.",
+        "shortCode": "INTR01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "rounds": [
+            {
+              "question": "Trouve l’intrus parmi ces trésors de Noël !",
+              "items": [
+                {
+                  "id": "1",
+                  "label": "Sapin de Noël",
+                  "emoji": "🎄"
+                },
+                {
+                  "id": "2",
+                  "label": "Flocon de neige",
+                  "emoji": "❄️"
+                },
+                {
+                  "id": "3",
+                  "label": "Fusée spatiale",
+                  "emoji": "🚀"
+                },
+                {
+                  "id": "4",
+                  "label": "Cadeau emballé",
+                  "emoji": "🎁"
+                }
+              ],
+              "intruderId": "3",
+              "explanation": "La fusée 🚀 est un véhicule spatial, alors que tous les autres évoquent la magie de Noël !"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "secret_code",
+      "label": "Code Secret (Mastermind)",
+      "category": "Logique",
+      "description": "Déduis la combinaison secrète à l’aide des pions bien placés et mal placés.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.code OU data.secretCode (combinaison secrète)"
+      ],
+      "optionalFields": [
+        "data.theme (\"colors\" | \"kawaii\" | \"sweets\" | \"animals\" | \"digits\" | \"custom\")",
+        "data.codeLength (number)",
+        "data.symbolsCount (number)",
+        "data.maxAttempts (number)",
+        "data.codeMode (\"random\" | \"fixed\")",
+        "data.hint (string)"
+      ],
+      "examplePayload": {
+        "gameType": "secret_code",
+        "title": "Le Cadenas du Coffre d’Archive",
+        "description": "Trouve la combinaison secrète à 4 chiffres pour ouvrir le coffre de Valbrume.",
+        "shortCode": "CODE01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Le cadenas se déverrouille !",
+          "message": "Bravo, le mécanisme du coffre vient de céder !",
+          "story": "Un déclic retentit dans le beffroi. Le précieux carnet d’hiver est enfin accessible !",
+          "animation": "confetti"
+        },
+        "data": {
+          "theme": "digits",
+          "codeMode": "fixed",
+          "secretCode": [
+            "2",
+            "4",
+            "1",
+            "2"
+          ],
+          "codeLength": 4,
+          "maxAttempts": 10,
+          "hint": "Une date mémorable de décembre… regarde la plaque de laiton gravée !",
+          "allowPlayerSelectDifficulty": false
+        }
+      }
+    },
+    {
+      "gameType": "maze",
+      "label": "Labyrinthe",
+      "category": "Logique",
+      "description": "Labyrinthe d’aventure thématique avec illustrations SVG, ambiances de saison et mécaniques interactives.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.theme",
+        "data.playerAsset",
+        "data.goalAsset"
+      ],
+      "optionalFields": [
+        "data.generationMode (\"fixed\" | \"random\")",
+        "data.defaultDifficulty (\"easy\" | \"medium\" | \"hard\" | \"expert\")",
+        "data.mechanics (object)",
+        "data.introText (string)",
+        "data.victoryText (string)"
+      ],
+      "examplePayload": {
+        "gameType": "maze",
+        "title": "Les Ruelles sous la Neige",
+        "description": "Guide l’enveloppe argentée à travers les ruelles enneigées jusqu’au beffroi de Valbrume.",
+        "shortCode": "MAZE01",
+        "accessType": "public",
+        "visibility": "individual",
+        "isClubGame": false,
+        "isDraft": false,
+        "victory": {
+          "title": "Le courrier est arrivé !",
+          "message": "Bravo, tu as retrouvé ton chemin dans les ruelles enneigées de Valbrume !",
+          "story": "Auguste t’attend au pied du beffroi. Il récupère délicatement l’enveloppe argentée.\nUn étrange symbole est gravé dans la cire bleue… Voilà qui lance une nouvelle enquête !",
+          "animation": "snow"
+        },
+        "data": {
+          "version": 2,
+          "generationMode": "random",
+          "fixedSeed": 20260417,
+          "defaultDifficulty": "medium",
+          "enabledDifficulties": [
+            "easy",
+            "medium",
+            "hard",
+            "expert"
+          ],
+          "introText": "Une enveloppe argentée a glissé sous la porte du bureau de poste. Auguste t’attend au beffroi pour l’ouvrir. Trouve ton chemin dans les ruelles enneigées de Valbrume !",
+          "victoryTitle": "Le courrier est arrivé !",
+          "victoryText": "Bravo, tu as traversé les ruelles enneigées de Valbrume et rejoint le beffroi avec brio !",
+          "theme": {
+            "presetId": "snowy_village",
+            "playerAsset": {
+              "kind": "svg",
+              "value": "silver_envelope",
+              "scale": 1
+            },
+            "goalAsset": {
+              "kind": "svg",
+              "value": "belfry",
+              "scale": 1.06
+            },
+            "wallStyle": "snowy_roof",
+            "wallColor": "#1E3252",
+            "wallAccentColor": "#DCE8F7",
+            "pathStyle": "snow",
+            "pathColor": "#F8FBFF",
+            "pathAccentColor": "#CFE0F5",
+            "backgroundColor": "#E5EEF8",
+            "backgroundImageUrl": "",
+            "backgroundOpacity": 0.28,
+            "backgroundFit": "cover",
+            "borderColor": "#94A9C7",
+            "borderWidth": 5,
+            "borderStyle": "ornate",
+            "wallRadius": 4,
+            "boardRadius": 16,
+            "wallElevation": "medium",
+            "decorStyle": "snow_sparkles",
+            "decorDensity": 55,
+            "trailColor": "#7A9EC4",
+            "trailOpacity": 0.42,
+            "trailStyle": "dots",
+            "fogColor": "#15243D",
+            "fogStyle": "mist",
+            "fogOpacity": 0.88,
+            "glowEnabled": true,
+            "glowColor": "#DCEBFF",
+            "glowIntensity": 55,
+            "ambientEffects": {
+              "snow": {
+                "enabled": true,
+                "intensity": 48
+              },
+              "falling_leaves": {
+                "enabled": false,
+                "intensity": 40
+              },
+              "flower_petals": {
+                "enabled": false,
+                "intensity": 40
+              },
+              "fireflies": {
+                "enabled": false,
+                "intensity": 45
+              },
+              "twinkling_stars": {
+                "enabled": false,
+                "intensity": 50
+              },
+              "light_rain": {
+                "enabled": false,
+                "intensity": 35
+              },
+              "glowing_lanterns": {
+                "enabled": false,
+                "intensity": 45
+              },
+              "animated_mist": {
+                "enabled": false,
+                "intensity": 35
+              }
+            }
+          },
+          "mechanics": {
+            "collectibles": {
+              "enabled": true,
+              "count": 3,
+              "asset": {
+                "kind": "svg",
+                "value": "snowflake"
+              },
+              "label": "Flocons d’argent"
+            },
+            "keysAndDoors": {
+              "enabled": true,
+              "pairs": 1
+            },
+            "secretPassages": {
+              "enabled": false,
+              "count": 2
+            },
+            "teleporters": {
+              "enabled": false,
+              "pairs": 1
+            },
+            "fogOfWar": {
+              "enabled": false,
+              "visionRadius": 3
+            },
+            "checkpoints": {
+              "enabled": true,
+              "count": 2
+            },
+            "obstacles": {
+              "enabled": false,
+              "count": 3
+            },
+            "timedMode": {
+              "enabled": false,
+              "timeLimitSeconds": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "gameType": "battleship",
+      "label": "Bataille Navale",
+      "category": "Logique",
+      "description": "Flotte cachée dans une grille tactique avec compteurs de bateaux par ligne et colonne.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.solution (matrice binaire de la flotte)"
+      ],
+      "optionalFields": [
+        "data.rowCounts (number[])",
+        "data.colCounts (number[])",
+        "data.gridSize (number)"
+      ],
+      "examplePayload": {
+        "gameType": "battleship",
+        "title": "Flotte Polaire de Valbrume",
+        "description": "Déduis l’emplacement des navires marchands selon les chiffres en bordure de grille.",
+        "shortCode": "BATTLE01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "gridSize": 6,
+          "solution": [
+            [
+              0,
+              1,
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "rowCounts": [
+            3,
+            0,
+            2,
+            1,
+            1,
+            0
+          ],
+          "colCounts": [
+            2,
+            1,
+            2,
+            1,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "magic_square",
+      "label": "Carré Magique",
+      "category": "Logique",
+      "description": "Complète la grille 3x3 pour que chaque ligne, colonne et diagonale atteigne la même somme cible.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.initialGrid OU data.grid",
+        "data.targetSum"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "magic_square",
+        "title": "Le Carré Magique des Nombres",
+        "description": "Chaque ligne, colonne et diagonale doit faire exactement 15 !",
+        "shortCode": "MAGIC01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "initialGrid": [
+            [
+              8,
+              0,
+              0
+            ],
+            [
+              0,
+              5,
+              0
+            ],
+            [
+              4,
+              0,
+              2
+            ]
+          ],
+          "grid": [
+            [
+              8,
+              0,
+              0
+            ],
+            [
+              0,
+              5,
+              0
+            ],
+            [
+              4,
+              0,
+              2
+            ]
+          ],
+          "targetSum": 15
+        }
+      }
+    },
+    {
+      "gameType": "hitori",
+      "label": "Hitori",
+      "category": "Logique",
+      "description": "Noircis les cases doublons pour qu’aucun chiffre n’apparaisse plus d’une fois par ligne et colonne.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.grid",
+        "data.solution (matrice des cases à noircir)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "hitori",
+        "title": "Hitori des Glaces",
+        "description": "Élimine les doublons sans jamais isoler de case blanche ni juxtaposer deux cases noires.",
+        "shortCode": "HITO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "grid": [
+            [
+              2,
+              2,
+              1,
+              5,
+              3
+            ],
+            [
+              2,
+              3,
+              1,
+              4,
+              5
+            ],
+            [
+              1,
+              1,
+              1,
+              3,
+              5
+            ],
+            [
+              1,
+              3,
+              4,
+              5,
+              2
+            ],
+            [
+              4,
+              5,
+              5,
+              4,
+              1
+            ]
+          ],
+          "solution": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "futoshiki",
+      "label": "Futoshiki",
+      "category": "Logique",
+      "description": "Grille de chiffres avec symboles d’inégalités (< > ^ v) entre cases adjacentes.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.initialGrid",
+        "data.solution"
+      ],
+      "optionalFields": [
+        "data.horizontalInequalities / data.hSigns",
+        "data.verticalInequalities / data.vSigns"
+      ],
+      "examplePayload": {
+        "gameType": "futoshiki",
+        "title": "Futoshiki des Inégalités",
+        "description": "Remplis la grille de 1 à 4 en respectant scrupuleusement les signes plus grand et plus petit.",
+        "shortCode": "FUTO01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "initialGrid": [
+            [
+              0,
+              0,
+              4,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "solution": [
+            [
+              2,
+              1,
+              4,
+              3
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ],
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              3,
+              4,
+              1,
+              2
+            ]
+          ],
+          "horizontalInequalities": [
+            [
+              ">",
+              null,
+              null
+            ],
+            [
+              ">",
+              null,
+              ">"
+            ],
+            [
+              "<",
+              null,
+              "<"
+            ],
+            [
+              "<",
+              null,
+              null
+            ]
+          ],
+          "verticalInequalities": [
+            [
+              "v",
+              "v",
+              "^",
+              "^"
+            ],
+            [
+              "^",
+              "^",
+              "v",
+              "v"
+            ],
+            [
+              "v",
+              "v",
+              "^",
+              "^"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "hashi",
+      "label": "Hashi (Ponts)",
+      "category": "Logique",
+      "description": "Relie les îles entre elles par 1 ou 2 ponts pour que chaque île atteigne son quota de connexions.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.islands (tableau d’îles avec coordonnées r, c et target)"
+      ],
+      "optionalFields": [
+        "data.gridSize (number)",
+        "data.validEdges (tableau)",
+        "data.solution (record)"
+      ],
+      "examplePayload": {
+        "gameType": "hashi",
+        "title": "Les Ponts de Valbrume",
+        "description": "Trace des ponts horizontaux et verticaux pour relier chaque île au village.",
+        "shortCode": "HASH01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "gridSize": 5,
+          "islands": [
+            {
+              "id": "i1",
+              "r": 0,
+              "c": 0,
+              "target": 2
+            },
+            {
+              "id": "i2",
+              "r": 0,
+              "c": 4,
+              "target": 3
+            },
+            {
+              "id": "i3",
+              "r": 2,
+              "c": 2,
+              "target": 4
+            },
+            {
+              "id": "i4",
+              "r": 2,
+              "c": 4,
+              "target": 3
+            },
+            {
+              "id": "i5",
+              "r": 4,
+              "c": 0,
+              "target": 2
+            },
+            {
+              "id": "i6",
+              "r": 4,
+              "c": 2,
+              "target": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "slitherlink",
+      "label": "Slitherlink",
+      "category": "Logique",
+      "description": "Trace une unique boucle fermée continue sans jamais se croiser en respectant les chiffres.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.clues (matrice de chiffres 0-3 ou null)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "slitherlink",
+        "title": "La Boucle des Étoiles",
+        "description": "Trace une boucle continue qui longe le nombre exact de côtés indiqué par chaque chiffre.",
+        "shortCode": "SLITH01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "clues": [
+            [
+              3,
+              null,
+              2,
+              null
+            ],
+            [
+              null,
+              3,
+              null,
+              2
+            ],
+            [
+              2,
+              null,
+              3,
+              null
+            ],
+            [
+              null,
+              2,
+              null,
+              3
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "gameType": "shadow_match",
+      "label": "Jeu des Ombres",
+      "category": "Quiz",
+      "description": "Associe chaque illustration kawaii à sa silhouette exacte parmi plusieurs variantes piégées.",
+      "requiredFields": [
+        "gameType",
+        "title",
+        "data.rounds (tableau de manches avec silhouetteOptions)"
+      ],
+      "optionalFields": [],
+      "examplePayload": {
+        "gameType": "shadow_match",
+        "title": "Le Théâtre des Ombres de Noël",
+        "description": "Observe la silhouette pour retrouver l’exact reflet de chaque trésor.",
+        "shortCode": "SHADOW01",
+        "accessType": "public",
+        "isClubGame": false,
+        "isDraft": false,
+        "data": {
+          "rounds": [
+            {
+              "id": "round1",
+              "name": "Le Sapin de Noël",
+              "originalEmoji": "🎄",
+              "silhouetteOptions": [
+                {
+                  "id": "s1",
+                  "label": "A",
+                  "variant": "wrong1"
+                },
+                {
+                  "id": "s2",
+                  "label": "B",
+                  "variant": "exact"
+                },
+                {
+                  "id": "s3",
+                  "label": "C",
+                  "variant": "wrong2"
+                },
+                {
+                  "id": "s4",
+                  "label": "D",
+                  "variant": "wrong3"
+                }
+              ],
+              "correctId": "s2"
+            },
+            {
+              "id": "round2",
+              "name": "La Petite Grenouille",
+              "originalEmoji": "🐸",
+              "silhouetteOptions": [
+                {
+                  "id": "s1",
+                  "label": "A",
+                  "variant": "exact"
+                },
+                {
+                  "id": "s2",
+                  "label": "B",
+                  "variant": "wrong1"
+                },
+                {
+                  "id": "s3",
+                  "label": "C",
+                  "variant": "wrong2"
+                },
+                {
+                  "id": "s4",
+                  "label": "D",
+                  "variant": "wrong3"
+                }
+              ],
+              "correctId": "s1"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -8,9 +8,10 @@ import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
 import { SITE_THEMES_META, useSiteTheme } from '../utils/siteTheme';
 
 interface HeaderProps {
-  activeTab: 'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader';
-  setActiveTab: (tab: 'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader') => void;
+  activeTab: 'games' | 'create' | 'adventures' | 'stats' | 'dashboard' | 'generator' | 'uploader';
+  setActiveTab: (tab: 'games' | 'create' | 'adventures' | 'stats' | 'dashboard' | 'generator' | 'uploader') => void;
   gamesCount: number;
+  adventuresCount?: number;
   currentUserEmail: string;
   setCurrentUserEmail: (email: string) => void;
   onOpenLoginModal?: () => void;
@@ -30,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   gamesCount,
+  adventuresCount = 0,
   currentUserEmail,
   setCurrentUserEmail,
   onOpenLoginModal,
@@ -271,6 +273,18 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   Créer
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('adventures')}
+                  className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
+                    activeTab === 'adventures'
+                      ? 'text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D]'
+                      : 'hover:text-[#21463A]'
+                  }`}
+                >
+                  Aventures ({adventuresCount})
                 </button>
 
                 <button

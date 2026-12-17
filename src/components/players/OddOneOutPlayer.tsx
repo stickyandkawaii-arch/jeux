@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Trophy, RotateCcw, Clock, Sparkles, Check, HelpCircle, ArrowRight, AlertCircle } from 'lucide-react';
+import { Trophy, Clock, Check, HelpCircle, ArrowRight, AlertCircle } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 export interface OddOneOutItem {
   id: string;
@@ -23,20 +24,22 @@ interface OddOneOutPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_ROUNDS: OddOneOutRound[] = [
   {
-    question: "Trouve l'intrus parmi ces éléments du jardin !",
+    question: "Trouve l'intrus parmi ces trésors de Noël !",
     items: [
-      { id: '1', label: 'Escargot', emoji: '🐌' },
-      { id: '2', label: 'Limace', emoji: '🪱' },
+      { id: '1', label: 'Sapin de Noël', emoji: '🎄' },
+      { id: '2', label: 'Flocon de neige', emoji: '❄️' },
       { id: '3', label: 'Fusée spatiale', emoji: '🚀' },
-      { id: '4', label: 'Coccinelle', emoji: '🐞' },
-      { id: '5', label: 'Papillon', emoji: '🦋' }
+      { id: '4', label: 'Cadeau', emoji: '🎁' },
+      { id: '5', label: 'Étoile dorée', emoji: '⭐' }
     ],
     intruderId: '3',
-    explanation: "La fusée 🚀 est un véhicule spatial rapide, alors que tous les autres sont de gentils petits animaux de notre jardin !"
+    explanation: "La fusée 🚀 est un véhicule spatial, alors que tous les autres évoquent la magie de Noël !"
   },
   {
     question: "Quel est l'intrus parmi ces douceurs fruitées ?",
@@ -60,7 +63,7 @@ const DEFAULT_ROUNDS: OddOneOutRound[] = [
       { id: '5', label: 'Flaque d\'eau', emoji: '🌊' }
     ],
     intruderId: '4',
-    explanation: "Le soleil radieux ☀️ assèche tout, alors que les escargots adorent le temps humide et la pluie !"
+    explanation: "Le soleil radieux ☀️ est l'intrus, car tous les autres symboles sont liés à la pluie et à l'eau !"
   },
   {
     question: "Quel instrument ne fait pas de musique douce ?",
@@ -91,32 +94,90 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const rounds = useMemo<OddOneOutRound[]>(() => {
     if (gameData?.rounds && Array.isArray(gameData.rounds) && gameData.rounds.length > 0) {
       return gameData.rounds;
     }
+    if (Array.isArray(gameData?.items) && gameData.items.length > 0) {
+      const intruderIdx = typeof gameData.oddIndex === 'number' ? gameData.oddIndex : (typeof gameData.intruderIndex === 'number' ? gameData.intruderIndex : 0);
+      const itemsList = gameData.items.map((it: any, idx: number) => ({
+        id: it?.id ? String(it.id) : String(idx + 1),
+        label: String(it?.label || it?.name || `Élément ${idx + 1}`),
+        emoji: it?.emoji || '❓',
+        imageUrl: it?.imageUrl
+      }));
+      const intruderId = gameData.items[intruderIdx]?.id ? String(gameData.items[intruderIdx].id) : String(intruderIdx + 1);
+      return [{
+        question: gameData.question || "Trouve l'intrus !",
+        items: itemsList,
+        intruderId,
+        explanation: gameData.explanation || "Bravo, tu as trouvé l'intrus !"
+      }];
+    }
     return DEFAULT_ROUNDS;
   }, [gameData]);
 
-  const [currentRoundIndex, setCurrentRoundIndex] = useState(0);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [isRoundAnswered, setIsRoundAnswered] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
-  const [score, setScore] = useState(0);
-  const [moves, setMoves] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [currentRoundIndex, setCurrentRoundIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentRoundIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentRoundIndex), Math.max(0, rounds.length - 1))
+      : 0
+  );
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(() =>
+    typeof initialSavedState?.selectedItemId === 'string' ? initialSavedState.selectedItemId : null
+  );
+  const [isRoundAnswered, setIsRoundAnswered] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isRoundAnswered)
+  );
+  const [isCorrect, setIsCorrect] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCorrect)
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [moves, setMoves] = useState<number>(() =>
+    typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
 
   // Timer
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setElapsedSeconds(prev => prev + 1);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || rounds.length === 0) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(99, Math.round(((currentRoundIndex + (isRoundAnswered ? 1 : 0)) / rounds.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentRoundIndex, selectedItemId },
+      gameState: {
+        currentRoundIndex,
+        selectedItemId,
+        isRoundAnswered,
+        isCorrect,
+        score,
+        moves,
+        elapsedSeconds,
+        isCompleted,
+      },
+    });
+  }, [currentRoundIndex, selectedItemId, isRoundAnswered, isCorrect, score, moves, elapsedSeconds, isCompleted, rounds.length, onSaveStateChange]);
 
   const currentRound = rounds[currentRoundIndex];
 
@@ -141,10 +202,8 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
       setIsRoundAnswered(false);
       setIsCorrect(false);
     } else {
-      // Game ended
       setIsCompleted(true);
-      const finalScore = isCorrect ? score : score; // already counted
-      onComplete(finalScore, rounds.length * 20, elapsedSeconds, { moves });
+      onComplete(score, rounds.length * 20, elapsedSeconds, { moves });
     }
   };
 
@@ -155,6 +214,7 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
     setIsCorrect(false);
     setScore(0);
     setMoves(0);
+    setElapsedSeconds(0);
     setIsCompleted(false);
   };
 

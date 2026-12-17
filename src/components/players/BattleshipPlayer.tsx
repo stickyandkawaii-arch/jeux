@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface BattleshipPlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface BattleshipPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // 6x6 Default Solitaire Battleship board
@@ -28,7 +31,9 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const solution: number[][] = gameData?.solution || DEFAULT_SOLUTION_6X6;
   const rowCounts: number[] = gameData?.rowCounts || ROW_COUNTS_6X6;
@@ -36,27 +41,80 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
   const size = solution.length;
 
   // 0: Unknown, 1: Water, 2: Ship
-  const [grid, setGrid] = useState<number[][]>(() =>
-    Array.from({ length: size }, () => Array(size).fill(0))
+  const [grid, setGrid] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.grid) &&
+      initialSavedState!.grid.length === size &&
+      initialSavedState!.grid.every((row: any) => Array.isArray(row) && row.length === size)
+    ) {
+      return initialSavedState!.grid.map((row: number[]) => [...row]);
+    }
+    return Array.from({ length: size }, () => Array(size).fill(0));
+  });
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
   );
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let totalShipCells = 0;
+    let matchedShipCells = 0;
+    let markedCells = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (solution[r]?.[c] === 1) {
+          totalShipCells++;
+          if (grid[r]?.[c] === 2) matchedShipCells++;
+        }
+        if (grid[r]?.[c] !== 0) markedCells++;
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : totalShipCells > 0
+        ? Math.min(99, Math.max(markedCells > 0 ? 5 : 0, Math.round((matchedShipCells / totalShipCells) * 100)))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: grid,
+      usedHints,
+      gameState: {
+        grid,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [grid, seconds, isCompleted, usedHints, solution, size, onSaveStateChange]);
 
   // Click cell cycles: 0 (empty) -> 2 (ship) -> 1 (water) -> 0
   const handleCellClick = (r: number, c: number) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const newGrid = grid.map(row => [...row]);
     newGrid[r][c] = (newGrid[r][c] + 1) % 3;
     setGrid(newGrid);
 
-    // Check solution
     let allMatches = true;
     for (let i = 0; i < size; i++) {
       for (let j = 0; j < size; j++) {
@@ -75,7 +133,6 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
   };
 
   const handleHint = () => {
-    // Find a cell where user state doesn't match
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         const expectedState = solution[r][c] === 1 ? 2 : 1;
@@ -83,8 +140,10 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
           const newGrid = grid.map(row => [...row]);
           newGrid[r][c] = expectedState;
           setGrid(newGrid);
-          setHintMessage(`Indice : la case [${r+1}, ${c+1}] est ${expectedState === 2 ? 'un BATEAU 🚢' : 'de l’EAU 🌊'} !`);
-          setTimeout(() => setHintMessage(null), 3000);
+          setUsedHints(prev => prev + 1);
+          setHintMessage(`Indice : la case [${r + 1}, ${c + 1}] est ${expectedState === 2 ? 'un BATEAU 🚢' : 'de l’EAU 🌊'} !`);
+          if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+          hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
           return;
         }
       }
@@ -94,6 +153,7 @@ export const BattleshipPlayer: React.FC<BattleshipPlayerProps> = ({
   const handleReset = () => {
     setGrid(Array.from({ length: size }, () => Array(size).fill(0)));
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

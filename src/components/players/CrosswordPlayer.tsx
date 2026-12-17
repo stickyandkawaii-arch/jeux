@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Trophy, RotateCcw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Trophy, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface CrosswordItem {
   word: string;
@@ -11,23 +12,64 @@ interface CrosswordPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const CrosswordPlayer: React.FC<CrosswordPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const items: CrosswordItem[] = Array.isArray(gameData) ? gameData : [
     { word: "PYTHON", clue: "Langage de programmation populaire au serpent." },
     { word: "REACT", clue: "Bibliothèque UI." }
   ];
 
-  const [inputs, setInputs] = useState<{ [key: number]: string }>({});
-  const [isFinished, setIsFinished] = useState(false);
-  const [startTime] = useState(Date.now());
-  const [score, setScore] = useState(0);
+  const [inputs, setInputs] = useState<{ [key: number]: string }>(() =>
+    initialSavedState?.inputs && typeof initialSavedState.inputs === 'object'
+      ? initialSavedState.inputs
+      : {}
+  );
+  const [isFinished, setIsFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFinished)
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+
+  useEffect(() => {
+    if (isFinished || isPaused) return;
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isFinished, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || items.length === 0) return;
+    const filledCount = items.filter((_, idx) => Boolean((inputs[idx] || '').trim())).length;
+    const progressPercent = isFinished
+      ? 100
+      : Math.min(99, Math.round((filledCount / items.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: inputs,
+      gameState: {
+        inputs,
+        isFinished,
+        score,
+        seconds,
+      },
+    });
+  }, [inputs, isFinished, score, seconds, items, onSaveStateChange]);
 
   const handleInputChange = (index: number, val: string) => {
     setInputs(prev => ({ ...prev, [index]: val.toUpperCase() }));
@@ -44,8 +86,7 @@ export const CrosswordPlayer: React.FC<CrosswordPlayerProps> = ({
 
     setScore(correctCount);
     setIsFinished(true);
-    const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-    onComplete(correctCount, items.length, timeSpent);
+    onComplete(correctCount, items.length, seconds);
   };
 
   if (isFinished) {
@@ -62,6 +103,8 @@ export const CrosswordPlayer: React.FC<CrosswordPlayerProps> = ({
           onClick={() => {
             setIsFinished(false);
             setInputs({});
+            setScore(0);
+            setSeconds(0);
           }}
           className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md transition-colors"
         >

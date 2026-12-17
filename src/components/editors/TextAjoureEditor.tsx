@@ -52,7 +52,16 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
     return data?.secretText || "VALBRUME LE VILLAGE CACHE";
   });
   const [author, setAuthor] = useState<string>(() => {
-    return data?.author || "The Snail's Gazette";
+    const raw = data?.author;
+    if (!raw) return "Club Sticky";
+    const normalized = raw.trim().toLowerCase().replace(/[\u2019\u2018]/g, "'");
+    if (
+      normalized === "the snail's gazette" ||
+      normalized === "snail's gazette" ||
+      normalized.includes("snail's gazette")
+    )
+      return "Club Sticky";
+    return raw;
   });
   const [gridWidth, setGridWidth] = useState<number>(() => {
     return data?.gridWidth || 10;
@@ -419,7 +428,7 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
               type="text"
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Ex: The Snail's Gazette"
+              placeholder="Ex: Club Sticky"
               className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-sky-400"
             />
           </div>
@@ -723,7 +732,7 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-sky-600 uppercase tracking-wider">The Snail's Gazette</span>
+                    <span className="text-xs font-black text-sky-600 uppercase tracking-wider">Club Sticky</span>
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
                       Fiche 1 : Grille de Lettres ({exportFormat.toUpperCase()})
                     </span>
@@ -763,7 +772,7 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
           </div>
 
           <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
-            The Snail's Gazette • Fiche 1 (Grille) • Format {exportFormat.toUpperCase()} • Tous droits réservés
+            Club Sticky • Fiche 1 (Grille) • Format {exportFormat.toUpperCase()} • Tous droits réservés
           </div>
         </div>
 
@@ -785,7 +794,7 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-indigo-600 uppercase tracking-wider">The Snail's Gazette</span>
+                    <span className="text-xs font-black text-indigo-600 uppercase tracking-wider">Club Sticky</span>
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
                       Fiche 2 : Pochoir Numéroté à Découper ✂️ ({exportFormat.toUpperCase()})
                     </span>
@@ -829,7 +838,7 @@ export const TextAjoureEditor: React.FC<TextAjoureEditorProps> = ({ data, setDat
           </div>
 
           <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
-            The Snail's Gazette • Fiche 2 (Pochoir) • Format {exportFormat.toUpperCase()} • Tous droits réservés
+            Club Sticky • Fiche 2 (Pochoir) • Format {exportFormat.toUpperCase()} • Tous droits réservés
           </div>
         </div>
       </div>

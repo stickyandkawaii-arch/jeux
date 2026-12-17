@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Trophy, RotateCcw, Lightbulb, CheckCircle2, ArrowRight } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface ScrambleItem {
   word: string;
@@ -12,51 +13,114 @@ interface ScramblePlayerProps {
   title: string;
   description: string;
   isFullScreen?: boolean;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
+
+const scrambleWordLetters = (rawWord: string): string => {
+  const w = rawWord.toUpperCase();
+  let s = w.split('').sort(() => Math.random() - 0.5).join('');
+  if (s === w && w.length > 1) {
+    s = s.split('').reverse().join('');
+  }
+  return s;
+};
 
 export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
   gameData,
   onComplete,
   title,
   description,
-  isFullScreen = false
+  isFullScreen = false,
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const items: ScrambleItem[] = Array.isArray(gameData) ? gameData : [
     { word: "REACT", hint: "Framework UI" },
     { word: "JAVASCRIPT", hint: "Langage Web" }
   ];
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentIndex), Math.max(0, items.length - 1))
+      : 0
+  );
   const currentItem = items[currentIndex] || { word: "TEST", hint: "Indice" };
   const targetWord = currentItem.word.toUpperCase();
 
-  const [scrambled, setScrambled] = useState<string>(() => {
-    return targetWord.split('').sort(() => Math.random() - 0.5).join('');
-  });
+  const hasSavedScramble = typeof initialSavedState?.scrambled === 'string' && initialSavedState.scrambled.length > 0;
 
-  const [userInput, setUserInput] = useState('');
-  const [score, setScore] = useState(0);
-  const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
-  const [isFinished, setIsFinished] = useState(false);
-  const [startTime] = useState(Date.now());
+  const [scrambled, setScrambled] = useState<string>(() =>
+    hasSavedScramble ? initialSavedState!.scrambled : scrambleWordLetters(targetWord)
+  );
 
-  // Update scrambled when index changes
-  React.useEffect(() => {
+  const [userInput, setUserInput] = useState<string>(() =>
+    typeof initialSavedState?.userInput === 'string' ? initialSavedState.userInput : ''
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(() =>
+    initialSavedState?.feedback === 'correct' || initialSavedState?.feedback === 'incorrect'
+      ? initialSavedState.feedback
+      : null
+  );
+  const [isFinished, setIsFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFinished)
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+
+  const skipInitialScrambleRef = useRef<boolean>(hasSavedScramble);
+  const prevIndexRef = useRef<number>(currentIndex);
+
+  useEffect(() => {
+    if (isFinished || isPaused) return;
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isFinished, isPaused]);
+
+  // Update scrambled only when index genuinely changes (never regenerate on resume mount)
+  useEffect(() => {
+    if (skipInitialScrambleRef.current && prevIndexRef.current === currentIndex) {
+      skipInitialScrambleRef.current = false;
+      return;
+    }
+    prevIndexRef.current = currentIndex;
     if (items[currentIndex]) {
-      const w = items[currentIndex].word.toUpperCase();
-      let s = w.split('').sort(() => Math.random() - 0.5).join('');
-      if (s === w && w.length > 1) {
-        s = s.split('').reverse().join('');
-      }
-      setScrambled(s);
+      setScrambled(scrambleWordLetters(items[currentIndex].word));
       setUserInput('');
       setFeedback(null);
     }
   }, [currentIndex, items]);
 
+  useEffect(() => {
+    if (!onSaveStateChange || items.length === 0) return;
+    const progressPercent = isFinished
+      ? 100
+      : Math.min(99, Math.round(((currentIndex + (feedback === 'correct' ? 1 : 0)) / items.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentIndex, userInput },
+      gameState: {
+        currentIndex,
+        scrambled,
+        userInput,
+        score,
+        feedback,
+        isFinished,
+        seconds,
+      },
+    });
+  }, [currentIndex, scrambled, userInput, score, feedback, isFinished, seconds, items.length, onSaveStateChange]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (feedback === 'correct' || isFinished) return;
+    if (feedback === 'correct' || isFinished || isPaused) return;
 
     const isCorrect = userInput.trim().toUpperCase() === targetWord;
     if (isCorrect) {
@@ -72,8 +136,7 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
       setCurrentIndex(prev => prev + 1);
     } else {
       setIsFinished(true);
-      const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-      onComplete(score + (userInput.trim().toUpperCase() === targetWord ? 1 : 0), items.length, timeSpent);
+      onComplete(score, items.length, seconds);
     }
   };
 
@@ -89,8 +152,12 @@ export const ScramblePlayer: React.FC<ScramblePlayerProps> = ({
         </div>
         <button
           onClick={() => {
+            prevIndexRef.current = -1;
             setCurrentIndex(0);
             setScore(0);
+            setSeconds(0);
+            setFeedback(null);
+            setUserInput('');
             setIsFinished(false);
           }}
           className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md transition-colors"

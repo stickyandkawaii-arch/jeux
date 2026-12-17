@@ -239,10 +239,10 @@ export function createDefaultEmojiGameData(): AdventEmojiGameData {
       },
       {
         id: 'eg_3',
-        emojis: '✉️❄️🐌',
-        acceptedAnswers: ['mail club', 'escargot facteur', 'courrier d hiver', 'courrier dhiver', 'lettre d hiver'],
-        hint: 'Le petit héros postal de Sticky & Kawaii',
-        explanation: 'Notre escargot facteur du Mail Club !',
+        emojis: '✉️❄️🎄',
+        acceptedAnswers: ['mail club', 'club sticky', 'courrier de noel', 'courrier d hiver', 'courrier dhiver', 'lettre de noel'],
+        hint: 'Le courrier postal festif de Sticky & Kawaii',
+        explanation: 'Le courrier postal de Noël du Mail Club Sticky !',
       },
     ],
   };

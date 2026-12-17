@@ -28,11 +28,40 @@ import {
   ShopSubscriptionPlanType,
   ShopSupportTicket,
   ShopReturnCase,
+  AdventureItem,
+  AdventureProgressEntry,
+  AdventureStep,
+  GuestMergeCandidateSummary,
 } from './types';
 import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
+import { GAME_TEMPLATES_SPECIFICATION } from './utils/gameTemplatesSpecification';
+import { downloadAdventureSpecificationJson } from './utils/adventureSpecification';
+import {
+  deleteAdventureFromFirestore,
+  fetchAdventuresFromFirestore,
+  loadAdventuresFromStorage,
+  loadAllAdventureProgress,
+  markAdventureStepCompletedInMap,
+  mergeAdventureProgressMaps,
+  pushAdventureProgressToFirestore,
+  resetAdventureProgressInMap,
+  saveAllAdventureProgress,
+  saveAdventuresToStorage,
+  saveAdventureToFirestore,
+  touchAdventurePlayProgressInMap,
+  unlockStepPasswordInMap,
+} from './utils/adventureEngine';
+import {
+  applyGuestMergeSelection,
+  deleteAllAdventureStepSaves,
+  detectGuestMergeCandidates,
+  syncCloudSavesForUser,
+} from './utils/universalSaveEngine';
+import { GuestMergeRecoveryModal } from './components/SaveStatusAndResumeModals';
+import { parseAndValidateMazeData } from './utils/mazeEngine';
 import { HomePage } from './components/home/HomePage';
 import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
@@ -65,6 +94,8 @@ const loadShopFaqPage = () => import('./components/shop/ShopFaqPage');
 const loadCustomerViews = () => import('./components/shop/CustomerServiceAndAccountViews');
 const loadCloudSyncBar = () => import('./components/CloudSyncBar');
 const loadAdminChangelogModal = () => import('./components/AdminChangelogModal');
+const loadAdventureManager = () => import('./components/AdventureManager');
+const loadAdventurePortalView = () => import('./components/AdventurePortalView');
 
 // Route-level & modal-level code splitting with automatic retry on transient module fetch errors
 const Header = lazyWithRetry(() => loadHeader().then((m) => ({ default: m.Header })));
@@ -94,6 +125,8 @@ const OrderTrackingView = lazyWithRetry(() => loadCustomerViews().then((m) => ({
 const RetractionPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.RetractionPageView })));
 const CloudSyncBar = lazyWithRetry(() => loadCloudSyncBar().then((m) => ({ default: m.CloudSyncBar })));
 const AdminChangelogModal = lazyWithRetry(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
+const AdventureManager = lazyWithRetry(() => loadAdventureManager().then((m) => ({ default: m.AdventureManager })));
+const AdventurePortalView = lazyWithRetry(() => loadAdventurePortalView().then((m) => ({ default: m.AdventurePortalView })));
 import {
   deleteShopCart,
   deleteShopCustomer,
@@ -102,6 +135,7 @@ import {
   deleteShopTicket,
   loadShopCustomers,
   loadShopNewsletter,
+  loadShopOrdersForUser,
   loadShopReturnCases,
   loadShopSubscriptions,
   loadShopTickets,
@@ -198,7 +232,7 @@ import {
 } from './utils/googleAnalyticsTag';
 import { shopAnalytics } from './utils/shopAnalytics';
 
-import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users } from 'lucide-react';
+import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users, Upload, Download, FileJson, Compass } from 'lucide-react';
 
 // Fallback Game for Gazette 178868
 const GAZETTE_178868_GAME: GameItem = {
@@ -603,7 +637,47 @@ export default function App() {
     return defaultInitialScores;
   });
 
-  const [activeTab, setActiveTab] = useState<'games' | 'create' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
+  const [activeTab, setActiveTab] = useState<'games' | 'create' | 'adventures' | 'stats' | 'dashboard' | 'generator' | 'uploader'>('games');
+  const [adventures, setAdventures] = useState<AdventureItem[]>(() => loadAdventuresFromStorage());
+  const [adventureProgressMap, setAdventureProgressMap] = useState<Record<string, AdventureProgressEntry>>(() => {
+    try {
+      const initialEmail = localStorage.getItem('gazette_user_email') || auth.currentUser?.email || '';
+      return loadAllAdventureProgress(initialEmail);
+    } catch {
+      return loadAllAdventureProgress('guest');
+    }
+  });
+  const [guestMergeSummary, setGuestMergeSummary] = useState<GuestMergeCandidateSummary | null>(null);
+  const [activeAdventureId, setActiveAdventureId] = useState<string | null>(null);
+  const [activeAdventureStepId, setActiveAdventureStepId] = useState<string | null>(null);
+  const [viewingAdventurePortalId, setViewingAdventurePortalId] = useState<string | null>(null);
+
+  // Sync adventures from Firestore on mount
+  useEffect(() => {
+    let active = true;
+    fetchAdventuresFromFirestore()
+      .then((cloudAdvs) => {
+        if (!active || cloudAdvs.length === 0) return;
+        setAdventures((prev) => {
+          const map = new Map<string, AdventureItem>();
+          prev.forEach((a) => map.set(a.id, a));
+          cloudAdvs.forEach((a) => {
+            const existing = map.get(a.id);
+            if (!existing || (a.updatedAt || a.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+              map.set(a.id, a);
+            }
+          });
+          const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          saveAdventuresToStorage(merged);
+          return merged;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [selectedCategoryFilters, setSelectedCategoryFilters] = useState<string[]>(['Toutes']);
   const [selectedGameTypeFilter, setSelectedGameTypeFilter] = useState<string>('all');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
@@ -644,6 +718,63 @@ export default function App() {
       return auth.currentUser?.email || '';
     }
   });
+
+  // Sync subscriber's cloud adventureProgress + universal saves & detect guest merge candidates on login / reconnect
+  useEffect(() => {
+    if (!currentUserEmail || !currentUserEmail.includes('@')) {
+      setAdventureProgressMap(loadAllAdventureProgress('guest'));
+      setGuestMergeSummary(null);
+      return;
+    }
+    let active = true;
+    const cleanEmail = currentUserEmail.trim().toLowerCase();
+    setAdventureProgressMap(loadAllAdventureProgress(cleanEmail));
+
+    const runCloudSyncAndMergeCheck = () => {
+      if (!active || !isFirebaseAuthed) return;
+      const authedEmail = (auth.currentUser?.email || '').trim().toLowerCase();
+      if (
+        !authedEmail ||
+        (authedEmail !== cleanEmail && !isAdminEmail(authedEmail))
+      ) {
+        return;
+      }
+      getDoc(doc(db, 'subscribers', cleanEmail))
+        .then((snap) => {
+          if (!active || !snap.exists()) return;
+          const data = deserializeFromFirestore(snap.data()) as any;
+          if (data && data.adventureProgress && typeof data.adventureProgress === 'object') {
+            setAdventureProgressMap((prev) => {
+              const merged = mergeAdventureProgressMaps(prev, data.adventureProgress);
+              saveAllAdventureProgress(merged, cleanEmail);
+              return merged;
+            });
+          }
+        })
+        .catch(() => {});
+
+      void syncCloudSavesForUser(cleanEmail);
+      detectGuestMergeCandidates(cleanEmail)
+        .then((summary) => {
+          if (active && summary) {
+            setGuestMergeSummary(summary);
+          }
+        })
+        .catch(() => {});
+    };
+
+    runCloudSyncAndMergeCheck();
+
+    const handleOnline = () => {
+      void syncCloudSavesForUser(cleanEmail);
+    };
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      active = false;
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [currentUserEmail, isFirebaseAuthed]);
 
   // Hydrate shop CRM, newsletter, support tickets, return cases & Mail Club subscriptions
   // Re-runs whenever Firebase Auth or user email changes so authenticated users/Admin immediately retrieve Firestore records!
@@ -1951,6 +2082,17 @@ export default function App() {
         });
     }
 
+    const authedEmailForSub = (auth.currentUser?.email || '').trim().toLowerCase();
+    const canReadSubscriberDoc =
+      isFirebaseAuthed &&
+      Boolean(authedEmailForSub) &&
+      (authedEmailForSub === cleanEmail || isAdminEmail(authedEmailForSub));
+
+    if (!canReadSubscriberDoc) {
+      setHasCheckedName(true);
+      return;
+    }
+
     getDoc(doc(db, 'subscribers', cleanEmail))
       .then((docSnap) => {
         if (docSnap.exists()) {
@@ -2787,9 +2929,50 @@ export default function App() {
           }
         })());
 
-        // 5b. Hydrate authenticated user's (or admin's all) loyalty accounts from Firestore
+        // 5b. Hydrate authenticated user's (or admin's all) loyalty accounts & customer orders/subscriptions from Firestore
         if (isFirebaseAuthed) {
           tasks.push(fetchCloudLoyaltyAccounts().then(() => undefined).catch(() => undefined));
+          const authedEmail = (auth.currentUser?.email || currentUserEmail || '').trim();
+          if (!isAdmin && authedEmail) {
+            tasks.push((async () => {
+              const [userOrders, userSubs] = await Promise.all([
+                loadShopOrdersForUser(authedEmail).catch(() => []),
+                loadShopSubscriptions().catch(() => []),
+              ]);
+              if (isMounted && userOrders.length > 0) {
+                setShopOrders((prev) => {
+                  const map = new Map<string, ShopOrder>();
+                  prev.forEach((o) => { if (o?.id) map.set(o.id, o); });
+                  userOrders.forEach((o) => {
+                    if (!o?.id) return;
+                    const existing = map.get(o.id);
+                    if (!existing || (o.updatedAt || o.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+                      map.set(o.id, o);
+                    }
+                  });
+                  const sorted = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                  try { localStorage.setItem('sticky_shop_orders', JSON.stringify(sorted)); } catch (e) {}
+                  return sorted;
+                });
+              }
+              if (isMounted && userSubs.length > 0) {
+                setShopSubscriptions((prev) => {
+                  const map = new Map<string, ShopSubscription>();
+                  prev.forEach((s) => { if (s?.id) map.set(s.id, s); });
+                  userSubs.forEach((s) => {
+                    if (!s?.id) return;
+                    const existing = map.get(s.id);
+                    if (!existing || Number(s.updatedAt || 0) >= Number(existing.updatedAt || 0)) {
+                      map.set(s.id, s);
+                    }
+                  });
+                  const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                  try { localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(merged)); } catch (e) {}
+                  return merged;
+                });
+              }
+            })());
+          }
         }
 
         // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
@@ -3106,6 +3289,95 @@ export default function App() {
       setTimeout(() => setSyncToast(null), 4000);
     } catch (e: any) {
       setSyncToast({ message: `⚠️ Erreur d'exportation : ${e.message}`, type: 'error' });
+      setTimeout(() => setSyncToast(null), 4000);
+    }
+  };
+
+  const handleExportAllGamesJson = () => {
+    try {
+      const dataStr = JSON.stringify({ version: 2, exportedAt: Date.now(), games }, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tous-les-jeux-salon-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setSyncToast({ message: `📥 Export JSON de tous les jeux réussi (${games.length} jeux de tous types) !`, type: 'success' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (e: any) {
+      setSyncToast({ message: `⚠️ Erreur d'export : ${e.message}`, type: 'error' });
+      setTimeout(() => setSyncToast(null), 4000);
+    }
+  };
+
+  const handleImportAllGamesJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const importedGames = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.games) ? parsed.games : null);
+      if (!importedGames || !Array.isArray(importedGames)) {
+        alert("Format JSON invalide : le fichier doit contenir un tableau de jeux ou une propriété 'games'.");
+        return;
+      }
+      const mazeWarnings: string[] = [];
+      const normalizedImported = importedGames.map((g: any) => {
+        if (g && g.gameType === 'maze') {
+          const check = parseAndValidateMazeData(g.data);
+          if (check.status === 'invalid') {
+            mazeWarnings.push(
+              `Labyrinthe « ${g.title || g.id || 'Sans titre'} » incomplet : ${check.errors.join(' ')}`
+            );
+          } else if (check.status === 'adapted' && check.warnings.length > 0) {
+            mazeWarnings.push(
+              `Labyrinthe « ${g.title || g.id || 'Sans titre'} » adapté : ${check.warnings.join(' ')}`
+            );
+          }
+        }
+        return g;
+      });
+      const merged = [...normalizedImported, ...games.filter(g => !normalizedImported.some((ig: any) => ig.id === g.id))];
+      setGames(merged);
+      localStorage.setItem('gamecraft_games', JSON.stringify(merged));
+      if (isFirebaseAuthed) {
+        for (const g of normalizedImported) {
+          if (g && g.id) {
+            await setDoc(doc(db, 'games', g.id), g, { merge: true }).catch(() => {});
+          }
+        }
+      }
+      setSyncToast({
+        message:
+          mazeWarnings.length > 0
+            ? `⚠️ ${normalizedImported.length} jeu(x) importé(s). ${mazeWarnings[0]}`
+            : `🎉 ${normalizedImported.length} jeux importés avec succès (tous types) !`,
+        type: mazeWarnings.length > 0 ? 'error' : 'success',
+      });
+      setTimeout(() => setSyncToast(null), mazeWarnings.length > 0 ? 7000 : 4000);
+    } catch (err: any) {
+      setSyncToast({ message: `⚠️ Erreur lors de l'import : ${err.message}`, type: 'error' });
+      setTimeout(() => setSyncToast(null), 5000);
+    }
+  };
+
+  const handleExportAllGameTemplatesJson = () => {
+    try {
+      const dataStr = JSON.stringify(GAME_TEMPLATES_SPECIFICATION, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `specification_${GAME_TEMPLATES_SPECIFICATION.totalModels}_modeles_jeux_sticky_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setSyncToast({ message: `📥 Fichier de spécification des ${GAME_TEMPLATES_SPECIFICATION.totalModels} modèles de jeux téléchargé avec succès !`, type: 'success' });
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (e: any) {
+      setSyncToast({ message: `⚠️ Erreur d'export des modèles : ${e.message}`, type: 'error' });
       setTimeout(() => setSyncToast(null), 4000);
     }
   };
@@ -3589,9 +3861,230 @@ export default function App() {
     triggerImmediateCloudSync(updatedSortedList.length > 0 ? updatedSortedList : [gameWithTimestamp, ...games]);
   };
 
+  // ==========================================
+  // ADVENTURES HANDLERS (CRUD, IMPORT, PLAYER PROGRESS)
+  // ==========================================
+  const handleSaveAdventure = async (savedAdventure: AdventureItem) => {
+    const withTimestamps: AdventureItem = {
+      ...savedAdventure,
+      createdAt: savedAdventure.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+    setAdventures((prev) => {
+      const exists = prev.some((a) => a.id === withTimestamps.id);
+      const next = exists
+        ? prev.map((a) => (a.id === withTimestamps.id ? withTimestamps : a))
+        : [withTimestamps, ...prev];
+      const sorted = next.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      saveAdventuresToStorage(sorted);
+      return sorted;
+    });
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await saveAdventureToFirestore(withTimestamps);
+      } catch (e) {
+        console.warn('Could not save adventure to Firestore:', e);
+      }
+    }
+    setSyncToast({
+      message: `🗺️ Aventure « ${withTimestamps.title} » enregistrée !`,
+      type: 'success',
+    });
+    setTimeout(() => setSyncToast(null), 3200);
+  };
+
+  const handleDeleteAdventure = async (adventureId: string) => {
+    setAdventures((prev) => {
+      const next = prev.filter((a) => a.id !== adventureId);
+      saveAdventuresToStorage(next);
+      return next;
+    });
+    if (viewingAdventurePortalId === adventureId) setViewingAdventurePortalId(null);
+    if (activeAdventureId === adventureId) {
+      setActiveAdventureId(null);
+      setActiveAdventureStepId(null);
+    }
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      try {
+        await deleteAdventureFromFirestore(adventureId);
+      } catch (e) {
+        console.warn('Could not delete adventure from Firestore:', e);
+      }
+    }
+  };
+
+  const handleImportAdventureBundle = async (
+    importedAdventure: AdventureItem,
+    embeddedGames: GameItem[]
+  ) => {
+    const now = Date.now();
+    const stampedGames = embeddedGames.map((g, idx) => ({
+      ...g,
+      createdAt: g.createdAt || now - idx,
+      updatedAt: now,
+    }));
+
+    let updatedGamesList: GameItem[] = [];
+    setGames((prev) => {
+      const map = new Map<string, GameItem>();
+      prev.forEach((g) => map.set(g.id, g));
+      stampedGames.forEach((g) => map.set(g.id, g));
+      const sorted = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      updatedGamesList = sorted;
+      try {
+        localStorage.setItem('gamecraft_games', JSON.stringify(sorted));
+      } catch (e) {}
+      return sorted;
+    });
+
+    // Save embedded games to Firestore & local server
+    if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+      for (const g of stampedGames) {
+        try {
+          await setDoc(doc(db, 'games', g.id), g);
+        } catch (e) {
+          console.warn('Could not save imported adventure game to Firestore:', e);
+        }
+      }
+    }
+    for (const g of stampedGames) {
+      try {
+        await fetch('/api/games', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(g),
+        });
+      } catch (e) {}
+    }
+
+    await handleSaveAdventure(importedAdventure);
+    if (updatedGamesList.length > 0) {
+      triggerImmediateCloudSync(updatedGamesList);
+    }
+  };
+
+  const handleOpenAdventure = (adventureOrId: AdventureItem | string) => {
+    const id = typeof adventureOrId === 'string' ? adventureOrId : adventureOrId.id;
+    setPlayingGame(null);
+    setActiveAdventureId(id);
+    setActiveAdventureStepId(null);
+    setViewingAdventurePortalId(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePlayAdventureStep = (
+    adventure: AdventureItem,
+    step: AdventureStep,
+    game: GameItem
+  ) => {
+    setViewingAdventurePortalId(null);
+    setActiveAdventureId(adventure.id);
+    setActiveAdventureStepId(step.id);
+    setPlayingGame(game);
+    navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, {
+      silent: true,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateToGame = (
+    targetGame: GameItem,
+    adventureCtx?: { adventureId: string; stepId?: string }
+  ) => {
+    if (adventureCtx) {
+      setActiveAdventureId(adventureCtx.adventureId);
+      setActiveAdventureStepId(adventureCtx.stepId || null);
+    } else {
+      setActiveAdventureId(null);
+      setActiveAdventureStepId(null);
+    }
+    setViewingAdventurePortalId(null);
+    setPlayingGame(targetGame);
+    navigateToPath(
+      `/jeu/${encodeURIComponent(targetGame.shortCode || targetGame.id.replace('game-', ''))}`,
+      { silent: true }
+    );
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleTouchAdventurePlay = (
+    adventureId: string,
+    stepId: string | undefined,
+    deltaSeconds: number
+  ) => {
+    const adv = adventures.find((a) => a.id === adventureId);
+    if (!adv) return;
+    setAdventureProgressMap((prev) => {
+      const nextMap = touchAdventurePlayProgressInMap(
+        prev,
+        adv,
+        stepId,
+        deltaSeconds,
+        currentUserEmail
+      );
+      if (currentUserEmail && currentUserEmail.includes('@')) {
+        pushAdventureProgressToFirestore(currentUserEmail, nextMap).catch(() => {});
+      }
+      return nextMap;
+    });
+  };
+
+  const handleAdventureStepCompleted = (
+    adventureId: string,
+    stepId: string,
+    gameId: string,
+    chosenBranchId?: string,
+    reachedEndingId?: string
+  ) => {
+    const adv = adventures.find((a) => a.id === adventureId);
+    if (!adv) return;
+    setAdventureProgressMap((prev) => {
+      const nextMap = markAdventureStepCompletedInMap(prev, adv, stepId, gameId, {
+        chosenBranchId,
+        reachedEndingId,
+        ownerKey: currentUserEmail,
+      });
+      if (currentUserEmail && currentUserEmail.includes('@')) {
+        pushAdventureProgressToFirestore(currentUserEmail, nextMap).catch(() => {});
+      }
+      return nextMap;
+    });
+  };
+
+  const handleUnlockAdventureStepPassword = (
+    adventureId: string,
+    stepId: string,
+    password: string
+  ): boolean => {
+    const adv = adventures.find((a) => a.id === adventureId);
+    if (!adv) return false;
+    let isSuccess = false;
+    setAdventureProgressMap((prev) => {
+      const res = unlockStepPasswordInMap(prev, adv, stepId, password, currentUserEmail);
+      isSuccess = res.success;
+      if (res.success && currentUserEmail && currentUserEmail.includes('@')) {
+        pushAdventureProgressToFirestore(currentUserEmail, res.nextMap).catch(() => {});
+      }
+      return res.nextMap;
+    });
+    return isSuccess;
+  };
+
+  const handleResetAdventureProgress = (adventureId: string) => {
+    void deleteAllAdventureStepSaves(currentUserEmail, adventureId);
+    setAdventureProgressMap((prev) => {
+      const nextMap = resetAdventureProgressInMap(prev, adventureId, currentUserEmail);
+      if (currentUserEmail && currentUserEmail.includes('@')) {
+        pushAdventureProgressToFirestore(currentUserEmail, nextMap).catch(() => {});
+      }
+      return nextMap;
+    });
+  };
+
   const handleEditGame = (game: GameItem) => {
     setEditingGame(game);
     setPlayingGame(null);
+    setViewingAdventurePortalId(null);
     navigateToPath(getGamesSalonPath(), { silent: true });
     setActiveTab('create');
     window.scrollTo({ top: 0, behavior: 'instant' as any });
@@ -4306,6 +4799,19 @@ export default function App() {
         ? prev.map((c) => (c.id === customer.id ? customer : c))
         : [customer, ...prev]
     );
+    const cleanCustEmail = (customer.email || '').trim().toLowerCase();
+    const displayFirst = (customer.firstName || customer.fullName || '').trim();
+    if (
+      cleanCustEmail &&
+      currentUserEmail &&
+      cleanCustEmail === currentUserEmail.trim().toLowerCase() &&
+      displayFirst
+    ) {
+      setUserFirstName(displayFirst);
+      try {
+        localStorage.setItem(`gazette_user_first_name_${cleanCustEmail}`, displayFirst);
+      } catch (e) {}
+    }
     await saveShopCustomer(customer);
   };
 
@@ -5378,6 +5884,22 @@ export default function App() {
             />
           </Suspense>
         )}
+        {guestMergeSummary && currentUserEmail && (
+          <GuestMergeRecoveryModal
+            summary={guestMergeSummary}
+            userEmail={currentUserEmail}
+            onSelectMode={async (mode) => {
+              const res = await applyGuestMergeSelection(
+                currentUserEmail,
+                mode,
+                adventureProgressMap
+              );
+              setAdventureProgressMap(res.mergedAdventureMap);
+              setGuestMergeSummary(null);
+            }}
+            onClose={() => setGuestMergeSummary(null)}
+          />
+        )}
       </>
     );
   };
@@ -5994,6 +6516,9 @@ export default function App() {
     }
 
     const isUnlocked = unlockedGameIds.includes(playingGame.id);
+    const currentActiveAdventure = activeAdventureId
+      ? adventures.find((a) => a.id === activeAdventureId) || null
+      : null;
     return (
       <>
         <SingleGamePortal
@@ -6001,6 +6526,12 @@ export default function App() {
         currentUserEmail={currentUserEmail}
         isSubscriber={isUserSubscriber(currentUserEmail)}
         isUnlocked={isUnlocked}
+        isAdmin={Boolean(isAdmin)}
+        allGames={games}
+        adventures={adventures}
+        allAdventureProgress={adventureProgressMap}
+        activeAdventure={currentActiveAdventure}
+        activeAdventureStepId={activeAdventureStepId}
         onLoginOrRegister={(email, isNewAccount, firstName) => {
           const cleanEmail = email.trim().toLowerCase();
           setCurrentUserEmail(cleanEmail);
@@ -6036,18 +6567,84 @@ export default function App() {
         onUnlockGameWithCode={handleUnlockWithCode}
         onOpenMemberDashboard={() => {
           setPlayingGame(null);
+          setViewingAdventurePortalId(null);
           navigateToPath('/dashboard', { silent: true });
         }}
         onBackToPortal={() => {
           setPlayingGame(null);
+          setActiveAdventureId(null);
+          setActiveAdventureStepId(null);
           navigateToPath(getGamesSalonPath(), { silent: true });
         }}
+        onNavigateToGame={handleNavigateToGame}
+        onOpenAdventure={handleOpenAdventure}
+        onAdventureStepCompleted={handleAdventureStepCompleted}
+        onUnlockAdventureStepPassword={handleUnlockAdventureStepPassword}
+        onTouchAdventurePlay={handleTouchAdventurePlay}
         scores={scores}
         userFirstName={userFirstName}
         onToggleClubAccess={handleToggleClubAccess}
       />
+      {guestMergeSummary && currentUserEmail && (
+        <GuestMergeRecoveryModal
+          summary={guestMergeSummary}
+          userEmail={currentUserEmail}
+          onSelectMode={async (mode) => {
+            const res = await applyGuestMergeSelection(
+              currentUserEmail,
+              mode,
+              adventureProgressMap
+            );
+            setAdventureProgressMap(res.mergedAdventureMap);
+            setGuestMergeSummary(null);
+          }}
+          onClose={() => setGuestMergeSummary(null)}
+        />
+      )}
     </>
     );
+  }
+
+  // ==========================================
+  // VIEW 1B: IMMERSIVE ADVENTURE PORTAL VIEW
+  // ==========================================
+  if (viewingAdventurePortalId) {
+    const activeAdv = adventures.find((a) => a.id === viewingAdventurePortalId);
+    if (activeAdv) {
+      const playerCompletedGameIds = Array.from(
+        new Set([
+          ...scores
+            .filter(
+              (s) =>
+                !currentUserEmail ||
+                s.playerName.trim().toLowerCase() === currentUserEmail.trim().toLowerCase()
+            )
+            .map((s) => s.gameId),
+          ...(Object.values(adventureProgressMap) as AdventureProgressEntry[]).flatMap((p) => p.completedGameIds || []),
+        ])
+      );
+      return (
+        <>
+          <AdventurePortalView
+            adventure={activeAdv}
+            allGames={games}
+            progress={adventureProgressMap[activeAdv.id] || null}
+            currentUserEmail={currentUserEmail}
+            isSubscriber={isUserSubscriber(currentUserEmail)}
+            isAdmin={Boolean(currentUserEmail && isAdminEmail(currentUserEmail))}
+            completedGameIds={playerCompletedGameIds}
+            onBack={() => {
+              setViewingAdventurePortalId(null);
+              navigateToPath(getGamesSalonPath(), { silent: true });
+            }}
+            onPlayStep={handlePlayAdventureStep}
+            onUnlockStepPassword={handleUnlockAdventureStepPassword}
+            onResetAdventure={handleResetAdventureProgress}
+          />
+          {renderGlobalCartDrawer()}
+        </>
+      );
+    }
   }
 
   // ==========================================
@@ -6321,15 +6918,20 @@ export default function App() {
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
         allGames={releasedGames}
+        adventures={adventures.filter((a) => !a.isDraft)}
+        adventureProgressMap={adventureProgressMap}
         unlockedGames={unlockedGames}
         scores={scores}
         favorites={favorites}
         onToggleFavorite={toggleFavorite}
         isSubscriber={isSub}
         onPlayGame={(game) => {
+          setActiveAdventureId(null);
+          setActiveAdventureStepId(null);
           setPlayingGame(game);
           navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
         }}
+        onOpenAdventure={handleOpenAdventure}
         onUnlockGameWithCode={handleUnlockWithCode}
         onLogout={() => {
           setCurrentUserEmail('');
@@ -6340,6 +6942,7 @@ export default function App() {
         }}
         onUpdateAccount={handleUpdateAccount}
         onRequestDeletion={handleRequestDeletion}
+        onOpenAccount={handleOpenAccount}
         onOpenHome={handleOpenHome}
         onOpenMailClub={handleOpenMailClub}
         onOpenPostOffice={handleOpenPostOffice}
@@ -6359,6 +6962,8 @@ export default function App() {
       <>
         <VisitorPortalView
         games={releasedGames}
+        adventures={adventures.filter((a) => !a.isDraft)}
+        adventureProgressMap={adventureProgressMap}
         scores={scores}
         onLogin={(email, isNewAccount, firstName) => {
           const cleanEmail = email.trim().toLowerCase();
@@ -6400,12 +7005,17 @@ export default function App() {
           });
         }}
         onPlayGame={(game) => {
+          setActiveAdventureId(null);
+          setActiveAdventureStepId(null);
           setPlayingGame(game);
           navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
         }}
+        onOpenAdventure={handleOpenAdventure}
         onPlayCode={async (code) => {
           const res = await handleUnlockWithCode(code);
           if (res.success && res.game) {
+            setActiveAdventureId(null);
+            setActiveAdventureStepId(null);
             setPlayingGame(res.game);
             navigateToPath(`/jeu/${encodeURIComponent(res.game.shortCode || res.game.id.replace('game-', ''))}`, { silent: true });
             return { success: true };
@@ -6419,6 +7029,7 @@ export default function App() {
         onOpenMailClub={handleOpenMailClub}
         onOpenPostOffice={handleOpenPostOffice}
         onOpenAdvent={handleOpenAdvent}
+        onOpenAccount={handleOpenAccount}
         onManualCloudSync={handleManualCloudSync}
         onManualCloudRestore={handleManualCloudRestore}
         isSyncingCloud={isSyncingCloud}
@@ -6441,6 +7052,7 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         gamesCount={games.length}
+        adventuresCount={adventures.length}
         currentUserEmail={currentUserEmail}
         setCurrentUserEmail={setCurrentUserEmail}
         onSwitchToPostOffice={handleOpenPostOffice}
@@ -6456,13 +7068,14 @@ export default function App() {
       />
 
       <main className={`flex-1 w-full py-6 md:py-8 space-y-8 transition-all ${
-        activeTab === 'create'
+        activeTab === 'create' || activeTab === 'adventures'
           ? 'w-full max-w-[99vw] xl:max-w-[98%] 2xl:max-w-[1920px] mx-auto px-2 sm:px-4 md:px-6'
           : 'max-w-7xl mx-auto px-4 sm:px-8'
       }`}>
         {activeTab === 'create' ? (
           <GameCreator
             initialGame={editingGame}
+            allGames={games}
             onSaveGame={handleSaveOrUpdateGame}
             onPreviewGame={(previewGame) => {
               setPlayingGame(previewGame);
@@ -6472,6 +7085,16 @@ export default function App() {
               setActiveTab('games');
             }}
             allSubscribers={allSubscribers}
+          />
+        ) : activeTab === 'adventures' ? (
+          <AdventureManager
+            adventures={adventures}
+            allGames={games}
+            onSaveAdventure={handleSaveAdventure}
+            onDeleteAdventure={handleDeleteAdventure}
+            onImportAdventureBundle={handleImportAdventureBundle}
+            onOpenAdventurePreview={(advId) => handleOpenAdventure(advId)}
+            onExportAdventureSpecs={downloadAdventureSpecificationJson}
           />
         ) : activeTab === 'uploader' ? (
           <ImageUploader />
@@ -6824,33 +7447,77 @@ export default function App() {
 
                 <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-90" />
 
-                <div className="p-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="min-w-0 pr-12">
-                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span className="text-[11px] px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
-                        <span>Studio Créateur · Mode Administrateur</span>
-                      </span>
-                      <span className="text-[11px] px-3 py-1 rounded-full bg-[#B82E3D]/10 text-[#B82E3D] border border-[#B82E3D]/25 font-bold">
+                <div className="p-5 sm:px-7 sm:py-5 flex flex-col gap-3.5">
+                  <div className="min-w-0 pr-10">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[#4A5A54] mb-1">
+                      <span className="text-[#21463A] font-extrabold">Studio Créateur</span>
+                      <span aria-hidden="true" className="text-[#C99A3B]">·</span>
+                      <span>Mode Administrateur</span>
+                      <span aria-hidden="true" className="text-[#C99A3B]">·</span>
+                      <span className="text-[#B82E3D] font-extrabold">
                         {games.length} jeu{games.length > 1 ? 'x' : ''} au catalogue
                       </span>
                     </div>
-                    <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl">
+                    <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl leading-tight">
                       Studio Créateur · Salon des Jeux
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed max-w-3xl">
                       Gérez vos jeux illustrés, modifiez les paramètres ou copiez les liens publics pour vos publications et courriers du Mail Club Sticky.
                     </p>
                   </div>
-                  <button
-                    onClick={() => {
-                      setEditingGame(null);
-                      setActiveTab('create');
-                    }}
-                    className="w-full sm:w-auto bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/50 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2 shrink-0"
-                  >
-                    <PlusCircle className="w-4 h-4 text-[#F3D27A]" />
-                    <span>Créer un nouveau jeu</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#C99A3B]/25">
+                    <button
+                      onClick={() => {
+                        setEditingGame(null);
+                        setActiveTab('create');
+                      }}
+                      className="bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/50 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-2xs transition-all cursor-pointer active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5 text-[#F3D27A]" />
+                      <span>Créer un nouveau jeu</span>
+                    </button>
+                    <label
+                      className="bg-[#FAF6EE] hover:bg-[#F2EAD8] text-[#21463A] border border-[#21463A]/30 px-3 py-1.5 rounded-full text-xs font-bold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      title="Importer des jeux en JSON"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#21463A]" />
+                      <span>Importer des jeux (Tous styles)</span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImportAllGamesJson(file);
+                          e.target.value = '';
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      onClick={handleExportAllGameTemplatesJson}
+                      className="bg-[#8E202C] hover:bg-[#721922] text-[#FAF6EE] border border-[#F3D27A]/40 px-3 py-1.5 rounded-full text-xs font-bold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      title="Télécharger le fichier JSON contenant tous les modèles de jeux avec structures et exemples pour IA externe"
+                    >
+                      <FileJson className="w-3.5 h-3.5 text-[#F3D27A]" />
+                      <span>Exporter tous les modèles de jeux</span>
+                    </button>
+                    <button
+                      onClick={downloadAdventureSpecificationJson}
+                      className="bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border border-[#F3D27A]/45 px-3 py-1.5 rounded-full text-xs font-bold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      title="Télécharger la spécification JSON complète des Aventures multi-jeux, embranchements et objets virtuels pour IA externe"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-[#F3D27A]" />
+                      <span>Exporter les spécifications des aventures</span>
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('adventures')}
+                      className="bg-[#FAF6EE] hover:bg-[#F2EAD8] text-[#1D3B31] border border-[#C99A3B]/50 px-3 py-1.5 rounded-full text-xs font-bold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-[#B82E3D]" />
+                      <span>Gérer les Aventures ({adventures.length})</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 

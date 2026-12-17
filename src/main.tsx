@@ -144,17 +144,48 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
 } else {
   const rootEl = document.getElementById('root');
   if (rootEl) {
+    const bootFallbackNode = (
+      <div className="min-h-screen bg-[#FAF6EE] flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-9 h-9 rounded-full border-3 border-[#E5DDD0] border-t-[#B82E3D] animate-spin" />
+          <p className="text-xs font-semibold text-[#5C534A] tracking-wide">
+            Chargement de Sticky &amp; Kawaii...
+          </p>
+        </div>
+      </div>
+    );
+
+    const renderBootErrorFallback = (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err || 'Erreur de chargement');
+      rootEl.innerHTML = `
+        <div style="min-height:100vh;background:#FAF6EE;color:#1E1B18;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;">
+          <div style="max-width:460px;width:100%;background:#fff;border:1px solid #E5DDD0;border-radius:18px;padding:24px;text-align:center;">
+            <p style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#C83E4D;margin:0 0 8px;">Sticky &amp; Kawaii</p>
+            <h1 style="font-size:20px;font-weight:700;margin:0 0 8px;">Impossible d’afficher la page</h1>
+            <p style="font-size:13px;color:#5C534A;margin:0 0 14px;line-height:1.5;">Recharge la page pour relancer l’application.</p>
+            <p style="font-size:11px;font-family:monospace;color:#7A353D;background:#FFF5F5;border:1px solid #F3D2D5;border-radius:10px;padding:10px;text-align:left;word-break:break-word;margin:0 0 16px;">${msg.replace(/[<>&]/g, '')}</p>
+            <button onclick="window.location.reload()" style="padding:10px 18px;border-radius:12px;border:none;background:#C83E4D;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">Recharger la page</button>
+          </div>
+        </div>
+      `;
+    };
+
     const mountApp = () => {
-      createRoot(rootEl).render(
-        <StrictMode>
-          <AppErrorBoundary>
-            <Suspense fallback={null}>
-              <App />
-            </Suspense>
-            <CookieConsentBanner />
-          </AppErrorBoundary>
-        </StrictMode>,
-      );
+      try {
+        createRoot(rootEl).render(
+          <StrictMode>
+            <AppErrorBoundary>
+              <Suspense fallback={bootFallbackNode}>
+                <App />
+              </Suspense>
+              <CookieConsentBanner />
+            </AppErrorBoundary>
+          </StrictMode>,
+        );
+      } catch (err) {
+        console.error('[mountApp]', err);
+        renderBootErrorFallback(err);
+      }
     };
 
     let hasWarmLocalCache = false;

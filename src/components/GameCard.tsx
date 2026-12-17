@@ -45,26 +45,33 @@ interface GameCardProps {
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
   const { gameType, data } = game;
 
-  // Custom Image Preview if available
+  // Custom Image Preview if available (clean 16:10 artwork without nested box or duplicate title)
   if (data?.imageUrl) {
+    const isPuzzle = gameType === 'slidingpuzzle';
     return (
-      <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
-        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border border-[#E5DDD0] shrink-0 bg-white relative">
-          <img
-            src={data.imageUrl}
-            alt={game.title}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <div className="text-left min-w-0 flex-1 overflow-hidden">
-          <div className="text-xs font-semibold text-[#1E1B18] line-clamp-2 leading-snug break-words">
-            {game.title}
-          </div>
-          <div className="text-[11px] font-medium text-[#C83E4D] mt-0.5 truncate">
-            Illustration & jeu interactif
-          </div>
-        </div>
+      <div
+        className="relative w-full aspect-[16/10] my-2 rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2] select-none"
+        onContextMenu={(e) => isPuzzle && e.preventDefault()}
+      >
+        <img
+          src={data.imageUrl}
+          alt={game.title}
+          draggable={!isPuzzle}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+        />
+        {isPuzzle && (
+          <>
+            <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
+              {Array.from({ length: 9 }).map((_, i) => (
+                <div key={i} className="border border-white/40" />
+              ))}
+            </div>
+            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/95 border border-[#E5DDD0] text-[10px] font-semibold text-[#1D3B31] shadow-2xs">
+              Puzzle {data?.gridSize || 3}×{data?.gridSize || 3}
+            </span>
+          </>
+        )}
       </div>
     );
   }
@@ -125,31 +132,24 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     const imgUrl = data?.imageUrl || '/assets/logo.png';
     return (
       <div
-        className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 select-none max-w-full overflow-hidden"
+        className="relative w-full aspect-[16/10] my-2 rounded-xl overflow-hidden border border-[#D6CEC2] bg-[#FAF7F2] select-none"
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#D6CEC2] shrink-0 bg-white select-none">
-          <img
-            src={imgUrl}
-            alt="Aperçu du puzzle"
-            draggable={false}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
-          />
-          <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <div key={i} className="border border-white/50" />
-            ))}
-          </div>
+        <img
+          src={imgUrl}
+          alt={game.title}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover pointer-events-none select-none"
+        />
+        <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <div key={i} className="border border-white/40" />
+          ))}
         </div>
-        <div className="min-w-0 flex-1 overflow-hidden text-left">
-          <div className="text-xs font-semibold text-[#1E1B18] truncate">
-            Grille {data?.gridSize || 3}×{data?.gridSize || 3}
-          </div>
-          <div className="text-[11px] font-normal text-[#5C534A] truncate">
-            Puzzle coulissant interactif
-          </div>
-        </div>
+        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/95 border border-[#E5DDD0] text-[10px] font-semibold text-[#1D3B31] shadow-2xs">
+          Puzzle {data?.gridSize || 3}×{data?.gridSize || 3}
+        </span>
       </div>
     );
   }
@@ -195,8 +195,8 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       }));
     }
 
-    const pair1 = pairs[0] || { a: '🐌', b: '🐌' };
-    const pair2 = pairs[1] || { a: '🍓', b: '🍓' };
+    const pair1 = pairs[0] || { a: '🎄', b: '🎄' };
+    const pair2 = pairs[1] || { a: '🎁', b: '🎁' };
 
     const renderCardValue = (val: string) => {
       if (!val) return '?';
@@ -301,10 +301,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0">
-          <span className="text-sm">🐌</span>
-          <span className="text-sm">🍓</span>
+          <span className="text-sm">🎄</span>
+          <span className="text-sm">🎁</span>
           <span className="text-sm">⭐</span>
-          <span className="text-sm">🌸</span>
+          <span className="text-sm">❄️</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Code secret</div>
@@ -317,14 +317,17 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   if (gameType === 'maze') {
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
-        <div className="w-12 h-12 bg-[#1E1B18] rounded-lg p-1.5 flex items-center justify-between shrink-0">
-          <span className="text-sm">🐌</span>
-          <div className="border-t border-[#E5DDD0] border-dashed flex-1 mx-1" />
-          <span className="text-sm">🥬</span>
+        <div className="w-12 h-12 bg-[#1D3B31] rounded-lg p-1.5 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 36 36" className="w-full h-full" aria-hidden="true">
+            <rect x="2" y="2" width="32" height="32" rx="4" fill="#FAF6EE" stroke="#C99A3B" strokeWidth="2" />
+            <path d="M9 2v12h10V9h8M2 20h14v8h10M24 20v14" fill="none" stroke="#1D3B31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="6" cy="6" r="2.6" fill="#B82E3D" />
+            <circle cx="30" cy="30" r="2.6" fill="#C99A3B" />
+          </svg>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Labyrinthe interactif</div>
-          <div className="text-[11px] text-[#5C534A] truncate">Trouve le chemin</div>
+          <div className="text-[11px] text-[#5C534A] truncate">4 difficultés · 15×15 à 41×41</div>
         </div>
       </div>
     );
@@ -334,10 +337,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0">
-          <span className="text-sm">🐌</span>
-          <span className="text-sm">🪱</span>
+          <span className="text-sm">🎄</span>
+          <span className="text-sm">❄️</span>
           <span className="text-sm bg-[#EEF6F3] rounded px-0.5">🚀</span>
-          <span className="text-sm">🐞</span>
+          <span className="text-sm">🎁</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Trouver l’intrus</div>
@@ -351,7 +354,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="w-12 h-12 bg-white rounded-lg p-1 relative flex items-center justify-center shrink-0 border border-[#E5DDD0]">
-          <span className="text-base">🐌</span>
+          <span className="text-base">🎄</span>
           <span className="absolute bottom-1 right-1 text-[10px]">🔍</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -383,9 +386,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
-          <div className="w-7 h-9 rounded-md bg-white border border-[#E5DDD0] flex items-center justify-center text-xs">🐌</div>
+          <div className="w-7 h-9 rounded-md bg-white border border-[#E5DDD0] flex items-center justify-center text-xs">🎄</div>
           <div className="w-7 h-9 rounded-md bg-white border border-[#C83E4D] flex items-center justify-center text-xs relative">
-            🐌
+            🎄
           </div>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -401,11 +404,11 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
-            <span>🌸</span>
+            <span>❄️</span>
             <span className="text-[8px] text-[#C83E4D]">A</span>
           </div>
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
-            <span>🐌</span>
+            <span>🎄</span>
             <span className="text-[8px] text-[#C83E4D]">E</span>
           </div>
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
@@ -451,9 +454,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0 text-xs">
-          <span>🐌</span>
-          <span>🌿</span>
-          <span>🐌</span>
+          <span>🎄</span>
+          <span>❄️</span>
+          <span>🎄</span>
           <span className="font-bold text-[#C83E4D]">?</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -592,9 +595,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-base">🐌</span>
+          <span className="text-base">🎄</span>
           <span className="text-base" style={{ filter: 'brightness(0)' }}>
-            🐌
+            🎄
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -609,7 +612,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   return (
     <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3 my-2.5 flex items-center gap-3 text-xs max-w-full overflow-hidden">
       <div className="w-9 h-9 rounded-lg bg-white border border-[#E5DDD0] flex items-center justify-center text-sm shrink-0">
-        🐌
+        🎄
       </div>
       <div className="text-left min-w-0 flex-1 overflow-hidden">
         <div className="text-xs font-semibold text-[#1E1B18] line-clamp-1 break-words">{game.title}</div>
@@ -862,17 +865,17 @@ export const GameCard: React.FC<GameCardProps> = ({
           </button>
         </div>
       ) : (
-        <div className="min-w-0 text-[11px] leading-snug">
+        <div className="min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug">
           <span className="font-medium text-[#5C534A]">
             {category} · {typeLabel}
           </span>
-          <span className="mx-1.5 text-[#D6CEC2]">·</span>
+          <span className="text-[#D6CEC2]" aria-hidden="true">·</span>
           {isUnlockedByCode && isMailClubExclusive ? (
-            <span className="font-semibold text-[#21463A]">Débloqué par code</span>
+            <span className="font-semibold text-[#21463A] whitespace-nowrap">Débloqué par code</span>
           ) : isMailClubExclusive ? (
-            <span className="font-semibold text-[#8F2432]">Mail Club Sticky</span>
+            <span className="font-semibold text-[#8F2432] whitespace-nowrap">Mail Club Sticky</span>
           ) : (
-            <span className="font-semibold text-[#1B4332]">Gratuit</span>
+            <span className="font-semibold text-[#1B4332] whitespace-nowrap">Gratuit</span>
           )}
         </div>
       )}
@@ -900,13 +903,13 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   const actionFooterBar = (
     <div className="bg-gradient-to-r from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3] px-4 py-2.5 border-t border-[#C99A3B]/35 flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
         {isLocked ? (
           isMemberSpace ? (
             <button
               type="button"
               onClick={onLockedClick}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#21463A] hover:bg-[#18352B] text-[#FAF6EE] border border-[#C99A3B]/45 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#21463A] hover:bg-[#18352B] text-[#FAF6EE] border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <KeyRound className="w-3.5 h-3.5 text-[#F3D27A]" />
               <span>Débloquer</span>
@@ -915,7 +918,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             <button
               type="button"
               onClick={onLockedClick}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Mail Club Sticky</span>
@@ -925,7 +928,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               href={patreonUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <span>Mail Club Sticky</span>
               <ExternalLink className="w-3 h-3" />
@@ -935,7 +938,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             type="button"
             onClick={() => onPlay(game)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#B82E3D] hover:bg-[#21463A] text-[#FAF6EE] border border-[#F3D27A]/45 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+            className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#21463A] text-[#FAF6EE] border border-[#F3D27A]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Jouer</span>
@@ -1035,7 +1038,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         />
         <div
           onClick={handleCardClick}
-          className="lg:col-span-5 bg-[#FAF6EE] border-b lg:border-b-0 lg:border-r border-[#C99A3B]/35 p-5 sm:p-6 flex flex-col justify-center cursor-pointer"
+          className="lg:col-span-5 bg-[#FAF6EE] border-b lg:border-b-0 lg:border-r border-[#C99A3B]/35 px-4 py-2 sm:p-5 lg:p-6 flex flex-col justify-center cursor-pointer"
           title={
             isLocked
               ? isMemberSpace
@@ -1064,7 +1067,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         </div>
 
         <div className="lg:col-span-7 flex flex-col justify-between">
-          <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between gap-4">
+          <div className="p-4 sm:p-7 flex-1 flex flex-col justify-between gap-3.5 sm:gap-4">
             <div>
               {topMetadataRow}
               <div onClick={handleCardClick} className="cursor-pointer space-y-2">

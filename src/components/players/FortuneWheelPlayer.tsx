@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { WheelGameData, WheelSegment } from '../../types';
+import { WheelGameData, WheelSegment, PlayerSaveSnapshot } from '../../types';
 import confetti from 'canvas-confetti';
 import { Sparkles, Mail, Check, AlertCircle, Copy, Gift, Clock, RefreshCw, Volume2, VolumeX, ShieldCheck, CheckCircle2, ArrowRight, Lock } from 'lucide-react';
 import { db, collection, addDoc, getDocs, query, where, updateDoc, doc } from '../../firebase';
@@ -15,6 +15,10 @@ interface FortuneWheelPlayerProps {
   embedded?: boolean;
   defaultUserEmail?: string;
   defaultFirstName?: string;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
+  userScope?: string;
 }
 
 const DEFAULT_SEGMENTS: WheelSegment[] = [
@@ -37,6 +41,8 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   embedded = false,
   defaultUserEmail = '',
   defaultFirstName = '',
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   
@@ -67,10 +73,18 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   const [isWaitingManualStop, setIsWaitingManualStop] = useState(false);
   const [rotationAngle, setRotationAngle] = useState(0);
   const [transitionStyle, setTransitionStyle] = useState<string>('none');
-  const [winningSegment, setWinningSegment] = useState<WheelSegment | null>(null);
-  const [winningIndex, setWinningIndex] = useState<number | null>(null);
-  const [showGoldHighlight, setShowGoldHighlight] = useState(false);
-  const [wheelDisappeared, setWheelDisappeared] = useState(false);
+  const [winningSegment, setWinningSegment] = useState<WheelSegment | null>(() =>
+    initialSavedState?.winningSegment || null
+  );
+  const [winningIndex, setWinningIndex] = useState<number | null>(() =>
+    typeof initialSavedState?.winningIndex === 'number' ? initialSavedState.winningIndex : null
+  );
+  const [showGoldHighlight, setShowGoldHighlight] = useState<boolean>(() =>
+    Boolean(initialSavedState?.winningSegment)
+  );
+  const [wheelDisappeared, setWheelDisappeared] = useState<boolean>(() =>
+    Boolean(initialSavedState?.wheelDisappeared)
+  );
   const [cooldownMessage, setCooldownMessage] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
@@ -78,10 +92,14 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Anonymous & Post-Spin Email Capture
-  const [isAnonymousPlayer, setIsAnonymousPlayer] = useState(true);
+  const [isAnonymousPlayer, setIsAnonymousPlayer] = useState<boolean>(() =>
+    initialSavedState?.isAnonymousPlayer !== undefined ? Boolean(initialSavedState.isAnonymousPlayer) : true
+  );
   const [postSpinEmail, setPostSpinEmail] = useState('');
   const [postSpinFirstName, setPostSpinFirstName] = useState('');
-  const [postSpinSubmitted, setPostSpinSubmitted] = useState(false);
+  const [postSpinSubmitted, setPostSpinSubmitted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.postSpinSubmitted)
+  );
   const [postSpinLoading, setPostSpinLoading] = useState(false);
   const [createdDocId, setCreatedDocId] = useState<string | null>(null);
 
@@ -122,8 +140,25 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
     } catch (e) {}
   };
 
-  // Restore saved responses if enabled
+  // Emit universal save state when result exists
   useEffect(() => {
+    if (!onSaveStateChange) return;
+    onSaveStateChange({
+      progressPercent: winningSegment ? 100 : 0,
+      enteredResponses: winningSegment ? { winningSegmentId: winningSegment.id, winningSegmentLabel: winningSegment.label } : {},
+      gameState: {
+        winningSegment,
+        winningIndex,
+        wheelDisappeared,
+        isAnonymousPlayer,
+        postSpinSubmitted,
+      },
+    });
+  }, [winningSegment, winningIndex, wheelDisappeared, isAnonymousPlayer, postSpinSubmitted, onSaveStateChange]);
+
+  // Restore saved responses if enabled (unless initialSavedState already restored it)
+  useEffect(() => {
+    if (initialSavedState?.winningSegment) return;
     if (rememberResponses && !previewMode) {
       try {
         const saved = localStorage.getItem(`wheel_saved_result_${gameId}`);
@@ -137,7 +172,7 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
         }
       } catch (e) {}
     }
-  }, [rememberResponses, gameId, previewMode]);
+  }, [rememberResponses, gameId, previewMode, initialSavedState]);
 
   // Load user info from localStorage or props
   useEffect(() => {

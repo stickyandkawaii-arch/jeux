@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Trophy, RotateCcw, Clock, Sparkles, Check, Delete, Lock, Unlock, HelpCircle, ArrowRight, Dices, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { RotateCcw, Clock, Check, Delete, Lock, Unlock } from 'lucide-react';
 import { 
   DIFFICULTY_PRESETS, 
   SecretCodeDifficultyId, 
@@ -7,12 +7,14 @@ import {
   CLASSIC_COLORS, 
   KAWAII_EMOJIS, 
   SWEETS_EMOJIS, 
-  ANIMALS_EMOJIS 
+  ANIMALS_EMOJIS,
+  DIGITS_SYMBOLS
 } from '../editors/SecretCodeEditor';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface SecretCodePlayerProps {
   gameData: {
-    theme?: 'colors' | 'kawaii' | 'sweets' | 'animals' | 'custom';
+    theme?: 'colors' | 'kawaii' | 'sweets' | 'animals' | 'digits' | 'custom';
     difficulty?: SecretCodeDifficultyId;
     allowPlayerSelectDifficulty?: boolean;
     codeLength?: number;
@@ -21,11 +23,14 @@ interface SecretCodePlayerProps {
     codeMode?: 'random' | 'fixed';
     symbols?: SecretSymbol[];
     secretCode?: string[];
+    code?: string;
   } | any;
   onComplete: (score: number, maxScore: number, timeSpent: number, extraStats?: { moves?: number }) => void;
   title: string;
   description: string;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 interface GuessRow {
@@ -39,24 +44,54 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
+  // Check if fixed secret code is provided
+  const fixedCodeArray: string[] | null = useMemo(() => {
+    if (Array.isArray(gameData?.secretCode) && gameData.secretCode.length > 0) {
+      return gameData.secretCode.map(String);
+    }
+    if (typeof gameData?.code === 'string' && gameData.code.trim().length > 0) {
+      return gameData.code.trim().split('');
+    }
+    return null;
+  }, [gameData]);
+
+  const isFixedCode = Boolean(fixedCodeArray || gameData?.codeMode === 'fixed');
+
   // Configured or dynamic difficulty
   const [selectedDifficulty, setSelectedDifficulty] = useState<SecretCodeDifficultyId>(() => {
-    return gameData?.difficulty || 'easy';
+    if (typeof initialSavedState?.selectedDifficulty === 'string') {
+      return initialSavedState.selectedDifficulty as SecretCodeDifficultyId;
+    }
+    return gameData?.difficulty || (isFixedCode ? 'custom' : 'easy');
   });
 
-  const allowDifficultySwitch = gameData?.allowPlayerSelectDifficulty !== false;
+  const allowDifficultySwitch = gameData?.allowPlayerSelectDifficulty === true && !isFixedCode;
 
   // Active theme
-  const theme = gameData?.theme || (gameData?.symbols?.[0]?.type === 'color' ? 'colors' : 'kawaii');
+  const theme = useMemo(() => {
+    if (gameData?.theme) return gameData.theme;
+    if (fixedCodeArray && fixedCodeArray.every(ch => /^\d$/.test(ch))) return 'digits';
+    if (gameData?.symbols?.[0]?.type === 'digit') return 'digits';
+    if (gameData?.symbols?.[0]?.type === 'color') return 'colors';
+    return 'kawaii';
+  }, [gameData, fixedCodeArray]);
 
   // Active symbols list
   const allSymbols = useMemo<SecretSymbol[]>(() => {
     if (gameData?.symbols && Array.isArray(gameData.symbols) && gameData.symbols.length > 0) {
-      return gameData.symbols;
+      return gameData.symbols.map((sym: SecretSymbol) =>
+        sym?.value === '🐌'
+          ? { ...sym, value: '🎄', label: 'Sapin', bg: 'bg-emerald-100 border-emerald-300' }
+          : sym
+      );
     }
     switch (theme) {
+      case 'digits':
+        return DIGITS_SYMBOLS;
       case 'colors':
         return CLASSIC_COLORS;
       case 'sweets':
@@ -71,6 +106,17 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
 
   // Derive parameters from current difficulty preset or fallback
   const difficultyConfig = useMemo(() => {
+    if (isFixedCode && fixedCodeArray) {
+      return {
+        id: 'custom' as const,
+        name: 'Combinaison secrète',
+        icon: '🔐',
+        codeLength: fixedCodeArray.length,
+        symbolsCount: gameData?.symbolsCount || Math.max(allSymbols.length, 10),
+        maxAttempts: gameData?.maxAttempts || 12,
+        description: `${fixedCodeArray.length} chiffres/pions • ${gameData?.maxAttempts || 12} essais`
+      };
+    }
     if (selectedDifficulty !== 'custom' && DIFFICULTY_PRESETS[selectedDifficulty]) {
       return DIFFICULTY_PRESETS[selectedDifficulty];
     }
@@ -83,7 +129,7 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
       maxAttempts: gameData?.maxAttempts || 12,
       description: `${gameData?.codeLength || 4} pions • ${gameData?.symbolsCount || 6} éléments`
     };
-  }, [selectedDifficulty, gameData, allSymbols]);
+  }, [selectedDifficulty, gameData, allSymbols, isFixedCode, fixedCodeArray]);
 
   const codeLength = difficultyConfig.codeLength;
   const maxAttempts = difficultyConfig.maxAttempts;
@@ -92,37 +138,91 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
   }, [allSymbols, difficultyConfig.symbolsCount]);
 
   // Seed / game instance counter for re-generating code on retry
-  const [gameIndex, setGameIndex] = useState(0);
+  const [gameIndex, setGameIndex] = useState<number>(() =>
+    typeof initialSavedState?.gameIndex === 'number' ? initialSavedState.gameIndex : 0
+  );
 
-  // Generate or use predefined secret code
-  const secretCode = useMemo<string[]>(() => {
-    // If fixed secret code from creator and matching current length
-    if (gameData?.codeMode === 'fixed' && Array.isArray(gameData.secretCode) && gameData.secretCode.length === codeLength) {
-      return gameData.secretCode;
+  const buildSecretCode = (symbolsPool: SecretSymbol[], len: number): string[] => {
+    if (fixedCodeArray && fixedCodeArray.length > 0) {
+      return fixedCodeArray;
     }
-    // Otherwise, generate randomly from active symbols
     const result: string[] = [];
-    for (let i = 0; i < codeLength; i++) {
-      const randSym = activeSymbols[Math.floor(Math.random() * activeSymbols.length)] || activeSymbols[0];
+    for (let i = 0; i < len; i++) {
+      const randSym = symbolsPool[Math.floor(Math.random() * symbolsPool.length)] || symbolsPool[0];
       result.push(randSym.id);
     }
     return result;
-  }, [gameData, codeLength, activeSymbols, gameIndex]);
+  };
 
-  const [history, setHistory] = useState<GuessRow[]>([]);
-  const [currentGuess, setCurrentGuess] = useState<string[]>([]);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
-  const [isFailed, setIsFailed] = useState(false);
+  const hasSavedSecretCode =
+    Array.isArray(initialSavedState?.secretCode) &&
+    initialSavedState!.secretCode.length === codeLength;
+
+  const [secretCode, setSecretCode] = useState<string[]>(() =>
+    hasSavedSecretCode ? [...initialSavedState!.secretCode] : buildSecretCode(activeSymbols, codeLength)
+  );
+  const skipInitialSecretGenRef = useRef<boolean>(hasSavedSecretCode);
+
+  useEffect(() => {
+    if (skipInitialSecretGenRef.current) {
+      skipInitialSecretGenRef.current = false;
+      return;
+    }
+    setSecretCode(buildSecretCode(activeSymbols, codeLength));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameData, codeLength, activeSymbols, gameIndex, fixedCodeArray]);
+
+  const [history, setHistory] = useState<GuessRow[]>(() =>
+    Array.isArray(initialSavedState?.history) ? initialSavedState!.history : []
+  );
+  const [currentGuess, setCurrentGuess] = useState<string[]>(() =>
+    Array.isArray(initialSavedState?.currentGuess) ? initialSavedState!.currentGuess : []
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [isFailed, setIsFailed] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFailed)
+  );
 
   // Timer
   useEffect(() => {
     if (isCompleted || isFailed || isPaused) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setElapsedSeconds(prev => prev + 1);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isCompleted, isFailed, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || secretCode.length === 0) return;
+    const progressPercent = isCompleted
+      ? 100
+      : history.length > 0
+        ? Math.min(99, Math.max(10, Math.round((history.length / Math.max(1, maxAttempts)) * 85)))
+        : currentGuess.length > 0
+          ? 5
+          : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      selectedDifficulty,
+      enteredResponses: { history, currentGuess },
+      gameState: {
+        selectedDifficulty,
+        gameIndex,
+        secretCode,
+        history,
+        currentGuess,
+        elapsedSeconds,
+        isCompleted,
+        isFailed,
+      },
+    });
+  }, [selectedDifficulty, gameIndex, secretCode, history, currentGuess, elapsedSeconds, isCompleted, isFailed, maxAttempts, onSaveStateChange]);
 
   // Reset when difficulty changes
   const handleDifficultyChange = (newDiff: SecretCodeDifficultyId) => {
@@ -211,7 +311,21 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
   };
 
   const getSymbol = (id: string): SecretSymbol => {
-    return activeSymbols.find(s => s.id === id) || allSymbols.find(s => s.id === id) || activeSymbols[0] || {
+    const found = activeSymbols.find(s => s.id === id || s.value === id) || allSymbols.find(s => s.id === id || s.value === id);
+    if (found) return found;
+    if (/^\d$/.test(id)) {
+      const digitMatch = DIGITS_SYMBOLS.find(d => d.value === id || d.id === `digit-${id}`);
+      if (digitMatch) return digitMatch;
+      return {
+        id: `digit-${id}`,
+        type: 'digit',
+        value: id,
+        label: `Chiffre ${id}`,
+        colorHex: '#4F46E5',
+        bg: 'bg-indigo-600'
+      };
+    }
+    return activeSymbols[0] || {
       id: 'unknown',
       type: 'color',
       value: '#CBD5E1',
@@ -219,13 +333,25 @@ export const SecretCodePlayer: React.FC<SecretCodePlayerProps> = ({
     };
   };
 
-  // Helper to render a symbol peg (classic marble or emoji)
+  // Helper to render a symbol peg (classic marble, digit, or emoji)
   const renderPeg = (sym: SecretSymbol, size: 'sm' | 'md' | 'lg' = 'md') => {
     const sizeClasses = {
       sm: 'w-7 h-7 text-xs',
       md: 'w-9 h-9 sm:w-10 sm:h-10 text-base sm:text-lg',
       lg: 'w-11 h-11 sm:w-12 sm:h-12 text-xl sm:text-2xl'
     }[size];
+
+    if (sym.type === 'digit' || /^\d$/.test(String(sym.value || '')) || sym.id.startsWith('digit-')) {
+      return (
+        <div
+          className={`${sizeClasses} rounded-full flex items-center justify-center font-black text-white shadow-md border-2 border-white/80 transition-transform ${sym.bg || 'bg-indigo-600'}`}
+          title={sym.label}
+          style={sym.colorHex ? { backgroundColor: sym.colorHex } : undefined}
+        >
+          <span className="leading-none">{sym.value}</span>
+        </div>
+      );
+    }
 
     if (sym.type === 'color' || sym.colorHex) {
       return (

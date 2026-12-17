@@ -9,6 +9,8 @@ import {
   getDoc, 
   getDocFromServer,
   deleteDoc,
+  deleteField,
+  FieldValue,
   addDoc as originalAddDoc,
   updateDoc as originalUpdateDoc,
   onSnapshot, 
@@ -38,6 +40,9 @@ import firebaseConfig from '../firebase-applet-config.json';
  */
 export function sanitizeForFirestore<T>(obj: T, inArray: boolean = false): T {
   if (obj === null || obj === undefined) {
+    return obj;
+  }
+  if (obj instanceof FieldValue) {
     return obj;
   }
   if (Array.isArray(obj)) {
@@ -198,6 +203,7 @@ export {
   getDocs, 
   getDoc, 
   deleteDoc,
+  deleteField,
   safeAddDoc as addDoc,
   safeUpdateDoc as updateDoc,
   onSnapshot, 

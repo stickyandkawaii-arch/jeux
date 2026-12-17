@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface SlitherlinkPlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface SlitherlinkPlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // 4x4 Cells = 5x5 Dots Slitherlink
@@ -18,9 +21,6 @@ const DEFAULT_CLUES = [
   [null, 2, null, 3]
 ];
 
-// Target loop edges for solution (sample clean solvable loop)
-// Horizontal edges: 5 rows of 4 edges: hEdges[r][c] (r: 0..4, c: 0..3)
-// Vertical edges: 4 rows of 5 edges: vEdges[r][c] (r: 0..3, c: 0..4)
 const SOLUTION_H = [
   [1, 1, 1, 0],
   [0, 1, 0, 1],
@@ -41,35 +41,104 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const clues: (number | null)[][] = gameData?.clues || DEFAULT_CLUES;
   const numRows = clues.length; // 4
   const numCols = clues[0].length; // 4
 
   // State of horizontal edges: (numRows + 1) x numCols (0: none, 1: line, 2: cross)
-  const [hEdges, setHEdges] = useState<number[][]>(() =>
-    Array.from({ length: numRows + 1 }, () => Array(numCols).fill(0))
-  );
+  const [hEdges, setHEdges] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.hEdges) &&
+      initialSavedState!.hEdges.length === numRows + 1 &&
+      initialSavedState!.hEdges.every((row: any) => Array.isArray(row) && row.length === numCols)
+    ) {
+      return initialSavedState!.hEdges.map((row: number[]) => [...row]);
+    }
+    return Array.from({ length: numRows + 1 }, () => Array(numCols).fill(0));
+  });
 
   // State of vertical edges: numRows x (numCols + 1) (0: none, 1: line, 2: cross)
-  const [vEdges, setVEdges] = useState<number[][]>(() =>
-    Array.from({ length: numRows }, () => Array(numCols + 1).fill(0))
-  );
+  const [vEdges, setVEdges] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.vEdges) &&
+      initialSavedState!.vEdges.length === numRows &&
+      initialSavedState!.vEdges.every((row: any) => Array.isArray(row) && row.length === numCols + 1)
+    ) {
+      return initialSavedState!.vEdges.map((row: number[]) => [...row]);
+    }
+    return Array.from({ length: numRows }, () => Array(numCols + 1).fill(0));
+  });
 
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let clueCells = 0;
+    let satisfiedClueCells = 0;
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < numCols; c++) {
+        const clue = clues[r][c];
+        if (clue !== null) {
+          clueCells++;
+          const sum =
+            (hEdges[r]?.[c] === 1 ? 1 : 0) +
+            (hEdges[r + 1]?.[c] === 1 ? 1 : 0) +
+            (vEdges[r]?.[c] === 1 ? 1 : 0) +
+            (vEdges[r]?.[c + 1] === 1 ? 1 : 0);
+          if (sum === clue) satisfiedClueCells++;
+        }
+      }
+    }
+    const anyMarked = hEdges.some(row => row.some(v => v !== 0)) || vEdges.some(row => row.some(v => v !== 0));
+    const progressPercent = isCompleted
+      ? 100
+      : clueCells > 0
+        ? Math.min(99, Math.max(anyMarked ? 5 : 0, Math.round((satisfiedClueCells / clueCells) * 100)))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { hEdges, vEdges },
+      usedHints,
+      gameState: {
+        hEdges,
+        vEdges,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [hEdges, vEdges, seconds, isCompleted, usedHints, clues, numRows, numCols, onSaveStateChange]);
 
   // Click horizontal edge
   const toggleHEdge = (r: number, c: number) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const nextH = hEdges.map(row => [...row]);
     nextH[r][c] = (nextH[r][c] + 1) % 3;
     setHEdges(nextH);
@@ -78,7 +147,7 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
 
   // Click vertical edge
   const toggleVEdge = (r: number, c: number) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const nextV = vEdges.map(row => [...row]);
     nextV[r][c] = (nextV[r][c] + 1) % 3;
     setVEdges(nextV);
@@ -86,7 +155,6 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
   };
 
   const checkSolution = (currH: number[][], currV: number[][]) => {
-    // 1. Check if every cell with a clue has exactly clue lines
     for (let r = 0; r < numRows; r++) {
       for (let c = 0; c < numCols; c++) {
         const clue = clues[r][c];
@@ -101,7 +169,6 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
       }
     }
 
-    // 2. Check each dot has degree 0 or 2
     for (let r = 0; r <= numRows; r++) {
       for (let c = 0; c <= numCols; c++) {
         let deg = 0;
@@ -113,7 +180,6 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
       }
     }
 
-    // At least 4 edges forming loop
     const totalLinesH = currH.flat().filter(e => e === 1).length;
     const totalLinesV = currV.flat().filter(e => e === 1).length;
     if (totalLinesH + totalLinesV < 8) return;
@@ -123,15 +189,16 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
   };
 
   const handleHint = () => {
-    // Fill in one edge according to solution
     for (let r = 0; r <= numRows; r++) {
       for (let c = 0; c < numCols; c++) {
         if (SOLUTION_H[r] && SOLUTION_H[r][c] === 1 && hEdges[r][c] !== 1) {
           const nextH = hEdges.map(row => [...row]);
           nextH[r][c] = 1;
           setHEdges(nextH);
+          setUsedHints(prev => prev + 1);
           setHintMessage(`Indice : un segment horizontal de boucle a été tracé !`);
-          setTimeout(() => setHintMessage(null), 3000);
+          if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+          hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
           return;
         }
       }
@@ -142,6 +209,7 @@ export const SlitherlinkPlayer: React.FC<SlitherlinkPlayerProps> = ({
     setHEdges(Array.from({ length: numRows + 1 }, () => Array(numCols).fill(0)));
     setVEdges(Array.from({ length: numRows }, () => Array(numCols + 1).fill(0)));
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

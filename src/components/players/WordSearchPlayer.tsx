@@ -18,6 +18,8 @@ import {
 } from '../../utils/wordSearchGenerator';
 import { triggerMysteryWordConfetti } from '../../utils/confetti';
 
+import { PlayerSaveSnapshot } from '../../types';
+
 interface WordSearchPlayerProps {
   gameData: {
     words: string[];
@@ -44,6 +46,8 @@ interface WordSearchPlayerProps {
   allowPngDownload?: boolean;
   isPaused?: boolean;
   isFullScreen?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
@@ -53,7 +57,9 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   description,
   allowPngDownload = true,
   isPaused = false,
-  isFullScreen = false
+  isFullScreen = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   // Extract configuration
   const words = useMemo(() => {
@@ -116,13 +122,30 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     }
   };
 
-  // Generated grid state - every mount or call to initGrid creates a FRESH unique layout
-  const [gridData, setGridData] = useState<GeneratedGridResult | null>(null);
+  const hasRestorableGrid = Boolean(
+    initialSavedState?.gridData &&
+      Array.isArray(initialSavedState.gridData.grid) &&
+      Array.isArray(initialSavedState.gridData.placedWords)
+  );
+  const skipInitialGridGenRef = useRef<boolean>(hasRestorableGrid);
+
+  // Generated grid state - restores saved layout verbatim if resuming
+  const [gridData, setGridData] = useState<GeneratedGridResult | null>(() =>
+    hasRestorableGrid ? (initialSavedState!.gridData as GeneratedGridResult) : null
+  );
   const hiddenWord = useMemo(() => {
     return (configuredHiddenWord || gridData?.hiddenWord || '').toUpperCase().trim();
   }, [configuredHiddenWord, gridData?.hiddenWord]);
-  const [foundWords, setFoundWords] = useState<string[]>([]);
-  const [foundWordDetails, setFoundWordDetails] = useState<{ word: string; cells: { r: number; c: number }[]; color: any }[]>([]);
+  const [foundWords, setFoundWords] = useState<string[]>(() =>
+    hasRestorableGrid && Array.isArray(initialSavedState?.foundWords)
+      ? initialSavedState!.foundWords
+      : []
+  );
+  const [foundWordDetails, setFoundWordDetails] = useState<{ word: string; cells: { r: number; c: number }[]; color: any }[]>(() =>
+    hasRestorableGrid && Array.isArray(initialSavedState?.foundWordDetails)
+      ? initialSavedState!.foundWordDetails
+      : []
+  );
   const [selectedCells, setSelectedCells] = useState<{ r: number; c: number }[]>([]);
   const [invalidCells, setInvalidCells] = useState<{ r: number; c: number }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -131,27 +154,43 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   const invalidTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   
   // Clue & Hint single-word state
-  const [activeWordClue, setActiveWordClue] = useState<{ word: string; text: string } | null>(null);
+  const [activeWordClue, setActiveWordClue] = useState<{ word: string; text: string } | null>(() =>
+    hasRestorableGrid ? initialSavedState?.activeWordClue || null : null
+  );
   const [highlightedClueCell, setHighlightedClueCell] = useState<{ r: number; c: number } | null>(null);
   const [hintedWordInfo, setHintedWordInfo] = useState<{
     word: string;
     start: { r: number; c: number };
     direction: string;
     letter: string;
-  } | null>(null);
+  } | null>(() => (hasRestorableGrid ? initialSavedState?.hintedWordInfo || null : null));
 
   // Hidden word state
-  const [hiddenWordGuess, setHiddenWordGuess] = useState('');
-  const [isWordFoundState, setIsWordFoundState] = useState(false);
-  const [revealHiddenWord, setRevealHiddenWord] = useState(false);
+  const [hiddenWordGuess, setHiddenWordGuess] = useState(() =>
+    hasRestorableGrid && typeof initialSavedState?.hiddenWordGuess === 'string'
+      ? initialSavedState.hiddenWordGuess
+      : ''
+  );
+  const [isWordFoundState, setIsWordFoundState] = useState(() =>
+    hasRestorableGrid ? Boolean(initialSavedState?.isWordFoundState) : false
+  );
+  const [revealHiddenWord, setRevealHiddenWord] = useState(() =>
+    hasRestorableGrid ? Boolean(initialSavedState?.revealHiddenWord) : false
+  );
   const [hiddenWordError, setHiddenWordError] = useState<string | null>(null);
   const finishTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hiddenWordBannerRef = useRef<HTMLDivElement>(null);
   
   // Timer & completion
   const [startTime, setStartTime] = useState(Date.now());
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(() =>
+    hasRestorableGrid && typeof initialSavedState?.elapsedSeconds === 'number'
+      ? initialSavedState.elapsedSeconds
+      : 0
+  );
+  const [isFinished, setIsFinished] = useState(() =>
+    hasRestorableGrid ? Boolean(initialSavedState?.isFinished) : false
+  );
   const [versionCounter, setVersionCounter] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
   const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
@@ -202,8 +241,12 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     setVersionCounter(prev => prev + 1);
   };
 
-  // Run on mount or when words/rules change
+  // Run on mount or when words/rules change (skip first run if hydrated from saved state!)
   useEffect(() => {
+    if (skipInitialGridGenRef.current) {
+      skipInitialGridGenRef.current = false;
+      return;
+    }
     initGrid();
   }, [words, hiddenWord, minGridSize, allowedDirections, shape, removeAccents]);
 
@@ -223,6 +266,54 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
     }, 1000);
     return () => clearInterval(interval);
   }, [isFinished, isPaused]);
+
+  // Emit exact state snapshots to universal save system
+  useEffect(() => {
+    if (!onSaveStateChange || !gridData) return;
+    if (foundWords.length === 0 && !hiddenWordGuess && elapsedSeconds < 1 && !hintedWordInfo) return;
+    const placedLen = Math.max(1, gridData.placedWords.length);
+    const hasSecret = Boolean(hiddenWord);
+    const wordShare = hasSecret ? 85 : 95;
+    const progressPercent = isFinished
+      ? 100
+      : Math.min(
+          95,
+          Math.max(
+            foundWords.length > 0 ? 5 : 2,
+            Math.round((foundWords.length / placedLen) * wordShare)
+          )
+        );
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { foundWords, hiddenWordGuess },
+      usedHints: hintedWordInfo ? 1 : 0,
+      gameState: {
+        gridData,
+        foundWords,
+        foundWordDetails,
+        activeWordClue,
+        hintedWordInfo,
+        hiddenWordGuess,
+        isWordFoundState,
+        revealHiddenWord,
+        elapsedSeconds,
+        isFinished,
+      },
+    });
+  }, [
+    gridData,
+    foundWords,
+    foundWordDetails,
+    activeWordClue,
+    hintedWordInfo,
+    hiddenWordGuess,
+    isWordFoundState,
+    revealHiddenWord,
+    elapsedSeconds,
+    isFinished,
+    hiddenWord,
+    onSaveStateChange,
+  ]);
 
   // Check if all list words are found
   const allListWordsFound = useMemo(() => {
@@ -1255,8 +1346,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             )}
           </div>
           <div className="text-right shrink-0">
-            <span className="px-3 py-1 bg-amber-100 text-amber-950 text-[10px] font-black uppercase rounded-xl border border-amber-200/80">
-              The Snail's Gazette
+            <span className="px-3 py-1 bg-[#FAF6EE] text-[#21463A] text-[10px] font-black uppercase rounded-xl border border-[#C99A3B]/50">
+              🎄 Club Sticky
             </span>
           </div>
         </div>
@@ -1442,13 +1533,13 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       </div>
 
         {/* WATERMARK FOOTER AT BOTTOM */}
-        <div className="w-full pt-4 mt-2 border-t border-[#FFE3E8] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
+        <div className="w-full pt-4 mt-2 border-t border-[#C99A3B]/35 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#FF758F] animate-pulse"></span>
-            <span className="font-bold text-slate-700">The Snail's Gazette • Salle des Jeux</span>
+            <span className="w-2 h-2 rounded-full bg-[#B82E3D] animate-pulse"></span>
+            <span className="font-bold text-[#1D3B31]">Club Sticky • Salon des Jeux de Noël</span>
           </div>
-          <span className="text-[11px] font-black text-[#E11D48] bg-[#FFF0F3] px-3 py-1 rounded-full border border-[#FECDD3] shadow-2xs">
-            🌸 Créé avec amour • Sticky & Kawaii
+          <span className="text-[11px] font-black text-[#21463A] bg-[#EEF6F3] px-3 py-1 rounded-full border border-[#21463A]/20 shadow-2xs">
+            🎄 Créé avec amour • Sticky & Kawaii
           </span>
         </div>
       </div>
@@ -1550,7 +1641,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-sky-600 uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className="text-xs font-black text-sky-600 uppercase tracking-wider block">Club Sticky</span>
                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
                     exportFormat === 'a5'
                       ? 'bg-sky-100 text-sky-800 border border-sky-200'
@@ -1618,7 +1709,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
 
           {/* WATERMARK FOOTER */}
           <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
-            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
+            Club Sticky • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
           </div>
         </div>
       </div>

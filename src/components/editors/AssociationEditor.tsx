@@ -13,7 +13,7 @@ interface AssociationEditorProps {
 }
 
 const DEFAULT_PAIRS: PairItem[] = [
-  { id: 'p1', left: "🐌 Escargot", right: "🥬 Feuille de salade" },
+  { id: 'p1', left: "🦌 Renne de Noël", right: "🛷 Traîneau enneigé" },
   { id: 'p2', left: "🐝 Abeille", right: "🌸 Nectar de fleur" },
   { id: 'p3', left: "🐿️ Écureuil", right: "🌰 Gland doré" },
   { id: 'p4', left: "🦔 Hérisson", right: "🍂 Feuilles d’automne" },
@@ -22,9 +22,12 @@ const DEFAULT_PAIRS: PairItem[] = [
 
 export const AssociationEditor: React.FC<AssociationEditorProps> = ({ data, setData }) => {
   const [pairs, setPairs] = useState<PairItem[]>(() => {
-    if (data?.pairs && Array.isArray(data.pairs)) return data.pairs;
-    if (Array.isArray(data)) return data;
-    return DEFAULT_PAIRS;
+    const raw = data?.pairs && Array.isArray(data.pairs) ? data.pairs : Array.isArray(data) ? data : DEFAULT_PAIRS;
+    return raw.map((p: any, idx: number) => ({
+      id: p?.id ? String(p.id) : `p_${idx + 1}`,
+      left: String(p?.left || p?.term || p?.a || ''),
+      right: String(p?.right || p?.match || p?.b || '')
+    }));
   });
 
   useEffect(() => {

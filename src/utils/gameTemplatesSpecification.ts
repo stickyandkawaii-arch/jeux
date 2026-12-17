@@ -1,0 +1,72 @@
+import { GAME_MODEL_DEFINITIONS, TOTAL_CANONICAL_MODELS_COUNT } from './gameModelRegistry';
+
+export const GAME_TEMPLATES_SPECIFICATION = {
+  specificationTitle: `Sticky & Kawaii - Guide de spécification des ${TOTAL_CANONICAL_MODELS_COUNT} modèles de jeux pour IA externe`,
+  version: "3.5",
+  instructionsForAI: `Ce fichier liste l'ensemble des ${TOTAL_CANONICAL_MODELS_COUNT} modèles de jeux interactifs certifiés et pris en charge par le Salon des Jeux de Sticky & Kawaii (Club Sticky). Chaque modèle indique sa structure, ses champs obligatoires, ses valeurs acceptées et un exemple de données valides prêt à l'emploi. Tous les modèles acceptent également les champs universels \`visibility\`, \`victory\` (écran de victoire narratif personnalisable) et \`sequel\` (liaison vers un autre jeu). Toujours tutoyer le joueur (« tu / ton / ta / tes ») dans l'intégralité des textes.`,
+  totalModels: TOTAL_CANONICAL_MODELS_COUNT,
+  universalFields: {
+    description: `Champs optionnels pris en charge par TOUS les ${TOTAL_CANONICAL_MODELS_COUNT} modèles de jeux (rétrocompatibles si absents).`,
+    visibility: {
+      type: "'individual' | 'adventure_only' | 'both' | 'link_only'",
+      default: "individual",
+      values: {
+        individual: "Visible dans le catalogue principal du Salon de jeux (comportement par défaut)",
+        adventure_only: "Uniquement dans une aventure (masqué du catalogue principal)",
+        both: "Visible dans le catalogue principal ET dans une aventure",
+        link_only: "Accessible uniquement via son lien direct ou un bouton de suite",
+      },
+    },
+    victory: {
+      description: "Écran de victoire narratif personnalisable. La conclusion narrative (`story`) est toujours affichée en entier AVANT les statistiques secondaires.",
+      schema: {
+        title: "string (ex: 'Le courrier est arrivé !')",
+        message: "string (ex: 'Bravo, tu as retrouvé ton chemin dans les ruelles enneigées de Valbrume !')",
+        story: "string (texte narratif complet avec retours à la ligne \\n, jamais tronqué)",
+        imageUrl: "string (URL ou DataURL facultative d'illustration de victoire)",
+        animation: "'sparkles' | 'confetti' | 'stars' | 'snow' | 'fireflies' | 'none' (défaut: 'sparkles')",
+        replayLabel: "string (défaut: 'Rejouer')",
+        returnLabel: "string (défaut: 'Retour au Salon de jeux')",
+        nextGameId: "string (ID ou shortCode facultatif d'un jeu suivant)",
+        nextGameLabel: "string (ex: 'Poursuivre l’enquête')",
+        hideStats: "boolean (true pour masquer les statistiques secondaires)",
+      },
+      example: {
+        title: "Le courrier est arrivé !",
+        message: "Bravo, tu as retrouvé ton chemin dans les ruelles enneigées de Valbrume !",
+        story: "Auguste t’attend au pied du beffroi. Il récupère délicatement l’enveloppe argentée et la retourne entre ses doigts.\nUn étrange symbole est gravé dans la cire… Voilà qui pourrait bien être le début d’une nouvelle enquête.",
+        imageUrl: "",
+        animation: "sparkles",
+        replayLabel: "Recommencer l’aventure",
+        returnLabel: "Retour au Salon de jeux",
+        nextGameId: "",
+        nextGameLabel: "Poursuivre l’enquête",
+        hideStats: false,
+      },
+    },
+    sequel: {
+      description: "Liaison directe et facultative vers un autre jeu du Salon de jeux.",
+      schema: {
+        enabled: "boolean",
+        nextGameId: "string (ID ou shortCode du jeu suivant)",
+        buttonLabel: "string (ex: 'Continuer vers l’épisode 2')",
+        transitionText: "string (texte narratif de transition avant le bouton)",
+        transitionImageUrl: "string (illustration facultative de transition)",
+        unlockCondition: "'after_success' | 'always' (défaut: 'after_success')",
+        availabilityMode: "'immediate' | 'scheduled_date' (défaut: 'immediate')",
+        availableAt: "string ISO-8601 (ex: '2026-12-20T09:00:00Z' si availabilityMode === 'scheduled_date')",
+      },
+    },
+  },
+  models: GAME_MODEL_DEFINITIONS.map((def) => ({
+    gameType: def.gameType,
+    label: def.label,
+    category: def.category,
+    description: def.description,
+    requiredFields: def.requiredFields,
+    optionalFields: def.optionalFields,
+    ...(def.acceptedValues ? { acceptedValues: def.acceptedValues } : {}),
+    ...(def.rules ? { rules: def.rules } : {}),
+    examplePayload: def.canonicalExamplePayload,
+  })),
+};

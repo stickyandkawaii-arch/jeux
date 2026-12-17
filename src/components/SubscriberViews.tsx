@@ -57,24 +57,24 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
     <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col'} font-sans text-slate-800`}>
       {!isEmbedded && <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />}
       {!isEmbedded && (
-        <header className="bg-white/90 backdrop-blur-md border-b border-[#FFE3E8] px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs z-10">
+        <header className="bg-[#FAF6EE]/95 backdrop-blur-md border-b-2 border-[#C99A3B]/45 px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs z-10">
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <img
               src="/assets/logo.png"
-              alt="The Snail's Gazette"
+              alt="Club Sticky"
               className="hidden sm:block w-9 h-9 object-contain rounded-2xl shadow-2xs"
             />
             <div className="min-w-0 flex flex-col justify-center">
-              <span className="font-extrabold text-slate-800 block text-base sm:text-sm leading-tight truncate">Salon des Jeux</span>
+              <span className="font-extrabold text-[#1D3B31] block text-base sm:text-sm leading-tight truncate">🎄 Salon des Jeux · Club Sticky</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className={`inline-flex items-center w-fit text-[10px] font-semibold px-2.5 py-0.5 rounded-md whitespace-nowrap border ${
                   isSubscriber 
-                    ? 'bg-[#FAF4EA] text-[#8F2432] border-[#DFC9AE]' 
-                    : 'bg-[#FAF7F2] text-[#5C534A] border-[#E5DDD0]'
+                    ? 'bg-[#FBF2E1] text-[#7D5817] border-[#C99A3B]/55' 
+                    : 'bg-[#EEF6F3] text-[#1D3B31] border-[#21463A]/20'
                 }`}>
                   {isSubscriber ? 'Membre Mail Club Sticky' : 'Compte gratuit'}
                 </span>
-                <span className="hidden sm:inline text-[10px] font-bold text-[#E11D48] truncate">{currentUserEmail}</span>
+                <span className="hidden sm:inline text-[10px] font-bold text-[#B82E3D] truncate">{currentUserEmail}</span>
               </div>
             </div>
           </div>

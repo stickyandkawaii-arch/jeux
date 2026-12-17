@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface MagicSquarePlayerProps {
   gameData?: any;
@@ -7,6 +8,8 @@ interface MagicSquarePlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // 3x3 Magic square with target sum 15 using digits 1..9
@@ -27,18 +30,45 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const initialGrid: number[][] = gameData?.initialGrid || DEFAULT_INITIAL;
   const targetSum: number = gameData?.targetSum || TARGET_SUM;
 
-  const [grid, setGrid] = useState<number[][]>(() =>
-    initialGrid.map(row => [...row])
+  const [grid, setGrid] = useState<number[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.grid) &&
+      initialSavedState!.grid.length === initialGrid.length &&
+      initialSavedState!.grid.every((row: any, idx: number) => Array.isArray(row) && row.length === initialGrid[idx]?.length)
+    ) {
+      return initialSavedState!.grid.map((row: number[]) => [...row]);
+    }
+    return initialGrid.map(row => [...row]);
+  });
+  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(() =>
+    Array.isArray(initialSavedState?.selectedCell) && initialSavedState!.selectedCell.length === 2
+      ? [initialSavedState!.selectedCell[0], initialSavedState!.selectedCell[1]]
+      : null
   );
-  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(null);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   // Available digits remaining
   const usedDigits = grid.flat().filter(n => n > 0);
@@ -46,8 +76,8 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
   // Calculate row sums
@@ -73,13 +103,45 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
     }
   }, [grid, rowSums, colSums, diag1, diag2, targetSum, isCompleted, onComplete, seconds]);
 
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let editableCells = 0;
+    let filledEditable = 0;
+    for (let r = 0; r < initialGrid.length; r++) {
+      for (let c = 0; c < (initialGrid[r]?.length || 0); c++) {
+        if (initialGrid[r][c] === 0) {
+          editableCells++;
+          if (grid[r]?.[c] !== 0) filledEditable++;
+        }
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : editableCells > 0
+        ? Math.min(99, Math.round((filledEditable / editableCells) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: grid,
+      usedHints,
+      gameState: {
+        grid,
+        selectedCell,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [grid, selectedCell, seconds, isCompleted, usedHints, initialGrid, onSaveStateChange]);
+
   const handleCellClick = (r: number, c: number) => {
-    if (initialGrid[r][c] !== 0 || isCompleted) return;
+    if (initialGrid[r][c] !== 0 || isCompleted || isPaused) return;
     setSelectedCell([r, c]);
   };
 
   const handlePlaceNumber = (num: number) => {
-    if (!selectedCell || isCompleted) return;
+    if (!selectedCell || isCompleted || isPaused) return;
     const [r, c] = selectedCell;
     if (initialGrid[r][c] !== 0) return;
 
@@ -90,7 +152,7 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
   };
 
   const handleClearCell = () => {
-    if (!selectedCell || isCompleted) return;
+    if (!selectedCell || isCompleted || isPaused) return;
     const [r, c] = selectedCell;
     if (initialGrid[r][c] !== 0) return;
 
@@ -108,8 +170,10 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
           const newGrid = grid.map(row => [...row]);
           newGrid[r][c] = solution[r][c];
           setGrid(newGrid);
-          setHintMessage(`Indice : la case [${r+1}, ${c+1}] vaut ${solution[r][c]} !`);
-          setTimeout(() => setHintMessage(null), 3000);
+          setUsedHints(prev => prev + 1);
+          setHintMessage(`Indice : la case [${r + 1}, ${c + 1}] vaut ${solution[r][c]} !`);
+          if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+          hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
           return;
         }
       }
@@ -120,6 +184,7 @@ export const MagicSquarePlayer: React.FC<MagicSquarePlayerProps> = ({
     setGrid(initialGrid.map(row => [...row]));
     setSelectedCell(null);
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

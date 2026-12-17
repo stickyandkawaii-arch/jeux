@@ -8,11 +8,20 @@ interface CryptogramEditorProps {
 
 export const CryptogramEditor: React.FC<CryptogramEditorProps> = ({ data, setData }) => {
   const [sentence, setSentence] = useState<string>(() => {
-    return data?.sentence || "L ESCARGOT AVANCE DOUCEMENT MAIS SUREMENT";
+    return data?.sentence || "LES FLOCONS DE NOEL SCINTILLENT AU CHALET STICKY";
   });
 
   const [author, setAuthor] = useState<string>(() => {
-    return data?.author || "The Snail's Gazette";
+    const raw = data?.author;
+    if (!raw) return "Club Sticky";
+    const normalized = raw.trim().toLowerCase().replace(/[\u2019\u2018]/g, "'");
+    if (
+      normalized === "the snail's gazette" ||
+      normalized === "snail's gazette" ||
+      normalized.includes("snail's gazette")
+    )
+      return "Club Sticky";
+    return raw;
   });
 
   useEffect(() => {

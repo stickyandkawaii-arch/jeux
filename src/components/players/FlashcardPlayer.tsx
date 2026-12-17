@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Trophy, RotateCcw, ArrowRight, ArrowLeft, RefreshCw } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface FlashcardItem {
   front: string;
@@ -11,22 +12,62 @@ interface FlashcardPlayerProps {
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   title: string;
   description: string;
+  isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 export const FlashcardPlayer: React.FC<FlashcardPlayerProps> = ({
   gameData,
   onComplete,
   title,
-  description
+  description,
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const items: FlashcardItem[] = Array.isArray(gameData) ? gameData : [
     { front: "Qu'est-ce que React ?", back: "Une bibliothèque JavaScript pour créer des interfaces utilisateur." }
   ];
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
-  const [startTime] = useState(Date.now());
-  const [isFinished, setIsFinished] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentIndex), Math.max(0, items.length - 1))
+      : 0
+  );
+  const [isFlipped, setIsFlipped] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFlipped)
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isFinished, setIsFinished] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isFinished)
+  );
+
+  useEffect(() => {
+    if (isFinished || isPaused) return;
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isFinished, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange || items.length === 0) return;
+    const progressPercent = isFinished
+      ? 100
+      : Math.min(99, Math.round(((currentIndex + (isFlipped ? 0.5 : 0)) / items.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentIndex, isFlipped },
+      gameState: {
+        currentIndex,
+        isFlipped,
+        seconds,
+        isFinished,
+      },
+    });
+  }, [currentIndex, isFlipped, seconds, isFinished, items.length, onSaveStateChange]);
 
   const currentCard = items[currentIndex] || { front: "", back: "" };
 
@@ -36,8 +77,7 @@ export const FlashcardPlayer: React.FC<FlashcardPlayerProps> = ({
       setCurrentIndex(prev => prev + 1);
     } else {
       setIsFinished(true);
-      const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-      onComplete(items.length, items.length, timeSpent);
+      onComplete(items.length, items.length, seconds);
     }
   };
 
@@ -62,6 +102,7 @@ export const FlashcardPlayer: React.FC<FlashcardPlayerProps> = ({
           onClick={() => {
             setCurrentIndex(0);
             setIsFlipped(false);
+            setSeconds(0);
             setIsFinished(false);
           }}
           className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md transition-colors"

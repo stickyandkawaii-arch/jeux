@@ -60,8 +60,9 @@ export function lazyWithRetry<T extends React.ComponentType<any>>(
     }
 
     if (isDynamicImportError(lastError) && trySingleChunkRecoveryReload()) {
-      return new Promise<{ default: T }>(() => {
-        // Page is reloading to pick up fresh assets/modules
+      return new Promise<{ default: T }>((_, reject) => {
+        // Page is reloading to pick up fresh assets/modules; fallback reject if blocked
+        window.setTimeout(() => reject(lastError), 2500);
       });
     }
 

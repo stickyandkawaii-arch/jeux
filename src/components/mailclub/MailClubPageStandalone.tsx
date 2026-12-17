@@ -278,7 +278,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               >
                 {formula.highlighted && (
                   <span className="absolute -top-3.5 left-8 bg-[#C83E4D] text-white text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                    Recommandé 🐌
+                    Recommandé 🎄
                   </span>
                 )}
 

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, Lightbulb, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface Island {
   id: string;
@@ -8,36 +9,15 @@ interface Island {
   target: number;
 }
 
-interface BridgeConnection {
-  island1: string;
-  island2: string;
-  count: number; // 0, 1, or 2
-}
-
 interface HashiPlayerProps {
   gameData?: any;
   title: string;
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
-
-// 5x5 Grid with 6 islands
-// (0,0): 2, (0,4): 2, (2,2): 4, (4,0): 2, (4,4): 2, (2,0): 2
-// Solution:
-// (0,0)-(0,4): 1
-// (0,0)-(2,0): 1
-// (0,4)-(4,4): 1
-// (2,0)-(4,0): 1
-// (2,2)-(0,2)? Or let's make a crisp clean solvable set:
-const DEFAULT_ISLANDS: Island[] = [
-  { id: 'i1', r: 0, c: 0, target: 2 },
-  { id: 'i2', r: 0, c: 4, target: 3 },
-  { id: 'i3', r: 2, c: 2, target: 4 },
-  { id: 'i4', r: 2, c: 4, target: 3 },
-  { id: 'i5', r: 4, c: 0, target: 2 },
-  { id: 'i6', r: 4, c: 2, target: 2 }
-];
 
 // Potential bridge paths between adjacent aligned islands:
 const DEFAULT_VALID_EDGES = [
@@ -49,18 +29,6 @@ const DEFAULT_VALID_EDGES = [
   { u: 'i5', v: 'i6' }  // bottom horizontal
 ];
 
-// Target bridge counts for solution:
-// i1-i2: 1, i1-i5: 1 -> i1 has 2.
-// i2-i4: 2, i1-i2: 1 -> i2 has 3.
-// i3-i4: 1, i3-i6: 2? wait, if i3 target is 4:
-// Let's ensure exact balance:
-// i1(2): i1-i2(1), i1-i5(1) => 2
-// i2(3): i1-i2(1), i2-i4(2) => 3
-// i4(3): i2-i4(2), i3-i4(1) => 3
-// i3(3): i3-i4(1), i3-i6(2) => 3
-// i6(3): i3-i6(2), i5-i6(1) => 3
-// i5(2): i1-i5(1), i5-i6(1) => 2
-// Perfect, fully connected and clean!
 const SOLUTION_TARGETS: Record<string, number> = {
   'i1-i2': 1,
   'i1-i5': 1,
@@ -75,7 +43,9 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const islands: Island[] = gameData?.islands || [
     { id: 'i1', r: 0, c: 0, target: 2 },
@@ -89,21 +59,39 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
   const validEdges = gameData?.validEdges || DEFAULT_VALID_EDGES;
   const solutionBridges: Record<string, number> = gameData?.solution || SOLUTION_TARGETS;
 
-  const [bridges, setBridges] = useState<Record<string, number>>({});
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [bridges, setBridges] = useState<Record<string, number>>(() =>
+    initialSavedState?.bridges && typeof initialSavedState.bridges === 'object'
+      ? initialSavedState.bridges
+      : {}
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
+  const [usedHints, setUsedHints] = useState<number>(() =>
+    typeof initialSavedState?.usedHints === 'number' ? initialSavedState.usedHints : 0
+  );
   const [hintMessage, setHintMessage] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
   // Compute how many bridges connect to each island
-  const getIslandCurrentDegree = (islandId: string) => {
+  const getIslandCurrentDegree = (islandId: string, sourceBridges: Record<string, number> = bridges) => {
     let count = 0;
-    for (const [edgeKey, bridgeNum] of Object.entries(bridges)) {
+    for (const [edgeKey, bridgeNum] of Object.entries(sourceBridges)) {
       if (edgeKey.includes(islandId)) {
         count += Number(bridgeNum);
       }
@@ -111,12 +99,33 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
     return count;
   };
 
+  useEffect(() => {
+    if (!onSaveStateChange || islands.length === 0) return;
+    const satisfiedCount = islands.filter((isl) => getIslandCurrentDegree(isl.id, bridges) === isl.target).length;
+    const hasAnyBridge = Object.values(bridges).some((count) => Number(count) > 0);
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(99, Math.max(hasAnyBridge ? 5 : 0, Math.round((satisfiedCount / islands.length) * 100)));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: bridges,
+      usedHints,
+      gameState: {
+        bridges,
+        seconds,
+        isCompleted,
+        usedHints,
+      },
+    });
+  }, [bridges, seconds, isCompleted, usedHints, islands, onSaveStateChange]);
+
   const getEdgeKey = (u: string, v: string) => {
     return [u, v].sort().join('-');
   };
 
   const handleToggleBridge = (u: string, v: string) => {
-    if (isCompleted) return;
+    if (isCompleted || isPaused) return;
     const key = getEdgeKey(u, v);
     const current = bridges[key] || 0;
     const next = (current + 1) % 3; // 0 -> 1 -> 2 -> 0
@@ -124,8 +133,6 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
     const nextBridges = { ...bridges, [key]: next };
     setBridges(nextBridges);
 
-    // Check victory:
-    // Every island's degree equals target
     let allMatches = true;
     for (const isl of islands) {
       let deg = 0;
@@ -151,8 +158,10 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
       const current = bridges[key] || 0;
       if (current !== expected) {
         setBridges(prev => ({ ...prev, [key]: expected }));
+        setUsedHints(prev => prev + 1);
         setHintMessage(`Indice : un pont a été ajusté entre deux îles !`);
-        setTimeout(() => setHintMessage(null), 3000);
+        if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = window.setTimeout(() => setHintMessage(null), 3000);
         return;
       }
     }
@@ -161,6 +170,7 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
   const handleReset = () => {
     setBridges({});
     setSeconds(0);
+    setUsedHints(0);
     setIsCompleted(false);
   };
 

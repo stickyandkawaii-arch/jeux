@@ -155,13 +155,12 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
           return;
         }
 
-        // Draw Kawaii snail badge in the center if requested
+        // Draw festive Christmas tree badge in the center if requested
         if (includeLogo) {
           const ctx = canvas.getContext('2d');
           if (!ctx) return;
           const size = canvas.width;
           const centerSize = Math.floor(size * 0.22);
-          const centerPos = (size - centerSize) / 2;
 
           // White circle background with subtle border
           ctx.save();
@@ -173,11 +172,11 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
           ctx.strokeStyle = qrColor;
           ctx.stroke();
 
-          // Snail emoji / text icon
+          // Festive Christmas icon
           ctx.font = `${Math.floor(centerSize * 0.65)}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('🐌', size / 2, size / 2 + 2);
+          ctx.fillText('🎄', size / 2, size / 2 + 2);
           ctx.restore();
         }
       }
@@ -255,7 +254,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
           ctx.font = `${Math.floor(centerSize * 0.65)}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('🐌', size / 2, size / 2 + 4);
+          ctx.fillText('🎄', size / 2, size / 2 + 4);
           ctx.restore();
         }
       }
@@ -313,8 +312,8 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Liens_Jeux_Gazette");
-    XLSX.writeFile(workbook, "The_Snails_Gazette_Liens_Jeux.xlsx");
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Liens_Jeux_Club_Sticky");
+    XLSX.writeFile(workbook, "Club_Sticky_Liens_Jeux.xlsx");
   };
 
   const filteredGames = games.filter(g => {
@@ -334,7 +333,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
               <span>GÉNÉRATEUR D'URLS COURTES & QR CODES</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-              Liez vos Jeux à vos Gazettes Imprimées 🐌
+              Liez vos Jeux au Club Sticky 🎄
             </h2>
             <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1 max-w-2xl">
               Générez des liens courts, des alias personnalisés (slugs) et des QR Codes haute résolution à imprimer sur vos magazines papier, newsletters et réseaux sociaux.
@@ -567,8 +566,8 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
               {/* Current Selected Game Summary Card */}
               <div className="bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-[#FECDD3] flex items-center justify-center text-lg shrink-0 shadow-2xs">
-                    🐌
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#C99A3B]/45 flex items-center justify-center text-lg shrink-0 shadow-2xs">
+                    🎄
                   </div>
                   <div className="truncate">
                     <div className="text-xs font-black text-slate-800 truncate">{selectedGame.title}</div>
@@ -724,7 +723,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                 {/* 2. COPY READY-TO-USE GAZETTE TEXT */}
                 <button
                   onClick={() => {
-                    const text = `🐌 Le nouveau jeu de The Snail's Gazette est en ligne !\n✨ ${selectedGame.title} (${getGameCategory(selectedGame)})\n👉 Jouez dès maintenant : ${currentComputedUrl}`;
+                    const text = `🎄 Le nouveau jeu du Club Sticky est en ligne !\n✨ ${selectedGame.title} (${getGameCategory(selectedGame)})\n👉 Jouez dès maintenant : ${currentComputedUrl}`;
                     copyText(text, 'share_text');
                   }}
                   className="p-2.5 bg-stone-50 hover:bg-stone-100 border border-stone-200 rounded-2xl text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5 transition-all cursor-pointer text-center"
@@ -804,7 +803,7 @@ export const ShortUrlGenerator: React.FC<ShortUrlGeneratorProps> = ({ games, onP
                       onChange={e => setIncludeLogo(e.target.checked)}
                       className="accent-[#FF758F] rounded"
                     />
-                    <span>Badge 🐌 au centre</span>
+                    <span>Badge 🎄 au centre</span>
                   </label>
 
                   <select

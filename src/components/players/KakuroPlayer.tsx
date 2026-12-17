@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Trophy, RotateCcw, Clock, Sparkles, Check, Lightbulb, AlertCircle, Delete } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface KakuroCellData {
   type: 'clue' | 'play' | 'block';
@@ -16,6 +17,8 @@ interface KakuroPlayerProps {
   title: string;
   description: string;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 // Default 4x4 Kakuro puzzle:
@@ -94,7 +97,9 @@ export const KakuroPlayer: React.FC<KakuroPlayerProps> = ({
   onComplete,
   title,
   description,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const gridDefinition = useMemo<KakuroCellData[][]>(() => {
     if (gameData?.grid && Array.isArray(gameData.grid) && gameData.grid.length > 0) {
@@ -106,25 +111,77 @@ export const KakuroPlayer: React.FC<KakuroPlayerProps> = ({
   const numRows = gridDefinition.length;
   const numCols = gridDefinition[0]?.length || 5;
 
-  const [gridValues, setGridValues] = useState<(number | null)[][]>(() => 
-    Array.from({ length: numRows }, () => Array(numCols).fill(null))
-  );
+  const [gridValues, setGridValues] = useState<(number | null)[][]>(() => {
+    if (
+      Array.isArray(initialSavedState?.gridValues) &&
+      initialSavedState!.gridValues.length === numRows &&
+      initialSavedState!.gridValues.every((row: any) => Array.isArray(row) && row.length === numCols)
+    ) {
+      return initialSavedState!.gridValues.map((row: (number | null)[]) => [...row]);
+    }
+    return Array.from({ length: numRows }, () => Array(numCols).fill(null));
+  });
 
-  const [selectedCell, setSelectedCell] = useState<{ r: number; c: number } | null>(null);
-  const [moves, setMoves] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [selectedCell, setSelectedCell] = useState<{ r: number; c: number } | null>(() =>
+    initialSavedState?.selectedCell && typeof initialSavedState.selectedCell.r === 'number'
+      ? initialSavedState.selectedCell
+      : null
+  );
+  const [moves, setMoves] = useState<number>(() =>
+    typeof initialSavedState?.moves === 'number' ? initialSavedState.moves : 0
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    typeof initialSavedState?.elapsedSeconds === 'number' ? initialSavedState.elapsedSeconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [hintsRemaining, setHintsRemaining] = useState(3);
+  const [hintsRemaining, setHintsRemaining] = useState<number>(() =>
+    typeof initialSavedState?.hintsRemaining === 'number' ? initialSavedState.hintsRemaining : 3
+  );
 
   // Timer
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setElapsedSeconds(prev => prev + 1);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isCompleted, isPaused]);
+
+  useEffect(() => {
+    if (!onSaveStateChange) return;
+    let playCount = 0;
+    let filledCount = 0;
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < numCols; c++) {
+        if (gridDefinition[r]?.[c]?.type === 'play') {
+          playCount++;
+          if (gridValues[r]?.[c] !== null) filledCount++;
+        }
+      }
+    }
+    const progressPercent = isCompleted
+      ? 100
+      : playCount > 0
+        ? Math.min(99, Math.round((filledCount / playCount) * 100))
+        : 0;
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: gridValues,
+      usedHints: Math.max(0, 3 - hintsRemaining),
+      gameState: {
+        gridValues,
+        selectedCell,
+        moves,
+        elapsedSeconds,
+        isCompleted,
+        hintsRemaining,
+      },
+    });
+  }, [gridValues, selectedCell, moves, elapsedSeconds, isCompleted, hintsRemaining, gridDefinition, numRows, numCols, onSaveStateChange]);
 
   // Validation
   const validateGrid = useCallback((currentVals: (number | null)[][]): { valid: boolean; error?: string } => {

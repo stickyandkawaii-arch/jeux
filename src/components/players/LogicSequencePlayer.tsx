@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, RefreshCw, CheckCircle2, XCircle, ArrowRight, Sparkles } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { PlayerSaveSnapshot } from '../../types';
 
 interface SequenceQuestion {
   id: string;
@@ -15,15 +16,17 @@ interface LogicSequencePlayerProps {
   description: string;
   onComplete: (score: number, maxScore: number, timeSpent: number) => void;
   isPaused?: boolean;
+  initialSavedState?: Record<string, any> | null;
+  onSaveStateChange?: (snapshot: PlayerSaveSnapshot) => void;
 }
 
 const DEFAULT_SEQUENCES: SequenceQuestion[] = [
   {
     id: 'seq1',
-    sequence: ['🐌', '🌿', '🐌', '🌿', '🐌', '?'],
-    options: ['🌿', '🍄', '🐌', '🍓'],
+    sequence: ['🎄', '❄️', '🎄', '❄️', '🎄', '?'],
+    options: ['❄️', '🎁', '🎄', '⭐'],
     correctIndex: 0,
-    explanation: 'Alternance simple entre l’escargot et la feuille de salade.'
+    explanation: 'Alternance simple entre le sapin de Noël et le flocon de neige.'
   },
   {
     id: 'seq2',
@@ -60,25 +63,58 @@ export const LogicSequencePlayer: React.FC<LogicSequencePlayerProps> = ({
   title,
   description,
   onComplete,
-  isPaused = false
+  isPaused = false,
+  initialSavedState = null,
+  onSaveStateChange,
 }) => {
   const questions: SequenceQuestion[] = gameData?.questions || DEFAULT_SEQUENCES;
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    typeof initialSavedState?.currentIndex === 'number'
+      ? Math.min(Math.max(0, initialSavedState.currentIndex), Math.max(0, questions.length - 1))
+      : 0
+  );
+  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(() =>
+    typeof initialSavedState?.selectedAnswer === 'number' ? initialSavedState.selectedAnswer : null
+  );
+  const [score, setScore] = useState<number>(() =>
+    typeof initialSavedState?.score === 'number' ? initialSavedState.score : 0
+  );
+  const [seconds, setSeconds] = useState<number>(() =>
+    typeof initialSavedState?.seconds === 'number' ? initialSavedState.seconds : 0
+  );
+  const [isCompleted, setIsCompleted] = useState<boolean>(() =>
+    Boolean(initialSavedState?.isCompleted)
+  );
 
   const currentQ = questions[currentIndex];
 
   useEffect(() => {
     if (isCompleted || isPaused) return;
-    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(timer);
   }, [isCompleted, isPaused]);
 
+  useEffect(() => {
+    if (!onSaveStateChange || questions.length === 0) return;
+    const progressPercent = isCompleted
+      ? 100
+      : Math.min(99, Math.round(((currentIndex + (selectedAnswer !== null ? 1 : 0)) / questions.length) * 100));
+
+    onSaveStateChange({
+      progressPercent,
+      enteredResponses: { currentIndex, selectedAnswer },
+      gameState: {
+        currentIndex,
+        selectedAnswer,
+        score,
+        seconds,
+        isCompleted,
+      },
+    });
+  }, [currentIndex, selectedAnswer, score, seconds, isCompleted, questions.length, onSaveStateChange]);
+
   const handleSelectOption = (idx: number) => {
-    if (selectedAnswer !== null || isCompleted) return;
+    if (selectedAnswer !== null || isCompleted || isPaused) return;
     setSelectedAnswer(idx);
 
     const isCorrect = idx === currentQ.correctIndex;
@@ -93,8 +129,7 @@ export const LogicSequencePlayer: React.FC<LogicSequencePlayerProps> = ({
       setSelectedAnswer(null);
     } else {
       setIsCompleted(true);
-      const finalScore = score + (selectedAnswer === currentQ.correctIndex ? 20 : 0);
-      onComplete(finalScore, questions.length * 20, seconds);
+      onComplete(score, questions.length * 20, seconds);
     }
   };
 

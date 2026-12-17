@@ -2119,7 +2119,7 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
 
             {/* WATERMARK FOOTER AT BOTTOM RIGHT */}
             <div className="mt-4 pt-2.5 border-t border-slate-100 w-full flex items-center justify-between text-[10px] text-slate-400 font-semibold">
-              <span>The Snail's Gazette</span>
+              <span>Club Sticky</span>
               <span className="font-extrabold text-slate-700">
                 Tous droits réservés à Sticky and kawaii
               </span>
@@ -2240,12 +2240,12 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
           {/* HEADER FICHE */}
           <div className="flex items-center justify-between border-b-2 border-amber-300 pb-3">
             <div className="flex items-center gap-3">
-              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold shadow-xs`}>
-                🐌
+              <div className={`${exportFormat === 'a5' ? 'w-10 h-10 text-xl' : 'w-12 h-12 text-2xl'} rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center font-bold shadow-xs`}>
+                🎄
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-amber-700 uppercase tracking-wider block">The Snail's Gazette</span>
+                  <span className="text-xs font-black text-[#21463A] uppercase tracking-wider block">Club Sticky</span>
                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
                     exportFormat === 'a5'
                       ? 'bg-rose-100 text-rose-800 border border-rose-200'
@@ -2308,7 +2308,7 @@ export const WordSearchEditor: React.FC<WordSearchEditorProps> = ({
 
           {/* WATERMARK FOOTER */}
           <div className="text-center pt-2 border-t border-stone-200 text-[10px] font-semibold text-slate-500">
-            The Snail's Gazette • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
+            Club Sticky • Format {exportFormat.toUpperCase()} ({exportFormat === 'a5' ? '148×210 mm Carnet' : '210×297 mm'}) • Tous droits réservés à Sticky and Kawaii
           </div>
         </div>
       </div>
