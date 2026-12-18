@@ -276,7 +276,7 @@ export const AdventureManager: React.FC<AdventureManagerProps> = ({
               Aventures ({adventures.length})
             </h2>
             <p className="text-xs text-[#5C534A] font-medium">
-              Assemble tes jeux dans un parcours narratif avec conditions de déblocage, inventaire virtuel, choix multiples et import/export JSON en un seul fichier.
+              Ici, découvre toutes les aventures que j’ai créées. Ce sont des jeux qui suivent une suite pour mener à une ou plusieurs solutions, et qui suivent une histoire.
             </p>
           </div>
 

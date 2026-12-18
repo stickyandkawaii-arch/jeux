@@ -99,6 +99,31 @@ declare global {
     };
     paypal?: {
       Buttons: (config: any) => { render: (selector: string | HTMLElement) => Promise<void>; close?: () => void };
+      Googlepay?: () => {
+        config: () => Promise<any>;
+        confirmOrder: (params: { orderId: string; paymentMethodData: any }) => Promise<any>;
+      };
+      Applepay?: () => {
+        config: () => Promise<any>;
+        validateMerchant: (params: { validationUrl: string; displayName?: string }) => Promise<any>;
+        confirmOrder: (params: { orderId: string; token: any; billingContact?: any; shippingContact?: any }) => Promise<any>;
+      };
+    };
+    google?: {
+      payments?: {
+        api?: {
+          PaymentsClient: new (opts: { environment: 'TEST' | 'PRODUCTION' }) => {
+            isReadyToPay: (req: any) => Promise<{ result: boolean }>;
+            loadPaymentData: (req: any) => Promise<any>;
+          };
+        };
+      };
+    };
+    ApplePaySession?: {
+      STATUS_SUCCESS: number;
+      STATUS_FAILURE: number;
+      canMakePayments: () => boolean;
+      new (version: number, paymentRequest: any): any;
     };
   }
 }
@@ -175,27 +200,67 @@ function loadSumUpSdk(): Promise<void> {
   return sumupSdkLoader;
 }
 
-function loadCartPayPalSdk(clientId: string, currency: string): Promise<void> {
-  if (typeof window !== 'undefined' && window.paypal?.Buttons) {
+function loadCartPayPalSdk(
+  clientId: string,
+  currency: string,
+  requireWallets = false
+): Promise<void> {
+  const hasButtons = typeof window !== 'undefined' && Boolean(window.paypal?.Buttons);
+  const hasWallets =
+    typeof window !== 'undefined' &&
+    Boolean(window.paypal?.Googlepay || window.paypal?.Applepay);
+  if (hasButtons && (!requireWallets || hasWallets)) {
     return Promise.resolve();
   }
   return new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-paypal-sdk="true"]');
     if (existing) {
-      if (window.paypal?.Buttons) {
+      const existingHasWallets = existing.dataset.paypalWallets === 'true';
+      if (!requireWallets || existingHasWallets) {
+        if (window.paypal?.Buttons && (!requireWallets || window.paypal?.Googlepay || window.paypal?.Applepay)) {
+          resolve();
+          return;
+        }
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Impossible de charger PayPal.')), { once: true });
+        return;
+      }
+      // Replace older script tag lacking googlepay/applepay components
+      existing.remove();
+    }
+    const script = document.createElement('script');
+    const components = requireWallets ? 'buttons,googlepay,applepay' : 'buttons';
+    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(currency)}&intent=capture&components=${components}`;
+    script.async = true;
+    script.dataset.paypalSdk = 'true';
+    script.dataset.paypalWallets = requireWallets ? 'true' : 'false';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Impossible de charger le module PayPal.'));
+    document.head.appendChild(script);
+  });
+}
+
+function loadGooglePaySdk(): Promise<void> {
+  if (typeof window !== 'undefined' && window.google?.payments?.api?.PaymentsClient) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-google-pay-sdk="true"]');
+    if (existing) {
+      if (window.google?.payments?.api?.PaymentsClient) {
         resolve();
         return;
       }
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Impossible de charger PayPal.')), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Impossible de charger Google Pay.')), { once: true });
       return;
     }
     const script = document.createElement('script');
-    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(currency)}&intent=capture`;
+    script.src = 'https://pay.google.com/gp/p/js/pay.js';
     script.async = true;
-    script.dataset.paypalSdk = 'true';
+    script.dataset.googlePaySdk = 'true';
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Impossible de charger le module PayPal.'));
+    script.onerror = () => reject(new Error('Impossible de charger le script Google Pay.'));
     document.head.appendChild(script);
   });
 }
@@ -838,6 +903,15 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const [inlineSumupError, setInlineSumupError] = useState<string | null>(null);
   const [inlineSumupRetryNonce, setInlineSumupRetryNonce] = useState(0);
 
+  // Real Google Pay / Apple Pay eligibility & cached provider config
+  const [walletStatus, setWalletStatus] = useState<{
+    googlePay: { checked: boolean; available: boolean; reason?: string; config?: any };
+    applePay: { checked: boolean; available: boolean; reason?: string; config?: any };
+  }>({
+    googlePay: { checked: false, available: false },
+    applePay: { checked: false, available: false },
+  });
+
   // Isolated sandbox simulator test card fields (NEVER transmitted or persisted)
   const [testCardNumber, setTestCardNumber] = useState('');
   const [testCardExpiry, setTestCardExpiry] = useState('');
@@ -904,6 +978,200 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       active = false;
     };
   }, [mode, currency]);
+
+  // Check real Google Pay & Apple Pay availability via PayPal Commerce / Browser APIs
+  useEffect(() => {
+    if (mode !== 'checkout' || !paypalStatus.checked) return;
+    if (paymentMethod !== 'googlepay' && paymentMethod !== 'applepay') return;
+
+    let cancelled = false;
+
+    if (paypalStatus.mode === 'sandbox_simulator') {
+      setWalletStatus((prev) => ({
+        ...prev,
+        googlePay: { checked: true, available: true },
+        applePay: {
+          checked: true,
+          available: true,
+        },
+      }));
+      return;
+    }
+
+    if (!paypalStatus.isOfficialApi || !paypalStatus.clientId) {
+      setWalletStatus({
+        googlePay: {
+          checked: true,
+          available: false,
+          reason: 'Google Pay nécessite PayPal ou SumUp configuré en production.',
+        },
+        applePay: {
+          checked: true,
+          available: false,
+          reason: 'Apple Pay nécessite PayPal ou SumUp configuré en production.',
+        },
+      });
+      return;
+    }
+
+    (async () => {
+      try {
+        await loadCartPayPalSdk(paypalStatus.clientId, currency || 'EUR', true);
+        if (cancelled) return;
+
+        if (paymentMethod === 'googlepay') {
+          try {
+            await loadGooglePaySdk();
+            if (cancelled) return;
+            const gpInstance = window.paypal?.Googlepay?.();
+            if (!gpInstance) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                googlePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    'Google Pay n’est pas encore activé sur le compte PayPal Business. Utilise Carte bancaire ou PayPal.',
+                },
+              }));
+              return;
+            }
+            const gpConfig = await gpInstance.config();
+            if (cancelled) return;
+            if (!gpConfig?.isEligible) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                googlePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    'Google Pay n’est pas encore activé dans ton tableau de bord PayPal Business (ou non éligible sur ce navigateur).',
+                },
+              }));
+              return;
+            }
+            const PaymentsClient = window.google?.payments?.api?.PaymentsClient;
+            if (!PaymentsClient) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                googlePay: {
+                  checked: true,
+                  available: false,
+                  reason: 'Le service Google Pay est bloqué ou indisponible sur ce navigateur.',
+                },
+              }));
+              return;
+            }
+            const client = new PaymentsClient({
+              environment: paypalStatus.testMode ? 'TEST' : 'PRODUCTION',
+            });
+            const readyRes = await client.isReadyToPay({
+              apiVersion: gpConfig.apiVersion || 2,
+              apiVersionMinor: gpConfig.apiVersionMinor || 0,
+              allowedPaymentMethods: gpConfig.allowedPaymentMethods,
+            });
+            if (cancelled) return;
+            setWalletStatus((prev) => ({
+              ...prev,
+              googlePay: readyRes?.result
+                ? { checked: true, available: true, config: gpConfig }
+                : {
+                    checked: true,
+                    available: false,
+                    reason:
+                      'Aucune carte Google Pay compatible détectée sur ce navigateur/appareil.',
+                  },
+            }));
+          } catch (err: any) {
+            if (!cancelled) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                googlePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    err?.message ||
+                    'Google Pay n’est pas disponible actuellement sur ce navigateur.',
+                },
+              }));
+            }
+          }
+        }
+
+        if (paymentMethod === 'applepay') {
+          try {
+            const ApplePaySessionCtor = window.ApplePaySession;
+            if (!ApplePaySessionCtor || !ApplePaySessionCtor.canMakePayments()) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                applePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    'Apple Pay fonctionne uniquement sur Safari avec un appareil Apple (iPhone, iPad ou Mac) disposant d’une carte enregistrée.',
+                },
+              }));
+              return;
+            }
+            const apInstance = window.paypal?.Applepay?.();
+            if (!apInstance) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                applePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    'Apple Pay n’est pas encore activé sur le compte PayPal Business.',
+                },
+              }));
+              return;
+            }
+            const apConfig = await apInstance.config();
+            if (cancelled) return;
+            setWalletStatus((prev) => ({
+              ...prev,
+              applePay: apConfig?.isEligible
+                ? { checked: true, available: true, config: apConfig }
+                : {
+                    checked: true,
+                    available: false,
+                    reason:
+                      'Apple Pay nécessite l’activation et la vérification de ton domaine dans ton compte PayPal Business.',
+                  },
+            }));
+          } catch (err: any) {
+            if (!cancelled) {
+              setWalletStatus((prev) => ({
+                ...prev,
+                applePay: {
+                  checked: true,
+                  available: false,
+                  reason:
+                    err?.message ||
+                    'Apple Pay n’est pas disponible ou non vérifié sur ce domaine.',
+                },
+              }));
+            }
+          }
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setWalletStatus((prev) => ({
+            ...prev,
+            [paymentMethod === 'applepay' ? 'applePay' : 'googlePay']: {
+              checked: true,
+              available: false,
+              reason: err?.message || 'Module de paiement portefeuille indisponible.',
+            },
+          }));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, paymentMethod, paypalStatus, currency]);
 
   const issueGiftCardsForPaidOrder = async (paidOrder: ShopOrder): Promise<ShopOrder> => {
     if (giftCardUnits.length === 0) return paidOrder;
@@ -1589,7 +1857,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             return combinedNote ? { customerNote: combinedNote } : {};
           })() ),
         },
-        paymentProvider: paymentMethod === 'paypal' ? 'paypal' : 'sumup',
+        paymentProvider:
+          paymentMethod === 'paypal' ||
+          paymentMethod === 'googlepay' ||
+          paymentMethod === 'applepay'
+            ? 'paypal'
+            : 'sumup',
         paymentStatus: 'PENDING',
         fulfillmentStatus: 'pending_payment',
         cgvAcceptedAt: now,
@@ -1622,52 +1895,235 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         return;
       }
 
-      if (paymentMethod === 'googlepay' || paymentMethod === 'applepay') {
-        const testCheckoutId = `chk_wallet_${paymentMethod}_${Date.now()}`;
-        const baseFinalOrder: ShopOrder = {
-          ...draftOrderBase,
-          paymentStatus: 'PAID',
-          fulfillmentStatus: 'paid_to_prepare',
-          isTestOrder: true,
-          sumupCheckoutId: testCheckoutId,
-          sumupTransactionId: `txn_wallet_${Date.now()}`,
-          paidAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
-        await onOrderConfirmed(finalOrder);
-        void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
-        const company = getEffectiveCompanySettings(settings);
-        const vars = buildOrderEmailVariables(finalOrder);
-        if (finalOrder.customer.email) {
-          void sendShopTemplateEmail({
-            settings,
-            templateKey: 'order_confirmation_customer',
-            to: finalOrder.customer.email,
-            variables: vars,
-            isTest: true,
+      if (paymentMethod === 'googlepay') {
+        if (paypalStatus.mode === 'sandbox_simulator') {
+          const simRes = await fetch('/api/paypal/create-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              amountCents: totalCents,
+              currency: currency || 'EUR',
+              orderNumber,
+              description: `${settings.storeName || 'Sticky & Kawaii'} · ${orderNumber} (Google Pay Test)`,
+            }),
           });
-        }
-        const adminTarget = (company.adminNotificationEmail || 'stickyandkawaii@gmail.com').trim();
-        if (adminTarget) {
-          void sendShopTemplateEmail({
-            settings,
-            templateKey: 'new_order_admin',
-            to: adminTarget,
-            variables: vars,
-            isTest: true,
-            replyTo: finalOrder.customer.email,
-          });
-        }
-        setConfirmedOrder(finalOrder);
-        setCreatingCheckout(false);
-        if (isNoel) {
-          try {
-            triggerAdventSnowBurst();
-          } catch {
-            // non-blocking
+          const simData = await simRes.json().catch(() => ({}));
+          if (!simRes.ok || !simData?.paypalOrderId) {
+            setCheckoutError(simData?.error || 'Impossible de préparer la simulation Google Pay.');
+            return;
           }
+          await capturePayPalOnServer(
+            simData.paypalOrderId,
+            { ...draftOrderBase, paypalOrderId: simData.paypalOrderId },
+            testCardOutcome
+          );
+          return;
         }
+
+        if (!paypalStatus.isOfficialApi || !paypalStatus.clientId) {
+          setCheckoutError(
+            'Google Pay ne peut pas être utilisé tant que les identifiants de paiement en production ne sont pas configurés.'
+          );
+          return;
+        }
+
+        await loadCartPayPalSdk(paypalStatus.clientId, currency || 'EUR', true);
+        await loadGooglePaySdk();
+
+        const gpInstance = window.paypal?.Googlepay?.();
+        const gpConfig = walletStatus.googlePay.config || (gpInstance ? await gpInstance.config() : null);
+        const PaymentsClient = window.google?.payments?.api?.PaymentsClient;
+        if (!gpInstance || !gpConfig?.isEligible || !PaymentsClient) {
+          setCheckoutError(
+            walletStatus.googlePay.reason ||
+              'Google Pay n’est pas encore activé sur le compte PayPal Business ou est indisponible sur ce navigateur. Choisis PayPal ou Carte bancaire.'
+          );
+          return;
+        }
+
+        const createRes = await fetch('/api/paypal/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amountCents: totalCents,
+            currency: currency || 'EUR',
+            orderNumber,
+            description: `${settings.storeName || 'Sticky & Kawaii'} · ${orderNumber}`,
+          }),
+        });
+        const createData = await createRes.json().catch(() => ({}));
+        if (!createRes.ok || !createData?.paypalOrderId) {
+          setCheckoutError(createData?.error || 'Impossible d’initialiser la session Google Pay.');
+          return;
+        }
+
+        const paypalOrderId = String(createData.paypalOrderId);
+        const paymentsClient = new PaymentsClient({
+          environment: paypalStatus.testMode ? 'TEST' : 'PRODUCTION',
+        });
+
+        let paymentData: any;
+        try {
+          paymentData = await paymentsClient.loadPaymentData({
+            apiVersion: gpConfig.apiVersion || 2,
+            apiVersionMinor: gpConfig.apiVersionMinor || 0,
+            allowedPaymentMethods: gpConfig.allowedPaymentMethods,
+            merchantInfo: gpConfig.merchantInfo,
+            transactionInfo: {
+              countryCode: gpConfig.countryCode || 'FR',
+              currencyCode: currency || 'EUR',
+              totalPriceStatus: 'FINAL',
+              totalPrice: (totalCents / 100).toFixed(2),
+            },
+          });
+        } catch (gpErr: any) {
+          if (gpErr?.statusCode === 'CANCELED') {
+            setCheckoutError('Paiement Google Pay annulé.');
+          } else {
+            setCheckoutError(
+              gpErr?.statusMessage ||
+                gpErr?.message ||
+                'Impossible de finaliser le paiement avec Google Pay. Vérifie l’activation de Google Pay sur le compte PayPal ou utilise PayPal / Carte bancaire.'
+            );
+          }
+          return;
+        }
+
+        const confirmRes = await gpInstance.confirmOrder({
+          orderId: paypalOrderId,
+          paymentMethodData: paymentData.paymentMethodData,
+        });
+        if (confirmRes?.status !== 'APPROVED' && confirmRes?.status !== 'PAYER_ACTION_REQUIRED') {
+          setCheckoutError('Le paiement Google Pay n’a pas été approuvé.');
+          return;
+        }
+
+        await capturePayPalOnServer(
+          paypalOrderId,
+          { ...draftOrderBase, paypalOrderId },
+          'PAID'
+        );
+        return;
+      }
+
+      if (paymentMethod === 'applepay') {
+        if (paypalStatus.mode === 'sandbox_simulator') {
+          const simRes = await fetch('/api/paypal/create-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              amountCents: totalCents,
+              currency: currency || 'EUR',
+              orderNumber,
+              description: `${settings.storeName || 'Sticky & Kawaii'} · ${orderNumber} (Apple Pay Test)`,
+            }),
+          });
+          const simData = await simRes.json().catch(() => ({}));
+          if (!simRes.ok || !simData?.paypalOrderId) {
+            setCheckoutError(simData?.error || 'Impossible de préparer la simulation Apple Pay.');
+            return;
+          }
+          await capturePayPalOnServer(
+            simData.paypalOrderId,
+            { ...draftOrderBase, paypalOrderId: simData.paypalOrderId },
+            testCardOutcome
+          );
+          return;
+        }
+
+        const ApplePaySessionCtor = window.ApplePaySession;
+        if (!ApplePaySessionCtor || !ApplePaySessionCtor.canMakePayments()) {
+          setCheckoutError(
+            'Apple Pay nécessite Safari sur iPhone, iPad ou Mac avec une carte enregistrée dans Apple Wallet.'
+          );
+          return;
+        }
+
+        const apInstance = window.paypal?.Applepay?.();
+        const apConfig = walletStatus.applePay.config;
+        if (!apInstance || !apConfig?.isEligible) {
+          setCheckoutError(
+            walletStatus.applePay.reason ||
+              'Apple Pay n’est pas encore activé/vérifié pour ce domaine sur le compte PayPal Business. Choisis PayPal ou Carte bancaire.'
+          );
+          return;
+        }
+
+        const session = new ApplePaySessionCtor(4, {
+          countryCode: apConfig.countryCode || 'FR',
+          currencyCode: currency || 'EUR',
+          merchantCapabilities: apConfig.merchantCapabilities || ['supports3DS'],
+          supportedNetworks: apConfig.supportedNetworks || ['visa', 'masterCard', 'amex'],
+          total: {
+            label: settings.storeName || 'Sticky & Kawaii',
+            amount: (totalCents / 100).toFixed(2),
+            type: 'final',
+          },
+        });
+
+        session.onvalidatemerchant = async (event: any) => {
+          try {
+            const validateRes = await apInstance.validateMerchant({
+              validationUrl: event.validationURL,
+              displayName: settings.storeName || 'Sticky & Kawaii',
+            });
+            session.completeMerchantValidation(validateRes.merchantSession);
+          } catch (err: any) {
+            try {
+              session.abort();
+            } catch {}
+            setCheckoutError(
+              err?.message ||
+                'Validation commerçant Apple Pay impossible (vérifie la certification du domaine dans PayPal Business).'
+            );
+            setCreatingCheckout(false);
+          }
+        };
+
+        session.onpaymentauthorized = async (event: any) => {
+          try {
+            const createRes = await fetch('/api/paypal/create-order', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                amountCents: totalCents,
+                currency: currency || 'EUR',
+                orderNumber,
+                description: `${settings.storeName || 'Sticky & Kawaii'} · ${orderNumber}`,
+              }),
+            });
+            const createData = await createRes.json().catch(() => ({}));
+            if (!createRes.ok || !createData?.paypalOrderId) {
+              throw new Error(createData?.error || 'Impossible de créer la commande Apple Pay.');
+            }
+            const paypalOrderId = String(createData.paypalOrderId);
+            await apInstance.confirmOrder({
+              orderId: paypalOrderId,
+              token: event.payment.token,
+              billingContact: event.payment.billingContact,
+            });
+            session.completePayment(ApplePaySessionCtor.STATUS_SUCCESS);
+            await capturePayPalOnServer(
+              paypalOrderId,
+              { ...draftOrderBase, paypalOrderId },
+              'PAID'
+            );
+          } catch (err: any) {
+            try {
+              session.completePayment(ApplePaySessionCtor.STATUS_FAILURE);
+            } catch {}
+            setCheckoutError(err?.message || 'Le paiement Apple Pay a échoué ou a été refusé.');
+          } finally {
+            setCreatingCheckout(false);
+          }
+        };
+
+        session.oncancel = () => {
+          setCheckoutError('Paiement Apple Pay annulé.');
+          setCreatingCheckout(false);
+        };
+
+        session.begin();
         return;
       }
 
@@ -3374,7 +3830,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     <div>
                       <button
                         type="button"
-                        onClick={() => setPaymentMethod('googlepay')}
+                        onClick={() => {
+                          setPaymentMethod('googlepay');
+                          setCheckoutError(null);
+                        }}
                         className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                           paymentMethod === 'googlepay'
                             ? 'bg-[#E8F0FE]/60'
@@ -3393,7 +3852,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                           </span>
                           <div>
                             <p className="text-sm font-bold text-[#1E1B18]">Google Pay</p>
-                            <p className="text-[11px] text-[#5C534A]">Règlement rapide en 1 clic</p>
+                            <p className="text-[11px] text-[#5C534A]">Paiement réel via Google Pay</p>
                           </div>
                         </div>
                         <span className="px-2 py-0.5 rounded bg-black text-white text-[11px] font-bold shrink-0">
@@ -3402,8 +3861,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       </button>
 
                       {paymentMethod === 'googlepay' && (
-                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A]">
-                          Règle ta commande en un clic via ton portefeuille Google Pay dès que tu cliques sur « Confirmer et payer ».
+                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A] space-y-1.5">
+                          {!walletStatus.googlePay.checked ? (
+                            <p className="inline-flex items-center gap-1.5 text-[#5C534A]">
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1A73E8]" />
+                              <span>Vérification de la compatibilité Google Pay…</span>
+                            </p>
+                          ) : walletStatus.googlePay.available ? (
+                            <p>
+                              La fenêtre sécurisée Google Pay s’ouvrira pour valider ton règlement réel dès que tu cliqueras sur « Confirmer et payer ».
+                            </p>
+                          ) : (
+                            <p className="text-amber-900 font-medium">
+                              {walletStatus.googlePay.reason ||
+                                'Google Pay n’est pas disponible sur ce navigateur ou ce compte.'}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3412,7 +3885,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     <div>
                       <button
                         type="button"
-                        onClick={() => setPaymentMethod('applepay')}
+                        onClick={() => {
+                          setPaymentMethod('applepay');
+                          setCheckoutError(null);
+                        }}
                         className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                           paymentMethod === 'applepay'
                             ? 'bg-[#F2F2F7]'
@@ -3431,7 +3907,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                           </span>
                           <div>
                             <p className="text-sm font-bold text-[#1E1B18]">Apple Pay</p>
-                            <p className="text-[11px] text-[#5C534A]">Paiement sécurisé Apple / iOS</p>
+                            <p className="text-[11px] text-[#5C534A]">Paiement réel Apple / Safari (Face ID / Touch ID)</p>
                           </div>
                         </div>
                         <span className="px-2 py-0.5 rounded bg-black text-white text-[11px] font-bold shrink-0">
@@ -3440,8 +3916,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       </button>
 
                       {paymentMethod === 'applepay' && (
-                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A]">
-                          Règle ta commande instantanément avec Face ID / Touch ID via Apple Pay dès que tu cliques sur « Confirmer et payer ».
+                        <div className="bg-[#FAF7F2] border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#5C534A] space-y-1.5">
+                          {!walletStatus.applePay.checked ? (
+                            <p className="inline-flex items-center gap-1.5 text-[#5C534A]">
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1E1B18]" />
+                              <span>Vérification de la compatibilité Apple Pay…</span>
+                            </p>
+                          ) : walletStatus.applePay.available ? (
+                            <p>
+                              La feuille sécurisée Apple Pay (Face ID / Touch ID) s’ouvrira pour valider ton règlement réel dès que tu cliqueras sur « Confirmer et payer ».
+                            </p>
+                          ) : (
+                            <p className="text-amber-900 font-medium">
+                              {walletStatus.applePay.reason ||
+                                'Apple Pay n’est pas disponible sur ce navigateur.'}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3449,11 +3939,16 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                 )}
 
                 {((paymentMethod === 'sumup' && sumupStatus.checked && sumupStatus.testMode && !sumupStatus.blocked) ||
-                  (paymentMethod === 'paypal' && paypalStatus.checked && paypalStatus.testMode && !paypalStatus.blocked)) && (
+                  ((paymentMethod === 'paypal' || paymentMethod === 'googlepay' || paymentMethod === 'applepay') &&
+                    paypalStatus.checked &&
+                    paypalStatus.testMode &&
+                    !paypalStatus.blocked)) && (
                   <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-950 flex items-start gap-2.5">
                     <Sparkles className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-bold">MODE TEST ACTIF ({paymentMethod === 'paypal' ? 'PayPal' : 'SumUp'}) — Aucun débit réel</p>
+                      <p className="font-bold">
+                        MODE TEST ACTIF ({paymentMethod === 'sumup' ? 'SumUp' : 'PayPal'}) — Aucun débit réel
+                      </p>
                       <p className="text-[11px] text-amber-900 leading-relaxed mt-0.5">
                         Environnement de simulation isolé : tu peux tester un paiement accepté, refusé ou annulé en toute sécurité.
                       </p>
@@ -3562,7 +4057,16 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       creatingCheckout ||
                       hasStockIssue ||
                       (paymentMethod === 'sumup' && (!sumupStatus.configured || sumupStatus.blocked)) ||
-                      (paymentMethod === 'paypal' && paypalStatus.blocked)
+                      ((paymentMethod === 'paypal' || paymentMethod === 'googlepay' || paymentMethod === 'applepay') &&
+                        paypalStatus.blocked) ||
+                      (paymentMethod === 'googlepay' &&
+                        paypalStatus.mode !== 'sandbox_simulator' &&
+                        walletStatus.googlePay.checked &&
+                        !walletStatus.googlePay.available) ||
+                      (paymentMethod === 'applepay' &&
+                        paypalStatus.mode !== 'sandbox_simulator' &&
+                        walletStatus.applePay.checked &&
+                        !walletStatus.applePay.available)
                     }
                     className={`w-full py-3.5 px-5 text-white rounded-2xl transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 min-h-[56px] active:translate-y-[1px] disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none ${
                       paymentMethod === 'paypal'

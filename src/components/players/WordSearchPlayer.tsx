@@ -19,6 +19,7 @@ import {
 import { triggerMysteryWordConfetti } from '../../utils/confetti';
 
 import { PlayerSaveSnapshot } from '../../types';
+import { getThemeUiTokens, useSiteTheme } from '../../utils/siteTheme';
 
 interface WordSearchPlayerProps {
   gameData: {
@@ -61,6 +62,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
   initialSavedState = null,
   onSaveStateChange,
 }) => {
+  const siteTheme = useSiteTheme();
+  const themeTokens = getThemeUiTokens(siteTheme);
   // Extract configuration
   const words = useMemo(() => {
     const dataWords = gameData?.words || (Array.isArray(gameData) ? gameData : ["CHAT", "CHIEN", "OISEAU", "LAPIN", "SOURIS"]);
@@ -1536,10 +1539,10 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
         <div className="w-full pt-4 mt-2 border-t border-[#C99A3B]/35 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#B82E3D] animate-pulse"></span>
-            <span className="font-bold text-[#1D3B31]">Club Sticky • Salon des Jeux de Noël</span>
+            <span className="font-bold text-[#1D3B31]">Club Sticky • {themeTokens.salonShortLabel}</span>
           </div>
           <span className="text-[11px] font-black text-[#21463A] bg-[#EEF6F3] px-3 py-1 rounded-full border border-[#21463A]/20 shadow-2xs">
-            🎄 Créé avec amour • Sticky & Kawaii
+            {themeTokens.themeEmoji} Créé avec amour • Sticky & Kawaii
           </span>
         </div>
       </div>

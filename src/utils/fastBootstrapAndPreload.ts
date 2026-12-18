@@ -57,6 +57,7 @@ interface EarlyBootWindow extends Window {
   __SK_EARLY_BOOT__?: {
     homePromise?: Promise<any>;
     shopSettingsPromise?: Promise<any>;
+    shopSettingsApiPromise?: Promise<any>;
     productsPromise?: Promise<any>;
   };
   __SK_BOOT_HYDRATED__?: {
@@ -82,8 +83,8 @@ export function getHydratedBootSnapshot(): {
 }
 
 /**
- * Decodes the parallel Firestore REST fetches started in <head> (0 ms) and stores
- * them synchronously on window.__SK_BOOT_HYDRATED__ so React mounts with live data on frame 1.
+ * Decodes the parallel Firestore REST + API fetches started in <head> (0 ms) and stores
+ * them synchronously on window.__SK_BOOT_HYDRATED__ so React mounts with live data & theme on frame 1.
  */
 export function consumeEarlyBootData(): Promise<{
   homeSettings: HomePageSettings | null;
@@ -99,14 +100,44 @@ export function consumeEarlyBootData(): Promise<{
       return { homeSettings: null, shopSettings: null, shopProducts: null };
     }
 
-    const [rawHome, rawShopSet, rawProds] = await Promise.all([
+    const [rawHome, rawShopSet, rawShopApi, rawProds] = await Promise.all([
       early.homePromise?.catch(() => null) ?? Promise.resolve(null),
       early.shopSettingsPromise?.catch(() => null) ?? Promise.resolve(null),
+      early.shopSettingsApiPromise?.catch(() => null) ?? Promise.resolve(null),
       early.productsPromise?.catch(() => null) ?? Promise.resolve(null),
     ]);
 
     const homeSettings = rawHome?.fields ? decodeRestFields<HomePageSettings>(rawHome.fields) : null;
-    const shopSettings = rawShopSet?.fields ? decodeRestFields<ShopStoreSettings>(rawShopSet.fields) : null;
+    const fsShopSettings = rawShopSet?.fields ? decodeRestFields<ShopStoreSettings>(rawShopSet.fields) : null;
+    const apiShopSettings: ShopStoreSettings | null =
+      rawShopApi && typeof rawShopApi === 'object' && rawShopApi.settings
+        ? (rawShopApi.settings as ShopStoreSettings)
+        : null;
+
+    let shopSettings: ShopStoreSettings | null = null;
+    if (fsShopSettings && apiShopSettings) {
+      shopSettings =
+        (fsShopSettings.updatedAt || 0) >= (apiShopSettings.updatedAt || 0)
+          ? fsShopSettings
+          : apiShopSettings;
+    } else {
+      shopSettings = fsShopSettings || apiShopSettings;
+    }
+
+    if (shopSettings && typeof document !== 'undefined') {
+      try {
+        const theme =
+          shopSettings.siteTheme === 'hiver' ||
+          shopSettings.siteTheme === 'classique' ||
+          shopSettings.siteTheme === 'noel'
+            ? shopSettings.siteTheme
+            : 'noel';
+        document.documentElement.dataset.skTheme = theme;
+        window.localStorage.setItem('sk_site_theme', theme);
+      } catch {
+        // ignore storage errors
+      }
+    }
 
     let shopProducts: ShopProduct[] | null = null;
     if (Array.isArray(rawProds)) {

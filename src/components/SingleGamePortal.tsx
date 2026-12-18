@@ -10,7 +10,7 @@ import {
   SaveStorageStatus,
   UniversalGameSaveRecord,
 } from '../types';
-import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
+import { getGameCategory, getGameTypeLabel, isAdminEmail } from '../utils/categoriesAndUrls';
 import {
   checkStandaloneGameAccess,
   getDefaultNextStepForStep,
@@ -84,6 +84,7 @@ import {
   HollySprigCorner,
   CandyCaneRibbonTrim,
 } from './common/ChristmasThemeDecor';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
 
 
 interface SingleGamePortalProps {
@@ -149,6 +150,45 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   onToggleClubAccess,
   onTouchAdventurePlay,
 }) => {
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+  const entryCardGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-white to-[#E6F1F9]'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-white to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-white to-[#F7F1E5]';
+  const stageGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC]/95 via-[#FAFDFE] to-[#E6F1F9]/95'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC]/95 via-[#FDFBFE] to-[#EFE7F8]/95'
+      : 'from-[#FAF6EE]/95 via-[#FFFDF8] to-[#F5EFE2]/95';
+  const adventureStripGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] via-[#346A8E] to-[#2B5B7A]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] via-[#734998] to-[#5D3B82]'
+      : 'from-[#21463A] via-[#275244] to-[#21463A]';
+  const guestBannerGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-[#FAFDFE] to-[#EBF4FA]'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-[#FDFBFE] to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-[#FFFDF8] to-[#EEF6F3]';
+  const inviteCardGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] to-white'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] to-white'
+      : 'from-[#FAF6EE] to-white';
+  const fullScreenBg =
+    siteTheme === 'hiver'
+      ? 'bg-[#17354A]/90'
+      : siteTheme === 'classique'
+      ? 'bg-[#36204E]/90'
+      : 'bg-[#142820]/90';
+
   const isPublicGame = (g: GameItem) =>
     g.accessType === 'public' ||
     String(g.accessType || '').toLowerCase() === 'public' ||
@@ -226,8 +266,16 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     if (activeAdventureStepId) {
       return activeAdventure.steps.find((s) => s.id === activeAdventureStepId) || null;
     }
-    return activeAdventure.steps.find((s) => s.gameId === game.id) || null;
-  }, [activeAdventure, activeAdventureStepId, game.id]);
+    const gId = String(game.id || '').trim().toLowerCase();
+    const gShort = String(game.shortCode || '').trim().toLowerCase();
+    const gBare = gId.replace(/^game-/, '');
+    return (
+      activeAdventure.steps.find((s) => {
+        const sId = String(s.gameId || '').trim().toLowerCase();
+        return sId === gId || sId === gShort || sId.replace(/^game-/, '') === gBare;
+      }) || null
+    );
+  }, [activeAdventure, activeAdventureStepId, game.id, game.shortCode]);
 
   const effectiveGameTitle = useMemo(() => {
     if (activeAdventure && activeAdventureStep?.titleOverride?.trim()) {
@@ -275,6 +323,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const isPlayingRef = useRef(isPlaying);
   const resumePromptVisibleRef = useRef(resumePromptVisible);
   const gameResultRef = useRef(gameResult);
+  const directNextStepGameIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -316,8 +365,39 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       return hasMeaningfulState;
     };
 
+    // Check whether we arrived directly by continuing from a victory screen ("Poursuivre l'enquête" / branch choice)
+    let skipResumePrompt = false;
+    try {
+      const storedTarget = sessionStorage.getItem('sticky_direct_next_step_game_id');
+      if (directNextStepGameIdRef.current === game.id || storedTarget === game.id) {
+        skipResumePrompt = true;
+        directNextStepGameIdRef.current = null;
+        sessionStorage.removeItem('sticky_direct_next_step_game_id');
+      }
+    } catch {
+      if (directNextStepGameIdRef.current === game.id) {
+        skipResumePrompt = true;
+        directNextStepGameIdRef.current = null;
+      }
+    }
+
     const syncSave = getLocalGameSave(ownerKey, game.id, activeAdventure?.id, activeAdventureStep?.id);
-    if (isUsableUnfinishedSave(syncSave)) {
+    if (skipResumePrompt) {
+      // Direct continuation from previous step: enter the next game immediately without blocking on "Partie sauvegardée"
+      setPendingResumeRecord(null);
+      setResumePromptVisible(false);
+      if (isUsableUnfinishedSave(syncSave) && (syncSave.progressPercent || 0) > 0 && syncSave.gameState) {
+        setActiveInitialSavedState({ ...syncSave.gameState });
+        setEffectivePlaySeconds(syncSave.effectivePlaySeconds || 0);
+        effectivePlaySecondsRef.current = syncSave.effectivePlaySeconds || 0;
+      } else {
+        setActiveInitialSavedState(null);
+        setEffectivePlaySeconds(0);
+        effectivePlaySecondsRef.current = 0;
+      }
+      setIsPlaying(true);
+      setResetKey((prev) => prev + 1);
+    } else if (isUsableUnfinishedSave(syncSave)) {
       setPendingResumeRecord(syncSave);
       setResumePromptVisible(true);
       setActiveInitialSavedState(null);
@@ -340,6 +420,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         if (ownerKey !== 'guest') {
           await syncCloudSavesForUser(ownerKey);
         }
+        if (skipResumePrompt) return;
         const asyncRec = await getGameSaveWithIDBFallback(
           ownerKey,
           game.id,
@@ -1110,18 +1191,41 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               </button>
             )}
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#21463A] border border-[#C99A3B]/65 flex items-center justify-center shrink-0 shadow-xs">
-              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
-                <polygon points="18,3 20.1,7.5 25,8.1 21.4,11.3 22.3,16 18,13.6 13.7,16 14.6,11.3 11,8.1 15.9,7.5" fill="#F3D27A" />
-                <path d="M18 11 L26.5 20.5 H22.5 L28.5 27.5 H7.5 L13.5 20.5 H9.5 Z" fill="#3B8765" stroke="#FAF6EE" strokeWidth="1" strokeLinejoin="round" />
-                <rect x="16" y="27.5" width="4" height="4.5" rx="1" fill="#C99A3B" />
-                <circle cx="15.5" cy="21" r="1.4" fill="#D83B4C" />
-                <circle cx="21" cy="24" r="1.4" fill="#F3D27A" />
-                <circle cx="13.5" cy="25" r="1.2" fill="#FAF6EE" />
-              </svg>
+              {siteTheme === 'hiver' ? (
+                <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
+                  <g stroke="#CFE6F5" strokeWidth="1.9" strokeLinecap="round">
+                    <line x1="18" y1="5" x2="18" y2="31" />
+                    <line x1="6.7" y1="11.5" x2="29.3" y2="24.5" />
+                    <line x1="29.3" y1="11.5" x2="6.7" y2="24.5" />
+                    <path d="M15.2 8.2 L18 11 L20.8 8.2 M15.2 27.8 L18 25 L20.8 27.8" fill="none" strokeWidth="1.4" />
+                  </g>
+                  <circle cx="18" cy="18" r="2.8" fill="#FFFFFF" stroke="#5B95BC" strokeWidth="1.2" />
+                </svg>
+              ) : siteTheme === 'classique' ? (
+                <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
+                  <path
+                    d="M18 6 L21.2 13.8 L29.6 14.6 L23.2 20.1 L25.1 28.4 L18 24 L10.9 28.4 L12.8 20.1 L6.4 14.6 L14.8 13.8 Z"
+                    fill="#E7D4FA"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.2"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="18" cy="18" r="2.6" fill="#C2A3E3" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
+                  <polygon points="18,3 20.1,7.5 25,8.1 21.4,11.3 22.3,16 18,13.6 13.7,16 14.6,11.3 11,8.1 15.9,7.5" fill="#F3D27A" />
+                  <path d="M18 11 L26.5 20.5 H22.5 L28.5 27.5 H7.5 L13.5 20.5 H9.5 Z" fill="#3B8765" stroke="#FAF6EE" strokeWidth="1" strokeLinejoin="round" />
+                  <rect x="16" y="27.5" width="4" height="4.5" rx="1" fill="#C99A3B" />
+                  <circle cx="15.5" cy="21" r="1.4" fill="#D83B4C" />
+                  <circle cx="21" cy="24" r="1.4" fill="#F3D27A" />
+                  <circle cx="13.5" cy="25" r="1.2" fill="#FAF6EE" />
+                </svg>
+              )}
             </div>
             <div className="truncate min-w-0">
               <span className="text-[9px] sm:text-[11px] font-black text-[#B82E3D] uppercase tracking-wider block leading-none mb-0.5">
-                Club Sticky <span className="hidden sm:inline text-[#21463A]">· Salon de Noël</span>
+                Club Sticky <span className="hidden sm:inline text-[#21463A]">· {tokens.salonShortLabel}</span>
               </span>
               <span className="text-xs sm:text-base font-black text-[#1D3B31] truncate block leading-tight">{game.title}</span>
             </div>
@@ -1143,7 +1247,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 title="Cliquer pour changer le type d'accès"
               >
                 <span>
-                  {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : '🎄 Accès : Gratuit'}
+                  {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : `${tokens.themeEmoji} Accès : Gratuit`}
                 </span>
               </button>
             )}
@@ -1154,7 +1258,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     ? 'bg-[#FBF2E1] text-[#7D5817] border border-[#C99A3B]/60' 
                     : 'bg-[#EEF6F3] text-[#1D3B31] border border-[#21463A]/25'
                 }`}>
-                  {isSubscriber ? '✉️ Mail Club Sticky' : '🎄 Compte gratuit'}
+                  {isSubscriber ? '✉️ Mail Club Sticky' : `${tokens.themeEmoji} Compte gratuit`}
                 </span>
                 <span className="text-[11px] sm:text-sm font-black text-[#8E202C] bg-[#FDF2F2] px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-full border border-[#B82E3D]/30 flex items-center gap-1.5 shadow-xs">
                   <Sparkles className="w-3.5 h-3.5 text-[#B82E3D]" />
@@ -1165,7 +1269,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     onClick={handleOpenMemberDashboardWithFlush}
                     className="text-[11px] sm:text-xs font-bold text-[#FAF6EE] bg-[#21463A] hover:bg-[#19362C] border border-[#C99A3B]/45 px-3 py-1.5 rounded-full transition-colors cursor-pointer shadow-xs"
                   >
-                    Mes Jeux 🎁
+                    Mes Jeux {tokens.giftEmoji}
                   </button>
                 )}
                 <button
@@ -1233,7 +1337,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           <div className="md:hidden border border-[#C99A3B]/45 bg-[#FAF6EE]/98 backdrop-blur-md px-3.5 py-3 shadow-xl animate-fade-in space-y-2 mt-2 rounded-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-[#E5DDD0]">
               <div className="flex items-center gap-2 truncate">
-                <span className="text-base">🎄</span>
+                <span className="text-base">{tokens.themeEmoji}</span>
                 <span className="text-xs font-black text-[#1D3B31] truncate">{game.title}</span>
               </div>
               <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${
@@ -1241,7 +1345,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   ? (isSubscriber ? 'bg-[#FBF2E1] text-[#7D5817] border border-[#C99A3B]/60' : 'bg-[#EEF6F3] text-[#1D3B31] border border-[#21463A]/25')
                   : 'bg-[#EEF6F3] text-[#1D3B31] border border-[#21463A]/25'
               }`}>
-                {currentUserEmail ? (isSubscriber ? '✉️ Mail Club Sticky' : '🎄 Gratuit') : '👤 Invité'}
+                {currentUserEmail ? (isSubscriber ? '✉️ Mail Club Sticky' : `${tokens.themeEmoji} Gratuit`) : '👤 Invité'}
               </span>
             </div>
 
@@ -1283,7 +1387,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#EEF6F3] border border-[#E5DDD0] text-[#1D3B31] text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer text-left"
                 >
-                  <span>🎁 Mes Jeux Débloqués</span>
+                  <span>{tokens.giftEmoji} Mes Jeux Débloqués</span>
                 </button>
               )}
 
@@ -1303,7 +1407,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   }`}
                 >
                   <span>
-                    {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : '🎄 Accès : Gratuit'}
+                    {game.accessType === 'members' ? '👑 Accès : Mail Club Sticky' : game.accessType === 'subscribers' ? '✉️ Accès : Mail Club Sticky' : `${tokens.themeEmoji} Accès : Gratuit`}
                   </span>
                 </button>
               )}
@@ -1447,13 +1551,13 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             </div>
             <CandyCaneRibbonTrim />
           </div>
-        ) : game.isDraft && !isAdminEmail(currentUserEmail) ? (
+        ) : game.isDraft && !isAdminEmail(currentUserEmail) && !(activeAdventure && !activeAdventure.isDraft) ? (
           <div className="relative overflow-hidden max-w-md w-full bg-[#FAF6EE] border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] text-center animate-fade-in my-auto">
             <ChaletAwningStrip />
             <HollySprigCorner className="top-11 right-3 opacity-85" />
             <div className="p-6 sm:p-8 space-y-5">
               <div className="w-14 h-14 bg-[#21463A] text-[#FAF6EE] rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner border border-[#C99A3B]/55">
-                🎄
+                {tokens.themeEmoji}
               </div>
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#EEF6F3] text-[#1D3B31] border border-[#21463A]/20 text-[10px] font-black uppercase tracking-wider">
@@ -1598,15 +1702,15 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
             />
           </div>
         ) : !isPlaying && !currentUserEmail ? (
-          /* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) — CHRISTMAS CHALET */
-          <div className="relative overflow-hidden max-w-xl w-full bg-gradient-to-b from-[#FAF6EE] via-white to-[#F7F1E5] border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] text-center">
+          /* 1. INITIAL ENTRY SCREEN: 2 CLEAR CHOICES ONLY (GUEST OR REGISTER/LOGIN) */
+          <div className={`relative overflow-hidden max-w-xl w-full bg-gradient-to-b ${entryCardGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] text-center`}>
             <ChaletAwningStrip />
             <HollySprigCorner className="top-11 right-3 opacity-85" />
             <div className="p-6 sm:p-8 space-y-6">
               {/* Header / Game Summary */}
               <div className="space-y-2 text-left">
                 <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-[11px] font-black">
-                  <span>🎄</span>
+                  <span>{tokens.themeEmoji}</span>
                   <span>{category}</span> • <span>{game.gameType.toUpperCase()}</span>
                 </div>
                 <h1 className="text-2xl font-black text-[#1D3B31] leading-tight">{effectiveGameTitle}</h1>
@@ -1706,7 +1810,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       type="submit"
                       className="w-full py-2 bg-[#B82E3D] hover:bg-[#9C2331] text-white font-black rounded-xl text-xs shadow-2xs cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1"
                     >
-                      <span>{isRegistering ? "🎄 Créer mon compte gratuit" : "🔑 Se connecter"}</span>
+                      <span>{isRegistering ? `${tokens.themeEmoji} Créer mon compte gratuit` : "🔑 Se connecter"}</span>
                     </button>
                   </form>
 
@@ -1752,12 +1856,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
         {/* 2. LOGGED IN MEMBER BUT NOT YET PLAYING */}
         {!isPlaying && currentUserEmail && !resumePromptVisible && (
-          <div className="relative overflow-hidden max-w-md w-full bg-gradient-to-b from-[#FAF6EE] via-white to-[#F7F1E5] border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] text-center">
+          <div className={`relative overflow-hidden max-w-md w-full bg-gradient-to-b ${entryCardGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] text-center`}>
             <ChaletAwningStrip />
             <HollySprigCorner className="top-11 right-3 opacity-85" />
             <div className="p-6 sm:p-8 space-y-5">
               <div className="w-14 h-14 bg-[#21463A] text-[#F3D27A] border border-[#C99A3B]/60 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-inner">
-                🎄
+                {tokens.themeEmoji}
               </div>
               <div>
                 <h2 className="text-xl font-black text-[#1D3B31]">{game.title}</h2>
@@ -1797,7 +1901,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           <div className="w-full max-w-7xl space-y-4">
             {/* ACTIVE ADVENTURE TOP STRIP WITH INVENTORY ACCESS */}
             {activeAdventure && !isFullScreen && (
-              <div className="bg-gradient-to-r from-[#21463A] via-[#275244] to-[#21463A] text-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm max-w-7xl mx-auto">
+              <div className={`bg-gradient-to-r ${adventureStripGrad} text-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm max-w-7xl mx-auto`}>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Compass className="w-5 h-5 text-[#F3D27A] shrink-0" />
                   <div className="min-w-0">
@@ -1849,14 +1953,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
 
             {/* GUEST BANNER WITH DIRECT BUTTONS TO SAVE PROGRESS AND RETURN HOME */}
             {!currentUserEmail && !gameResult && (
-              <div className="bg-gradient-to-r from-[#FAF6EE] via-[#FFFDF8] to-[#EEF6F3] border border-[#C99A3B]/50 rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-7xl mx-auto">
+              <div className={`bg-gradient-to-r ${guestBannerGrad} border border-[#C99A3B]/50 rounded-2xl p-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs animate-fade-in max-w-7xl mx-auto`}>
                 <div className="flex items-center gap-2.5 text-left w-full sm:w-auto">
                   <div className="w-8 h-8 rounded-xl bg-[#21463A] text-[#F3D27A] border border-[#C99A3B]/60 flex items-center justify-center text-sm font-black shrink-0 shadow-2xs">
-                    🎄
+                    {tokens.themeEmoji}
                   </div>
                   <div>
                     <div className="text-xs font-black text-[#1D3B31] flex items-center gap-1.5">
-                      <span>Partie en cours · Salon de Noël (Invité)</span>
+                      <span>Partie en cours · {tokens.salonShortLabel} (Invité)</span>
                     </div>
                     <p className="text-[11px] text-[#5C534A] font-medium">
                       Ta progression est enregistrée sur cet appareil. Connecte-toi si tu veux la retrouver sur un autre appareil !
@@ -1896,9 +2000,24 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 : (game.sequel?.enabled && game.sequel.nextGameId)
                 ? game.sequel.nextGameId
                 : game.victory?.nextGameId;
-              const resolvedNextGame = nextGameId
-                ? allGames.find((g) => g.id === nextGameId || g.shortCode === nextGameId) || null
-                : null;
+              const findGameByIdFlexible = (targetId?: string): GameItem | null => {
+                if (!targetId) return null;
+                const clean = targetId.trim().toLowerCase();
+                const bare = clean.replace(/^game-/, '');
+                const embedded = activeAdventure
+                  ? ((activeAdventure as any).games || (activeAdventure as any).embeddedGames || [])
+                  : [];
+                const pool: GameItem[] = [...allGames, ...(Array.isArray(embedded) ? embedded : [])];
+                return (
+                  pool.find((g) => {
+                    if (!g || !g.id) return false;
+                    const gId = String(g.id).trim().toLowerCase();
+                    const gShort = String(g.shortCode || '').trim().toLowerCase();
+                    return gId === clean || gShort === clean || gId.replace(/^game-/, '') === bare;
+                  }) || null
+                );
+              };
+              const resolvedNextGame = nextGameId ? findGameByIdFlexible(nextGameId) : null;
               const nextScheduledAt =
                 !resolvedNextStep && game.sequel?.availabilityMode === 'scheduled_date'
                   ? game.sequel.availableAt
@@ -2097,10 +2216,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     }
                     if (choice.targetStepId) {
                       const targetStep = activeAdventure.steps.find((s) => s.id === choice.targetStepId);
-                      const targetGame = targetStep
-                        ? allGames.find((g) => g.id === targetStep.gameId)
-                        : null;
+                      const targetGame = targetStep ? findGameByIdFlexible(targetStep.gameId) : null;
                       if (targetStep && targetGame && handleNavigateToGameWithFlush) {
+                        directNextStepGameIdRef.current = targetGame.id;
+                        try {
+                          sessionStorage.setItem('sticky_direct_next_step_game_id', targetGame.id);
+                        } catch {}
                         handleNavigateToGameWithFlush(targetGame, {
                           adventureId: activeAdventure.id,
                           stepId: targetStep.id,
@@ -2114,6 +2235,10 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   }}
                   onGoToNextGame={(target) => {
                     if (handleNavigateToGameWithFlush) {
+                      directNextStepGameIdRef.current = target.id;
+                      try {
+                        sessionStorage.setItem('sticky_direct_next_step_game_id', target.id);
+                      } catch {}
                       handleNavigateToGameWithFlush(
                         target,
                         activeAdventure && resolvedNextStep
@@ -2133,7 +2258,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               /* DEDICATED GAME PLAYERS */
               <div className="w-full relative">
                 {/* MAIN GAME AREA */}
-                <div className={`w-full mx-auto space-y-4 ${isFullScreen ? 'fixed inset-0 z-[100] bg-[#142820]/90 backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none' : 'max-w-7xl'}`}>
+                <div className={`w-full mx-auto space-y-4 ${isFullScreen ? `fixed inset-0 z-[100] ${fullScreenBg} backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none` : 'max-w-7xl'}`}>
               {isFullScreen && (
                 <button 
                   onClick={() => setIsFullScreen(false)}
@@ -2143,13 +2268,21 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 </button>
               )}
 
-              {/* BEST RECORD BADGE INTEGRATED INTO GAME BLOCK — CHRISTMAS CHALET */}
+              {/* BEST RECORD / OBJECTIVE BADGE INTEGRATED INTO GAME BLOCK */}
               {!gameResult && !isFullScreen && (
                 <div className="flex justify-center mb-1 animate-fade-in">
-                  {isTimeBasedGame ? (
+                  {activeAdventure ? (
+                    <div className="flex items-center gap-2 bg-[#21463A] border-2 border-[#C99A3B]/65 px-5 py-2 rounded-full shadow-sm">
+                      <Compass className="w-4 h-4 text-[#F3D27A] shrink-0" />
+                      <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">
+                        {getGameTypeLabel(game.gameType)}
+                        {activeAdventureStep ? ` · Étape ${activeAdventure.steps.findIndex((s) => s.id === activeAdventureStep.id) + 1}/${activeAdventure.steps.length}` : ''}
+                      </span>
+                    </div>
+                  ) : isTimeBasedGame ? (
                     previousBestTime !== undefined ? (
                       <div className="flex items-center gap-2.5 bg-[#21463A] border-2 border-[#C99A3B]/70 px-5 py-2 rounded-full shadow-sm">
-                        <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">🎄 Meilleur temps :</span>
+                        <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">{tokens.themeEmoji} Meilleur temps :</span>
                         <span className="bg-[#B82E3D] text-white font-black text-xs sm:text-sm px-3.5 py-0.5 rounded-full shadow-xs font-mono border border-[#F3D27A]/40">
                           {formatGameDuration(previousBestTime)}
                         </span>
@@ -2157,7 +2290,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     ) : (
                       <div className="flex items-center gap-2 bg-[#21463A] border-2 border-[#C99A3B]/65 px-5 py-2 rounded-full shadow-sm">
                         <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">
-                          🎄 Objectif : {isCodedPhrase ? "Décoder la phrase le plus vite possible !" : "Trouver tous les mots le plus vite possible !"}
+                          {tokens.themeEmoji} Objectif : {isCodedPhrase ? "Décoder la phrase le plus vite possible !" : "Trouver tous les mots le plus vite possible !"}
                         </span>
                       </div>
                     )
@@ -2166,12 +2299,22 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <div className="flex items-center gap-2.5 bg-[#21463A] border-2 border-[#C99A3B]/70 px-5 py-2 rounded-full shadow-sm">
                         <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">👑 Meilleur record :</span>
                         <span className="bg-[#B82E3D] text-white font-black text-xs sm:text-sm px-3.5 py-0.5 rounded-full shadow-xs border border-[#F3D27A]/40">
-                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : 'coups'}
+                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : game.gameType === 'maze' ? 'pas' : 'coups'}
                         </span>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 bg-[#21463A] border-2 border-[#C99A3B]/65 px-5 py-2 rounded-full shadow-sm">
-                        <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">🎄 Objectif : Réussir en un minimum de {game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !</span>
+                        <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">
+                          {game.gameType === 'maze'
+                            ? '🧭 Objectif : Atteindre la sortie en un minimum de pas !'
+                            : game.gameType === 'logigramme'
+                            ? '🧩 Objectif : Résoudre la grille logique sans erreur !'
+                            : game.gameType === 'nonogram'
+                            ? '🎨 Objectif : Révéler le dessin mystère !'
+                            : game.gameType === 'sudoku'
+                            ? '🔢 Objectif : Compléter toute la grille de Sudoku !'
+                            : `${tokens.themeEmoji} Objectif : Réussir en un minimum de ${game.gameType === 'secret_code' ? 'tentatives' : 'coups'} !`}
+                        </span>
                       </div>
                     )
                   ) : (
@@ -2184,7 +2327,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 bg-[#21463A] border-2 border-[#C99A3B]/65 px-5 py-2 rounded-full shadow-sm">
-                        <span className="text-[#F3D27A] font-black text-xs sm:text-sm">⭐ Salon de Noël · Premier essai !</span>
+                        <span className="text-[#F3D27A] font-black text-xs sm:text-sm">⭐ {getGameTypeLabel(game.gameType)} · Premier essai !</span>
                       </div>
                     )
                   )}
@@ -2192,7 +2335,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               )}
 
               <div key={`${game.id}-${activeAdventureStep?.id || 'std'}-${resetKey}`} className="relative group w-full flex flex-col items-center">
-                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-6xl bg-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-[32px] shadow-2xl p-4 sm:p-8' : 'sk-christmas-game-stage relative max-w-7xl bg-gradient-to-b from-[#FAF6EE]/95 via-[#FFFDF8] to-[#F5EFE2]/95 border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_36px_rgba(29,59,49,0.10)] overflow-hidden'}`}>
+                <div className={`w-full transition-all duration-300 ${isGamePaused ? 'blur-md select-none pointer-events-none' : ''} ${isFullScreen ? 'max-w-3xl sm:max-w-4xl lg:max-w-6xl bg-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-[32px] shadow-2xl p-4 sm:p-8' : `sk-christmas-game-stage relative max-w-7xl bg-gradient-to-b ${stageGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_36px_rgba(29,59,49,0.10)] overflow-hidden`}`}>
                   {!isFullScreen && (
                     <>
                       <ChaletAwningStrip />
@@ -2200,9 +2343,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <HollySprigCorner className="top-10 left-3 -scale-x-100 opacity-75 z-10 hidden sm:block" />
                       <div className="px-4 pt-3 pb-1 flex items-center justify-center">
                         <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#EEF6F3] border border-[#21463A]/20 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#21463A]">
-                          <span>❄️</span>
-                          <span>Salon de Noël · Club Sticky</span>
-                          <span>🎄</span>
+                          {activeAdventure ? (
+                            <>
+                              <Compass className="w-3 h-3 text-[#8C641D]" />
+                              <span>{activeAdventure.title} · {getGameTypeLabel(game.gameType)}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>{tokens.themeEmoji}</span>
+                              <span>{getGameTypeLabel(game.gameType)} · Club Sticky</span>
+                              <span>{tokens.themeEmoji}</span>
+                            </>
+                          )}
                         </span>
                       </div>
                     </>
@@ -2756,28 +2908,39 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       </div>
     )}
 
-        {/* INVITATION À REJOINDRE LE MAIL CLUB STICKY — CHALET DE NOËL */}
+        {/* INVITATION À REJOINDRE LE MAIL CLUB STICKY */}
         {!isSubscriber && (
-          <div className="mt-8 w-full max-w-4xl mx-auto relative overflow-hidden bg-gradient-to-b from-[#FAF6EE] to-white border-2 border-[#C99A3B]/45 rounded-[24px] shadow-[0_10px_28px_rgba(29,59,49,0.08)] font-postal-sans">
+          <div className={`mt-8 w-full max-w-4xl mx-auto relative overflow-hidden bg-gradient-to-b ${inviteCardGrad} border-2 border-[#C99A3B]/45 rounded-[24px] shadow-[0_10px_28px_rgba(29,59,49,0.08)] font-postal-sans`}>
             <CandyCaneRibbonTrim />
             <HollySprigCorner className="top-3 right-3 opacity-80" />
             <div className="p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
               <div className="shrink-0">
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 border-[#C99A3B]/65 bg-[#21463A] flex items-center justify-center shadow-sm">
                   <svg viewBox="0 0 64 64" className="w-14 h-14 sm:w-16 sm:h-16" aria-hidden="true">
-                    <rect x="8" y="16" width="48" height="34" rx="6" fill="#FAF6EE" stroke="#C99A3B" strokeWidth="2.4" />
-                    <path d="M10 18 L32 35 L54 18" fill="none" stroke="#C99A3B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx="32" cy="34" r="7.5" fill="#B82E3D" stroke="#FAF6EE" strokeWidth="1.5" />
-                    <polygon points="32,29 33.4,32.2 36.8,32.5 34.2,34.7 35,38 32,36.2 29,38 29.8,34.7 27.2,32.5 30.6,32.2" fill="#F3D27A" />
-                    <path d="M18 14 C15 9, 10 8, 7 11 C11 13, 14 15, 18 14 Z" fill="#3B8765" />
-                    <path d="M46 14 C49 9, 54 8, 57 11 C53 13, 50 15, 46 14 Z" fill="#3B8765" />
+                    <rect x="8" y="16" width="48" height="34" rx="6" fill={tokens.creamHex} stroke={tokens.borderHex} strokeWidth="2.4" />
+                    <path d="M10 18 L32 35 L54 18" fill="none" stroke={tokens.borderHex} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <circle cx="32" cy="34" r="7.5" fill={tokens.accentHex} stroke={tokens.creamHex} strokeWidth="1.5" />
+                    <polygon points="32,29 33.4,32.2 36.8,32.5 34.2,34.7 35,38 32,36.2 29,38 29.8,34.7 27.2,32.5 30.6,32.2" fill={tokens.highlightHex} />
+                    {siteTheme === 'noel' ? (
+                      <>
+                        <path d="M18 14 C15 9, 10 8, 7 11 C11 13, 14 15, 18 14 Z" fill="#3B8765" />
+                        <path d="M46 14 C49 9, 54 8, 57 11 C53 13, 50 15, 46 14 Z" fill="#3B8765" />
+                      </>
+                    ) : (
+                      <>
+                        <circle cx="13" cy="12" r="2.2" fill={tokens.highlightHex} />
+                        <circle cx="51" cy="12" r="2.2" fill={tokens.highlightHex} />
+                      </>
+                    )}
                   </svg>
                 </div>
               </div>
 
               <div className="flex-1 space-y-2">
                 <p className="text-xs font-semibold text-[#B82E3D]">
-                  🎄 Le Mail Club Sticky · Courrier postal mensuel de Noël
+                  {siteTheme === 'noel'
+                    ? '🎄 Le Mail Club Sticky · Courrier postal mensuel de Noël'
+                    : `${tokens.themeEmoji} Le Mail Club Sticky · Courrier postal créatif mensuel`}
                 </p>
 
                 <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1D3B31]">

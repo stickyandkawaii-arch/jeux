@@ -21,6 +21,26 @@ export function isDynamicImportError(error: unknown): boolean {
   );
 }
 
+export function isRecoverableRuntimeMismatchError(error: unknown): boolean {
+  if (isDynamicImportError(error)) return true;
+  const msg =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+      ? error
+      : String(error || '');
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("reading 'useref'") ||
+    lower.includes("reading 'usestate'") ||
+    lower.includes("reading 'usecontext'") ||
+    lower.includes("reading 'useeffect'") ||
+    lower.includes("reading 'usememo'") ||
+    lower.includes("reading 'usecallback'") ||
+    lower.includes('invalid hook call')
+  );
+}
+
 export function trySingleChunkRecoveryReload(): boolean {
   if (typeof window === 'undefined') return false;
   try {

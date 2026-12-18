@@ -23,6 +23,7 @@ import {
   HomeCommunityWallItemType,
 } from '../../types';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
+import { DirectText } from '../common/DirectEditPrimitives';
 
 export type ResolvedVideoMedia =
   | { kind: 'direct'; src: string }
@@ -212,20 +213,28 @@ interface HomeCommunityWallSectionProps {
   items: HomeCommunityWallItem[];
   isWinter: boolean;
   isAdmin?: boolean;
+  editMode?: boolean;
+  onUpdateField?: (
+    field: 'communityWallEyebrow' | 'communityWallTitle' | 'communityWallSubtitle',
+    nextValue: string
+  ) => void;
   onEditSection?: () => void;
 }
 
 export const HomeCommunityWallSection: React.FC<HomeCommunityWallSectionProps> = ({
-  eyebrow = 'Arrivé dans vos boîtes aux lettres',
-  title = 'Vos petits mots, photos & déballages',
+  eyebrow = 'Arrivé dans ta boîte aux lettres',
+  title = 'Tes petits mots, photos & déballages',
   subtitle = 'Tes retours, photos d’ouverture et vidéos d’unboxing illuminent l’atelier chaque semaine.',
   autoScroll = true,
   speed = 'normal',
   items,
   isWinter,
   isAdmin = false,
+  editMode = false,
+  onUpdateField,
   onEditSection,
 }) => {
+  const isDirectEditing = Boolean(editMode && onUpdateField);
   const [filter, setFilter] = useState<'all' | HomeCommunityWallItemType>('all');
   const [isPausedByUser, setIsPausedByUser] = useState(false);
   const [isHoverPaused, setIsHoverPaused] = useState(false);
@@ -403,7 +412,7 @@ export const HomeCommunityWallSection: React.FC<HomeCommunityWallSectionProps> =
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeLightboxItem, filteredItems, lightboxIndex]);
 
-  if (!items || items.length === 0) return null;
+  if ((!items || items.length === 0) && !isDirectEditing) return null;
 
   const fadeBgFrom = isWinter ? 'from-[#F7FBF9]' : 'from-[#FAF6EE]';
 
@@ -424,26 +433,41 @@ export const HomeCommunityWallSection: React.FC<HomeCommunityWallSectionProps> =
 
       {/* Editorial Header */}
       <div className="relative z-10 px-4 sm:px-8 max-w-4xl mx-auto text-center space-y-2">
-        {eyebrow && (
-          <p
+        {(eyebrow || isDirectEditing) && (
+          <DirectText
+            value={eyebrow || ''}
+            editing={isDirectEditing}
+            onChange={(val) => onUpdateField?.('communityWallEyebrow', val)}
+            as="p"
+            placeholder="Sur-titre en italique…"
+            inputClassName="text-center"
             className={`font-serif italic text-base sm:text-lg font-medium ${
               isWinter ? 'text-[#21463A]' : 'text-[#B82E3D]'
             }`}
-          >
-            {eyebrow}
-          </p>
+          />
         )}
-        <h2
+        <DirectText
+          value={title || ''}
+          editing={isDirectEditing}
+          onChange={(val) => onUpdateField?.('communityWallTitle', val)}
+          as="h2"
+          placeholder="Titre du mur…"
+          inputClassName="text-center"
           className={`font-editorial text-2xl sm:text-3xl font-bold leading-tight text-balance ${
             isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
           }`}
-        >
-          {title}
-        </h2>
-        {subtitle && (
-          <p className="text-xs sm:text-sm text-[#5C534A] max-w-2xl mx-auto leading-relaxed">
-            {subtitle}
-          </p>
+        />
+        {(subtitle || isDirectEditing) && (
+          <DirectText
+            value={subtitle || ''}
+            editing={isDirectEditing}
+            onChange={(val) => onUpdateField?.('communityWallSubtitle', val)}
+            as="p"
+            multiline
+            placeholder="Sous-titre du mur…"
+            inputClassName="text-center"
+            className="text-xs sm:text-sm text-[#5C534A] max-w-2xl mx-auto leading-relaxed"
+          />
         )}
       </div>
 
@@ -1133,7 +1157,7 @@ export const HomeCommunityWallEditor: React.FC<HomeCommunityWallEditorProps> = (
             onChange={(e) =>
               onChange((p) => ({ ...p, communityWallEyebrow: e.target.value }))
             }
-            placeholder="Arrivé dans vos boîtes aux lettres"
+            placeholder="Arrivé dans ta boîte aux lettres"
             className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18] select-text"
           />
         </div>
@@ -1147,7 +1171,7 @@ export const HomeCommunityWallEditor: React.FC<HomeCommunityWallEditorProps> = (
             onChange={(e) =>
               onChange((p) => ({ ...p, communityWallTitle: e.target.value }))
             }
-            placeholder="Vos petits mots, photos & déballages"
+            placeholder="Tes petits mots, photos & déballages"
             className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm font-semibold text-[#1E1B18] select-text"
           />
         </div>

@@ -112,6 +112,37 @@ function formatTime(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+function computeMazeZoomMetrics(
+  viewW: number,
+  viewH: number,
+  rows: number,
+  cols: number
+) {
+  const safeW = Math.max(240, viewW);
+  const safeH = Math.max(240, viewH);
+  const safeRows = Math.max(5, rows);
+  const safeCols = Math.max(5, cols);
+  const pad = safeW < 520 ? 12 : 24;
+  const fitCell = Math.min((safeW - pad) / safeCols, (safeH - pad) / safeRows);
+  const isCompactViewport = safeW < 520;
+  const minReadableCell = isCompactViewport
+    ? safeRows >= 31
+      ? 20
+      : safeRows >= 21
+        ? 19
+        : 18
+    : safeRows >= 31
+      ? 26
+      : safeRows >= 21
+        ? 24
+        : 22;
+  const baseCell = Math.max(fitCell, Math.min(34, minReadableCell));
+  const fitZoom = Number(Math.min(1, Math.max(0.18, fitCell / baseCell)).toFixed(2));
+  const minZoom = Number(Math.max(0.18, Math.min(0.55, fitZoom * 0.96)).toFixed(2));
+  const minCellPx = Math.max(4, Math.min(10, fitCell * 0.95));
+  return { fitCell, baseCell, fitZoom, minZoom, minCellPx };
+}
+
 function storageKey(gameId: string, diff: MazeDifficulty, userScope = 'guest'): string {
   const cleanScope = (userScope || 'guest').trim().toLowerCase() || 'guest';
   return `sk_maze_v2_${cleanScope}_${gameId}_${diff}`;
@@ -519,7 +550,17 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
       setElapsedSeconds(0);
       setStatusToast(null);
       setAutoFollow(nextLayout.rows >= 21);
-      setZoom(nextLayout.rows >= 31 ? 1.2 : 1);
+      const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 640;
+      const initialZoom = isMobileViewport
+        ? nextLayout.rows >= 31
+          ? 0.75
+          : nextLayout.rows >= 21
+            ? 0.9
+            : 1
+        : nextLayout.rows >= 31
+          ? 1
+          : 1;
+      setZoom(initialZoom);
       setCameraOffset({ x: 0, y: 0 });
       setPhase('PLAYING');
     },
@@ -1001,11 +1042,9 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Compute comfortable cell size: fit small mazes, keep cells crisp & legible on 31×31 / 41×41!
-      const fitCell = Math.min((viewW - 24) / layout.cols, (viewH - 24) / layout.rows);
-      const minReadableCell = layout.rows >= 31 ? 26 : layout.rows >= 21 ? 24 : 22;
-      const baseCell = Math.max(fitCell, Math.min(34, minReadableCell));
-      const cellSize = Math.max(10, Math.min(54, baseCell * zoom));
+      // Compute comfortable cell size while ALWAYS allowing zooming all the way out to fit the entire maze
+      const { baseCell, minCellPx } = computeMazeZoomMetrics(viewW, viewH, layout.rows, layout.cols);
+      const cellSize = Math.max(minCellPx, Math.min(54, baseCell * zoom));
 
       const boardW = layout.cols * cellSize;
       const boardH = layout.rows * cellSize;
@@ -1014,17 +1053,30 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
       animPlayerRef.current.r += (playerPos.r - animPlayerRef.current.r) * 0.34;
       animPlayerRef.current.c += (playerPos.c - animPlayerRef.current.c) * 0.34;
 
-      // Target camera center
-      let targetCamX = (viewW - boardW) / 2 + cameraOffset.x;
-      let targetCamY = (viewH - boardH) / 2 + cameraOffset.y;
+      // Target camera center: when board fits entirely, always center cleanly
+      const fitsHorizontally = boardW <= viewW - 12;
+      const fitsVertically = boardH <= viewH - 12;
+      let targetCamX = fitsHorizontally ? (viewW - boardW) / 2 : (viewW - boardW) / 2 + cameraOffset.x;
+      let targetCamY = fitsVertically ? (viewH - boardH) / 2 : (viewH - boardH) / 2 + cameraOffset.y;
 
-      if (autoFollow && (boardW > viewW - 12 || boardH > viewH - 12)) {
+      if (!fitsHorizontally) {
+        const minX = viewW - boardW - 16;
+        const maxX = 16;
+        targetCamX = Math.max(minX, Math.min(maxX, targetCamX));
+      }
+      if (!fitsVertically) {
+        const minY = viewH - boardH - 16;
+        const maxY = 16;
+        targetCamY = Math.max(minY, Math.min(maxY, targetCamY));
+      }
+
+      if (autoFollow && (!fitsHorizontally || !fitsVertically)) {
         const px = (animPlayerRef.current.c + 0.5) * cellSize;
         const py = (animPlayerRef.current.r + 0.5) * cellSize;
         let desiredX = viewW / 2 - px;
         let desiredY = viewH / 2 - py;
 
-        if (boardW <= viewW - 16) {
+        if (fitsHorizontally) {
           desiredX = (viewW - boardW) / 2;
         } else {
           const minX = viewW - boardW - 16;
@@ -1032,7 +1084,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
           desiredX = Math.max(minX, Math.min(maxX, desiredX));
         }
 
-        if (boardH <= viewH - 16) {
+        if (fitsVertically) {
           desiredY = (viewH - boardH) / 2;
         } else {
           const minY = viewH - boardH - 16;
@@ -1461,6 +1513,51 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   // TOUCH SWIPE / DRAG-TO-PAN / PINCH-TO-ZOOM / WHEEL ZOOM HANDLERS
   // ============================================================================
 
+  const getDynamicZoomBounds = useCallback(() => {
+    const viewW = viewportRef.current?.clientWidth || (typeof window !== 'undefined' ? Math.min(window.innerWidth - 32, 960) : 360);
+    const viewH = viewportRef.current?.clientHeight || 420;
+    const rows = layout?.rows || MAZE_DIFFICULTY_META[selectedDifficulty].size;
+    const cols = layout?.cols || MAZE_DIFFICULTY_META[selectedDifficulty].size;
+    return computeMazeZoomMetrics(viewW, viewH, rows, cols);
+  }, [layout, selectedDifficulty]);
+
+  const handleZoomOut = useCallback(() => {
+    const { minZoom, fitZoom } = getDynamicZoomBounds();
+    setZoom((z) => {
+      const step = z <= 0.65 ? 0.1 : 0.15;
+      const candidate = Number((z - step).toFixed(2));
+      if (z > fitZoom && candidate <= fitZoom + 0.04) {
+        setCameraOffset({ x: 0, y: 0 });
+        return fitZoom;
+      }
+      const next = Math.max(minZoom, candidate);
+      if (next <= fitZoom + 0.02) {
+        setCameraOffset({ x: 0, y: 0 });
+      }
+      return next;
+    });
+  }, [getDynamicZoomBounds]);
+
+  const handleZoomIn = useCallback(() => {
+    setZoom((z) => {
+      const step = z < 0.65 ? 0.1 : 0.15;
+      return Number(Math.min(2.2, z + step).toFixed(2));
+    });
+  }, []);
+
+  const handleToggleFitOverview = useCallback(() => {
+    const { fitZoom } = getDynamicZoomBounds();
+    setCameraOffset({ x: 0, y: 0 });
+    setZoom((z) => {
+      const isAlreadyFit = z <= fitZoom + 0.04;
+      if (isAlreadyFit) {
+        setAutoFollow(true);
+        return 1;
+      }
+      return fitZoom;
+    });
+  }, [getDynamicZoomBounds]);
+
   const handleCanvasTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length === 2) {
       stopHoldMove();
@@ -1494,12 +1591,23 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
 
   const handleCanvasTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
     const ts = touchStateRef.current;
-    if (ts.mode === 'pinch' && e.touches.length === 2) {
+    if (e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const nextZoom = Math.min(2.2, Math.max(0.55, ts.pinchStartZoom * (dist / ts.pinchStartDist)));
+      const dist = Math.hypot(dx, dy) || 1;
+      if (ts.mode !== 'pinch') {
+        stopHoldMove();
+        ts.mode = 'pinch';
+        ts.pinchStartDist = dist;
+        ts.pinchStartZoom = zoom;
+        return;
+      }
+      const { minZoom, fitZoom } = getDynamicZoomBounds();
+      const nextZoom = Math.min(2.2, Math.max(minZoom, ts.pinchStartZoom * (dist / ts.pinchStartDist)));
       setZoom(Number(nextZoom.toFixed(2)));
+      if (nextZoom <= fitZoom + 0.03) {
+        setCameraOffset({ x: 0, y: 0 });
+      }
       return;
     }
 
@@ -1566,8 +1674,9 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!e.ctrlKey && !e.metaKey && !isEffectiveFullScreen) return;
     e.preventDefault();
+    const { minZoom } = getDynamicZoomBounds();
     const delta = e.deltaY < 0 ? 0.12 : -0.12;
-    setZoom((z) => Number(Math.min(2.2, Math.max(0.55, z + delta)).toFixed(2)));
+    setZoom((z) => Number(Math.min(2.2, Math.max(minZoom, z + delta)).toFixed(2)));
   };
 
   // Active mechanics summary list (clean text labels)
@@ -1867,21 +1976,21 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   return (
     <div className={shellClasses}>
       {/* TOP BAR: TITLE, DIFFICULTY & LIVE METRICS */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#E6DEC8]">
-        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-          <div className="pt-0.5 sm:pt-0 shrink-0">
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-2.5 sm:gap-3 pb-3 border-b border-[#E6DEC8]">
+        <div className="flex items-start gap-2.5 min-w-0 w-full md:flex-1">
+          <div className="pt-0.5 shrink-0">
             <MazeAssetBadge asset={theme.playerAsset} size={28} />
           </div>
           <div className="text-left min-w-0 flex-1">
-            <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1D3B31] leading-snug">
+            <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1D3B31] leading-snug break-words">
               {title}
             </h2>
             {effectiveDescription ? (
-              <p className="text-xs sm:text-[13px] text-[#4B6158] font-medium leading-relaxed mt-0.5 whitespace-pre-line">
+              <p className="text-xs sm:text-[13px] text-[#4B6158] font-medium leading-relaxed mt-0.5 whitespace-pre-line break-words">
                 {effectiveDescription}
               </p>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#5C534A] mt-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-[#5C534A] mt-1.5">
               <span className="text-[#21463A] font-extrabold">
                 {layout?.isCustomGrid
                   ? `Grille sur mesure (${layout.rows} × ${layout.cols})`
@@ -1910,7 +2019,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
         </div>
 
         {/* LIVE METRICS & QUICK ACTIONS */}
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#1D3B31] tabular-nums">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-bold text-[#1D3B31] tabular-nums shrink-0">
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border ${
               effectiveTimeLimit > 0 && remainingTime <= 30
@@ -1962,24 +2071,45 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
           <div className="inline-flex items-center bg-[#FAF6EE] border border-[#DFD5C3] rounded-lg p-0.5">
             <button
               type="button"
-              onClick={() => setZoom((z) => Number(Math.max(0.55, z - 0.15).toFixed(2)))}
+              onClick={handleZoomOut}
               className="p-1.5 hover:bg-white rounded-md text-[#1D3B31] cursor-pointer"
               title="Dézoomer"
+              aria-label="Dézoomer"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] font-bold text-[#4A5A54] tabular-nums">
-              {Math.round(zoom * 100)}%
-            </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Number(Math.min(2.2, z + 0.15).toFixed(2)))}
+              onClick={handleToggleFitOverview}
+              className="px-1.5 py-1 hover:bg-white rounded-md text-[11px] font-bold text-[#4A5A54] tabular-nums cursor-pointer"
+              title="Alterner entre vue complète et zoom normal"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
               className="p-1.5 hover:bg-white rounded-md text-[#1D3B31] cursor-pointer"
               title="Zoomer"
+              aria-label="Zoomer"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleToggleFitOverview}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+              zoom <= getDynamicZoomBounds().fitZoom + 0.04
+                ? 'bg-[#21463A] text-[#FAF6EE] border-[#21463A]'
+                : 'bg-[#FAF6EE] text-[#21463A] border-[#DFD5C3] hover:bg-[#EFE7D8]'
+            }`}
+            title="Voir tout le labyrinthe en entier ou revenir au zoom normal"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>{zoom <= getDynamicZoomBounds().fitZoom + 0.04 ? 'Vue zoomée' : 'Tout voir'}</span>
+          </button>
 
           <button
             type="button"

@@ -87,20 +87,51 @@ export const Footer: React.FC<FooterProps> = () => {
     }
   };
 
-  const linkCls =
-    'text-xs sm:text-sm text-white hover:text-[#FBE192] hover:underline transition-colors leading-snug cursor-pointer';
+  const isHiver = siteTheme === 'hiver';
+  const isClassique = siteTheme === 'classique';
+
+  const linkCls = isHiver
+    ? 'text-xs sm:text-sm text-[#1F4A66] hover:text-[#3D7195] hover:underline transition-colors leading-snug cursor-pointer'
+    : isClassique
+    ? 'text-xs sm:text-sm text-[#4E2F72] hover:text-[#734998] hover:underline transition-colors leading-snug cursor-pointer'
+    : 'text-xs sm:text-sm text-white hover:text-[#FBE192] hover:underline transition-colors leading-snug cursor-pointer';
+  const headingCls = `text-[11px] sm:text-xs font-bold tracking-wider uppercase leading-snug ${
+    isHiver ? 'text-[#2B5B7A]' : isClassique ? 'text-[#5D3B82]' : 'text-[#F3D27A]'
+  }`;
+  const mobileDividerCls = `space-y-2 pt-4 md:pt-0 border-t md:border-t-0 ${
+    isHiver ? 'border-[#BDD5E6]' : isClassique ? 'border-[#D8C8EC]' : 'border-[#2E5547]/70'
+  }`;
+  const paymentChipBorderCls = isHiver
+    ? 'border-[#BDD5E6]'
+    : isClassique
+    ? 'border-[#D8C8EC]'
+    : 'border-white/80';
 
   return (
-    <footer className="w-full bg-[#1D3B31] text-[#F5EFE6] border-t-2 border-[#C99A3B]/45 mt-auto select-none relative overflow-hidden">
-      <div className="w-full opacity-95 -mt-1">
-        <FestivePineGarland className="h-9 sm:h-11" />
-      </div>
+    <footer
+      className={`w-full mt-auto select-none relative overflow-hidden ${
+        isHiver
+          ? 'bg-gradient-to-b from-white via-[#EFF6FB] to-[#DFEEF8] text-[#1F4A66] border-t border-[#B9D4E6]'
+          : isClassique
+          ? 'bg-gradient-to-b from-white via-[#FAF7FE] to-[#EFE7FA] text-[#4E2F72] border-t border-[#D8C8EC]'
+          : 'bg-[#1D3B31] text-[#F5EFE6] border-t-2 border-[#C99A3B]/45'
+      }`}
+    >
+      {isHiver || isClassique ? (
+        <div className="w-full -mt-0.5">
+          <FestivePineGarland />
+        </div>
+      ) : (
+        <div className="w-full opacity-95 -mt-1">
+          <FestivePineGarland className="h-9 sm:h-11" />
+        </div>
+      )}
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-3 pb-9 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-6 md:gap-7 text-left items-start">
           {/* Colonne 1 : Informations */}
           <div className="space-y-2">
-            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
+            <h3 className={headingCls}>
               Informations
             </h3>
             <ul className="space-y-1.5">
@@ -133,7 +164,7 @@ export const Footer: React.FC<FooterProps> = () => {
 
           {/* Colonne 2 : Service client */}
           <div className="space-y-2">
-            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
+            <h3 className={headingCls}>
               Service client
             </h3>
             <ul className="space-y-1.5">
@@ -164,7 +195,7 @@ export const Footer: React.FC<FooterProps> = () => {
                 <a
                   href={footerHref('/retractation')}
                   onClick={(e) => openRoute(e, '__onOpenRetraction', '/retractation')}
-                  className={`${linkCls} font-semibold`}
+                  className={linkCls}
                 >
                   Droit de rétractation
                 </a>
@@ -173,8 +204,8 @@ export const Footer: React.FC<FooterProps> = () => {
           </div>
 
           {/* Colonne 3 : Mon espace et confidentialité */}
-          <div className="space-y-2 pt-4 md:pt-0 border-t border-[#2E5547]/70 md:border-t-0">
-            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
+          <div className={mobileDividerCls}>
+            <h3 className={headingCls}>
               Mon espace &amp; confidentialité
             </h3>
             <ul className="space-y-1.5">
@@ -210,8 +241,8 @@ export const Footer: React.FC<FooterProps> = () => {
           </div>
 
           {/* Colonne 4 : Modes de paiement acceptés (sur la même ligne que Mon espace) */}
-          <div className="space-y-2 pt-4 md:pt-0 border-t border-[#2E5547]/70 md:border-t-0">
-            <h3 className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#F3D27A] leading-snug">
+          <div className={mobileDividerCls}>
+            <h3 className={headingCls}>
               Modes de paiement acceptés
             </h3>
             <button
@@ -221,16 +252,16 @@ export const Footer: React.FC<FooterProps> = () => {
               className="grid grid-cols-3 gap-1.5 max-w-[186px] sm:max-w-[210px] cursor-pointer pt-0.5 text-left"
             >
               {/* CB */}
-              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#003B7E] font-black text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+              <span className={`inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#003B7E] font-black text-[10px] sm:text-[11px] tracking-tight shadow-2xs border ${paymentChipBorderCls}`}>
                 CB
               </span>
               {/* VISA */}
-              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#1A1F71] font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+              <span className={`inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white text-[#1A1F71] font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border ${paymentChipBorderCls}`}>
                 VISA
               </span>
               {/* Mastercard */}
               <span
-                className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white shadow-2xs border border-white/80"
+                className={`inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white shadow-2xs border ${paymentChipBorderCls}`}
                 aria-label="Mastercard"
               >
                 <svg className="w-5 h-3.5" viewBox="0 0 24 16" fill="none" aria-hidden="true">
@@ -239,17 +270,17 @@ export const Footer: React.FC<FooterProps> = () => {
                 </svg>
               </span>
               {/* PayPal */}
-              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80">
+              <span className={`inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-black italic text-[10px] sm:text-[11px] tracking-tight shadow-2xs border ${paymentChipBorderCls}`}>
                 <span className="text-[#003087]">Pay</span>
                 <span className="text-[#0079C1]">Pal</span>
               </span>
               {/* Google Pay */}
-              <span className="inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80 text-[#1A73E8]">
+              <span className={`inline-flex items-center justify-center h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border ${paymentChipBorderCls} text-[#1A73E8]`}>
                 GPay
               </span>
               {/* Apple Pay */}
               <span
-                className="inline-flex items-center justify-center gap-0.5 h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border border-white/80 text-black"
+                className={`inline-flex items-center justify-center gap-0.5 h-6 px-1.5 rounded-md bg-white font-bold text-[10px] sm:text-[11px] tracking-tight shadow-2xs border ${paymentChipBorderCls} text-black`}
                 aria-label="Apple Pay"
               >
                 <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 14 17" fill="currentColor" aria-hidden="true">
@@ -261,46 +292,16 @@ export const Footer: React.FC<FooterProps> = () => {
           </div>
         </div>
 
-        <div className="pt-5 border-t border-[#2E5547] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#C7D7CF]">
+        <div
+          className={`pt-5 border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs ${
+            isHiver
+              ? 'border-[#BDD5E6] text-[#3D6580]'
+              : isClassique
+              ? 'border-[#D8C8EC] text-[#68478E]'
+              : 'border-[#2E5547] text-[#C7D7CF]'
+          }`}
+        >
           <span>© Sticky &amp; Kawaii 2023-2026 — Tous droits réservés</span>
-          {typeof window !== 'undefined' &&
-            (() => {
-              try {
-                const saved = (localStorage.getItem('gazette_user_email') || '').trim().toLowerCase();
-                return saved === 'gruyere59@gmail.com' || saved === 'stickyandkawaii@gmail.com';
-              } catch {
-                return false;
-              }
-            })() && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof (window as any).__onOpenShopBV === 'function') {
-                      (window as any).__onOpenShopBV();
-                    } else if (typeof (window as any).__onOpenShop === 'function') {
-                      (window as any).__onOpenShop('bv');
-                    } else {
-                      navigateToPath('/bv');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                  }}
-                  className="px-3 py-1 rounded-full bg-[#532989] hover:bg-[#411E6E] text-white border border-[#F3D27A]/50 text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 shadow-xs"
-                  title="Accéder au Bureau de Vente (BV)"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
-                  <span>Bureau Admin (BV)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => openLegal(e, 'mentions-legales')}
-                  className="px-3 py-1 rounded-full bg-[#C99A3B]/25 hover:bg-[#C99A3B]/40 text-[#F3D27A] border border-[#C99A3B]/50 text-[11px] font-bold transition-colors cursor-pointer"
-                  title="Modifier facilement les Mentions légales, CGV, Confidentialité, Cookies, Livraison et Paiement"
-                >
-                  ✏️ Modifier les pages du footer
-                </button>
-              </div>
-            )}
         </div>
       </div>
 
@@ -322,12 +323,16 @@ export const Footer: React.FC<FooterProps> = () => {
                 siteTheme === 'noel'
                   ? 'bg-[#B82E3D]'
                   : siteTheme === 'hiver'
-                    ? 'bg-[#21463A]'
-                    : 'bg-gradient-to-r from-[#6B3FA0] via-[#7E52B5] to-[#573184]'
+                  ? 'bg-[#2B5B7A]'
+                  : 'bg-gradient-to-r from-[#6B3FA0] via-[#7E52B5] to-[#573184]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FBE4A4] shrink-0" />
+                <ShieldCheck
+                  className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${
+                    isHiver ? 'text-[#CFE6F5]' : isClassique ? 'text-[#E7D4FA]' : 'text-[#FBE4A4]'
+                  }`}
+                />
                 <h3
                   id="footer-payment-modal-title"
                   className="font-editorial text-sm sm:text-base font-bold leading-snug truncate"
@@ -347,7 +352,13 @@ export const Footer: React.FC<FooterProps> = () => {
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-3.5 sm:py-5 bg-white">
               <div
-                className="max-w-none text-xs sm:text-[13px] text-[#3D3630] leading-relaxed [&_h2]:font-editorial [&_h2]:text-[13px] sm:[&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-[#1D3B31] [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:font-editorial [&_h3]:text-xs sm:[&_h3]:text-[13px] [&_h3]:font-bold [&_h3]:text-[#1E1B18] [&_h3]:mt-3 [&_h3]:mb-1 [&_p]:text-xs sm:[&_p]:text-[13px] [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2.5 [&_li]:text-xs sm:[&_li]:text-[13px] [&_li]:mb-1 [&_a]:text-[#B82E3D] [&_a]:underline"
+                className={`max-w-none text-xs sm:text-[13px] text-[#3D3630] leading-relaxed [&_h2]:font-editorial [&_h2]:text-[13px] sm:[&_h2]:text-sm [&_h2]:font-bold ${
+                  isHiver
+                    ? '[&_h2]:text-[#1F4A66] [&_a]:text-[#2B5B7A]'
+                    : isClassique
+                    ? '[&_h2]:text-[#5D3B82] [&_a]:text-[#734998]'
+                    : '[&_h2]:text-[#1D3B31] [&_a]:text-[#B82E3D]'
+                } [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:font-editorial [&_h3]:text-xs sm:[&_h3]:text-[13px] [&_h3]:font-bold [&_h3]:text-[#1E1B18] [&_h3]:mt-3 [&_h3]:mb-1 [&_p]:text-xs sm:[&_p]:text-[13px] [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2.5 [&_li]:text-xs sm:[&_li]:text-[13px] [&_li]:mb-1 [&_a]:underline`}
                 onClick={(e) => {
                   const anchor = (e.target as HTMLElement | null)?.closest('a');
                   if (!anchor) return;
@@ -367,21 +378,37 @@ export const Footer: React.FC<FooterProps> = () => {
               />
             </div>
 
-            <div className="px-4 sm:px-6 py-3 bg-[#FAF8F5] border-t border-[#EFE8DC] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div
+              className={`px-4 sm:px-6 py-3 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                isHiver
+                  ? 'bg-[#F2F8FC] border-[#BDD5E6]'
+                  : isClassique
+                  ? 'bg-[#FAF7FE] border-[#D8C5ED]'
+                  : 'bg-[#FAF8F5] border-[#EFE8DC]'
+              }`}
+            >
               <button
                 type="button"
                 onClick={(e) => {
                   setShowPaymentModal(false);
                   openLegal(e, 'paiement-securite');
                 }}
-                className="text-[11px] sm:text-xs font-semibold text-[#5C534A] hover:text-[#B82E3D] underline underline-offset-2 cursor-pointer"
+                className={`text-[11px] sm:text-xs font-semibold text-[#5C534A] underline underline-offset-2 cursor-pointer ${
+                  isHiver ? 'hover:text-[#2B5B7A]' : isClassique ? 'hover:text-[#5D3B82]' : 'hover:text-[#B82E3D]'
+                }`}
               >
                 Ouvrir en page complète
               </button>
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(false)}
-                className="px-4 py-1.5 sm:py-2 rounded-xl bg-[#21463A] hover:bg-[#18352C] text-white text-xs font-semibold cursor-pointer transition-colors"
+                className={`px-4 py-1.5 sm:py-2 rounded-xl text-white text-xs font-semibold cursor-pointer transition-colors ${
+                  isHiver
+                    ? 'bg-[#2B5B7A] hover:bg-[#1F4A66]'
+                    : isClassique
+                    ? 'bg-[#5D3B82] hover:bg-[#492C68]'
+                    : 'bg-[#21463A] hover:bg-[#18352C]'
+                }`}
               >
                 Fermer
               </button>

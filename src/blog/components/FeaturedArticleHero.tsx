@@ -7,11 +7,13 @@ import { CandyCaneRibbonTrim, HollySprigCorner } from '../../components/common/C
 interface FeaturedArticleHeroProps {
   article: Article;
   onReadArticle: (article: Article) => void;
+  featuredBadgeLabel?: string;
 }
 
 export const FeaturedArticleHero: React.FC<FeaturedArticleHeroProps> = ({
   article,
   onReadArticle,
+  featuredBadgeLabel = 'À la une',
 }) => {
   const siteTheme = useSiteTheme();
   const isNoel = siteTheme === 'noel';
@@ -50,7 +52,7 @@ export const FeaturedArticleHero: React.FC<FeaturedArticleHeroProps> = ({
           <div className="absolute top-4 left-4 flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#C62839] text-white text-xs font-bold shadow-md uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
-              À la une
+              {featuredBadgeLabel}
             </span>
             <span
               className={`inline-flex items-center px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#21463A] text-xs font-bold shadow-sm border ${

@@ -9,11 +9,13 @@ import {
   ExternalLink,
   ImagePlus,
   Loader2,
+  Plus,
   Sparkles,
   Trash2,
   X,
   ZoomIn,
 } from 'lucide-react';
+import { DirectText } from '../common/DirectEditPrimitives';
 import {
   MailClubFormula,
   MailClubPageSettings,
@@ -61,6 +63,12 @@ interface MailClubFormulasGridProps {
   mailClubSettings: MailClubPageSettings;
   storeSettings?: ShopStoreSettings;
   isAdmin?: boolean;
+  editMode?: boolean;
+  onPatchFormula?: (
+    formulaId: string,
+    formulaIndex: number,
+    patch: Partial<MailClubFormula>
+  ) => void;
   onUpdateFormulaImage?: (
     formulaId: string,
     formulaIndex: number,
@@ -81,10 +89,13 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
   mailClubSettings,
   storeSettings,
   isAdmin = false,
+  editMode = false,
+  onPatchFormula,
   onUpdateFormulaImage,
   onUpdateFormulaCrop,
   onSubscribeFormula,
 }) => {
+  const isDirectEditing = Boolean(editMode && onPatchFormula);
   const [selectedPlans, setSelectedPlans] = useState<
     Record<string, ShopSubscriptionPlanType>
   >({});
@@ -226,51 +237,98 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                   const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
                   return (
                     <div className="pb-2.5 sm:pb-3 border-b border-[#EFEAE1] space-y-1.5 flex flex-col">
-                      {cleanedBadge && (
-                        <p
+                      {(cleanedBadge || isDirectEditing) && (
+                        <DirectText
+                          value={isDirectEditing ? formula.badge || '' : cleanedBadge}
+                          editing={isDirectEditing}
+                          onChange={(val) => onPatchFormula?.(formula.id, idx, { badge: val })}
+                          as="p"
+                          placeholder="Badge (ex: Formule Mensuelle)"
                           className={`text-xs font-bold leading-snug tracking-wide ${
                             isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
                           }`}
-                        >
-                          {cleanedBadge}
-                        </p>
+                        />
                       )}
-                      <div className="flex items-start justify-between gap-2.5">
-                        <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-tight min-w-0">
-                          {formula.name}
-                        </h3>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <DirectText
+                          value={formula.name || ''}
+                          editing={isDirectEditing}
+                          onChange={(val) => onPatchFormula?.(formula.id, idx, { name: val })}
+                          as="h3"
+                          placeholder="Nom de la formule"
+                          className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-tight min-w-0 flex-1"
+                        />
 
                         <div className="text-right shrink-0">
-                          <div
-                            className={`font-postal-mono text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums leading-tight ${
-                              isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
-                            }`}
-                          >
-                            {chosenPlan === 'recurring_monthly'
-                              ? formula.priceLabel ||
-                                `${formatPriceCents(planAmountCents, 'EUR')} / mois`
-                              : formatPriceCents(planAmountCents, 'EUR')}
-                          </div>
-                          <p
-                            className={`text-[10.5px] sm:text-[11px] font-bold leading-snug mt-0.5 ${
-                              chosenPlan === 'recurring_monthly'
-                                ? 'text-[#21463A]'
-                                : 'text-[#9A5B13]'
-                            }`}
-                          >
-                            {chosenPlan === 'recurring_monthly'
-                              ? formula.billingNote || 'Frais d’envoi inclus ✓'
-                              : `Hors frais d’envoi (+ dès ${formatPriceCents(
-                                  effectiveShippingCents,
-                                  'EUR'
-                                )})`}
-                          </p>
+                          {isDirectEditing ? (
+                            <DirectText
+                              value={formula.priceLabel || ''}
+                              editing
+                              onChange={(val) =>
+                                onPatchFormula?.(formula.id, idx, { priceLabel: val })
+                              }
+                              as="span"
+                              placeholder="15,00 € / mois"
+                              inputClassName="text-right"
+                              className={`font-postal-mono text-lg sm:text-xl font-bold whitespace-nowrap tabular-nums leading-tight ${
+                                isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                              }`}
+                            />
+                          ) : (
+                            <div
+                              className={`font-postal-mono text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums leading-tight ${
+                                isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                              }`}
+                            >
+                              {chosenPlan === 'recurring_monthly'
+                                ? formula.priceLabel ||
+                                  `${formatPriceCents(planAmountCents, 'EUR')} / mois`
+                                : formatPriceCents(planAmountCents, 'EUR')}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed">
-                        {formula.description}
-                      </p>
+                      {isDirectEditing ? (
+                        <div className="w-full">
+                          <DirectText
+                            value={formula.billingNote || ''}
+                            editing
+                            onChange={(val) =>
+                              onPatchFormula?.(formula.id, idx, { billingNote: val })
+                            }
+                            as="p"
+                            placeholder="Frais d’envoi inclus · Sans engagement"
+                            inputClassName="text-right text-[11px] w-full"
+                            className="w-full text-right text-[10.5px] sm:text-[11px] font-bold leading-snug text-[#21463A]"
+                          />
+                        </div>
+                      ) : (
+                        <p
+                          className={`w-full text-right text-[10.5px] sm:text-[11px] font-bold leading-snug sm:whitespace-nowrap ${
+                            chosenPlan === 'recurring_monthly'
+                              ? 'text-[#21463A]'
+                              : 'text-[#9A5B13]'
+                          }`}
+                        >
+                          {chosenPlan === 'recurring_monthly'
+                            ? formula.billingNote || 'Frais d’envoi inclus ✓'
+                            : `Hors frais d’envoi (+ dès ${formatPriceCents(
+                                effectiveShippingCents,
+                                'EUR'
+                              )})`}
+                        </p>
+                      )}
+
+                      <DirectText
+                        value={formula.description || ''}
+                        editing={isDirectEditing}
+                        onChange={(val) => onPatchFormula?.(formula.id, idx, { description: val })}
+                        as="p"
+                        multiline
+                        placeholder="Courte description de la formule…"
+                        className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed"
+                      />
                     </div>
                   );
                 })()}
@@ -527,53 +585,143 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                     </div>
                   )}
 
-                {(formula.contents || []).length > 0 && (() => {
-                  const isContentOpen = Boolean(expandedContents[fKey]);
+                {((formula.contents || []).length > 0 || isDirectEditing) && (() => {
+                  const isContentOpen = isDirectEditing || Boolean(expandedContents[fKey]);
+                  const rawContents = rawFormula.contents || [];
+                  const validItemCount = (isDirectEditing ? rawContents : formula.contents || []).filter(
+                    (c) => Boolean(c && c.trim().length > 0)
+                  ).length;
+                  const defaultContentsLabel =
+                    validItemCount > 0
+                      ? `Découvrir les ${validItemCount} produit${validItemCount > 1 ? 's' : ''} inclus`
+                      : 'Découvrir le contenu';
+                  const displayedContentsLabel =
+                    (formula.contentsLabel || '').trim() || defaultContentsLabel;
+
                   return (
                     <div className="pt-2.5 sm:pt-3">
-                      <button
-                        type="button"
-                        aria-expanded={isContentOpen}
-                        onClick={() =>
-                          setExpandedContents((prev) => ({
-                            ...prev,
-                            [fKey]: !prev[fKey],
-                          }))
-                        }
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                          isContentOpen
-                            ? isCrimsonCard
+                      {isDirectEditing ? (
+                        <div
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                            isCrimsonCard
                               ? 'bg-[#FDF2F4] border-[#F3C6CE] text-[#B82E3D]'
                               : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
-                            : 'bg-[#FAF7F2] hover:bg-[#F3ECE2] border-[#E5DDD0] text-[#37322D]'
-                        }`}
-                      >
-                        <span className="text-xs font-bold leading-snug">
-                          Découvrir le contenu
-                        </span>
-                        <ChevronDown
-                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                            isContentOpen ? 'rotate-180' : ''
-                          } ${isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'}`}
-                        />
-                      </button>
+                          }`}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <DirectText
+                              value={rawFormula.contentsLabel || ''}
+                              editing
+                              onChange={(val) =>
+                                onPatchFormula?.(formula.id, idx, { contentsLabel: val })
+                              }
+                              as="span"
+                              placeholder={defaultContentsLabel}
+                              inputClassName="text-xs font-bold w-full"
+                              className="text-xs font-bold leading-snug block w-full"
+                            />
+                          </div>
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 rotate-180 ${
+                              isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                            }`}
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-expanded={isContentOpen}
+                          onClick={() =>
+                            setExpandedContents((prev) => ({
+                              ...prev,
+                              [fKey]: !prev[fKey],
+                            }))
+                          }
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            isContentOpen
+                              ? isCrimsonCard
+                                ? 'bg-[#FDF2F4] border-[#F3C6CE] text-[#B82E3D]'
+                                : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
+                              : 'bg-[#FAF7F2] hover:bg-[#F3ECE2] border-[#E5DDD0] text-[#37322D]'
+                          }`}
+                        >
+                          <span className="text-xs font-bold leading-snug">
+                            {displayedContentsLabel}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                              isContentOpen ? 'rotate-180' : ''
+                            } ${isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'}`}
+                          />
+                        </button>
+                      )}
 
                       {isContentOpen && (
-                        <ul className="space-y-1.5 pt-2.5 px-1">
-                          {(formula.contents || []).map((item, cIdx) => (
-                            <li
-                              key={cIdx}
-                              className="flex items-start gap-2 text-xs sm:text-sm text-[#37322D]"
+                        <div className="space-y-2 pt-2.5 px-1">
+                          {isDirectEditing && (
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#5C534A]">
+                              Contenu de la formule :
+                            </p>
+                          )}
+                          <ul className="space-y-1.5">
+                            {(isDirectEditing ? rawContents : formula.contents || []).map((item, cIdx) => (
+                              <li
+                                key={cIdx}
+                                className="flex items-start gap-2 text-xs sm:text-sm text-[#37322D]"
+                              >
+                                <Check
+                                  className={`w-4 h-4 shrink-0 mt-1 ${
+                                    isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                                  }`}
+                                />
+                                {isDirectEditing ? (
+                                  <div className="flex-1 flex items-center gap-1.5 min-w-0">
+                                    <DirectText
+                                      value={item}
+                                      editing
+                                      onChange={(val) => {
+                                        const next = [...rawContents];
+                                        next[cIdx] = val;
+                                        onPatchFormula?.(formula.id, idx, { contents: next });
+                                      }}
+                                      as="span"
+                                      placeholder="Élément inclus…"
+                                      className="flex-1 leading-snug text-xs sm:text-sm text-[#37322D]"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onPatchFormula?.(formula.id, idx, {
+                                          contents: rawContents.filter((_, i) => i !== cIdx),
+                                        })
+                                      }
+                                      className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+                                      title="Supprimer cette ligne"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="leading-snug">{item}</span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                          {isDirectEditing && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPatchFormula?.(formula.id, idx, {
+                                  contents: [...rawContents, 'Nouvel élément inclus'],
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-dashed border-[#D6CEC2] text-[11px] font-semibold text-[#21463A] inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Check
-                                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                  isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
-                                }`}
-                              />
-                              <span className="leading-snug">{item}</span>
-                            </li>
-                          ))}
-                        </ul>
+                              <Plus className="w-3 h-3" />
+                              <span>Ajouter un élément</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );
@@ -592,6 +740,27 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                           'EUR'
                         )}`
                       : baseCtaLabel;
+                  if (isDirectEditing) {
+                    return (
+                      <div
+                        className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                          isCrimsonCard
+                            ? 'bg-[#B82E3D] text-white shadow-2xs'
+                            : 'bg-[#21463A] text-white shadow-2xs'
+                        }`}
+                      >
+                        <DirectText
+                          value={baseCtaLabel}
+                          editing
+                          onChange={(val) => onPatchFormula?.(formula.id, idx, { ctaLabel: val })}
+                          as="span"
+                          placeholder="Je m'abonne"
+                          inputClassName="!text-white !bg-white/15 !border-white/50 text-center"
+                          className="text-xs sm:text-sm font-semibold text-white"
+                        />
+                      </div>
+                    );
+                  }
                   return formula.billingMode === 'external' || !onSubscribeFormula ? (
                     <a
                       href={formula.ctaUrl}

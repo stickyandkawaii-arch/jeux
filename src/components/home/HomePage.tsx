@@ -141,6 +141,15 @@ import {
   HomeCommunityWallSection,
 } from './HomeCommunityWallSection';
 import { navigateToPath, normalizeToCleanPath } from '../../utils/appRouter';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectImageControls,
+  DirectLinkPopoverButton,
+  DirectPageToolbar,
+  DirectSectionFrame,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 interface HomePageProps {
   settings: HomePageSettings;
@@ -1315,6 +1324,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     ...DEFAULT_HOME_SETTINGS,
     ...settings,
   }));
+  const [openBlockSettings, setOpenBlockSettings] = useState<Record<string, boolean>>({});
+  const [showAmbianceBar, setShowAmbianceBar] = useState(false);
+  const [draftMailClubFormulas, setDraftMailClubFormulas] = useState<MailClubFormula[] | null>(null);
+  const [mailClubFormulasDirty, setMailClubFormulasDirty] = useState(false);
+  const isDirectEditing = editMode && !previewDraft;
   const [isSaving, setIsSaving] = useState(false);
   const [draftActionConfirm, setDraftActionConfirm] = useState<'reset_from_live' | 'publish_to_live' | null>(null);
   const [draftActionBusy, setDraftActionBusy] = useState(false);
@@ -1641,10 +1655,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     }));
 
   const activeData: HomePageSettings = useMemo(() => {
-    const base: HomePageSettings =
-      editMode && previewDraft
-        ? draft
-        : { ...DEFAULT_HOME_SETTINGS, ...settings };
+    const base: HomePageSettings = editMode
+      ? draft
+      : { ...DEFAULT_HOME_SETTINGS, ...settings };
     const baseCustom = Array.isArray(base.customBlocks)
       ? base.customBlocks
       : [];
@@ -1665,7 +1678,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       };
     }
     return base;
-  }, [editMode, previewDraft, draft, settings, defaultClubFormulasBlock]);
+  }, [editMode, draft, settings, defaultClubFormulasBlock]);
 
   const bvGlobalSiteTheme = useSiteTheme();
   const bvCustomAmbiances = useMemo(
@@ -1729,8 +1742,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       : activeSeasonalTheme === 'christmas_winter';
 
   const calaisMarketBanner = useMemo(
-    () => getCalaisChristmasMarketBannerState(nowMs),
-    [nowMs]
+    () => getCalaisChristmasMarketBannerState(nowMs, siteTheme),
+    [nowMs, siteTheme]
   );
 
   const activeCustomBlocks = activeData.customBlocks || [];
@@ -1852,6 +1865,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   const startEditing = (focusSecId?: string) => {
     const nextDraft = cloneSettingsForDraft(settings);
     setDraft(nextDraft);
+    const baseMailClub = mailClubSettings || DEFAULT_MAIL_CLUB_SETTINGS;
+    setDraftMailClubFormulas(
+      (baseMailClub.formulas || []).map((f, idx) => cloneClubFormulaItem(f, idx))
+    );
+    setMailClubFormulasDirty(false);
+    setOpenBlockSettings(focusSecId ? { [focusSecId]: true } : {});
+    setShowAmbianceBar(false);
     setPreviewDraft(false);
     setEditMode(true);
     const initialCollapsed: Record<string, boolean> = {};
@@ -1862,14 +1882,21 @@ export const HomePage: React.FC<HomePageProps> = ({
     setCollapsedEditors(initialCollapsed);
     if (focusSecId) {
       setTimeout(() => {
-        const el = document.getElementById(`editor-block-${focusSecId}`);
+        const el = document.getElementById(`live-block-${focusSecId}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }, 90);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const cancelEditing = () => {
+    setEditMode(false);
+    setPreviewDraft(false);
+    setOpenBlockSettings({});
+    setShowAmbianceBar(false);
+    setDraftMailClubFormulas(null);
+    setMailClubFormulasDirty(false);
   };
 
   const cleanClubFormulasList = (
@@ -2089,8 +2116,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     return payload;
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDirectSave = async () => {
     setIsSaving(true);
     try {
       const payload = buildCleanedPayload(draft);
@@ -2098,11 +2124,28 @@ export const HomePage: React.FC<HomePageProps> = ({
         payload,
         'La page d’accueil a bien été enregistrée et publiée.'
       );
+      if (mailClubFormulasDirty && draftMailClubFormulas && onSaveMailClubSettings) {
+        const baseMailClub = mailClubSettings || DEFAULT_MAIL_CLUB_SETTINGS;
+        await onSaveMailClubSettings({
+          ...baseMailClub,
+          formulas: draftMailClubFormulas,
+          updatedAt: Date.now(),
+        });
+      }
       setEditMode(false);
       setPreviewDraft(false);
+      setOpenBlockSettings({});
+      setShowAmbianceBar(false);
+      setDraftMailClubFormulas(null);
+      setMailClubFormulasDirty(false);
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleDirectSave();
   };
 
   // =========================================================================
@@ -3547,17 +3590,26 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <div className="px-4 sm:px-8 pt-2 pb-2 flex flex-col sm:flex-row sm:items-end justify-between gap-2 text-center sm:text-left relative">
             <div className="space-y-0.5 w-full">
-              <h2
+              <DirectText
+                value={blockData.vitrineTitle || ''}
+                editing={isDirectEditing}
+                onChange={(val) => updateBlock(secId, (p) => ({ ...p, vitrineTitle: val }))}
+                as="h2"
+                placeholder="Titre de la vitrine"
                 className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
                   isWinter ? 'text-[#21463A]' : 'text-[#6E3B63]'
                 }`}
-              >
-                {blockData.vitrineTitle}
-              </h2>
-              {blockData.vitrineSubtitle && (
-                <p className="text-sm text-[#5C534A]">
-                  {tutoieLegacyHomeText(blockData.vitrineSubtitle)}
-                </p>
+              />
+              {(blockData.vitrineSubtitle || isDirectEditing) && (
+                <DirectText
+                  value={isDirectEditing ? blockData.vitrineSubtitle || '' : tutoieLegacyHomeText(blockData.vitrineSubtitle)}
+                  editing={isDirectEditing}
+                  onChange={(val) => updateBlock(secId, (p) => ({ ...p, vitrineSubtitle: val }))}
+                  as="p"
+                  multiline
+                  placeholder="Sous-titre de la vitrine…"
+                  className="text-sm text-[#5C534A]"
+                />
               )}
             </div>
           </div>
@@ -3574,23 +3626,32 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ? product.imageUrl
                     : '';
                 const linkProps = getShopLinkProps(product.productUrl, '#boutique');
+                const updateVitrineProd = (patch: Partial<HomeFeaturedProduct>) =>
+                  updateBlock(secId, (b) => ({
+                    ...b,
+                    products: (b.products || []).map((p: HomeFeaturedProduct, i: number) =>
+                      i === idx ? { ...p, ...patch } : p
+                    ),
+                  }));
+
+                const CardTag: any = isDirectEditing ? 'div' : 'a';
 
                 return (
-                  <a
+                  <CardTag
                     key={product.id || idx}
-                    {...linkProps}
+                    {...(!isDirectEditing ? linkProps : {})}
                     className={`group flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D] rounded-2xl transition-transform duration-200 hover:-translate-y-1 ${
                       product.elevated ? 'lg:-translate-y-3' : ''
                     }`}
                   >
                     <div className="relative w-full max-w-[225px] mx-auto px-2">
-                      {product.priceLabel && (
+                      {(product.priceLabel || isDirectEditing) && (
                         <div
-                          className={`absolute -top-1 right-3 sm:-top-1 sm:right-3.5 z-20 flex flex-col items-center pointer-events-none ${
-                            swingActive ? 'animate-price-tag-swing' : ''
-                          }`}
+                          className={`absolute -top-1 right-3 sm:-top-1 sm:right-3.5 z-20 flex flex-col items-center ${
+                            isDirectEditing ? '' : 'pointer-events-none'
+                          } ${swingActive && !isDirectEditing ? 'animate-price-tag-swing' : ''}`}
                           style={
-                            swingActive
+                            swingActive && !isDirectEditing
                               ? {
                                   animationDelay: `${(idx % 4) * 0.45}s`,
                                   animationDuration: `${3.1 + (idx % 3) * 0.35}s`,
@@ -3604,15 +3665,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <span
                             className={`w-[1.5px] h-2 -mt-0.5 ${tagStyle.cord}`}
                           />
-                          <span
-                            className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 sm:px-3 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap ${
-                              swingActive
-                                ? ''
-                                : 'rotate-[2.5deg] group-hover:rotate-0 transition-transform duration-200'
-                            }`}
-                          >
-                            {product.priceLabel}
-                          </span>
+                          {isDirectEditing ? (
+                            <DirectText
+                              value={product.priceLabel || ''}
+                              editing
+                              onChange={(val) => updateVitrineProd({ priceLabel: val })}
+                              as="span"
+                              placeholder="12,00 €"
+                              inputClassName="w-24 text-center !px-1.5 !py-0.5"
+                              className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-xs whitespace-nowrap`}
+                            />
+                          ) : (
+                            <span
+                              className={`-mt-0.5 ${tagStyle.bg} border-[1.5px] ${tagStyle.border} ${tagStyle.text} px-2.5 sm:px-3 py-0.5 rounded-lg shadow-sm font-editorial font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap ${
+                                swingActive
+                                  ? ''
+                                  : 'rotate-[2.5deg] group-hover:rotate-0 transition-transform duration-200'
+                              }`}
+                            >
+                              {product.priceLabel}
+                            </span>
+                          )}
                         </div>
                       )}
 
@@ -3641,90 +3714,135 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <GiftCardIllustration />
                         )}
 
-                        {isAdmin && productImgSrc && (() => {
-                          const matchedShopProd = (shopProducts || []).find(
-                            (p) =>
-                              !p.isGiftCard &&
-                              (p.id === product.id ||
-                                (product.productUrl &&
-                                  p.slug &&
-                                  product.productUrl.includes(`/produit/${p.slug}`)))
-                          );
-                          return (
-                            <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
-                              {matchedShopProd && onSaveShopProduct && (
+                        {isDirectEditing ? (
+                          <div className="absolute bottom-2 inset-x-2 z-20 flex justify-center">
+                            <DirectImageControls
+                              imageUrl={product.imageUrl || ''}
+                              hideImage={Boolean(product.hideImage)}
+                              onUploadFile={(file) => {
+                                void compressImageFileToDataUrl(file, 900, 0.84).then((dataUrl) => {
+                                  updateVitrineProd({ imageUrl: dataUrl, hideImage: false });
+                                  setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+                                });
+                              }}
+                              onChangeUrl={(url) => updateVitrineProd({ imageUrl: url, hideImage: false })}
+                              onToggleHide={(hide) => updateVitrineProd({ hideImage: hide })}
+                              onCrop={
+                                productImgSrc
+                                  ? () =>
+                                      setCropModalState({
+                                        imageUrl: productImgSrc,
+                                        title: product.name,
+                                        aspectClassName: 'aspect-square',
+                                        aspectLabel: 'Miniature carrée 1:1 (Coup de cœur)',
+                                        initialCrop: product.thumbnailCrop,
+                                        onSaveCrop: (nextCrop) =>
+                                          applyVitrineProductCrop(secId, idx, nextCrop, false),
+                                      })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        ) : (
+                          isAdmin && productImgSrc && (() => {
+                            const matchedShopProd = (shopProducts || []).find(
+                              (p) =>
+                                !p.isGiftCard &&
+                                (p.id === product.id ||
+                                  (product.productUrl &&
+                                    p.slug &&
+                                    product.productUrl.includes(`/produit/${p.slug}`)))
+                            );
+                            return (
+                              <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                                {matchedShopProd && onSaveShopProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setQuickEditProduct(matchedShopProd);
+                                    }}
+                                    className="w-7 h-7 rounded-lg bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                    title="Modifier ce produit"
+                                    aria-label="Modifier ce produit"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {matchedShopProd && onSaveShopProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setDraftConfirmProduct(matchedShopProd);
+                                    }}
+                                    className="w-7 h-7 rounded-lg bg-white/95 hover:bg-amber-50 border border-[#D6CEC2] hover:border-amber-300 text-[#5C534A] hover:text-[#9A5B13] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                    title="Passer ce produit en brouillon"
+                                    aria-label="Passer ce produit en brouillon"
+                                  >
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.preventDefault();
                                     e.stopPropagation();
-                                    setQuickEditProduct(matchedShopProd);
+                                    setCropModalState({
+                                      imageUrl: productImgSrc,
+                                      title: product.name,
+                                      aspectClassName: 'aspect-square',
+                                      aspectLabel: 'Miniature carrée 1:1 (Coup de cœur)',
+                                      initialCrop: product.thumbnailCrop,
+                                      onSaveCrop: (nextCrop) =>
+                                        applyVitrineProductCrop(secId, idx, nextCrop, true),
+                                    });
                                   }}
-                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-emerald-50 border border-[#D6CEC2] hover:border-emerald-300 text-[#21463A] hover:text-[#14533D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
-                                  title="Modifier ce produit"
-                                  aria-label="Modifier ce produit"
+                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+                                  title="Recadrer la miniature"
+                                  aria-label="Recadrer la miniature"
                                 >
-                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <Crop className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                              {matchedShopProd && onSaveShopProduct && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setDraftConfirmProduct(matchedShopProd);
-                                  }}
-                                  className="w-7 h-7 rounded-lg bg-white/95 hover:bg-amber-50 border border-[#D6CEC2] hover:border-amber-300 text-[#5C534A] hover:text-[#9A5B13] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
-                                  title="Passer ce produit en brouillon"
-                                  aria-label="Passer ce produit en brouillon"
-                                >
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setCropModalState({
-                                    imageUrl: productImgSrc,
-                                    title: product.name,
-                                    aspectClassName: 'aspect-square',
-                                    aspectLabel: 'Miniature carrée 1:1 (Coup de cœur)',
-                                    initialCrop: product.thumbnailCrop,
-                                    onSaveCrop: (nextCrop) =>
-                                      applyVitrineProductCrop(secId, idx, nextCrop, true),
-                                  });
-                                }}
-                                className="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-[#D6CEC2] text-[#21463A] hover:text-[#B82E3D] inline-flex items-center justify-center shadow-sm cursor-pointer transition-colors"
-                                title="Recadrer la miniature"
-                                aria-label="Recadrer la miniature"
-                              >
-                                <Crop className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })()}
+                              </div>
+                            );
+                          })()
+                        )}
                       </div>
                     </div>
 
-                    <div className="pt-3 px-1 space-y-0.5">
-                      <h3
+                    <div className="pt-3 px-1 space-y-1 w-full">
+                      <DirectText
+                        value={product.name || ''}
+                        editing={isDirectEditing}
+                        onChange={(val) => updateVitrineProd({ name: val })}
+                        as="h3"
+                        placeholder="Nom de la création"
+                        inputClassName="text-center"
                         className={`font-editorial text-[15px] sm:text-[19px] font-bold transition-colors leading-tight ${
                           isWinter
                             ? 'text-[#21463A] group-hover:text-[#B82E3D]'
                             : 'text-[#6E3B63] group-hover:text-[#C83E4D]'
                         }`}
-                      >
-                        {product.name}
-                      </h3>
-                      <span className="inline-flex items-center gap-1 pt-0.5 text-sm font-semibold text-[#C83E4D] group-hover:underline">
-                        <span>Commander</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                      />
+                      {isDirectEditing ? (
+                        <div className="flex justify-center pt-1">
+                          <DirectLinkPopoverButton
+                            url={product.productUrl || '#boutique'}
+                            onChangeUrl={(u) => updateVitrineProd({ productUrl: u })}
+                            label="Lien du produit"
+                          />
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 pt-0.5 text-sm font-semibold text-[#C83E4D] group-hover:underline">
+                          <span>Commander</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      )}
                     </div>
-                  </a>
+                  </CardTag>
                 );
               })}
             </div>
@@ -3856,23 +3974,30 @@ export const HomePage: React.FC<HomePageProps> = ({
               {/* Compact Top Header + Progress Strip */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div className="space-y-1 text-left flex-1 min-w-0">
-                  {badgeText && (
-                    <p
+                  {(badgeText || isDirectEditing) && (
+                    <DirectText
+                      value={isDirectEditing ? (blockData.adventBlockBadge ?? 'CALENDRIER DE L’AVENT') : badgeText}
+                      editing={isDirectEditing}
+                      onChange={(val) => updateBlock('advent', (p) => ({ ...p, adventBlockBadge: val }))}
+                      as="p"
+                      placeholder="Badge (ex: CALENDRIER DE L’AVENT)"
                       className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
                         isWinter ? 'text-[#215847]' : 'text-[#B5354B]'
                       }`}
-                    >
-                      {badgeText}
-                    </p>
+                    />
                   )}
 
-                  <h2
+                  <DirectText
+                    value={isDirectEditing ? (blockData.adventBlockTitle ?? titleText) : titleText}
+                    editing={isDirectEditing}
+                    onChange={(val) => updateBlock('advent', (p) => ({ ...p, adventBlockTitle: val }))}
+                    as="h2"
+                    multiline
+                    placeholder="Titre du bloc Avent…"
                     className={`font-editorial text-lg sm:text-xl font-bold leading-snug ${
                       isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
                     }`}
-                  >
-                    {titleText}
-                  </h2>
+                  />
                 </div>
 
                 <div
@@ -4250,6 +4375,29 @@ export const HomePage: React.FC<HomePageProps> = ({
         );
       }
 
+      if (isDirectEditing) {
+        return (
+          <div className="px-4 py-2 sm:px-5 sm:py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-[42px]">
+            <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C83E4D] shrink-0" />
+            <DirectText
+              value={secondaryLabel || ''}
+              editing
+              onChange={(val) => updateBlock(secId, (p) => ({ ...p, heroSecondaryCtaLabel: val }))}
+              as="span"
+              placeholder="Bouton secondaire…"
+              className="text-xs sm:text-sm font-bold text-[#1E1B18]"
+            />
+            {secondaryAction === 'url' && (
+              <DirectLinkPopoverButton
+                url={blockData.heroSecondaryCtaUrl || ''}
+                onChangeUrl={(u) => updateBlock(secId, (p) => ({ ...p, heroSecondaryCtaUrl: u }))}
+                label="Lien secondaire"
+              />
+            )}
+          </div>
+        );
+      }
+
       const handleClick =
         secondaryAction === 'poste'
           ? onSwitchToPostOffice
@@ -4298,7 +4446,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         >
           {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON LEFT) - ADAPTS TO TEXT BLOCK HEIGHT */}
           {showHeroImage && imageOnLeft && (
-            <div className="hidden md:block md:col-span-5 relative">
+            <div className="hidden md:block md:col-span-5 relative group/heroimg">
               <div className="absolute inset-0 p-4 md:p-6 xl:p-8 flex items-center justify-center">
                 <AdaptiveHeroImage
                   src={heroImgUrl as string}
@@ -4308,6 +4456,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                   }
                 />
               </div>
+              {isDirectEditing && (
+                <div className="absolute bottom-3 inset-x-3 z-20 flex justify-center">
+                  <DirectImageControls
+                    imageUrl={blockData.heroImageUrl || ''}
+                    hideImage={Boolean(blockData.hideHeroImage)}
+                    onUploadFile={(file) => {
+                      void compressImageFileToDataUrl(file, 1200, 0.84).then((dataUrl) => {
+                        updateBlock(secId, (b) => ({ ...b, heroImageUrl: dataUrl, hideHeroImage: false }));
+                        setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+                      });
+                    }}
+                    onChangeUrl={(url) => updateBlock(secId, (b) => ({ ...b, heroImageUrl: url, hideHeroImage: false }))}
+                    onResetDefault={
+                      isCoreSectionId(secId)
+                        ? () => updateBlock(secId, (b) => ({ ...b, heroImageUrl: DEFAULT_HOME_IMAGES.hero, hideHeroImage: false }))
+                        : undefined
+                    }
+                    onToggleHide={(hide) => updateBlock(secId, (b) => ({ ...b, hideHeroImage: hide }))}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -4321,14 +4490,37 @@ export const HomePage: React.FC<HomePageProps> = ({
               <HollySprigCorner className="absolute bottom-2 right-2 sm:top-4 sm:bottom-auto sm:right-4 opacity-90" />
             )}
 
+            {isDirectEditing && !showHeroImage && (
+              <div>
+                <DirectImageControls
+                  imageUrl={blockData.heroImageUrl || ''}
+                  hideImage={Boolean(blockData.hideHeroImage)}
+                  onUploadFile={(file) => {
+                    void compressImageFileToDataUrl(file, 1200, 0.84).then((dataUrl) => {
+                      updateBlock(secId, (b) => ({ ...b, heroImageUrl: dataUrl, hideHeroImage: false }));
+                      setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+                    });
+                  }}
+                  onChangeUrl={(url) => updateBlock(secId, (b) => ({ ...b, heroImageUrl: url, hideHeroImage: false }))}
+                  onToggleHide={(hide) => updateBlock(secId, (b) => ({ ...b, hideHeroImage: hide }))}
+                />
+              </div>
+            )}
+
             {/* TITLE: CLEAN MODERN SANS-SERIF, FULL WIDTH WITH PADDING-RIGHT ON TABLET/PC TO AVOID HOLLY CORNER */}
-            <h2 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight leading-snug w-full sm:pr-14 md:pr-0">
-              {tutoieLegacyHomeText(blockData.heroTitle)}
-            </h2>
+            <DirectText
+              value={isDirectEditing ? (blockData.heroTitle || '') : tutoieLegacyHomeText(blockData.heroTitle)}
+              editing={isDirectEditing}
+              onChange={(val) => updateBlock(secId, (p) => ({ ...p, heroTitle: val }))}
+              as="h2"
+              multiline
+              placeholder="Titre principal de la bannière…"
+              className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight leading-snug w-full sm:pr-14 md:pr-0"
+            />
 
             {/* MOBILE ONLY: IMAGE PLACED DIRECTLY UNDER TITLE, CLEAN SEAMLESS WHITE */}
             {showHeroImage && (
-              <div className="md:hidden w-full my-1 flex items-center justify-center">
+              <div className="md:hidden w-full my-1 flex flex-col items-center justify-center gap-2">
                 <img
                   src={heroImgUrl as string}
                   alt={blockData.heroTitle || 'Sticky & Kawaii'}
@@ -4338,49 +4530,101 @@ export const HomePage: React.FC<HomePageProps> = ({
                   }
                   className="w-full max-h-[340px] sm:max-h-[420px] object-contain rounded-xl drop-shadow-sm"
                 />
+                {isDirectEditing && (
+                  <DirectImageControls
+                    imageUrl={blockData.heroImageUrl || ''}
+                    hideImage={Boolean(blockData.hideHeroImage)}
+                    onUploadFile={(file) => {
+                      void compressImageFileToDataUrl(file, 1200, 0.84).then((dataUrl) => {
+                        updateBlock(secId, (b) => ({ ...b, heroImageUrl: dataUrl, hideHeroImage: false }));
+                        setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+                      });
+                    }}
+                    onChangeUrl={(url) => updateBlock(secId, (b) => ({ ...b, heroImageUrl: url, hideHeroImage: false }))}
+                    onToggleHide={(hide) => updateBlock(secId, (b) => ({ ...b, hideHeroImage: hide }))}
+                  />
+                )}
               </div>
             )}
 
-            {/* SUBTITLE: ON SMARTPHONE STOPS AT FIRST PARAGRAPH, ON TABLET/PC FULL TEXT */}
-            {blockData.heroSubtitle && (
-              <>
-                {/* Mobile: Stop at the first paragraph */}
-                <div className="md:hidden w-full">
-                  <RichTextRenderer
-                    content={tutoieLegacyHomeText(
-                      blockData.heroSubtitle.split(/\r?\n\s*\r?\n/).filter((p: string) => p.trim())[0] || blockData.heroSubtitle
-                    )}
-                    paragraphClassName="text-sm text-[#5C534A] leading-relaxed"
-                    className="w-full"
-                  />
-                </div>
+            {/* SUBTITLE */}
+            {(blockData.heroSubtitle || isDirectEditing) && (
+              isDirectEditing ? (
+                <DirectText
+                  value={blockData.heroSubtitle || ''}
+                  editing
+                  onChange={(val) => updateBlock(secId, (p) => ({ ...p, heroSubtitle: val }))}
+                  as="p"
+                  multiline
+                  placeholder="Texte de présentation de l'atelier…"
+                  className="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed w-full"
+                />
+              ) : (
+                <>
+                  {/* Mobile: Stop at the first paragraph */}
+                  <div className="md:hidden w-full">
+                    <RichTextRenderer
+                      content={tutoieLegacyHomeText(
+                        blockData.heroSubtitle.split(/\r?\n\s*\r?\n/).filter((p: string) => p.trim())[0] || blockData.heroSubtitle
+                      )}
+                      paragraphClassName="text-sm text-[#5C534A] leading-relaxed"
+                      className="w-full"
+                    />
+                  </div>
 
-                {/* Tablet & Desktop: Full text */}
-                <div className="hidden md:block w-full">
-                  <RichTextRenderer
-                    content={tutoieLegacyHomeText(blockData.heroSubtitle)}
-                    paragraphClassName="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed"
-                    className="w-full"
-                  />
-                </div>
-              </>
+                  {/* Tablet & Desktop: Full text */}
+                  <div className="hidden md:block w-full">
+                    <RichTextRenderer
+                      content={tutoieLegacyHomeText(blockData.heroSubtitle)}
+                      paragraphClassName="text-sm sm:text-[15px] lg:text-base text-[#5C534A] leading-relaxed"
+                      className="w-full"
+                    />
+                  </div>
+                </>
+              )
             )}
 
             {/* BUTTONS: COMPACT ON SMARTPHONE, NICELY PROPORTIONED ON TABLET/PC WITH CRISP WHITE TEXT */}
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              {blockData.heroPrimaryCtaLabel && (
-                <a
-                  {...primaryLinkProps}
-                  className={`px-4 py-2 sm:px-6 sm:py-2.5 text-white text-xs sm:text-sm font-bold rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-2xs hover:shadow-xs min-h-[38px] sm:min-h-[42px] ${
-                    isWinter
-                      ? 'bg-[#21463A] hover:bg-[#B82E3D]'
-                      : 'bg-[#1E1B18] hover:bg-[#C83E4D]'
-                  }`}
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
-                  <span className="text-white">{blockData.heroPrimaryCtaLabel}</span>
-                  <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
-                </a>
+              {(blockData.heroPrimaryCtaLabel || isDirectEditing) && (
+                isDirectEditing ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <div
+                      className={`px-4 py-2 sm:px-5 sm:py-2.5 text-white text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-2 shadow-2xs min-h-[38px] sm:min-h-[42px] ${
+                        isWinter ? 'bg-[#21463A]' : 'bg-[#1E1B18]'
+                      }`}
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
+                      <DirectText
+                        value={blockData.heroPrimaryCtaLabel || ''}
+                        editing
+                        onChange={(val) => updateBlock(secId, (p) => ({ ...p, heroPrimaryCtaLabel: val }))}
+                        as="span"
+                        placeholder="Bouton principal…"
+                        inputClassName="!text-white !bg-white/15 !border-white/50"
+                        className="text-white text-xs sm:text-sm font-bold"
+                      />
+                    </div>
+                    <DirectLinkPopoverButton
+                      url={blockData.heroPrimaryCtaUrl || activeData.shopAllUrl || '#boutique'}
+                      onChangeUrl={(u) => updateBlock(secId, (p) => ({ ...p, heroPrimaryCtaUrl: u }))}
+                      label="Lien du bouton principal"
+                    />
+                  </div>
+                ) : (
+                  <a
+                    {...primaryLinkProps}
+                    className={`px-4 py-2 sm:px-6 sm:py-2.5 text-white text-xs sm:text-sm font-bold rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-2xs hover:shadow-xs min-h-[38px] sm:min-h-[42px] ${
+                      isWinter
+                        ? 'bg-[#21463A] hover:bg-[#B82E3D]'
+                        : 'bg-[#1E1B18] hover:bg-[#C83E4D]'
+                    }`}
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
+                    <span className="text-white">{blockData.heroPrimaryCtaLabel}</span>
+                    <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
+                  </a>
+                )
               )}
 
               {renderSecondaryCta()}
@@ -4389,7 +4633,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* TABLET & PC IMAGE COLUMN (IF IMAGE ON RIGHT) - ADAPTS TO TEXT BLOCK HEIGHT */}
           {showHeroImage && !imageOnLeft && (
-            <div className="hidden md:block md:col-span-5 relative">
+            <div className="hidden md:block md:col-span-5 relative group/heroimg">
               <div className="absolute inset-0 p-4 md:p-6 xl:p-8 flex items-center justify-center">
                 <AdaptiveHeroImage
                   src={heroImgUrl as string}
@@ -4399,6 +4643,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                   }
                 />
               </div>
+              {isDirectEditing && (
+                <div className="absolute bottom-3 inset-x-3 z-20 flex justify-center">
+                  <DirectImageControls
+                    imageUrl={blockData.heroImageUrl || ''}
+                    hideImage={Boolean(blockData.hideHeroImage)}
+                    onUploadFile={(file) => {
+                      void compressImageFileToDataUrl(file, 1200, 0.84).then((dataUrl) => {
+                        updateBlock(secId, (b) => ({ ...b, heroImageUrl: dataUrl, hideHeroImage: false }));
+                        setBrokenImages((prev) => ({ ...prev, [imgKey]: false }));
+                      });
+                    }}
+                    onChangeUrl={(url) => updateBlock(secId, (b) => ({ ...b, heroImageUrl: url, hideHeroImage: false }))}
+                    onResetDefault={
+                      isCoreSectionId(secId)
+                        ? () => updateBlock(secId, (b) => ({ ...b, heroImageUrl: DEFAULT_HOME_IMAGES.hero, hideHeroImage: false }))
+                        : undefined
+                    }
+                    onToggleHide={(hide) => updateBlock(secId, (b) => ({ ...b, hideHeroImage: hide }))}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -4431,17 +4696,26 @@ export const HomePage: React.FC<HomePageProps> = ({
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
           <div className="flex-1 min-w-0 space-y-0.5">
-            <h2
+            <DirectText
+              value={blockData.noveltiesTitle || 'Les Nouveautés de la boutique'}
+              editing={isDirectEditing}
+              onChange={(val) => updateBlock(secId, (p) => ({ ...p, noveltiesTitle: val }))}
+              as="h2"
+              placeholder="Titre des nouveautés"
               className={`font-editorial text-xl sm:text-2xl font-semibold ${
                 isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
               }`}
-            >
-              {blockData.noveltiesTitle || 'Les Nouveautés de la boutique'}
-            </h2>
-            {blockData.noveltiesSubtitle && (
-              <p className="text-sm text-[#5C534A]">
-                {tutoieLegacyHomeText(blockData.noveltiesSubtitle)}
-              </p>
+            />
+            {(blockData.noveltiesSubtitle || isDirectEditing) && (
+              <DirectText
+                value={isDirectEditing ? (blockData.noveltiesSubtitle || '') : tutoieLegacyHomeText(blockData.noveltiesSubtitle)}
+                editing={isDirectEditing}
+                onChange={(val) => updateBlock(secId, (p) => ({ ...p, noveltiesSubtitle: val }))}
+                as="p"
+                multiline
+                placeholder="Sous-titre des nouveautés…"
+                className="text-sm text-[#5C534A]"
+              />
             )}
           </div>
           {(() => {
@@ -4807,29 +5081,53 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        {blockData.noveltiesCtaLabel && (
-          <div className="flex justify-end pt-1">
-            <a
-              {...getShopLinkProps(
-                blockData.noveltiesCtaUrl,
-                '#boutique/collections-actuelles'
-              )}
-              className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] ${
-                isWinter
-                  ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
-                  : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
-              }`}
-            >
-              <span>{blockData.noveltiesCtaLabel}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </a>
+        {(blockData.noveltiesCtaLabel || isDirectEditing) && (
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            {isDirectEditing ? (
+              <>
+                <div
+                  className={`px-3.5 py-2 bg-white border text-xs font-semibold rounded-xl shadow-2xs inline-flex items-center gap-1.5 min-h-[38px] ${
+                    isWinter ? 'border-[#C9D8D3] text-[#21463A]' : 'border-[#D6CEC2] text-[#1E1B18]'
+                  }`}
+                >
+                  <DirectText
+                    value={blockData.noveltiesCtaLabel || ''}
+                    editing
+                    onChange={(val) => updateBlock(secId, (p) => ({ ...p, noveltiesCtaLabel: val }))}
+                    as="span"
+                    placeholder="Voir toutes les nouveautés…"
+                    className="text-xs font-semibold"
+                  />
+                </div>
+                <DirectLinkPopoverButton
+                  url={blockData.noveltiesCtaUrl || '#boutique/collections-actuelles'}
+                  onChangeUrl={(u) => updateBlock(secId, (p) => ({ ...p, noveltiesCtaUrl: u }))}
+                  label="Lien bouton nouveautés"
+                />
+              </>
+            ) : (
+              <a
+                {...getShopLinkProps(
+                  blockData.noveltiesCtaUrl,
+                  '#boutique/collections-actuelles'
+                )}
+                className={`px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border text-xs font-semibold rounded-xl shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] ${
+                  isWinter
+                    ? 'border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                    : 'border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+                }`}
+              >
+                <span>{blockData.noveltiesCtaLabel}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         )}
       </section>
     );
   };
 
-  const renderPillarsSection = (blockData: Record<string, any>) => (
+  const renderPillarsSection = (secId: string, blockData: Record<string, any>) => (
     <section
       className={`rounded-[24px] border overflow-hidden shadow-sm px-4 py-5 sm:px-8 sm:py-6 relative ${
         isWinter
@@ -4842,14 +5140,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       )}
 
       <div className="text-center mb-5">
-        <h2
+        <DirectText
+          value={blockData.pillarsTitle || 'Pourquoi commander chez Sticky & Kawaii ?'}
+          editing={isDirectEditing}
+          onChange={(val) => updateBlock(secId, (p) => ({ ...p, pillarsTitle: val }))}
+          as="h2"
+          placeholder="Titre de la section"
+          inputClassName="text-center"
           className={`font-editorial text-xl sm:text-2xl font-bold leading-tight text-balance ${
             isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
           }`}
-        >
-          {blockData.pillarsTitle ||
-            'Pourquoi commander chez Sticky & Kawaii ?'}
-        </h2>
+        />
       </div>
 
       <div
@@ -4868,16 +5169,41 @@ export const HomePage: React.FC<HomePageProps> = ({
           >
             <PillarStampArt index={idx} isWinter={isWinter} />
             <div className="space-y-1 w-full">
-              <h3
+              <DirectText
+                value={pillar.title || ''}
+                editing={isDirectEditing}
+                onChange={(val) =>
+                  updateBlock(secId, (p) => ({
+                    ...p,
+                    pillars: (p.pillars || []).map((item: any, i: number) =>
+                      i === idx ? { ...item, title: val } : item
+                    ),
+                  }))
+                }
+                as="h3"
+                placeholder="Titre du point fort"
+                inputClassName="text-center"
                 className={`font-editorial text-sm sm:text-base font-bold leading-snug ${
                   isWinter ? 'text-[#21463A]' : 'text-[#6E3B63]'
                 }`}
-              >
-                {pillar.title}
-              </h3>
-              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                {tutoieLegacyHomeText(pillar.description)}
-              </p>
+              />
+              <DirectText
+                value={isDirectEditing ? (pillar.description || '') : tutoieLegacyHomeText(pillar.description)}
+                editing={isDirectEditing}
+                onChange={(val) =>
+                  updateBlock(secId, (p) => ({
+                    ...p,
+                    pillars: (p.pillars || []).map((item: any, i: number) =>
+                      i === idx ? { ...item, description: val } : item
+                    ),
+                  }))
+                }
+                as="p"
+                multiline
+                placeholder="Description courte…"
+                inputClassName="text-center"
+                className="text-xs sm:text-sm text-[#5C534A] leading-relaxed"
+              />
             </div>
           </article>
         ))}
@@ -4934,12 +5260,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
-  const renderUniversesSection = (blockData: Record<string, any>) => {
+  const renderUniversesSection = (secId: string, blockData: Record<string, any>) => {
     const cards: HomeUniverseCard[] =
       Array.isArray(blockData.universeCards) &&
       blockData.universeCards.length > 0
         ? blockData.universeCards
         : DEFAULT_HOME_SETTINGS.universeCards || [];
+
+    const updateCard = (idx: number, patch: Partial<HomeUniverseCard>) => {
+      updateBlock(secId, (prev) => {
+        const list =
+          Array.isArray(prev.universeCards) && prev.universeCards.length > 0
+            ? prev.universeCards
+            : cards;
+        return {
+          ...prev,
+          universeCards: list.map((c: HomeUniverseCard, i: number) =>
+            i === idx ? { ...c, ...patch } : c
+          ),
+        };
+      });
+    };
 
     const mobileGridClass =
       cards.length === 1
@@ -4965,24 +5306,40 @@ export const HomePage: React.FC<HomePageProps> = ({
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div className="w-full space-y-0.5">
-            <h2
+            <DirectText
+              value={
+                isDirectEditing
+                  ? blockData.spacesTitle || 'Prolonge la magie en ligne'
+                  : tutoieLegacyHomeText(blockData.spacesTitle) || 'Prolonge la magie en ligne'
+              }
+              editing={isDirectEditing}
+              onChange={(val) => updateBlock(secId, (p) => ({ ...p, spacesTitle: val }))}
+              as="h2"
+              placeholder="Titre des univers"
               className={`font-editorial text-xl sm:text-2xl font-bold leading-tight ${
                 isWinter ? 'text-[#21463A]' : 'text-[#1E1B18]'
               }`}
-            >
-              {tutoieLegacyHomeText(blockData.spacesTitle) ||
-                'Prolonge la magie en ligne'}
-            </h2>
-            {blockData.spacesSubtitle && (
-              <p className="text-sm text-[#5C534A]">
-                {tutoieLegacyHomeText(blockData.spacesSubtitle)}
-              </p>
+            />
+            {(blockData.spacesSubtitle || isDirectEditing) && (
+              <DirectText
+                value={
+                  isDirectEditing
+                    ? blockData.spacesSubtitle || ''
+                    : tutoieLegacyHomeText(blockData.spacesSubtitle)
+                }
+                editing={isDirectEditing}
+                onChange={(val) => updateBlock(secId, (p) => ({ ...p, spacesSubtitle: val }))}
+                as="p"
+                multiline
+                placeholder="Sous-titre des univers…"
+                className="text-sm text-[#5C534A]"
+              />
             )}
           </div>
         </div>
 
         {/* Mobile (< md): compact buttons opening configurable detail popup */}
-        <div className={`grid md:hidden ${mobileGridClass} gap-2`}>
+        <div className={`${isDirectEditing ? 'hidden' : 'grid md:hidden'} ${mobileGridClass} gap-2`}>
           {cards.map((card, idx) => {
             const st = getUniverseCardStyle(card.themeColor);
             return (
@@ -5009,8 +5366,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           })}
         </div>
 
-        {/* Tablet & Desktop (md+): full configurable cards */}
-        <div className={`hidden md:grid ${desktopGridClass} gap-4 lg:gap-5 items-stretch`}>
+        {/* Tablet & Desktop (md+) & always shown in Direct Edit Mode: full configurable cards */}
+        <div className={`${isDirectEditing ? 'grid grid-cols-1' : 'hidden md:grid'} ${desktopGridClass} gap-4 lg:gap-5 items-stretch`}>
           {cards.map((card, idx) => {
             const st = getUniverseCardStyle(card.themeColor);
             const isBlogCard =
@@ -5046,17 +5403,51 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Sparkles className="w-4 h-4" />
                       )}
                     </span>
-                    <h3 className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug">
-                      {card.title}
-                    </h3>
-                    {card.description && (
-                      <p className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed">
-                        {card.description}
-                      </p>
+                    <DirectText
+                      value={card.title || ''}
+                      editing={isDirectEditing}
+                      onChange={(val) => updateCard(idx, { title: val })}
+                      as="h3"
+                      placeholder="Nom de la carte"
+                      className="font-editorial text-base lg:text-lg font-bold text-[#1E1B18] leading-snug"
+                    />
+                    {(card.description || isDirectEditing) && (
+                      <DirectText
+                        value={card.description || ''}
+                        editing={isDirectEditing}
+                        onChange={(val) => updateCard(idx, { description: val })}
+                        as="p"
+                        multiline
+                        placeholder="Courte description…"
+                        className="text-[13px] lg:text-sm text-[#5C534A] leading-relaxed"
+                      />
                     )}
                   </div>
 
-                  {card.action === 'url' ? (
+                  {isDirectEditing ? (
+                    <div className="space-y-2">
+                      <div
+                        className={`w-full py-2 px-3 ${st.btnClass} text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
+                      >
+                        <DirectText
+                          value={card.ctaLabel || 'Découvrir'}
+                          editing
+                          onChange={(val) => updateCard(idx, { ctaLabel: val })}
+                          as="span"
+                          placeholder="Découvrir"
+                          inputClassName="!text-white !bg-white/15 !border-white/50 text-center"
+                          className="text-sm font-semibold text-white"
+                        />
+                      </div>
+                      {card.action === 'url' && (
+                        <DirectLinkPopoverButton
+                          url={card.customUrl || ''}
+                          onChangeUrl={(u) => updateCard(idx, { customUrl: u })}
+                          label="Lien de la carte"
+                        />
+                      )}
+                    </div>
+                  ) : card.action === 'url' ? (
                     <a
                       {...getShopLinkProps(card.customUrl, '#boutique')}
                       className={`w-full py-2.5 px-3 lg:px-4 ${st.btnClass} text-white text-sm font-semibold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 min-h-[40px]`}
@@ -5096,16 +5487,20 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderClubFormulasSection = (
-    _secId: string,
+    secId: string,
     blockData: Record<string, any>
   ) => {
     const baseMailClub = mailClubSettings || DEFAULT_MAIL_CLUB_SETTINGS;
+    const sourceFormulas =
+      isDirectEditing && draftMailClubFormulas
+        ? draftMailClubFormulas
+        : baseMailClub.formulas || [];
     const blockFormulas: MailClubFormula[] = Array.isArray(blockData.clubFormulas)
       ? blockData.clubFormulas
       : [];
     const effectiveMailClub: MailClubPageSettings = {
       ...baseMailClub,
-      formulas: (baseMailClub.formulas || []).map((f, idx) => {
+      formulas: sourceFormulas.map((f, idx) => {
         const blockF = blockFormulas[idx];
         const hasMailClubImg = Boolean(f.imageUrl && f.imageUrl.trim());
         const hasBlockImg = Boolean(blockF?.imageUrl && blockF.imageUrl.trim());
@@ -5116,12 +5511,14 @@ export const HomePage: React.FC<HomePageProps> = ({
       }),
     };
 
-    const hasHeader = Boolean(
-      blockData.clubFormulasEyebrow ||
-        blockData.clubFormulasTitle ||
-        blockData.clubFormulasSubtitle ||
-        blockData.clubFormulasCtaLabel
-    );
+    const hasHeader =
+      isDirectEditing ||
+      Boolean(
+        blockData.clubFormulasEyebrow ||
+          blockData.clubFormulasTitle ||
+          blockData.clubFormulasSubtitle ||
+          blockData.clubFormulasCtaLabel
+      );
 
     return (
       <section
@@ -5145,9 +5542,16 @@ export const HomePage: React.FC<HomePageProps> = ({
           {hasHeader && (
             <div className="space-y-1.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pr-8 sm:pr-10">
-                <div className="min-w-0 space-y-0.5">
-                  {blockData.clubFormulasEyebrow && (
-                    <p
+                <div className="min-w-0 space-y-0.5 flex-1">
+                  {(blockData.clubFormulasEyebrow || isDirectEditing) && (
+                    <DirectText
+                      value={blockData.clubFormulasEyebrow || ''}
+                      editing={isDirectEditing}
+                      onChange={(val) =>
+                        updateBlock(secId, (p) => ({ ...p, clubFormulasEyebrow: val }))
+                      }
+                      as="p"
+                      placeholder="Sur-titre des formules…"
                       className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.07em] ${
                         isNoelTheme
                           ? 'text-[#B82E3D]'
@@ -5155,12 +5559,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                           ? 'text-[#21463A]'
                           : 'text-[#B5354B]'
                       }`}
-                    >
-                      {blockData.clubFormulasEyebrow}
-                    </p>
+                    />
                   )}
-                  {blockData.clubFormulasTitle && (
-                    <h2
+                  {(blockData.clubFormulasTitle || isDirectEditing) && (
+                    <DirectText
+                      value={blockData.clubFormulasTitle || ''}
+                      editing={isDirectEditing}
+                      onChange={(val) =>
+                        updateBlock(secId, (p) => ({ ...p, clubFormulasTitle: val }))
+                      }
+                      as="h2"
+                      placeholder="Titre de la section…"
                       className={`font-editorial text-2xl sm:text-[28px] font-bold leading-tight ${
                         isNoelTheme
                           ? 'text-[#1D3B31]'
@@ -5168,36 +5577,66 @@ export const HomePage: React.FC<HomePageProps> = ({
                           ? 'text-[#21463A]'
                           : 'text-[#1E1B18]'
                       }`}
-                    >
-                      {blockData.clubFormulasTitle}
-                    </h2>
+                    />
                   )}
                 </div>
 
-                {blockData.clubFormulasCtaLabel && (
+                {(blockData.clubFormulasCtaLabel || isDirectEditing) && (
                   <div className="shrink-0">
-                    <button
-                      type="button"
-                      onClick={onSwitchToMailClub}
-                      className={`px-4 py-2 text-[13px] font-bold rounded-full shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
-                        isNoelTheme
-                          ? 'bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/60 shadow-sm'
-                          : isWinter
-                          ? 'bg-white hover:bg-[#FAF7F2] border border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
-                          : 'bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
-                      }`}
-                    >
-                      <span>{blockData.clubFormulasCtaLabel}</span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+                    {isDirectEditing ? (
+                      <div
+                        className={`px-4 py-2 text-[13px] font-bold rounded-full shadow-2xs inline-flex items-center gap-1.5 min-h-[38px] ${
+                          isNoelTheme
+                            ? 'bg-[#B82E3D] text-[#FAF6EE] border border-[#F3D27A]/60 shadow-sm'
+                            : isWinter
+                            ? 'bg-white border border-[#C9D8D3] text-[#21463A]'
+                            : 'bg-white border border-[#D6CEC2] text-[#1E1B18]'
+                        }`}
+                      >
+                        <DirectText
+                          value={blockData.clubFormulasCtaLabel || ''}
+                          editing
+                          onChange={(val) =>
+                            updateBlock(secId, (p) => ({ ...p, clubFormulasCtaLabel: val }))
+                          }
+                          as="span"
+                          placeholder="Bouton…"
+                          inputClassName={isNoelTheme ? '!text-white !bg-white/15 !border-white/50' : ''}
+                          className="text-[13px] font-bold"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onSwitchToMailClub}
+                        className={`px-4 py-2 text-[13px] font-bold rounded-full shadow-2xs transition-colors inline-flex items-center gap-1.5 min-h-[38px] cursor-pointer ${
+                          isNoelTheme
+                            ? 'bg-[#B82E3D] hover:bg-[#9E2431] text-[#FAF6EE] border border-[#F3D27A]/60 shadow-sm'
+                            : isWinter
+                            ? 'bg-white hover:bg-[#FAF7F2] border border-[#C9D8D3] text-[#21463A] hover:text-[#B82E3D]'
+                            : 'bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] hover:text-[#C83E4D]'
+                        }`}
+                      >
+                        <span>{blockData.clubFormulasCtaLabel}</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
 
-              {blockData.clubFormulasSubtitle && (
-                <p className="w-full text-sm text-[#5C534A] leading-relaxed">
-                  {blockData.clubFormulasSubtitle}
-                </p>
+              {(blockData.clubFormulasSubtitle || isDirectEditing) && (
+                <DirectText
+                  value={blockData.clubFormulasSubtitle || ''}
+                  editing={isDirectEditing}
+                  onChange={(val) =>
+                    updateBlock(secId, (p) => ({ ...p, clubFormulasSubtitle: val }))
+                  }
+                  as="p"
+                  multiline
+                  placeholder="Sous-titre de présentation…"
+                  className="w-full text-sm text-[#5C534A] leading-relaxed"
+                />
               )}
             </div>
           )}
@@ -5207,6 +5646,20 @@ export const HomePage: React.FC<HomePageProps> = ({
               mailClubSettings={effectiveMailClub}
               storeSettings={storeSettings}
               isAdmin={isAdmin}
+              editMode={isDirectEditing}
+              onPatchFormula={
+                isDirectEditing
+                  ? (formulaId, formulaIndex, patch) => {
+                      setMailClubFormulasDirty(true);
+                      setDraftMailClubFormulas((prev) => {
+                        const list = prev || (baseMailClub.formulas || []);
+                        return list.map((f, i) =>
+                          f.id === formulaId || i === formulaIndex ? { ...f, ...patch } : f
+                        );
+                      });
+                    }
+                  : undefined
+              }
               onUpdateFormulaImage={
                 onSaveMailClubSettings
                   ? async (formulaId, formulaIndex, nextImageUrl) => {
@@ -5272,7 +5725,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       case 'hero':
         return renderHeroSection(secId, blockData);
       case 'pillars':
-        return renderPillarsSection(blockData);
+        return renderPillarsSection(secId, blockData);
       case 'community_wall': {
         const wallData = resolved.customBlock || DEFAULT_COMMUNITY_WALL_BLOCK;
         return (
@@ -5299,12 +5752,16 @@ export const HomePage: React.FC<HomePageProps> = ({
             }
             isWinter={isWinter}
             isAdmin={isAdmin}
+            editMode={isDirectEditing}
+            onUpdateField={(field, val) =>
+              updateBlock(secId, (p) => ({ ...p, [field]: val }))
+            }
             onEditSection={() => startEditing(secId)}
           />
         );
       }
       case 'universes':
-        return renderUniversesSection(blockData);
+        return renderUniversesSection(secId, blockData);
       default:
         return null;
     }
@@ -6301,7 +6758,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             15 Surprises d’Après-Noël (du 26 décembre au 9 janvier)
           </p>
           <p className="text-[#4E463E] leading-relaxed">
-            Ce bloc remplace le calendrier de l’Avent uniquement sur votre accueil brouillon privé. Vous pouvez modifier l’en-tête et chacune des 15 enveloppes directement sur la page (en cliquant sur l’icône crayon de chaque enveloppe ou sur « Modifier l’en-tête »).
+            Ce bloc remplace le calendrier de l’Avent uniquement sur ton accueil brouillon privé. Tu peux modifier l’en-tête et chacune des 15 enveloppes directement sur la page (en cliquant sur l’icône crayon de chaque enveloppe ou sur « Modifier l’en-tête »).
           </p>
         </div>
       );
@@ -7414,7 +7871,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <span>Nouvel accueil · Brouillon privé</span>
                 </span>
                 <span className="text-xs text-[#7A5928]">
-                  Visible uniquement par vous · Indépendant de l’accueil actuel
+                  Visible uniquement par toi · Indépendant de l’accueil actuel
                 </span>
               </div>
             ) : (
@@ -7436,17 +7893,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
             )}
 
-            {isAdmin && isDraftWorkspace && !editMode && (
+            {isAdmin && !editMode && (
               <>
-                <button
-                  type="button"
+                <DirectEditToggleButton
+                  editing={false}
                   onClick={() => startEditing()}
-                  className="px-3 py-1.5 bg-[#1E1B18] hover:bg-[#3A342E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Modifier tout le brouillon</span>
-                </button>
-                {onResetDraftFromLive && (
+                  label="Modifier la page"
+                />
+                {isDraftWorkspace && onResetDraftFromLive && (
                   <button
                     type="button"
                     onClick={() => setDraftActionConfirm('reset_from_live')}
@@ -7457,7 +7911,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <span>Recopier l’actuelle</span>
                   </button>
                 )}
-                {onPublishDraftToLive && (
+                {isDraftWorkspace && onPublishDraftToLive && (
                   <button
                     type="button"
                     onClick={() => setDraftActionConfirm('publish_to_live')}
@@ -7471,82 +7925,98 @@ export const HomePage: React.FC<HomePageProps> = ({
               </>
             )}
 
-            {isAdmin && (
-              editMode ? (
-                <>
+            {isAdmin && !editMode && (
+              <>
+                {!isDraftWorkspace && onOpenHomeDraft && (
                   <button
                     type="button"
-                    onClick={() => setPreviewDraft((p) => !p)}
-                    className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    onClick={onOpenHomeDraft}
+                    className="px-3 py-1.5 sm:py-2 bg-[#FFF9EC] hover:bg-[#FBF0D9] border border-[#E2C282] text-[#7A4409] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    title="Ouvrir ton doublon privé pour préparer la nouvelle page d'accueil sans modifier l'actuelle"
                   >
-                    {previewDraft ? (
-                      <>
-                        <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                        <span>Retour éditeur</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-[#532989]" />
-                        <span>Aperçu avant enregistrement</span>
-                      </>
-                    )}
+                    <Lock className="w-3.5 h-3.5 text-[#B46914] shrink-0" />
+                    <span>Nouvel accueil (Brouillon)</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditMode(false);
-                      setPreviewDraft(false);
-                    }}
-                    className="px-3 py-1.5 bg-white hover:bg-stone-100 border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </>
-              ) : (
-                <>
-                  {!isDraftWorkspace && onOpenHomeDraft && (
-                    <button
-                      type="button"
-                      onClick={onOpenHomeDraft}
-                      className="px-3 py-1.5 sm:py-2 bg-[#FFF9EC] hover:bg-[#FBF0D9] border border-[#E2C282] text-[#7A4409] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                      title="Ouvrir votre doublon privé pour préparer la nouvelle page d'accueil sans modifier l'actuelle"
-                    >
-                      <Lock className="w-3.5 h-3.5 text-[#B46914] shrink-0" />
-                      <span>Nouvel accueil (Brouillon)</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenShopBV) {
-                        onOpenShopBV();
-                      } else if (typeof (window as any).__onOpenShopBV === 'function') {
-                        (window as any).__onOpenShopBV();
-                      } else {
-                        navigateToPath('/bv');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }
-                    }}
-                    className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                    title="Bureau Admin (BV)"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                    <span>Bureau Admin (BV)</span>
-                  </button>
-                </>
-              )
+                )}
+                <AdminBvButton
+                  onClick={() => {
+                    if (onOpenShopBV) {
+                      onOpenShopBV();
+                    } else if (typeof (window as any).__onOpenShopBV === 'function') {
+                      (window as any).__onOpenShopBV();
+                    } else {
+                      navigateToPath('/bv');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                />
+              </>
+            )}
+
+            {isAdmin && editMode && (
+              <DirectEditToggleButton
+                editing
+                onClick={cancelEditing}
+                cancelLabel="Quitter l’édition"
+              />
             )}
           </div>
         </div>
       </div>
 
-      {isAdmin && isDraftWorkspace && !editMode && (
+      {isAdmin && editMode && (
+        <DirectPageToolbar
+          pageLabel={isDraftWorkspace ? 'Nouvel accueil (Brouillon privé)' : 'Page d’accueil'}
+          isSaving={isSaving}
+          saveLabel={isDraftWorkspace ? 'Enregistrer ce brouillon' : 'Enregistrer et publier'}
+          onSave={handleDirectSave}
+          onCancel={cancelEditing}
+          extraActions={
+            <>
+              <button
+                type="button"
+                onClick={() => setAddBlockModalMode('editor')}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#F3D27A]" />
+                <span>Ajouter un bloc</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAmbianceBar((s) => !s)}
+                className={`px-3 py-1.5 border text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  showAmbianceBar
+                    ? 'bg-[#C99A3B] text-[#1E1B18] border-[#C99A3B]'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>Ambiance</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewDraft((p) => !p)}
+                className={`px-3 py-1.5 border text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  previewDraft
+                    ? 'bg-[#532989] text-white border-[#8A5EB0]'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                {previewDraft ? <Edit3 className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{previewDraft ? 'Retour édition' : 'Aperçu visiteur'}</span>
+              </button>
+            </>
+          }
+        />
+      )}
+
+      {isAdmin && ((isDraftWorkspace && !editMode) || (isDirectEditing && showAmbianceBar)) && (
         <div className="w-full bg-white/95 border-b border-[#E5DDD0] z-30">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5 mr-1">
                 <Palette className="w-3.5 h-3.5 shrink-0" />
-                <span>Ambiance de ce nouvel accueil :</span>
+                <span>Ambiance de la page :</span>
               </span>
 
               <button
@@ -7627,7 +8097,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
             </div>
             <span className="text-[11px] text-[#6E655B]">
-              Ne modifie pas l’accueil actuel · Toute ambiance créée est partagée avec le BV
+              Toute ambiance créée est partagée avec le BV
             </span>
           </div>
         </div>
@@ -7636,10 +8106,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       {isWinter && <FestivePineGarland />}
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
-        {editMode && !previewDraft ? (
-          <form onSubmit={handleSave} className="space-y-6">
-            {disabledBlocksForAdminBar.length > 0 && (
-              <div className="px-3 py-2 bg-stone-50 border border-[#E5DDD0] rounded-xl flex flex-wrap items-center gap-1.5 text-[11px]">
+        {isSettingsLoading && !editMode ? (
+          <div className="space-y-6 sm:space-y-8 animate-pulse" aria-busy="true">
+            <div className="h-[420px] sm:h-[480px] rounded-[28px] bg-white/75 border border-[#D4E0DC]" />
+            <div className="h-[260px] rounded-[28px] bg-white/65 border border-[#D4E0DC]" />
+          </div>
+        ) : (
+          <div className="space-y-6 sm:space-y-8">
+            {isDirectEditing && disabledBlocksForAdminBar.length > 0 && (
+              <div className="px-3 py-2 bg-white/95 border border-[#E5DDD0] rounded-xl flex flex-wrap items-center gap-1.5 text-[11px] shadow-2xs">
                 <span className="font-semibold text-[#5C534A] inline-flex items-center gap-1 mr-1">
                   <EyeOff className="w-3 h-3 text-[#8E8478]" />
                   <span>Blocs masqués ({disabledBlocksForAdminBar.length}) :</span>
@@ -7647,7 +8122,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {disabledBlocksForAdminBar.map(({ secId, info, scheduleTs }) => (
                   <span
                     key={secId}
-                    className="inline-flex items-center gap-1.5 bg-white border border-[#D6CEC2] rounded-md px-2 py-0.5 text-[11px]"
+                    className="inline-flex items-center gap-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-md px-2 py-0.5 text-[11px]"
                   >
                     <span className="font-semibold text-[#1E1B18]">{info?.label}</span>
                     {scheduleTs && (
@@ -7667,443 +8142,154 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
-            {/* CLEAN AMBIANCE PICKER CARD (SHARED WITH BV) */}
-            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:p-5 shadow-2xs">
-              <div className="p-3.5 bg-[#F4F8F6] border border-[#D4E0DC] rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="space-y-2 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5">
-                      <Palette className="w-4 h-4" />
-                      <span>Ambiance de la page (issues du BV) :</span>
-                    </span>
-                    <span className="text-[11px] text-[#5C534A]">
-                      Active :{' '}
-                      <strong className="text-[#1E1B18]">
-                        {draftPageAmbianceId
-                          ? `${effectivePageAmbiance.iconEmoji} ${effectivePageAmbiance.label}`
-                          : `Suivre le BV (${bvGlobalResolvedAmbiance.iconEmoji} ${bvGlobalResolvedAmbiance.shortLabel})`}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPageAmbiance('')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                        !draftPageAmbianceId
-                          ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                          : 'bg-white text-[#5C534A] border-[#D6CEC2] hover:text-[#1E1B18]'
-                      }`}
-                    >
-                      Suivre le BV
-                    </button>
-                    {allBvAmbiances.map((amb) => {
-                      const isSelected = draftPageAmbianceId === amb.id;
-                      return (
-                        <div
-                          key={amb.id}
-                          className={`inline-flex items-center rounded-lg border transition-colors ${
-                            isSelected
-                              ? 'bg-[#21463A] text-white border-[#21463A]'
-                              : 'bg-white text-[#37322D] border-[#D6CEC2] hover:border-[#21463A]/50'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleSelectPageAmbiance(amb.id)}
-                            className={`${
-                              amb.isCustom ? 'pl-2.5 pr-1' : 'px-2.5'
-                            } py-1.5 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5`}
-                          >
-                            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                              {amb.previewSwatches.slice(0, 2).map((hex) => (
-                                <span
-                                  key={hex}
-                                  className="w-2.5 h-2.5 rounded-full border border-white/60"
-                                  style={{ backgroundColor: hex }}
-                                />
-                              ))}
-                            </span>
-                            <span>{amb.iconEmoji}</span>
-                            <span>{amb.shortLabel}</span>
-                          </button>
-                          {amb.isCustom && amb.custom && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCustomAmbiance(amb.custom!);
-                                setAmbianceModalOpen(true);
-                              }}
-                              className={`pr-2 pl-0.5 py-1.5 cursor-pointer ${
-                                isSelected
-                                  ? 'text-white/80 hover:text-white'
-                                  : 'text-[#6E655B] hover:text-[#1E1B18]'
-                              }`}
-                              title={`Modifier l’ambiance « ${amb.label} »`}
-                              aria-label={`Modifier l’ambiance ${amb.label}`}
-                            >
-                              <Edit3 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingCustomAmbiance(null);
-                        setAmbianceModalOpen(true);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-dashed border-[#8A5EB0] bg-[#FAF6FE] hover:bg-[#F1E7FB] text-[#5D3B82] transition-colors cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Créer une ambiance</span>
-                    </button>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAddBlockModalMode('editor')}
-                  className="px-3.5 py-2 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs shrink-0 self-start lg:self-center"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Ajouter / recréer un bloc</span>
-                </button>
-              </div>
-            </div>
-
-            {/* DYNAMIC ORDERED SECTION EDITORS */}
-            {draftOrder.map((secId, index) => {
-              const info = resolveBlockTypeAndData(secId, draft);
-              if (!info) return null;
-              const baseMeta = SECTION_META[info.type];
-              if (!baseMeta) return null;
-              const isHidden = draftHiddenSet.has(secId);
-              const scheduleTs = draftSchedules[secId];
-              const isCollapsed = Boolean(collapsedEditors[secId]);
-
-              return (
-                <section
-                  id={`editor-block-${secId}`}
-                  key={secId}
-                  className={`bg-white border rounded-2xl p-5 sm:p-7 space-y-5 shadow-2xs scroll-mt-6 ${
-                    isHidden
-                      ? 'border-amber-300 bg-amber-50/10'
-                      : info.isDuplicate
-                      ? 'border-[#C4B5FD]'
-                      : 'border-[#E5DDD0]'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE1] pb-4">
-                    <div className="space-y-0.5">
-                      <h3 className="font-editorial text-lg font-semibold text-[#1E1B18]">
-                        {index + 1}. {info.label}
-                      </h3>
-                      <p className="text-xs text-[#6E655B]">
-                        {baseMeta.description}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={index === 0}
-                        onClick={() => moveSectionUp(secId)}
-                        className="p-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg disabled:opacity-30 cursor-pointer"
-                        title="Monter ce bloc"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={index === draftOrder.length - 1}
-                        onClick={() => moveSectionDown(secId)}
-                        className="p-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg disabled:opacity-30 cursor-pointer"
-                        title="Descendre ce bloc"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => duplicateSectionInDraft(secId)}
-                        className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1.5"
-                      >
-                        <Copy className="w-3.5 h-3.5 text-[#532989]" />
-                        <span>Dupliquer</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleHideSection(secId)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 ${
-                          isHidden
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900'
-                        }`}
-                      >
-                        {isHidden ? (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Réactiver</span>
-                          </>
-                        ) : (
-                          <>
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>Désactiver</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteBlockConfirm({
-                            secId,
-                            label: info.label,
-                            isEditor: true,
-                          })
-                        }
-                        className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-semibold text-[#C83E4D] cursor-pointer inline-flex items-center gap-1"
-                        title="Supprimer ce bloc"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Supprimer</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCollapsedEditors((p) => ({
-                            ...p,
-                            [secId]: !p[secId],
-                          }))
-                        }
-                        className="px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#37322D] cursor-pointer inline-flex items-center gap-1"
-                      >
-                        {isCollapsed ? (
-                          <>
-                            <ChevronDown className="w-3.5 h-3.5" />
-                            <span>Déplier</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronUp className="w-3.5 h-3.5" />
-                            <span>Replier</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {isHidden && (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-3 text-xs text-amber-900">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-2 font-bold">
-                          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-                          <span>
-                            Ce bloc est actuellement désactivé pour les visiteurs.
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSectionVisibilityDraft(secId, false, null)
-                          }
-                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Réactiver maintenant</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSectionVisibilityDraft(secId, true, null)
-                          }
-                          className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ${
-                            !scheduleTs
-                              ? 'bg-[#1E1B18] border-[#1E1B18] text-white'
-                              : 'bg-white border-amber-300 text-amber-900'
-                          }`}
-                        >
-                          Réapparition manuelle uniquement
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSectionVisibilityDraft(
-                              secId,
-                              true,
-                              scheduleTs || defaultTomorrowMorningMs()
-                            )
-                          }
-                          className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
-                            Boolean(scheduleTs)
-                              ? 'bg-[#21463A] border-[#21463A] text-white'
-                              : 'bg-white border-amber-300 text-amber-900'
-                          }`}
-                        >
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Réapparition automatique à une date &amp; heure précise</span>
-                        </button>
-                      </div>
-
-                      {Boolean(scheduleTs) && (
-                        <div className="flex flex-wrap items-center gap-3 pt-1">
-                          <input
-                            type="datetime-local"
-                            value={toDateTimeLocalValue(scheduleTs)}
-                            onChange={(e) => {
-                              const parsed = fromDateTimeLocalValue(
-                                e.target.value
-                              );
-                              if (parsed) {
-                                setSectionVisibilityDraft(secId, true, parsed);
-                              }
-                            }}
-                            className="px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-[#1E1B18]"
-                          />
-                          <span className="text-[11px] font-semibold text-amber-800">
-                            Le bloc réapparaîtra tout seul le{' '}
-                            {formatFrenchSchedule(scheduleTs)}.
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {!isCollapsed && (
-                    <div>
-                      {info.type === 'vitrine' && renderVitrineEditor(secId)}
-                      {info.type === 'advent' && renderAdventEditor(secId)}
-                      {info.type === 'gift_finder' && (
-                        <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs text-[#5C534A] leading-relaxed">
-                          <strong className="text-[#1E1B18]">La Boussole d’Hiver</strong> est désormais un bloc indépendant sur votre accueil brouillon : vous pouvez le déplacer, le masquer ou le supprimer librement, et modifier ses questions / créations conseillées via le bouton « Configurer » directement sur la carte.
-                        </div>
-                      )}
-                      {info.type === 'novelties' && renderNoveltiesEditor(secId)}
-                      {info.type === 'club_formulas' &&
-                        renderClubFormulasEditor(secId)}
-                      {info.type === 'hero' && renderHeroEditor(secId)}
-                      {info.type === 'pillars' && renderPillarsEditor(secId)}
-                      {info.type === 'community_wall' && (
-                        <HomeCommunityWallEditor
-                          blockData={getBlockFields(secId, draft)}
-                          onChange={(updater) => updateBlock(secId, updater)}
-                        />
-                      )}
-                      {info.type === 'universes' && renderUniversesEditor(secId)}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-
-            {draftOrder.length === 0 && (
-              <div className="bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center space-y-3">
-                <p className="font-editorial text-lg font-semibold text-[#1E1B18]">
-                  Aucun bloc pour le moment
-                </p>
-                <p className="text-xs text-[#5C534A]">
-                  Ajoute ou recrée les blocs de ton choix pour construire cette page d’accueil.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setAddBlockModalMode('editor')}
-                  className="px-4 py-2.5 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Ajouter / recréer un bloc</span>
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-              <button
-                type="button"
-                onClick={() => setAddBlockModalMode('editor')}
-                className="px-4 py-2.5 bg-[#F4F8F6] hover:bg-[#E6F0EC] border border-[#C6D8D1] text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Ajouter / recréer un bloc</span>
-              </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setEditMode(false)}
-                  className="px-5 py-2.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-6 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>
-                    {isSaving
-                      ? 'Enregistrement...'
-                      : isDraftWorkspace
-                      ? 'Enregistrer ce brouillon privé'
-                      : 'Enregistrer la page d’accueil'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </form>
-        ) : isSettingsLoading ? (
-          <div className="space-y-6 sm:space-y-8 animate-pulse" aria-busy="true">
-            <div className="h-[420px] sm:h-[480px] rounded-[28px] bg-white/75 border border-[#D4E0DC]" />
-            <div className="h-[260px] rounded-[28px] bg-white/65 border border-[#D4E0DC]" />
-          </div>
-        ) : (
-          <div className="space-y-6 sm:space-y-8">
             {!isDraftWorkspace && calaisMarketBanner.visible && (
               <section
-                aria-label="Marché de Noël à Calais Cœur de Vie"
-                className="relative overflow-hidden rounded-[22px] border border-[#DFC799] bg-gradient-to-r from-[#FFFDF9] via-[#FDF7EC] to-[#F7EFE0] shadow-xs"
+                aria-label={
+                  siteTheme === 'hiver'
+                    ? 'Marché d’hiver à Calais Cœur de Vie'
+                    : siteTheme === 'classique'
+                    ? 'Marché créatif à Calais Cœur de Vie'
+                    : 'Marché de Noël à Calais Cœur de Vie'
+                }
+                className={`relative overflow-hidden rounded-[22px] border shadow-xs ${
+                  siteTheme === 'hiver'
+                    ? 'border-[#BDD5E6] bg-gradient-to-r from-[#FFFFFF] via-[#F2F8FC] to-[#E6F1F9]'
+                    : siteTheme === 'classique'
+                    ? 'border-[#D8C5ED] bg-gradient-to-r from-[#FFFFFF] via-[#FAF7FE] to-[#F2E9FB]'
+                    : 'border-[#DFC799] bg-gradient-to-r from-[#FFFDF9] via-[#FDF7EC] to-[#F7EFE0]'
+                }`}
               >
                 <div
-                  className="h-1 w-full bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]"
+                  className={`h-1 w-full bg-gradient-to-r ${
+                    siteTheme === 'hiver'
+                      ? 'from-[#1F4A66] via-[#5B95BC] to-[#98CBE8]'
+                      : siteTheme === 'classique'
+                      ? 'from-[#5D3B82] via-[#8A5EB0] to-[#C2A3E3]'
+                      : 'from-[#21463A] via-[#C99A3B] to-[#B82E3D]'
+                  }`}
                   aria-hidden="true"
                 />
                 <div className="px-5 sm:px-7 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 lg:gap-7">
                   <div className="space-y-1.5 min-w-0 flex-1">
-                    <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#B82E3D] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                      <span>Marché de Noël</span>
-                      <span className="text-[#C99A3B]" aria-hidden="true">·</span>
-                      <span className="text-[#21463A]">{calaisMarketBanner.scheduleTag}</span>
+                    <p
+                      className={`text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums ${
+                        siteTheme === 'hiver'
+                          ? 'text-[#3D7195]'
+                          : siteTheme === 'classique'
+                          ? 'text-[#734998]'
+                          : 'text-[#B82E3D]'
+                      }`}
+                    >
+                      <span>
+                        {siteTheme === 'hiver'
+                          ? 'Marché d’hiver'
+                          : siteTheme === 'classique'
+                          ? 'Marché créatif'
+                          : 'Marché de Noël'}
+                      </span>
+                      <span
+                        className={
+                          siteTheme === 'hiver'
+                            ? 'text-[#6BA3C8]'
+                            : siteTheme === 'classique'
+                            ? 'text-[#B896D8]'
+                            : 'text-[#C99A3B]'
+                        }
+                        aria-hidden="true"
+                      >
+                        ·
+                      </span>
+                      <span
+                        className={
+                          siteTheme === 'hiver'
+                            ? 'text-[#1F4A66]'
+                            : siteTheme === 'classique'
+                            ? 'text-[#5D3B82]'
+                            : 'text-[#21463A]'
+                        }
+                      >
+                        {calaisMarketBanner.scheduleTag}
+                      </span>
                     </p>
-                    <h2 className="font-editorial text-lg sm:text-xl lg:text-[22px] font-bold text-[#1D3B31] leading-snug">
+                    <h2
+                      className={`font-editorial text-lg sm:text-xl lg:text-[22px] font-bold leading-snug ${
+                        siteTheme === 'hiver'
+                          ? 'text-[#1F4A66]'
+                          : siteTheme === 'classique'
+                          ? 'text-[#5D3B82]'
+                          : 'text-[#1D3B31]'
+                      }`}
+                    >
                       {calaisMarketBanner.headline}
                     </h2>
                     <p className="text-xs sm:text-sm text-[#4D443C] leading-relaxed max-w-3xl">
-                      Venez me retrouver sur place pour découvrir et acheter mes créations, mais aussi{' '}
+                      Viens me retrouver sur place pour découvrir et acheter mes créations, mais aussi{' '}
                       <strong className="font-semibold text-[#1E1B18]">
-                        composer votre propre coffret de Noël
+                        {siteTheme === 'hiver'
+                          ? 'composer ton propre coffret d’hiver'
+                          : siteTheme === 'classique'
+                          ? 'composer ton propre coffret cadeau'
+                          : 'composer ton propre coffret de Noël'}
                       </strong>{' '}
-                      selon vos envies !
+                      selon tes envies !
                     </p>
                   </div>
 
-                  <div className="border-t lg:border-t-0 lg:border-l border-[#E6D6B8] pt-3 lg:pt-0 lg:pl-6 shrink-0 flex flex-col sm:flex-row lg:flex-col gap-2.5 sm:gap-5 lg:gap-2 text-xs sm:text-[13px] text-[#2B2622]">
+                  <div
+                    className={`border-t lg:border-t-0 lg:border-l pt-3 lg:pt-0 lg:pl-6 shrink-0 flex flex-col sm:flex-row lg:flex-col gap-2.5 sm:gap-5 lg:gap-2 text-xs sm:text-[13px] text-[#2B2622] ${
+                      siteTheme === 'hiver'
+                        ? 'border-[#C4D9E8]'
+                        : siteTheme === 'classique'
+                        ? 'border-[#DFD1EF]'
+                        : 'border-[#E6D6B8]'
+                    }`}
+                  >
                     <div className="flex items-start gap-2">
-                      <Calendar className="w-4 h-4 text-[#B82E3D] shrink-0 mt-0.5" />
+                      <Calendar
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          siteTheme === 'hiver'
+                            ? 'text-[#3D7195]'
+                            : siteTheme === 'classique'
+                            ? 'text-[#734998]'
+                            : 'text-[#B82E3D]'
+                        }`}
+                      />
                       <div className="tabular-nums leading-tight">
                         <span className="font-bold text-[#1E1B18]">19 &amp; 20 décembre</span>
                         <span className="text-[#6E645A]"> · 10h à 18h</span>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
-                      <MapPin className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
+                      <MapPin
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          siteTheme === 'hiver'
+                            ? 'text-[#1F4A66]'
+                            : siteTheme === 'classique'
+                            ? 'text-[#5D3B82]'
+                            : 'text-[#21463A]'
+                        }`}
+                      />
                       <div className="tabular-nums leading-tight">
                         <span className="font-bold text-[#1E1B18]">Calais Cœur de Vie</span>
                         <span className="text-[#6E645A]"> · Calais (62100)</span>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
-                      <Gift className="w-4 h-4 text-[#B87C1E] shrink-0 mt-0.5" />
+                      <Gift
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          siteTheme === 'hiver'
+                            ? 'text-[#4E82A6]'
+                            : siteTheme === 'classique'
+                            ? 'text-[#8A5EB0]'
+                            : 'text-[#B87C1E]'
+                        }`}
+                      />
                       <div className="leading-tight text-[#4D443C]">
-                        Créations &amp; coffrets de Noël à composer
+                        {siteTheme === 'hiver'
+                          ? 'Créations & coffrets d’hiver à composer'
+                          : siteTheme === 'classique'
+                          ? 'Créations & coffrets à composer'
+                          : 'Créations & coffrets de Noël à composer'}
                       </div>
                     </div>
                   </div>
@@ -8119,102 +8305,87 @@ export const HomePage: React.FC<HomePageProps> = ({
               ) => {
                 const info = resolveBlockTypeAndData(secId, activeData);
                 const fullIndex = activeOrder.indexOf(secId);
+                const sectionNode = renderPublicSection(secId, compactInPair);
+                if (!sectionNode) return null;
+
+                if (!isDirectEditing || !info) {
+                  return (
+                    <div
+                      id={`live-block-${secId}`}
+                      key={secId}
+                      className={`${compactInPair ? 'flex flex-col gap-2' : 'space-y-2'} scroll-mt-8 ${extraClass}`}
+                    >
+                      {sectionNode}
+                    </div>
+                  );
+                }
+
+                const settingsPanel = (
+                  <div className="space-y-4">
+                    {info.type === 'vitrine' && renderVitrineEditor(secId)}
+                    {info.type === 'advent' && renderAdventEditor(secId)}
+                    {info.type === 'gift_finder' && (
+                      <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs text-[#5C534A] leading-relaxed">
+                        <strong className="text-[#1E1B18]">La Boussole d’Hiver</strong> est un bloc indépendant : tu peux le déplacer, le masquer ou le supprimer librement, et modifier ses questions / créations conseillées via le bouton « Configurer » directement sur la carte.
+                      </div>
+                    )}
+                    {info.type === 'novelties' && renderNoveltiesEditor(secId)}
+                    {info.type === 'club_formulas' && renderClubFormulasEditor(secId)}
+                    {info.type === 'hero' && renderHeroEditor(secId)}
+                    {info.type === 'pillars' && renderPillarsEditor(secId)}
+                    {info.type === 'community_wall' && (
+                      <HomeCommunityWallEditor
+                        blockData={getBlockFields(secId, draft)}
+                        onChange={(updater) => updateBlock(secId, updater)}
+                      />
+                    )}
+                    {info.type === 'universes' && renderUniversesEditor(secId)}
+                  </div>
+                );
 
                 return (
                   <div
                     id={`live-block-${secId}`}
                     key={secId}
-                    className={`${
-                      compactInPair ? 'flex flex-col gap-2' : 'space-y-2'
-                    } scroll-mt-8 ${extraClass}`}
+                    className={`scroll-mt-16 ${extraClass}`}
                   >
-                    {isAdmin && !previewDraft && info && (
-                      <div
-                        className={`flex items-center justify-between gap-2 px-3 py-1.5 bg-white/85 backdrop-blur-xs border border-[#E5DDD0] rounded-xl text-[11px] shrink-0 ${
-                          compactInPair ? 'flex-nowrap min-h-[38px]' : 'flex-wrap'
-                        }`}
-                      >
-                        <span className="font-semibold text-[#5C534A] truncate min-w-0">
-                          Bloc {fullIndex + 1}/{activeOrder.length} ·{' '}
-                          {compactInPair
-                            ? info.type === 'advent'
-                              ? '15 Surprises'
-                              : info.type === 'gift_finder'
-                              ? 'Boussole d’Hiver'
-                              : info.label
-                            : info.label}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={fullIndex <= 0}
-                            onClick={() => handleQuickMoveLive(secId, -1)}
-                            className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                            title="Monter ce bloc"
-                          >
-                            <ArrowUp className="w-3 h-3" />
-                            {!compactInPair && <span className="hidden sm:inline">Monter</span>}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={fullIndex >= activeOrder.length - 1}
-                            onClick={() => handleQuickMoveLive(secId, 1)}
-                            className="px-2 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#1E1B18] disabled:opacity-30 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                            title="Descendre ce bloc"
-                          >
-                            <ArrowDown className="w-3 h-3" />
-                            {!compactInPair && <span className="hidden sm:inline">Descendre</span>}
-                          </button>
-                          {!compactInPair && (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickDuplicateLive(secId)}
-                              className="px-2.5 py-1 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-[#532989] cursor-pointer inline-flex items-center gap-1 font-semibold"
-                              title="Dupliquer ce bloc"
-                            >
-                              <Copy className="w-3 h-3" />
-                              <span>Dupliquer</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openDisableModalLive(secId)}
-                            className="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-amber-900 cursor-pointer inline-flex items-center gap-1 font-semibold"
-                            title="Désactiver ce bloc (manuellement ou avec date de réapparition)"
-                          >
-                            <EyeOff className="w-3 h-3" />
-                            <span>{compactInPair ? 'Masquer' : 'Désactiver'}</span>
-                          </button>
-                          {!compactInPair && (
-                            <button
-                              type="button"
-                              onClick={() => startEditing(secId)}
-                              className="px-2.5 py-1 bg-[#1E1B18] hover:bg-[#C83E4D] text-white rounded-lg cursor-pointer inline-flex items-center gap-1 font-semibold"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Modifier</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeleteBlockConfirm({
-                                secId,
-                                label: info.label,
-                                isEditor: false,
-                              })
-                            }
-                            className="px-2 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[#C83E4D] cursor-pointer inline-flex items-center gap-1 font-semibold"
-                            title="Supprimer ce bloc"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            {!compactInPair && <span className="hidden sm:inline">Supprimer</span>}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {renderPublicSection(secId, compactInPair)}
+                    <DirectSectionFrame
+                      editing
+                      label={`Bloc ${fullIndex + 1}/${activeOrder.length} · ${info.label}`}
+                      canMoveUp={fullIndex > 0}
+                      canMoveDown={fullIndex < activeOrder.length - 1}
+                      onMoveUp={() => moveSectionUp(secId)}
+                      onMoveDown={() => moveSectionDown(secId)}
+                      onHide={() => toggleHideSection(secId)}
+                      onDelete={() =>
+                        setDeleteBlockConfirm({
+                          secId,
+                          label: info.label,
+                          isEditor: true,
+                        })
+                      }
+                      settingsOpen={Boolean(openBlockSettings[secId])}
+                      onOpenSettings={() =>
+                        setOpenBlockSettings((prev) => ({
+                          ...prev,
+                          [secId]: !prev[secId],
+                        }))
+                      }
+                      extraToolbarControls={
+                        <button
+                          type="button"
+                          onClick={() => duplicateSectionInDraft(secId)}
+                          className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          title="Dupliquer ce bloc juste en dessous"
+                        >
+                          <Copy className="w-3 h-3 text-[#F3D27A]" />
+                          <span>Dupliquer</span>
+                        </button>
+                      }
+                      settingsPanel={settingsPanel}
+                    >
+                      {sectionNode}
+                    </DirectSectionFrame>
                   </div>
                 );
               };
@@ -8229,6 +8400,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   : null;
                 const isPairedRow =
                   isDraftWorkspace &&
+                  !isDirectEditing &&
                   curInfo &&
                   nextInfo &&
                   ((curInfo.type === 'advent' && nextInfo.type === 'gift_finder') ||
@@ -8266,7 +8438,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setAddBlockModalMode('live')}
+                  onClick={() => setAddBlockModalMode(isDirectEditing ? 'editor' : 'live')}
                   className="px-4 py-2.5 bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
                 >
                   <Plus className="w-4 h-4" />
@@ -8275,11 +8447,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
-            {isAdmin && !previewDraft && visibleActiveOrder.length > 0 && (
+            {isDirectEditing && visibleActiveOrder.length > 0 && (
               <div className="flex justify-center pt-2">
                 <button
                   type="button"
-                  onClick={() => setAddBlockModalMode('live')}
+                  onClick={() => setAddBlockModalMode('editor')}
                   className="px-4 py-2 bg-white hover:bg-[#F4F8F6] border border-[#C6D8D1] text-[#21463A] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-2xs transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -8555,8 +8727,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </h3>
                 <p className="text-xs text-[#5C534A] leading-relaxed">
                   {draftActionConfirm === 'publish_to_live'
-                    ? 'La page d’accueil publique visible par tous vos visiteurs sera remplacée par le contenu de ce brouillon privé.'
-                    : 'Le contenu de ce brouillon privé sera remplacé par une copie fraîche de votre page d’accueil actuelle. La page publique ne sera pas modifiée.'}
+                    ? 'La page d’accueil publique visible par tous tes visiteurs sera remplacée par le contenu de ce brouillon privé.'
+                    : 'Le contenu de ce brouillon privé sera remplacé par une copie fraîche de ta page d’accueil actuelle. La page publique ne sera pas modifiée.'}
                 </p>
               </div>
               <button
@@ -8602,7 +8774,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       const res = await onPublishDraftToLive();
                       if (res && typeof res === 'object' && res.cloudSaved === false) {
                         showToast(
-                          res.error || 'Échec de la publication Cloud : vérifiez votre connexion Admin.',
+                          res.error || 'Échec de la publication Cloud : vérifie ta connexion Admin.',
                           'warning'
                         );
                       } else {
@@ -8694,7 +8866,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   />
                 </div>
                 <p className="text-[11px] text-[#5C534A]">
-                  Le bloc disparaît tout de suite et restera masqué jusqu’à ce que vous le réactiviez manuellement.
+                  Le bloc disparaît tout de suite et restera masqué jusqu’à ce que tu le réactives manuellement.
                 </p>
               </button>
 

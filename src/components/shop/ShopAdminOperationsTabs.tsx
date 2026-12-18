@@ -3738,9 +3738,10 @@ export const BVLegalAndEmailsTab: React.FC<{
   settings: ShopStoreSettings;
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
   initialEmailKey?: ShopEmailTemplateKey;
+  initialSubTab?: 'emails' | 'company' | 'legal_pages';
   showToast: (msg: string) => void;
-}> = ({ settings, onSaveSettings, initialEmailKey, showToast }) => {
-  const [subTab, setSubTab] = useState<'emails' | 'company' | 'legal_pages'>('emails');
+}> = ({ settings, onSaveSettings, initialEmailKey, initialSubTab, showToast }) => {
+  const [subTab, setSubTab] = useState<'emails' | 'company' | 'legal_pages'>(initialSubTab || 'emails');
 
   const [companyDraft, setCompanyDraft] = useState<ShopCompanySettings>(() =>
     getEffectiveCompanySettings(settings)
@@ -3763,6 +3764,11 @@ export const BVLegalAndEmailsTab: React.FC<{
       setSubTab('emails');
     }
   }, [initialEmailKey]);
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const [testEmailTo, setTestEmailTo] = useState(
     () => getEffectiveCompanySettings(settings).adminNotificationEmail || 'stickyandkawaii@gmail.com'
   );

@@ -7,6 +7,8 @@ import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { loginAdminWithPassword, setAdminToken } from '../utils/adminAuth';
 import { GoogleNativeButton } from './GoogleNativeButton';
 import { navigateToPath } from '../utils/appRouter';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
+import { CHRISTMAS_PAGE_BG } from './common/ChristmasThemeDecor';
 
 interface SubscriberDashboardProps {
   currentUserEmail: string;
@@ -53,8 +55,11 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
     accessedGameIds.includes(g.id) || bestScoresByGame.has(g.id)
   );
 
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+
   return (
-    <div className={`${isEmbedded ? 'w-full' : 'min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col'} font-sans text-slate-800`}>
+    <div className={`${isEmbedded ? 'w-full' : `min-h-screen ${CHRISTMAS_PAGE_BG} flex flex-col`} font-sans text-slate-800`}>
       {!isEmbedded && <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />}
       {!isEmbedded && (
         <header className="bg-[#FAF6EE]/95 backdrop-blur-md border-b-2 border-[#C99A3B]/45 px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs z-10">
@@ -65,11 +70,11 @@ export const SubscriberDashboard: React.FC<SubscriberDashboardProps> = ({
               className="hidden sm:block w-9 h-9 object-contain rounded-2xl shadow-2xs"
             />
             <div className="min-w-0 flex flex-col justify-center">
-              <span className="font-extrabold text-[#1D3B31] block text-base sm:text-sm leading-tight truncate">🎄 Salon des Jeux · Club Sticky</span>
+              <span className="font-extrabold text-[#1D3B31] block text-base sm:text-sm leading-tight truncate">{tokens.themeEmoji} Salon des Jeux · Club Sticky</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className={`inline-flex items-center w-fit text-[10px] font-semibold px-2.5 py-0.5 rounded-md whitespace-nowrap border ${
                   isSubscriber 
-                    ? 'bg-[#FBF2E1] text-[#7D5817] border-[#C99A3B]/55' 
+                    ? `${tokens.softBadgeBgClass} ${tokens.primaryTextClass} ${tokens.cardBorderClass}` 
                     : 'bg-[#EEF6F3] text-[#1D3B31] border-[#21463A]/20'
                 }`}>
                   {isSubscriber ? 'Membre Mail Club Sticky' : 'Compte gratuit'}

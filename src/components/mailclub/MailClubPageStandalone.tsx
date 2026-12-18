@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2, Calendar, ShieldCheck } from 'lucide-react';
+import { Mail, Gamepad2, Sparkles, ChevronRight, CheckCircle2, Calendar } from 'lucide-react';
 import {
   MailClubFormula,
   MailClubPageSettings,
@@ -26,6 +26,7 @@ import {
 } from '../common/ChristmasThemeDecor';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { navigateToPath } from '../../utils/appRouter';
+import { AdminBvButton } from '../common/DirectEditPrimitives';
 
 interface MailClubPageStandaloneProps {
   currentUserEmail: string;
@@ -84,26 +85,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
           </span>
 
           <div className="flex items-center gap-3">
-            {isAdminEmail(currentUserEmail) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
-            )}
+            {isAdminEmail(currentUserEmail) && <AdminBvButton />}
 
             <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#5C534A]">
               <span className="text-[#B82E3D] font-semibold border-b-2 border-[#B82E3D] pb-0.5">
@@ -301,12 +283,12 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                     />
                   </div>
 
-                  <div className="flex items-baseline gap-2 pt-2">
-                    <span className="text-3xl font-black text-[#1E1B18] font-postal-mono">
+                  <div className="space-y-1 pt-2">
+                    <span className="block text-3xl font-black text-[#1E1B18] font-postal-mono">
                       {chosenPlan === 'recurring_monthly' ? formula.priceLabel : formatPriceCents(planCents, 'EUR')}
                     </span>
                     <span
-                      className={`text-xs font-bold ${
+                      className={`block w-full text-xs font-bold sm:whitespace-nowrap ${
                         chosenPlan === 'recurring_monthly' ? 'text-[#21463A]' : 'text-[#9A5B13]'
                       }`}
                     >
@@ -376,7 +358,8 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
 
                   <div className="space-y-2 pt-2 border-t border-[#E5DDD0]">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-[#37322D]">
-                      Inclus dans cette formule :
+                      {(formula.contentsLabel || '').trim() ||
+                        `Inclus dans cette formule (${formula.contents.filter((c) => c.trim()).length} produit${formula.contents.filter((c) => c.trim()).length > 1 ? 's' : ''}) :`}
                     </h4>
                     <ul className="space-y-2 text-xs sm:text-sm font-medium text-[#37322D]">
                       {formula.contents.map((item, cIdx) => (

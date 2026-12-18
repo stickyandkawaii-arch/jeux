@@ -5,7 +5,7 @@ const RAW_DEFAULT_GAMES: GameItem[] = [
     id: "game-344015",
     shortCode: "344015",
     title: "Mots mêlés de la grande récolte de Maelle",
-    description: "Jeu interactif en ligne pour nos abonnés.",
+    description: "Jeu interactif en ligne pour mes abonnés.",
     gameType: "wordsearch",
     category: "Mots",
     creatorName: "Créateur",

@@ -22,9 +22,41 @@ function earlyFirestoreBootPlugin(): Plugin {
 
       const script = `<script>
 (function(){
+  var applyEarlyAmbiance = function(themeVal, customObj){
+    var valid = (themeVal === 'hiver' || themeVal === 'classique' || themeVal === 'noel') ? themeVal : '';
+    var root = document.documentElement;
+    if (customObj && typeof customObj === 'object' && customObj.baseTheme) {
+      var bt = (customObj.baseTheme === 'hiver' || customObj.baseTheme === 'classique' || customObj.baseTheme === 'noel') ? customObj.baseTheme : 'classique';
+      root.dataset.skTheme = bt;
+      root.dataset.skCustomAmbiance = 'true';
+      if (customObj.primaryColor) root.style.setProperty('--sk-primary', customObj.primaryColor);
+      if (customObj.accentColor) root.style.setProperty('--sk-accent', customObj.accentColor);
+      if (customObj.pageBgColor) root.style.setProperty('--sk-bg', customObj.pageBgColor);
+      if (customObj.softSurfaceColor) root.style.setProperty('--sk-soft', customObj.softSurfaceColor);
+      if (customObj.borderColor) root.style.setProperty('--sk-border', customObj.borderColor);
+      if (customObj.highlightColor) root.style.setProperty('--sk-highlight', customObj.highlightColor);
+      return;
+    }
+    if (valid) {
+      root.dataset.skTheme = valid;
+      delete root.dataset.skCustomAmbiance;
+    }
+  };
   try {
     var savedTheme = localStorage.getItem('sk_site_theme');
-    if (savedTheme) document.documentElement.dataset.skTheme = savedTheme;
+    var savedCustomRaw = localStorage.getItem('sk_site_custom_ambiance');
+    var savedCustom = savedCustomRaw ? JSON.parse(savedCustomRaw) : null;
+    if (!savedTheme) {
+      var rawShop = localStorage.getItem('sticky_shop_settings');
+      if (rawShop) {
+        var parsedShop = JSON.parse(rawShop);
+        if (parsedShop && parsedShop.siteTheme) savedTheme = parsedShop.siteTheme;
+        if (!savedCustom && parsedShop && parsedShop.companySettings && parsedShop.companySettings.activeCustomAmbianceId && Array.isArray(parsedShop.companySettings.customAmbiances)) {
+          savedCustom = parsedShop.companySettings.customAmbiances.find(function(a){ return a && a.id === parsedShop.companySettings.activeCustomAmbianceId; }) || null;
+        }
+      }
+    }
+    if (savedTheme || savedCustom) applyEarlyAmbiance(savedTheme, savedCustom);
   } catch(e){}
   if (typeof fetch !== 'function' || location.pathname.indexOf('/__/auth') === 0) return;
   var base = ${JSON.stringify(base)};
@@ -32,6 +64,7 @@ function earlyFirestoreBootPlugin(): Plugin {
   var safeJson = function(p){ return p.then(function(r){ return r && r.ok ? r.json() : null; }).catch(function(){ return null; }); };
   var homePromise = safeJson(fetch(base + '/home_settings/default' + key, { cache: 'no-store' }));
   var shopSettingsPromise = safeJson(fetch(base + '/shop_settings/default' + key, { cache: 'no-store' }));
+  var shopSettingsApiPromise = safeJson(fetch('/api/shop/settings', { cache: 'no-store' }));
   var productsPromise = safeJson(fetch(base + ':runQuery' + key, {
     method: 'POST',
     cache: 'no-store',
@@ -43,11 +76,18 @@ function earlyFirestoreBootPlugin(): Plugin {
       }
     })
   }));
-  shopSettingsPromise.then(function(doc){
+  Promise.all([shopSettingsPromise, shopSettingsApiPromise]).then(function(pair){
     try {
-      var t = doc && doc.fields && doc.fields.siteTheme && doc.fields.siteTheme.stringValue;
+      var fsDoc = pair[0];
+      var apiJson = pair[1];
+      var fsTheme = fsDoc && fsDoc.fields && fsDoc.fields.siteTheme && fsDoc.fields.siteTheme.stringValue;
+      var fsUpdated = Number((fsDoc && fsDoc.fields && fsDoc.fields.updatedAt && (fsDoc.fields.updatedAt.integerValue || fsDoc.fields.updatedAt.doubleValue)) || 0);
+      var apiSet = apiJson && apiJson.settings ? apiJson.settings : null;
+      var apiTheme = apiSet && apiSet.siteTheme;
+      var apiUpdated = Number((apiSet && apiSet.updatedAt) || 0);
+      var t = (fsTheme && (!apiTheme || fsUpdated >= apiUpdated)) ? fsTheme : (apiTheme || fsTheme);
       if (t) {
-        document.documentElement.dataset.skTheme = t;
+        applyEarlyAmbiance(t, null);
         localStorage.setItem('sk_site_theme', t);
       }
     } catch(e){}
@@ -76,6 +116,7 @@ function earlyFirestoreBootPlugin(): Plugin {
   window.__SK_EARLY_BOOT__ = {
     homePromise: homePromise,
     shopSettingsPromise: shopSettingsPromise,
+    shopSettingsApiPromise: shopSettingsApiPromise,
     productsPromise: productsPromise
   };
 })();
@@ -99,9 +140,23 @@ export default defineConfig(() => {
         'react',
         'react-dom',
         'react-dom/client',
+        'react-dom/server',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
         'lucide-react',
+        'motion',
+        'motion/react',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'canvas-confetti',
+        'file-saver',
+        'html-to-image',
+        'jspdf',
+        'jszip',
+        'pdfjs-dist',
+        'qrcode',
+        'xlsx',
       ],
     },
     build: {

@@ -216,6 +216,13 @@ interface ShopAdminBVProps {
     snapshot: BVCloudBackupSnapshotData,
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
+  lastSyncTime?: number | null;
+  isSyncingCloud?: boolean;
+  isRestoringCloud?: boolean;
+  onManualCloudSync?: () => Promise<void>;
+  onManualCloudRestore?: () => Promise<void>;
+  onExportGamesJson?: () => void;
+  onImportGamesJson?: (file: File) => Promise<void>;
   onBackToShop: () => void;
 }
 
@@ -268,6 +275,13 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   onSaveCart,
   onSaveReminderLog,
   onRestoreFromCloudBackup,
+  lastSyncTime = null,
+  isSyncingCloud = false,
+  isRestoringCloud = false,
+  onManualCloudSync,
+  onManualCloudRestore,
+  onExportGamesJson,
+  onImportGamesJson,
   onBackToShop,
 }) => {
   const currency = settings.currency || 'EUR';
@@ -1144,6 +1158,9 @@ L'Atelier Sticky & Kawaii`;
   const [inlineDates, setInlineDates] = useState<Record<string, string>>({});
   const [categoryOrganizerOpen, setCategoryOrganizerOpen] = useState(false);
   const [initialEmailTemplateKey, setInitialEmailTemplateKey] = useState<ShopEmailTemplateKey | undefined>(
+    undefined
+  );
+  const [initialLegalSubTab, setInitialLegalSubTab] = useState<'emails' | 'company' | 'legal_pages' | undefined>(
     undefined
   );
   const [newCategoryInput, setNewCategoryInput] = useState('');
@@ -5852,6 +5869,7 @@ npx wrangler secret put SUMUP_CURRENCY`}
           settings={settings}
           onSaveSettings={onSaveSettings}
           initialEmailKey={initialEmailTemplateKey}
+          initialSubTab={initialLegalSubTab}
           showToast={showToast}
         />
       )}
@@ -5907,6 +5925,17 @@ npx wrangler secret put SUMUP_CURRENCY`}
             })
           }
           onNotify={showToast}
+          lastSyncTime={lastSyncTime}
+          isSyncingCloud={isSyncingCloud}
+          isRestoringCloud={isRestoringCloud}
+          onManualCloudSync={onManualCloudSync}
+          onManualCloudRestore={onManualCloudRestore}
+          onExportGamesJson={onExportGamesJson}
+          onImportGamesJson={onImportGamesJson}
+          onOpenFooterPagesEditor={() => {
+            setInitialLegalSubTab('legal_pages');
+            setActiveTab('legal_emails');
+          }}
         />
       )}
 

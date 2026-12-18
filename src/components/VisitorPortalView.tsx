@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   Play,
   KeyRound,
@@ -15,9 +15,16 @@ import {
   Gamepad2,
   ShieldCheck,
 } from 'lucide-react';
-import { AdventureItem, AdventureProgressEntry, GameItem, PlayerScore } from '../types';
-import { isGameVisibleInCatalog } from '../utils/adventureEngine';
+import {
+  AdventureItem,
+  AdventureProgressEntry,
+  GameItem,
+  PlayerScore,
+  ShopStoreSettings,
+} from '../types';
+import { collectAdventureGameIdSet, isGameVisibleInCatalog } from '../utils/adventureEngine';
 import { AdventuresShowcaseSection } from './common/AdventuresShowcaseSection';
+import { AdventureCatalogCard } from './common/AdventureCatalogCard';
 import { InProgressAdventuresSection } from './SaveStatusAndResumeModals';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -30,8 +37,14 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from './common/ChristmasThemeDecor';
+import {
+  DirectEditToggleButton,
+  DirectPageToolbar,
+  DirectText,
+} from './common/DirectEditPrimitives';
 import { GameThumbnailVignette, GameCard } from './GameCard';
-import { getGameCategory } from '../utils/categoriesAndUrls';
+import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
 
 interface VisitorPortalViewProps {
   games?: GameItem[];
@@ -53,6 +66,11 @@ interface VisitorPortalViewProps {
   lastSyncTime?: number | null;
   gamesCount?: number;
   scores?: PlayerScore[];
+  currentUserEmail?: string | null;
+  settings?: ShopStoreSettings;
+  onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
+  onExitPreview?: () => void;
+  initialDirectEditing?: boolean;
 }
 
 export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
@@ -69,10 +87,75 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   onOpenAdvent,
   onOpenAccount,
   scores = [],
+  currentUserEmail,
+  settings,
+  onSaveSettings,
+  onExitPreview,
+  initialDirectEditing = false,
 }) => {
+  const isAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+  const heroLeftGradient =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] to-white'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] to-white'
+      : 'from-[#FAF6EE] to-white';
+
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [lockedModalGame, setLockedModalGame] = useState<GameItem | null>(null);
+
+  const defaultGamesCopy = useMemo(
+    () => ({
+      eyebrow: settings?.gamesPageCopy?.eyebrow || tokens.salonDefaultBadge,
+      heroTitle:
+        settings?.gamesPageCopy?.heroTitle ||
+        'Des jeux illustrés & casse-têtes à découvrir en ligne.',
+      heroSubtitle:
+        settings?.gamesPageCopy?.heroSubtitle ||
+        'Lance librement les jeux ouverts à tous, ou rejoins le Mail Club Sticky pour débloquer les créations mensuelles exclusives et retrouver tes parties sur ton compte.',
+      browseButtonLabel: settings?.gamesPageCopy?.browseButtonLabel || 'Parcourir le catalogue',
+      mailClubButtonLabel:
+        settings?.gamesPageCopy?.mailClubButtonLabel || 'Découvrir le Mail Club Sticky',
+      adventuresTitle: settings?.gamesPageCopy?.adventuresTitle || 'Aventures interactives',
+      adventuresDescription:
+        settings?.gamesPageCopy?.adventuresDescription ||
+        'Ici, découvre toutes les aventures que j’ai créées. Ce sont des jeux qui suivent une suite pour mener à une ou plusieurs solutions, et qui suivent une histoire.',
+    }),
+    [settings?.gamesPageCopy, tokens.salonDefaultBadge]
+  );
+
+  const [isDirectEditing, setIsDirectEditing] = useState(Boolean(isAdmin && initialDirectEditing));
+  const [isSavingCopy, setIsSavingCopy] = useState(false);
+  const [gamesDraft, setGamesDraft] = useState(defaultGamesCopy);
+
+  useEffect(() => {
+    if (!isDirectEditing) {
+      setGamesDraft(defaultGamesCopy);
+    }
+  }, [defaultGamesCopy, isDirectEditing]);
+
+  const activeCopy = isDirectEditing ? gamesDraft : defaultGamesCopy;
+
+  const handleSaveGamesCopy = async () => {
+    if (!settings || !onSaveSettings) return;
+    setIsSavingCopy(true);
+    try {
+      await onSaveSettings({
+        ...settings,
+        gamesPageCopy: {
+          ...(settings.gamesPageCopy || {}),
+          ...gamesDraft,
+        },
+        updatedAt: Date.now(),
+      });
+      setIsDirectEditing(false);
+    } finally {
+      setIsSavingCopy(false);
+    }
+  };
 
   const [gameCodeInput, setGameCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -92,21 +175,41 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   const isFeaturedGame = (g: GameItem) =>
     Boolean(g.featuredInHome && (g.featuredInHome as any) !== 'false');
 
-  // Published games visible in main catalog (respecting visibility mode), sorted newest first
+  const adventureGameIds = useMemo(
+    () => collectAdventureGameIdSet(adventures),
+    [adventures]
+  );
+
+  // Published adventures available to visitors, sorted newest first
+  const publishedAdventures = useMemo(() => {
+    return (adventures || [])
+      .filter((a) => a && !a.isDraft)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }, [adventures]);
+
+  const isPublicAdventure = (a: AdventureItem) => !a.accessType || a.accessType === 'public';
+
+  // Published games visible in main catalog (excluding adventure games), sorted newest first
   const publishedGames = useMemo(() => {
     return (games || [])
-      .filter((g) => g && !g.isDraft && isGameVisibleInCatalog(g))
+      .filter((g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [games]);
+  }, [games, adventureGameIds]);
 
   const publicGames = useMemo(() => publishedGames.filter(isPublicGame), [publishedGames]);
   const clubGamesCount = publishedGames.length - publicGames.length;
+  const publicAdventuresCount = useMemo(
+    () => publishedAdventures.filter(isPublicAdventure).length,
+    [publishedAdventures]
+  );
+  const clubAdventuresCount = publishedAdventures.length - publicAdventuresCount;
 
   const availableCategories = useMemo(() => {
     const cats = new Set<string>();
+    if (publishedAdventures.length > 0) cats.add('Aventures');
     publishedGames.forEach((g) => cats.add(getGameCategory(g)));
     return ['Toutes', ...Array.from(cats)];
-  }, [publishedGames]);
+  }, [publishedGames, publishedAdventures]);
 
   const spotlightGame = useMemo(() => {
     const featuredPublic = publicGames.find(isFeaturedGame);
@@ -117,6 +220,29 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   }, [publicGames, publishedGames]);
 
   const spotlightIsPublic = spotlightGame ? isPublicGame(spotlightGame) : false;
+
+  const filteredAdventures = useMemo(() => {
+    if (!onOpenAdventure) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return publishedAdventures.filter((adv) => {
+      const isPublic = isPublicAdventure(adv);
+      if (accessFilter === 'free' && !isPublic) return false;
+      if (accessFilter === 'club' && isPublic) return false;
+
+      if (selectedCategory !== 'Toutes' && selectedCategory !== 'Aventures') {
+        return false;
+      }
+
+      if (q) {
+        const matchesTitle = adv.title.toLowerCase().includes(q);
+        const matchesDesc = (adv.description || '').toLowerCase().includes(q);
+        const matchesTag = 'aventure'.includes(q) || 'enquête'.includes(q);
+        if (!matchesTitle && !matchesDesc && !matchesTag) return false;
+      }
+
+      return true;
+    });
+  }, [publishedAdventures, onOpenAdventure, accessFilter, selectedCategory, searchQuery]);
 
   const filteredGames = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -139,6 +265,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       return true;
     });
   }, [publishedGames, accessFilter, selectedCategory, searchQuery]);
+
+  const totalFilteredCatalogItems = filteredAdventures.length + filteredGames.length;
 
   const handleOpenAuth = (mode: 'login' | 'signup') => {
     setLockedModalGame(null);
@@ -188,6 +316,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} text-[#1E1B18] font-postal-sans flex flex-col justify-between select-none`}>
       {/* 1. EN-TÊTE BOUTIQUE */}
       <OfficialShopHeader
+        currentUserEmail={currentUserEmail || undefined}
         onOpenHome={onOpenHome}
         onOpenMailClub={onOpenMailClub}
         onOpenPostOffice={onOpenPostOffice}
@@ -203,6 +332,30 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </span>
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
+            {isAdmin && onSaveSettings && settings && (
+              <DirectEditToggleButton
+                editing={isDirectEditing}
+                onClick={() => {
+                  if (isDirectEditing) {
+                    setGamesDraft(defaultGamesCopy);
+                    setIsDirectEditing(false);
+                  } else {
+                    setGamesDraft(defaultGamesCopy);
+                    setIsDirectEditing(true);
+                  }
+                }}
+              />
+            )}
+            {onExitPreview && (
+              <button
+                type="button"
+                onClick={onExitPreview}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
+                <span>Studio Admin</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -255,53 +408,115 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
         </div>
       </div>
 
+      {isAdmin && isDirectEditing && (
+        <DirectPageToolbar
+          pageLabel="Salon des Jeux (Vue publique)"
+          isSaving={isSavingCopy}
+          onSave={handleSaveGamesCopy}
+          onCancel={() => {
+            setGamesDraft(defaultGamesCopy);
+            setIsDirectEditing(false);
+          }}
+          extraActions={
+            onExitPreview ? (
+              <button
+                type="button"
+                onClick={onExitPreview}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3D27A] border border-white/20 text-xs font-semibold cursor-pointer"
+              >
+                Retour Studio Admin
+              </button>
+            ) : undefined
+          }
+        />
+      )}
+
       <FestivePineGarland />
 
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
         {/* HERO ÉDITORIAL & JEU À LA UNE — CHALET DE NOËL */}
-        <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#FAF6EE] border-2 border-[#C99A3B]/50 rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)]">
+        <section className={`relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#FAF6EE] rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)] ${isDirectEditing ? 'border-2 border-[#C83E4D]' : 'border-2 border-[#C99A3B]/50'}`}>
           {/* Christmas Chalet Striped Awning (transparent scallops over card backgrounds) */}
           <div className="absolute top-0 inset-x-0 z-20 pointer-events-none">
             <ChaletAwningStrip />
           </div>
           <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-85 z-10" />
-          <div className="lg:col-span-7 px-6 pb-6 pt-14 sm:px-10 sm:pb-10 sm:pt-16 lg:px-12 lg:pb-12 lg:pt-16 flex flex-col justify-between gap-8 bg-gradient-to-b from-[#FAF6EE] to-white">
+          <div className={`lg:col-span-7 px-6 pb-6 pt-14 sm:px-10 sm:pb-10 sm:pt-16 lg:px-12 lg:pb-12 lg:pt-16 flex flex-col justify-between gap-8 bg-gradient-to-b ${heroLeftGradient}`}>
             <div className="space-y-4">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs font-bold shadow-2xs">
-                <span>🎄</span>
-                <span>Salon des Jeux de Noël · Sticky &amp; Kawaii</span>
+                <span>{tokens.themeEmoji}</span>
+                <DirectText
+                  as="span"
+                  editing={isDirectEditing}
+                  value={activeCopy.eyebrow}
+                  onChange={(val) => setGamesDraft((d) => ({ ...d, eyebrow: val }))}
+                  inputClassName="!text-[#1E1B18] !bg-white/95"
+                />
               </span>
-              <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#1D3B31] leading-tight text-balance">
-                Des jeux illustrés &amp; casse-têtes à découvrir en ligne.
-              </h1>
-              <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                Lance librement les jeux ouverts à tous, ou rejoins le{' '}
-                <strong className="font-semibold text-[#1E1B18]">Mail Club Sticky</strong> pour
-                débloquer les créations mensuelles exclusives et retrouver tes parties sur ton
-                compte.
-              </p>
+              <DirectText
+                as="h1"
+                editing={isDirectEditing}
+                value={activeCopy.heroTitle}
+                onChange={(val) => setGamesDraft((d) => ({ ...d, heroTitle: val }))}
+                className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-[#1D3B31] leading-tight text-balance"
+              />
+              <DirectText
+                as="p"
+                multiline
+                editing={isDirectEditing}
+                value={activeCopy.heroSubtitle}
+                onChange={(val) => setGamesDraft((d) => ({ ...d, heroSubtitle: val }))}
+                className="text-sm sm:text-base text-[#5C534A] leading-relaxed"
+              />
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    document.getElementById('catalogue-jeux')?.scrollIntoView({ behavior: 'smooth' })
-                  }
-                  className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
-                >
-                  <span>Parcourir les jeux ({publishedGames.length})</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                {isDirectEditing ? (
+                  <div className="px-4 py-2 bg-[#C83E4D] text-white text-xs sm:text-sm font-semibold rounded-xl inline-flex items-center gap-2">
+                    <DirectText
+                      as="span"
+                      editing={true}
+                      value={activeCopy.browseButtonLabel}
+                      onChange={(val) => setGamesDraft((d) => ({ ...d, browseButtonLabel: val }))}
+                      inputClassName="!text-[#1E1B18] !bg-white/95"
+                    />
+                    <span className="text-white/90 text-xs">
+                      ({publishedGames.length + publishedAdventures.length})
+                    </span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      document.getElementById('catalogue-jeux')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                    className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <span>
+                      {activeCopy.browseButtonLabel} ({publishedGames.length + publishedAdventures.length})
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
 
-                {onOpenMailClub ? (
+                {isDirectEditing ? (
+                  <div className="px-4 py-2 bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl inline-flex items-center gap-2">
+                    <Heart className="w-4 h-4 text-[#C83E4D] shrink-0" />
+                    <DirectText
+                      as="span"
+                      editing={true}
+                      value={activeCopy.mailClubButtonLabel}
+                      onChange={(val) => setGamesDraft((d) => ({ ...d, mailClubButtonLabel: val }))}
+                    />
+                  </div>
+                ) : onOpenMailClub ? (
                   <button
                     type="button"
                     onClick={onOpenMailClub}
                     className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
                   >
                     <Heart className="w-4 h-4 text-[#C83E4D]" />
-                    <span>Découvrir le Mail Club Sticky</span>
+                    <span>{activeCopy.mailClubButtonLabel}</span>
                   </button>
                 ) : (
                   <a
@@ -311,33 +526,49 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs sm:text-sm font-semibold rounded-xl transition-colors inline-flex items-center gap-2"
                   >
                     <Heart className="w-4 h-4 text-[#C83E4D]" />
-                    <span>Mail Club Sticky</span>
+                    <span>{activeCopy.mailClubButtonLabel}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#5C534A]" />
                   </a>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-[#E5DDD0]">
-              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5 pt-5 border-t border-[#E5DDD0]">
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-3.5 py-3">
                 <div className="text-lg sm:text-xl font-semibold text-[#1E1B18] tabular-nums">
                   {publishedGames.length}
                 </div>
                 <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
-                  Jeu{publishedGames.length > 1 ? 'x' : ''} au catalogue
+                  Jeu{publishedGames.length > 1 ? 'x' : ''} actif{publishedGames.length > 1 ? 's' : ''}
                 </div>
               </div>
-              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById(publishedAdventures.length > 0 ? 'catalogue-aventures' : 'catalogue-jeux')
+                    ?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="bg-[#EEF6F3] hover:bg-[#E2EFEA] border border-[#21463A]/25 rounded-xl px-3.5 py-3 text-left transition-colors cursor-pointer"
+              >
+                <div className="text-lg sm:text-xl font-semibold text-[#21463A] tabular-nums">
+                  {publishedAdventures.length}
+                </div>
+                <div className="text-[11px] sm:text-xs text-[#21463A] font-semibold">
+                  Aventure{publishedAdventures.length > 1 ? 's' : ''} dispo{publishedAdventures.length > 1 ? 's' : ''}
+                </div>
+              </button>
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-3.5 py-3">
                 <div className="text-lg sm:text-xl font-semibold text-[#1B4332] tabular-nums">
-                  {publicGames.length}
+                  {publicGames.length + publicAdventuresCount}
                 </div>
                 <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
                   Accès gratuit
                 </div>
               </div>
-              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3">
+              <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-3.5 py-3">
                 <div className="text-lg sm:text-xl font-semibold text-[#C83E4D] tabular-nums">
-                  {clubGamesCount}
+                  {clubGamesCount + clubAdventuresCount}
                 </div>
                 <div className="text-[11px] sm:text-xs text-[#5C534A] font-medium">
                   Mail Club Sticky
@@ -488,6 +719,11 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               isSubscriber={false}
               isLoggedIn={false}
               onOpenAdventure={onOpenAdventure}
+              editing={isDirectEditing}
+              title={activeCopy.adventuresTitle}
+              description={activeCopy.adventuresDescription}
+              onChangeTitle={(val) => setGamesDraft((d) => ({ ...d, adventuresTitle: val }))}
+              onChangeDescription={(val) => setGamesDraft((d) => ({ ...d, adventuresDescription: val }))}
             />
           </>
         )}
@@ -501,6 +737,9 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               </h2>
               <p className="text-xs sm:text-sm text-[#5C534A] mt-1">
                 {publicGames.length} jeu{publicGames.length > 1 ? 'x' : ''} ouvert{publicGames.length > 1 ? 's' : ''} à tous
+                {publishedAdventures.length > 0 && (
+                  <> · {publishedAdventures.length} aventure{publishedAdventures.length > 1 ? 's' : ''} interactive{publishedAdventures.length > 1 ? 's' : ''}</>
+                )}
                 {clubGamesCount > 0 && (
                   <> · {clubGamesCount} création{clubGamesCount > 1 ? 's' : ''} Mail Club Sticky</>
                 )}
@@ -514,9 +753,13 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               {/* Filtres d'accès — sur une seule ligne */}
               <div className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 {[
-                  { id: 'all', label: `Tous (${publishedGames.length})` },
-                  { id: 'free', label: `Gratuits (${publicGames.length})` },
-                  { id: 'club', label: `Club (${clubGamesCount})`, desktopLabel: `Mail Club Sticky (${clubGamesCount})` },
+                  { id: 'all', label: `Tous (${publishedGames.length + publishedAdventures.length})` },
+                  { id: 'free', label: `Gratuits (${publicGames.length + publicAdventuresCount})` },
+                  {
+                    id: 'club',
+                    label: `Club (${clubGamesCount + clubAdventuresCount})`,
+                    desktopLabel: `Mail Club Sticky (${clubGamesCount + clubAdventuresCount})`,
+                  },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -581,8 +824,8 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
             </div>
           </div>
 
-          {/* GRILLE DE JEUX */}
-          {filteredGames.length === 0 ? (
+          {/* GRILLE DE JEUX & AVENTURES */}
+          {totalFilteredCatalogItems === 0 ? (
             <div className="bg-white border border-[#E5DDD0] rounded-2xl p-10 text-center space-y-3">
               <Gamepad2 className="w-10 h-10 text-[#C9BCAF] mx-auto" />
               <p className="font-editorial text-lg font-semibold text-[#1E1B18]">
@@ -603,28 +846,49 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 Tout afficher
               </button>
             </div>
-          ) : filteredGames.length === 1 ? (
-            <GameCard
-              key={filteredGames[0].id}
-              game={filteredGames[0]}
-              layout="horizontal"
-              isLocked={!isPublicGame(filteredGames[0])}
-              onPlay={() => handleLaunchGame(filteredGames[0])}
-              onLockedClick={() => handleLaunchGame(filteredGames[0])}
-              onOpenMailClub={onOpenMailClub}
-              patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
-              scores={scores}
-            />
+          ) : totalFilteredCatalogItems === 1 ? (
+            filteredAdventures.length === 1 && onOpenAdventure ? (
+              <AdventureCatalogCard
+                key={`adv-${filteredAdventures[0].id}`}
+                adventure={filteredAdventures[0]}
+                progress={adventureProgressMap[filteredAdventures[0].id]}
+                layout="horizontal"
+                isLocked={!isPublicAdventure(filteredAdventures[0])}
+                onOpenAdventure={onOpenAdventure}
+              />
+            ) : (
+              <GameCard
+                key={filteredGames[0].id}
+                game={filteredGames[0]}
+                layout="horizontal"
+                isLocked={!isPublicGame(filteredGames[0])}
+                onPlay={() => handleLaunchGame(filteredGames[0])}
+                onLockedClick={() => handleLaunchGame(filteredGames[0])}
+                onOpenMailClub={onOpenMailClub}
+                patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
+                scores={scores}
+              />
+            )
           ) : (
             <div
               className={`grid gap-5 ${
-                filteredGames.length === 2
+                totalFilteredCatalogItems === 2
                   ? 'grid-cols-1 md:grid-cols-2'
-                  : filteredGames.length === 3
+                  : totalFilteredCatalogItems === 3
                   ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
                   : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
               }`}
             >
+              {onOpenAdventure &&
+                filteredAdventures.map((adv) => (
+                  <AdventureCatalogCard
+                    key={`adv-${adv.id}`}
+                    adventure={adv}
+                    progress={adventureProgressMap[adv.id]}
+                    isLocked={!isPublicAdventure(adv)}
+                    onOpenAdventure={onOpenAdventure}
+                  />
+                ))}
               {filteredGames.map((game) => {
                 const isPublic = isPublicGame(game);
                 return (

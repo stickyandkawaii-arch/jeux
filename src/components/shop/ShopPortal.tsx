@@ -41,6 +41,7 @@ import { WishlistAddedPopup, WishlistAddedPromptData } from './WishlistAddedPopu
 import { GiftCardModal } from './GiftCardModal';
 import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from '../../data/giftCardProduct';
 import { ShopPromoCode } from '../../types';
+import { AdminBvButton, DirectEditToggleButton, DirectPageToolbar } from '../common/DirectEditPrimitives';
 
 export interface ShopPortalProps {
   products: ShopProduct[];
@@ -94,6 +95,13 @@ export interface ShopPortalProps {
     snapshot: BVCloudBackupSnapshotData,
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
+  lastSyncTime?: number | null;
+  isSyncingCloud?: boolean;
+  isRestoringCloud?: boolean;
+  onManualCloudSync?: () => Promise<void>;
+  onManualCloudRestore?: () => Promise<void>;
+  onExportGamesJson?: () => void;
+  onImportGamesJson?: (file: File) => Promise<void>;
   onOpenAccount?: () => void;
   onOpenTracking?: () => void;
   onOpenRetraction?: () => void;
@@ -152,6 +160,13 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   onDeleteSupportTicket,
   onSaveReturnCase,
   onRestoreFromCloudBackup,
+  lastSyncTime = null,
+  isSyncingCloud = false,
+  isRestoringCloud = false,
+  onManualCloudSync,
+  onManualCloudRestore,
+  onExportGamesJson,
+  onImportGamesJson,
   onOpenAccount,
   onOpenTracking,
   onOpenRetraction,
@@ -173,6 +188,25 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   const [santaInitialRecipientType, setSantaInitialRecipientType] = useState<'other' | 'self'>('other');
   const [wishlistAddedPrompt, setWishlistAddedPrompt] = useState<WishlistAddedPromptData | null>(null);
   const [lastAddedProductId, setLastAddedProductId] = useState<string | null>(null);
+  const [isCatalogDirectEditing, setIsCatalogDirectEditing] = useState<boolean>(false);
+  const [savingCatalogCopy, setSavingCatalogCopy] = useState<boolean>(false);
+  const [catalogCopyDraft, setCatalogCopyDraft] = useState(() => ({
+    eyebrow: settings.catalogCopy?.eyebrow || '',
+    heroTitle: settings.catalogCopy?.heroTitle || '',
+    heroDescription: settings.catalogCopy?.heroDescription || '',
+    giftCardButtonLabel: settings.catalogCopy?.giftCardButtonLabel || '',
+  }));
+
+  useEffect(() => {
+    if (!isCatalogDirectEditing) {
+      setCatalogCopyDraft({
+        eyebrow: settings.catalogCopy?.eyebrow || '',
+        heroTitle: settings.catalogCopy?.heroTitle || '',
+        heroDescription: settings.catalogCopy?.heroDescription || '',
+        giftCardButtonLabel: settings.catalogCopy?.giftCardButtonLabel || '',
+      });
+    }
+  }, [settings.catalogCopy, isCatalogDirectEditing]);
 
   const productsWithGiftCard = useMemo(() => withGiftCardProduct(products), [products]);
 
@@ -359,15 +393,25 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
 
             {isAdmin && (
               <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onChangeTab('bv', null)}
-                  className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                  title="Bureau Admin (BV)"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                  <span>Bureau Admin (BV)</span>
-                </button>
+                {isCatalogGrid && !selectedProduct && (
+                  <DirectEditToggleButton
+                    editing={isCatalogDirectEditing}
+                    onClick={() => {
+                      if (isCatalogDirectEditing) {
+                        setIsCatalogDirectEditing(false);
+                      } else {
+                        setCatalogCopyDraft({
+                          eyebrow: settings.catalogCopy?.eyebrow || '',
+                          heroTitle: settings.catalogCopy?.heroTitle || '',
+                          heroDescription: settings.catalogCopy?.heroDescription || '',
+                          giftCardButtonLabel: settings.catalogCopy?.giftCardButtonLabel || '',
+                        });
+                        setIsCatalogDirectEditing(true);
+                      }
+                    }}
+                  />
+                )}
+                <AdminBvButton onClick={() => onChangeTab('bv', null)} />
               </div>
             )}
 
@@ -424,6 +468,56 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
       {/* Show garland only on pages without their own chalet header card */}
       {!isCatalogGrid && <FestivePineGarland />}
 
+      {isAdmin && isCatalogGrid && !selectedProduct && isCatalogDirectEditing && (
+        <DirectPageToolbar
+          pageLabel="Boutique · Catalogue"
+          isSaving={savingCatalogCopy}
+          onCancel={() => {
+            setIsCatalogDirectEditing(false);
+            setCatalogCopyDraft({
+              eyebrow: settings.catalogCopy?.eyebrow || '',
+              heroTitle: settings.catalogCopy?.heroTitle || '',
+              heroDescription: settings.catalogCopy?.heroDescription || '',
+              giftCardButtonLabel: settings.catalogCopy?.giftCardButtonLabel || '',
+            });
+          }}
+          onSave={async () => {
+            setSavingCatalogCopy(true);
+            try {
+              await onSaveSettings({
+                ...settings,
+                catalogCopy: {
+                  eyebrow: catalogCopyDraft.eyebrow.trim() || undefined,
+                  heroTitle: catalogCopyDraft.heroTitle.trim() || undefined,
+                  heroDescription: catalogCopyDraft.heroDescription.trim() || undefined,
+                  giftCardButtonLabel: catalogCopyDraft.giftCardButtonLabel.trim() || undefined,
+                },
+                updatedAt: Date.now(),
+              });
+              setIsCatalogDirectEditing(false);
+            } finally {
+              setSavingCatalogCopy(false);
+            }
+          }}
+          extraActions={
+            <button
+              type="button"
+              onClick={() =>
+                setCatalogCopyDraft({
+                  eyebrow: '',
+                  heroTitle: '',
+                  heroDescription: '',
+                  giftCardButtonLabel: '',
+                })
+              }
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Textes par défaut
+            </button>
+          }
+        />
+      )}
+
       {/* MAIN SHOP CONTENT */}
       <main className="flex-1 w-full">
         {activeTab === 'bv' && isAdmin ? (
@@ -467,6 +561,13 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
               onDeleteSupportTicket={onDeleteSupportTicket}
               onSaveReturnCase={onSaveReturnCase}
               onRestoreFromCloudBackup={onRestoreFromCloudBackup}
+              lastSyncTime={lastSyncTime}
+              isSyncingCloud={isSyncingCloud}
+              isRestoringCloud={isRestoringCloud}
+              onManualCloudSync={onManualCloudSync}
+              onManualCloudRestore={onManualCloudRestore}
+              onExportGamesJson={onExportGamesJson}
+              onImportGamesJson={onImportGamesJson}
               onBackToShop={() => onChangeTab('all', null)}
             />
           </Suspense>
@@ -523,10 +624,16 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             currency={settings.currency || 'EUR'}
             isAdmin={isAdmin}
             isWinterTheme={isWinterTheme}
-            onChangeFilter={(filter) => onChangeTab(filter, null)}
-            onSelectProduct={(prod) =>
-              onChangeTab(prod ? 'product' : catalogFilter, prod ? prod.slug || prod.id : null)
+            directEditMode={isAdmin && isCatalogDirectEditing && !selectedProduct}
+            catalogCopy={isCatalogDirectEditing ? catalogCopyDraft : settings.catalogCopy}
+            onUpdateCatalogCopy={(patch) =>
+              setCatalogCopyDraft((prev) => ({ ...prev, ...patch }))
             }
+            onChangeFilter={(filter) => onChangeTab(filter, null)}
+            onSelectProduct={(prod) => {
+              setIsCatalogDirectEditing(false);
+              onChangeTab(prod ? 'product' : catalogFilter, prod ? prod.slug || prod.id : null);
+            }}
             onAddToCart={handleAddToCartWithDrawer}
             onToggleWishlist={handleToggleWishlistWithPopup}
             onOpenGiftCard={() => setIsGiftCardModalOpen(true)}

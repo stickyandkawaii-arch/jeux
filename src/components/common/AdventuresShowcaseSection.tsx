@@ -1,6 +1,8 @@
 import React from 'react';
 import { Clock, Compass, Lock, Play, Sparkles } from 'lucide-react';
 import { AdventureItem, AdventureProgressEntry } from '../../types';
+import { DirectText } from './DirectEditPrimitives';
+import { getThemeUiTokens, useSiteTheme } from '../../utils/siteTheme';
 
 interface AdventuresShowcaseSectionProps {
   adventures: AdventureItem[];
@@ -8,6 +10,11 @@ interface AdventuresShowcaseSectionProps {
   isSubscriber?: boolean;
   isLoggedIn?: boolean;
   onOpenAdventure: (adventure: AdventureItem) => void;
+  editing?: boolean;
+  title?: string;
+  description?: string;
+  onChangeTitle?: (value: string) => void;
+  onChangeDescription?: (value: string) => void;
 }
 
 const DIFFICULTY_LABEL: Record<string, string> = {
@@ -23,26 +30,55 @@ export const AdventuresShowcaseSection: React.FC<AdventuresShowcaseSectionProps>
   isSubscriber = false,
   isLoggedIn = false,
   onOpenAdventure,
+  editing = false,
+  title = 'Aventures interactives',
+  description = 'Ici, découvre toutes les aventures que j’ai créées. Ce sont des jeux qui suivent une suite pour mener à une ou plusieurs solutions, et qui suivent une histoire.',
+  onChangeTitle,
+  onChangeDescription,
 }) => {
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
   const published = adventures.filter((a) => a && !a.isDraft);
   if (published.length === 0) return null;
+
+  const coverGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] to-[#17354A]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] to-[#3B2355]'
+      : 'from-[#21463A] to-[#17332A]';
+  const progressGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] to-[#4E82A6]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] to-[#8A5EB0]'
+      : 'from-[#21463A] to-[#B82E3D]';
 
   return (
     <section id="catalogue-aventures" className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-        <div className="space-y-1">
+        <div className="space-y-1 flex-1 min-w-0">
           <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#B82E3D]">
             <Compass className="w-4 h-4" />
             <span>Parcours narratifs &amp; Enquêtes</span>
           </div>
-          <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D3B31]">
-            Aventures interactives
-          </h2>
-          <p className="text-xs sm:text-sm text-[#5C534A] max-w-2xl">
-            Plonge dans une histoire complète en enchaînant plusieurs jeux, objets à collecter et choix décisifs.
-          </p>
+          <DirectText
+            as="h2"
+            editing={editing}
+            value={title}
+            onChange={(val) => onChangeTitle?.(val)}
+            className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D3B31]"
+          />
+          <DirectText
+            as="p"
+            multiline
+            editing={editing}
+            value={description}
+            onChange={(val) => onChangeDescription?.(val)}
+            className="text-xs sm:text-sm text-[#5C534A] max-w-2xl"
+          />
         </div>
-        <span className="text-xs font-black text-[#21463A] bg-[#EEF6F3] border border-[#21463A]/20 px-3.5 py-1.5 rounded-full self-start sm:self-auto">
+        <span className="text-xs font-black text-[#21463A] bg-[#EEF6F3] border border-[#21463A]/20 px-3.5 py-1.5 rounded-full self-start sm:self-auto shrink-0">
           {published.length} aventure{published.length > 1 ? 's' : ''} disponible{published.length > 1 ? 's' : ''}
         </span>
       </div>
@@ -68,7 +104,7 @@ export const AdventuresShowcaseSection: React.FC<AdventuresShowcaseSectionProps>
               className="group bg-[#FAF6EE] hover:bg-white border-2 border-[#C99A3B]/45 hover:border-[#21463A] rounded-[26px] overflow-hidden shadow-xs hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between"
             >
               <div>
-                <div className="relative h-44 bg-gradient-to-br from-[#21463A] to-[#17332A] overflow-hidden">
+                <div className={`relative h-44 bg-gradient-to-br ${coverGrad} overflow-hidden`}>
                   {adv.coverImageUrl ? (
                     <img
                       src={adv.coverImageUrl}
@@ -76,7 +112,7 @@ export const AdventuresShowcaseSection: React.FC<AdventuresShowcaseSectionProps>
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-[#F3D27A] gap-2">
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2" style={{ color: tokens.highlightHex }}>
                       <Compass className="w-12 h-12 opacity-90" />
                       <span className="text-[11px] font-black uppercase tracking-widest opacity-80">
                         Aventure Club Sticky
@@ -85,7 +121,10 @@ export const AdventuresShowcaseSection: React.FC<AdventuresShowcaseSectionProps>
                   )}
 
                   <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                    <span className="px-2.5 py-1 rounded-full bg-[#21463A]/90 backdrop-blur-xs text-[#F3D27A] text-[10px] font-black uppercase tracking-wider border border-[#F3D27A]/35">
+                    <span
+                      className={`px-2.5 py-1 rounded-full ${tokens.primaryBgClass}/90 backdrop-blur-xs text-[10px] font-black uppercase tracking-wider border border-white/25`}
+                      style={{ color: tokens.highlightHex }}
+                    >
                       {total} étape{total > 1 ? 's' : ''}
                     </span>
                     {adv.difficulty && (
@@ -144,7 +183,7 @@ export const AdventuresShowcaseSection: React.FC<AdventuresShowcaseSectionProps>
                   </div>
                   <div className="w-full h-2 rounded-full bg-[#E5DDD0] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#21463A] to-[#B82E3D] rounded-full transition-all"
+                      className={`h-full bg-gradient-to-r ${progressGrad} rounded-full transition-all`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>

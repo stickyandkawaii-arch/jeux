@@ -48,6 +48,17 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from './common/ChristmasThemeDecor';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
+import {
+  db,
+  doc,
+  getDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  deserializeFromFirestore,
+} from '../firebase';
 
 interface AdventurePortalViewProps {
   adventure: AdventureItem;
@@ -61,6 +72,7 @@ interface AdventurePortalViewProps {
   onPlayStep: (adventure: AdventureItem, step: AdventureStep, game: GameItem) => void;
   onUnlockStepPassword: (adventureId: string, stepId: string, password: string) => boolean;
   onResetAdventure: (adventureId: string) => void;
+  onRecoveredGames?: (recovered: GameItem[]) => void;
 }
 
 const DIFFICULTY_LABEL: Record<string, string> = {
@@ -82,11 +94,39 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
   onPlayStep,
   onUnlockStepPassword,
   onResetAdventure,
+  onRecoveredGames,
 }) => {
   const [showInventory, setShowInventory] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [passwordInputs, setPasswordInputs] = useState<Record<string, string>>({});
-  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+  const [fetchedStepGames, setFetchedStepGames] = useState<Record<string, GameItem>>({});
+  const [isLoadingMissingGames, setIsLoadingMissingGames] = useState(false);
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+
+  const heroGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-white to-[#E6F1F9]'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-white to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-white to-[#F7F1E5]';
+  const progressGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] to-[#4E82A6]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] to-[#8A5EB0]'
+      : 'from-[#21463A] to-[#B82E3D]';
+  const endingGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] via-[#346A8E] to-[#1D435C]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] via-[#734998] to-[#472A66]'
+      : 'from-[#21463A] via-[#275445] to-[#1A382E]';
+  const resetOverlayBg =
+    siteTheme === 'hiver'
+      ? 'bg-[#17354A]/70'
+      : siteTheme === 'classique'
+      ? 'bg-[#36204E]/70'
+      : 'bg-[#142820]/70';
 
   const ownerKey = useMemo(() => normalizeOwnerKey(currentUserEmail), [currentUserEmail]);
   const [saveStatus, setSaveStatus] = useState<SaveStorageStatus>({
@@ -103,18 +143,143 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
     [ownerKey, adventure.id, progress?.updatedAt]
   );
 
-  const gameById = useMemo(() => {
-    const map = new Map(allGames.map((g) => [g.id, g]));
+  // Build normalized lookup across allGames, adventure embedded games, and on-demand fetched step games
+  const resolveGameForStepId = useMemo(() => {
+    const exactMap = new Map<string, GameItem>();
+    const normalizedMap = new Map<string, GameItem>();
+
+    const register = (g: GameItem | undefined | null) => {
+      if (!g || !g.id) return;
+      if (!exactMap.has(g.id)) exactMap.set(g.id, g);
+      const idLower = String(g.id).trim().toLowerCase();
+      const idNoPrefix = idLower.replace(/^game-/, '');
+      if (!normalizedMap.has(idLower)) normalizedMap.set(idLower, g);
+      if (idNoPrefix && !normalizedMap.has(idNoPrefix)) normalizedMap.set(idNoPrefix, g);
+      if (idNoPrefix && !normalizedMap.has(`game-${idNoPrefix}`)) normalizedMap.set(`game-${idNoPrefix}`, g);
+      if (g.shortCode) {
+        const scLower = String(g.shortCode).trim().toLowerCase();
+        if (scLower && !normalizedMap.has(scLower)) normalizedMap.set(scLower, g);
+      }
+    };
+
+    allGames.forEach(register);
+    Object.values(fetchedStepGames).forEach(register);
     const embedded = (adventure as any).games || (adventure as any).embeddedGames;
     if (Array.isArray(embedded)) {
-      for (const eg of embedded) {
-        if (eg && eg.id && !map.has(eg.id)) {
-          map.set(eg.id, eg);
-        }
+      embedded.forEach(register);
+    }
+
+    return (rawGameId?: string): GameItem | null => {
+      if (!rawGameId) return null;
+      const direct = exactMap.get(rawGameId);
+      if (direct) return direct;
+      const clean = String(rawGameId).trim().toLowerCase();
+      const stripped = clean.replace(/^game-/, '');
+      return (
+        normalizedMap.get(clean) ||
+        normalizedMap.get(stripped) ||
+        normalizedMap.get(`game-${stripped}`) ||
+        null
+      );
+    };
+  }, [allGames, fetchedStepGames, adventure]);
+
+  // On-demand recovery from Firestore & /api/games for any step.gameId missing from allGames (e.g. after refresh)
+  const missingGameIdsKey = useMemo(() => {
+    const missing: string[] = [];
+    for (const step of adventure.steps) {
+      if (step.gameId && !resolveGameForStepId(step.gameId)) {
+        missing.push(step.gameId);
       }
     }
-    return map;
-  }, [allGames, adventure]);
+    return missing.sort().join('|');
+  }, [adventure.steps, resolveGameForStepId]);
+
+  useEffect(() => {
+    if (!missingGameIdsKey) {
+      setIsLoadingMissingGames(false);
+      return;
+    }
+    let cancelled = false;
+    const missingIds = missingGameIdsKey.split('|').filter(Boolean);
+    setIsLoadingMissingGames(true);
+
+    (async () => {
+      const recovered: GameItem[] = [];
+      for (const rawId of missingIds) {
+        if (cancelled) return;
+        let found: GameItem | null = null;
+        const cleanId = rawId.trim();
+        const prefixedId = cleanId.startsWith('game-') ? cleanId : `game-${cleanId}`;
+        const bareId = cleanId.replace(/^game-/, '');
+
+        // 1. Try Firestore exact doc ID
+        try {
+          const snap = await getDoc(doc(db, 'games', cleanId));
+          if (snap.exists()) {
+            found = { id: snap.id, ...deserializeFromFirestore(snap.data()) } as GameItem;
+          }
+        } catch {}
+
+        // 2. Try Firestore with game- prefix
+        if (!found && prefixedId !== cleanId) {
+          try {
+            const snap = await getDoc(doc(db, 'games', prefixedId));
+            if (snap.exists()) {
+              found = { id: snap.id, ...deserializeFromFirestore(snap.data()) } as GameItem;
+            }
+          } catch {}
+        }
+
+        // 3. Try Firestore by shortCode
+        if (!found) {
+          try {
+            const q = query(collection(db, 'games'), where('shortCode', '==', bareId));
+            const qs = await getDocs(q);
+            if (!qs.empty) {
+              const d = qs.docs[0];
+              found = { id: d.id, ...deserializeFromFirestore(d.data()) } as GameItem;
+            }
+          } catch {}
+        }
+
+        // 4. Fallback to server API /api/games/:id
+        if (!found) {
+          try {
+            const res = await fetch(`/api/games/${encodeURIComponent(cleanId)}`);
+            if (res.ok) {
+              const json = await res.json();
+              if (json?.success && json.game) {
+                found = json.game as GameItem;
+              }
+            }
+          } catch {}
+        }
+
+        if (found) {
+          recovered.push(found);
+        }
+      }
+
+      if (!cancelled) {
+        if (recovered.length > 0) {
+          setFetchedStepGames((prev) => {
+            const next = { ...prev };
+            recovered.forEach((g) => {
+              next[g.id] = g;
+            });
+            return next;
+          });
+          onRecoveredGames?.(recovered);
+        }
+        setIsLoadingMissingGames(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [missingGameIdsKey, onRecoveredGames]);
 
   const completedStepIds = useMemo(() => {
     const set = new Set(progress?.completedStepIds || []);
@@ -127,23 +292,39 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
     return set;
   }, [progress?.completedStepIds, stepSaves]);
 
-  const totalSteps = adventure.steps.length;
-  const completedCount = adventure.steps.filter(
-    (s) => completedStepIds.has(s.id) || (s.gameId && completedGameIds.includes(s.gameId))
-  ).length;
+  const completedGameSet = useMemo(() => {
+    const set = new Set<string>();
+    const addVariants = (id?: string) => {
+      if (!id) return;
+      const lower = String(id).trim().toLowerCase();
+      if (!lower) return;
+      set.add(lower);
+      const stripped = lower.replace(/^game-/, '');
+      if (stripped) {
+        set.add(stripped);
+        set.add(`game-${stripped}`);
+      }
+    };
+    completedGameIds.forEach(addVariants);
+    (progress?.completedGameIds || []).forEach(addVariants);
+    stepSaves.forEach((s) => {
+      if (s.completed && s.gameId) addVariants(s.gameId);
+    });
+    return set;
+  }, [completedGameIds, progress?.completedGameIds, stepSaves]);
 
-  const currentUnfinishedSave = useMemo(
-    () => stepSaves.find((s) => !s.completed && s.stepId === progress?.currentStepId) || stepSaves.find((s) => !s.completed),
-    [stepSaves, progress?.currentStepId]
-  );
-  const partialFraction = currentUnfinishedSave ? (currentUnfinishedSave.progressPercent || 0) / 100 : 0;
+  const isStepCompleted = (step: AdventureStep) => {
+    if (completedStepIds.has(step.id)) return true;
+    if (!step.gameId) return false;
+    const lower = step.gameId.trim().toLowerCase();
+    return completedGameSet.has(lower) || completedGameSet.has(lower.replace(/^game-/, ''));
+  };
+
+  const totalSteps = adventure.steps.length;
+  const completedCount = adventure.steps.filter(isStepCompleted).length;
+
   const percent =
-    totalSteps > 0
-      ? Math.min(
-          100,
-          Math.round(((completedCount + (completedCount < totalSteps ? partialFraction : 0)) / totalSteps) * 100)
-        )
-      : 0;
+    totalSteps > 0 ? Math.min(100, Math.round((completedCount / totalSteps) * 100)) : 0;
   const totalEffectiveSeconds = Math.max(
     progress?.effectivePlaySeconds || 0,
     stepSaves.reduce((acc, s) => acc + (s.effectivePlaySeconds || 0), 0)
@@ -170,30 +351,18 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
         completedGameIds,
       });
 
-      const isCompleted =
-        completedStepIds.has(step.id) ||
-        (step.gameId && completedGameIds.includes(step.gameId));
-
-      const foundGame = gameById.get(step.gameId);
-      const effectiveGame =
-        foundGame ||
-        ({
-          id: step.gameId,
-          title: step.titleOverride || 'Jeu d’aventure',
-          description: step.introText || step.description || '',
-          gameType: 'maze',
-          accessType: 'public',
-          data: {},
-        } as GameItem);
+      const isCompleted = isStepCompleted(step);
+      // Strict resolution — NEVER fabricate an empty maze or demo game when a step's game is missing
+      const foundGame = resolveGameForStepId(step.gameId);
 
       return {
         step,
-        game: effectiveGame,
+        game: foundGame,
         completed: isCompleted,
         unlock,
       };
     });
-  }, [adventure, progress, currentUserEmail, isSubscriber, isAdmin, completedGameIds, gameById, completedStepIds]);
+  }, [adventure, progress, currentUserEmail, isSubscriber, isAdmin, completedGameIds, resolveGameForStepId, completedStepIds, completedGameSet]);
 
   // Determine the best step to launch on "Commencer" / "Reprendre"
   const resumeEntry = useMemo(() => {
@@ -299,7 +468,7 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
         )}
 
         {/* Adventure Hero Card */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#FAF6EE] via-white to-[#F7F1E5] border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)]">
+        <section className={`relative overflow-hidden bg-gradient-to-b ${heroGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)]`}>
           <ChaletAwningStrip />
           <HollySprigCorner className="top-11 right-4 opacity-85" />
 
@@ -355,7 +524,7 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
                 </div>
                 <div className="w-full h-3 rounded-full bg-[#E8DFD0] overflow-hidden border border-[#C99A3B]/35">
                   <div
-                    className="h-full bg-gradient-to-r from-[#21463A] to-[#B82E3D] transition-all duration-500 rounded-full"
+                    className={`h-full bg-gradient-to-r ${progressGrad} transition-all duration-500 rounded-full`}
                     style={{ width: `${percent}%` }}
                   />
                 </div>
@@ -394,9 +563,9 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
 
         {/* Reached Ending / Epilogue Celebration Card */}
         {reachedEnding && (
-          <section className="relative overflow-hidden bg-gradient-to-br from-[#21463A] via-[#275445] to-[#1A382E] text-[#FAF6EE] border-2 border-[#C99A3B] rounded-[28px] p-6 sm:p-8 shadow-xl space-y-5">
+          <section className={`relative overflow-hidden bg-gradient-to-br ${endingGrad} text-[#FAF6EE] border-2 border-[#C99A3B] rounded-[28px] p-6 sm:p-8 shadow-xl space-y-5`}>
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#F3D27A] text-[#1D3B31] flex items-center justify-center shrink-0 shadow-md">
+              <div className="w-12 h-12 rounded-2xl text-[#1D3B31] flex items-center justify-center shrink-0 shadow-md" style={{ backgroundColor: tokens.highlightHex }}>
                 <Trophy className="w-6 h-6" />
               </div>
               <div>
@@ -462,6 +631,7 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
             onUnlockStepPassword={onUnlockStepPassword}
             onOpenInventory={() => setShowInventory(true)}
             currentStepId={progress?.currentStepId || resumeEntry?.step.id}
+            isLoadingGames={isLoadingMissingGames}
           />
         </section>
       </main>
@@ -480,7 +650,7 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
       {/* Reset Confirmation Modal */}
       {showResetConfirm && (
         <div
-          className="fixed inset-0 z-[120] bg-[#142820]/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className={`fixed inset-0 z-[120] ${resetOverlayBg} backdrop-blur-sm flex items-center justify-center p-4`}
           onClick={() => setShowResetConfirm(false)}
         >
           <div

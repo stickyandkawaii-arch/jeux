@@ -26,9 +26,11 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'title', 'steps', 'createdAt']) &&
         data.keys().hasOnly([
           'id', 'shortCode', 'title', 'description', 'coverImageUrl',
-          'difficulty', 'estimatedDuration', 'accessType', 'requiredClubFormulas',
+          'difficulty', 'estimatedDuration', 'accessType', 'clubFormula', 'requiredClubFormulas',
           'isDraft', 'hideFutureStepTitles', 'prologue', 'epilogue', 'epilogueImageUrl',
-          'finalRewardLabel', 'finalRewardCode', 'finalRewardImageUrl',
+          'endingImageUrl', 'finalRewardLabel', 'finalRewardCode', 'finalRewardImageUrl',
+          'virtualRewardTitle', 'virtualRewardDescription', 'virtualRewardImageUrl',
+          'mapTheme', 'mapBackgroundImageUrl', 'mapBackgroundColor',
           'startStepId', 'steps', 'endings', 'themeColor', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
@@ -37,8 +39,19 @@ service cloud.firestore {
         data.createdAt is number &&
         (!('updatedAt' in data) || data.updatedAt is number) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 4000)) &&
+        (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() <= 800000)) &&
+        (!('clubFormula' in data) || (data.clubFormula is string && data.clubFormula.size() <= 160)) &&
         (!('prologue' in data) || (data.prologue is string && data.prologue.size() <= 8000)) &&
         (!('epilogue' in data) || (data.epilogue is string && data.epilogue.size() <= 8000)) &&
+        (!('epilogueImageUrl' in data) || (data.epilogueImageUrl is string && data.epilogueImageUrl.size() <= 800000)) &&
+        (!('endingImageUrl' in data) || (data.endingImageUrl is string && data.endingImageUrl.size() <= 800000)) &&
+        (!('finalRewardImageUrl' in data) || (data.finalRewardImageUrl is string && data.finalRewardImageUrl.size() <= 800000)) &&
+        (!('virtualRewardTitle' in data) || (data.virtualRewardTitle is string && data.virtualRewardTitle.size() <= 240)) &&
+        (!('virtualRewardDescription' in data) || (data.virtualRewardDescription is string && data.virtualRewardDescription.size() <= 4000)) &&
+        (!('virtualRewardImageUrl' in data) || (data.virtualRewardImageUrl is string && data.virtualRewardImageUrl.size() <= 800000)) &&
+        (!('mapTheme' in data) || data.mapTheme is map) &&
+        (!('mapBackgroundImageUrl' in data) || (data.mapBackgroundImageUrl is string && data.mapBackgroundImageUrl.size() <= 800000)) &&
+        (!('mapBackgroundColor' in data) || (data.mapBackgroundColor is string && data.mapBackgroundColor.size() <= 64)) &&
         (!('isDraft' in data) || data.isDraft is bool) &&
         (!('hideFutureStepTitles' in data) || data.hideFutureStepTitles is bool) &&
         (!('endings' in data) || (data.endings is list && data.endings.size() <= 20));

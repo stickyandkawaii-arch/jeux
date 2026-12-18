@@ -49,6 +49,7 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
+import { AdminBvButton } from '../common/DirectEditPrimitives';
 import {
   DEFAULT_LEGAL_PAGES,
   getMissingLegalFields,
@@ -84,6 +85,16 @@ import {
   stripExclusiveMarkdown,
 } from '../../utils/mailClubExclusivesService';
 import { ShopRichTextEditor } from './ShopRichTextEditor';
+import {
+  DirectEditToggleButton,
+  DirectPageToolbar,
+  DirectText,
+} from '../common/DirectEditPrimitives';
+import {
+  broadcastNewsletterCopyUpdate,
+  DEFAULT_NEWSLETTER_BLOCK_COPY,
+  resolveNewsletterBlockCopy,
+} from './ShopNewsletterBlock';
 import {
   auth,
   createUserWithEmailAndPassword,
@@ -123,7 +134,12 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
 };
 
 const PageShell: React.FC<
-  SharedNavProps & { children: React.ReactNode; pageTitle?: string }
+  SharedNavProps & {
+    children: React.ReactNode;
+    pageTitle?: string;
+    headerExtra?: React.ReactNode;
+    toolbar?: React.ReactNode;
+  }
 > = ({
   currentUserEmail,
   isSubscriber,
@@ -136,6 +152,8 @@ const PageShell: React.FC<
   onSwitchToShop,
   children,
   pageTitle,
+  headerExtra,
+  toolbar,
 }) => (
   <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
     <OfficialShopHeader
@@ -157,26 +175,8 @@ const PageShell: React.FC<
         </span>
 
         <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-          {isAdminEmail(currentUserEmail) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof (window as any).__onOpenShopBV === 'function') {
-                  (window as any).__onOpenShopBV();
-                } else if (typeof (window as any).__onOpenShop === 'function') {
-                  (window as any).__onOpenShop('bv');
-                } else {
-                  navigateToPath('/bv');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-              }}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-              title="Bureau Admin (BV)"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-              <span>Bureau Admin (BV)</span>
-            </button>
-          )}
+          {headerExtra}
+          {isAdminEmail(currentUserEmail) && <AdminBvButton />}
         </div>
 
         <nav className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-center gap-x-4 gap-y-1.5 sm:gap-x-6 pt-2 lg:pt-0 border-t border-[#D4E0DC]/70 lg:border-t-0 text-xs sm:text-sm font-medium text-[#5C534A]">
@@ -205,6 +205,7 @@ const PageShell: React.FC<
         </nav>
       </div>
     </div>
+    {toolbar}
     <FestivePineGarland />
     <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-8 py-5 sm:py-8">{children}</main>
     <Footer />
@@ -338,8 +339,8 @@ export const LegalPageView: React.FC<
 
       const nextSettings: ShopStoreSettings = {
         ...settings,
-        company: {
-          ...(settings.company || company),
+        companySettings: {
+          ...(settings.companySettings || company),
           ...editCompany,
         },
         legalPages: nextLegalPages,
@@ -354,8 +355,77 @@ export const LegalPageView: React.FC<
     }
   };
 
+  const handleCancelDirectEdit = () => {
+    setEditTitle(page.title);
+    setEditHtml(rawHtml);
+    setEditCompany(getEffectiveCompanySettings(settings));
+    setShowCompanyFields(false);
+    setIsEditing(false);
+  };
+
   return (
-    <PageShell {...nav} pageTitle="Informations Légales & CGV">
+    <PageShell
+      {...nav}
+      pageTitle="Informations Légales & CGV"
+      headerExtra={
+        isAdminUser && onSaveSettings ? (
+          <DirectEditToggleButton
+            editing={isEditing}
+            onClick={() => (isEditing ? handleCancelDirectEdit() : setIsEditing(true))}
+          />
+        ) : undefined
+      }
+      toolbar={
+        isAdminUser && isEditing ? (
+          <DirectPageToolbar
+            pageLabel={`Page légale · ${page.title}`}
+            isSaving={isSaving}
+            saveLabel="Enregistrer et publier"
+            onSave={handleSaveAndPublish}
+            onCancel={handleCancelDirectEdit}
+            extraActions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowCompanyFields((s) => !s)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                    showCompanyFields
+                      ? 'bg-[#C99A3B] text-[#1E1B18] border-[#C99A3B]'
+                      : 'bg-white/10 hover:bg-white/20 text-[#FAF6EE] border-white/20'
+                  }`}
+                >
+                  {showCompanyFields ? 'Masquer infos légales' : 'Infos légales'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBakePlaceholdersIntoText}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold cursor-pointer"
+                  title="Remplacer les balises {{...}} par tes informations actuelles"
+                >
+                  Convertir {'{{...}}'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetDefaultTemplate}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold cursor-pointer"
+                >
+                  Modèle par défaut
+                </button>
+                {onOpenShopBV && (
+                  <button
+                    type="button"
+                    onClick={onOpenShopBV}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3D27A] border border-white/20 text-xs font-semibold cursor-pointer"
+                  >
+                    Bureau de Vente (BV)
+                  </button>
+                )}
+              </>
+            }
+          />
+        ) : undefined
+      }
+    >
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
@@ -386,238 +456,126 @@ export const LegalPageView: React.FC<
           </div>
         </div>
 
-        {/* BARRE D'ÉDITION RAPIDE ADMINISTRATEUR */}
-        {isAdminUser && (
-          <div className="bg-gradient-to-r from-[#21463A] via-[#1D3B31] to-[#21463A] text-[#FAF6EE] border-2 border-[#C99A3B]/60 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#F3D27A] flex items-center gap-1.5">
-                  <span>Mode Administrateur · Édition directe des pages du footer</span>
-                </p>
-                <p className="text-xs text-[#E3ECE8]">
-                  Modifie directement le texte de « {page.title} » ou tes coordonnées légales ci-dessous, puis clique sur Enregistrer.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(!isEditing)}
-                  className={`px-4 py-2 rounded-full text-xs font-extrabold transition-all cursor-pointer border ${
-                    isEditing
-                      ? 'bg-white text-[#1D3B31] border-white'
-                      : 'bg-[#B82E3D] hover:bg-[#9E2431] text-white border-[#F3D27A]/50 shadow-xs'
-                  }`}
-                >
-                  {isEditing ? 'Fermer l’éditeur' : '✏️ Modifier cette page'}
-                </button>
-                {onOpenShopBV && (
-                  <button
-                    type="button"
-                    onClick={onOpenShopBV}
-                    className="px-3.5 py-2 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-[#C99A3B]/40 cursor-pointer"
-                  >
-                    Bureau de Vente (BV)
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {saveFeedback && (
-              <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-400/40 text-xs font-bold text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span>{saveFeedback}</span>
-              </div>
-            )}
+        {saveFeedback && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>{saveFeedback}</span>
           </div>
         )}
 
-        {/* PANNEAU ÉDITEUR DIRECT EN LIGNE (ADMIN) */}
-        {isAdminUser && isEditing && (
-          <section className="bg-white border-2 border-[#C99A3B] rounded-[24px] p-5 sm:p-7 shadow-md space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5DDD0] pb-4">
-              <div>
-                <h2 className="font-editorial text-xl font-bold text-[#1D3B31]">
-                  Édition de la page : {editTitle}
-                </h2>
-                <p className="text-xs text-[#5C534A] mt-0.5">
-                  Tu peux modifier le texte librement ci-dessous et enregistrer pour publier immédiatement.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCompanyFields(!showCompanyFields)}
-                  className="px-3.5 py-2 rounded-xl border border-[#C99A3B]/50 bg-[#FAF6EE] hover:bg-[#F2E9D8] text-[#1D3B31] text-xs font-bold cursor-pointer"
-                >
-                  {showCompanyFields ? 'Masquer mes infos légales' : '⚙️ Mes infos légales (SIRET, adresse…)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBakePlaceholdersIntoText}
-                  className="px-3.5 py-2 rounded-xl border border-[#21463A]/30 bg-[#EEF6F3] hover:bg-[#DFECE7] text-[#21463A] text-xs font-bold cursor-pointer"
-                  title="Remplace toutes les variables {{...}} par tes informations actuelles pour éditer le texte final"
-                >
-                  Convertir les balises {'{{...}}'} en texte
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetDefaultTemplate}
-                  className="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold cursor-pointer"
-                >
-                  Modèle par défaut
-                </button>
-              </div>
+        {/* Raccourci coordonnées légales de l'entreprise */}
+        {isAdminUser && isEditing && showCompanyFields && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFDF9] border-2 border-[#C99A3B]/60 shadow-sm space-y-3">
+            <p className="text-xs font-extrabold text-[#1D3B31] uppercase tracking-wider">
+              Coordonnées légales utilisées sur toutes tes pages (Mentions légales, CGV, Livraison…)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Nom / Raison sociale</span>
+                <input
+                  type="text"
+                  value={editCompany.legalTradeName || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, legalTradeName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Statut juridique</span>
+                <input
+                  type="text"
+                  value={editCompany.legalForm || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, legalForm: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Numéro SIRET</span>
+                <input
+                  type="text"
+                  value={editCompany.siret || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, siret: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Adresse du siège</span>
+                <input
+                  type="text"
+                  value={editCompany.businessAddress || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, businessAddress: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">E-mail de contact</span>
+                <input
+                  type="email"
+                  value={editCompany.contactEmail || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, contactEmail: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Téléphone</span>
+                <input
+                  type="text"
+                  value={editCompany.contactPhone || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, contactPhone: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Adresse de retour (SAV / Rétractation)</span>
+                <input
+                  type="text"
+                  value={editCompany.returnAddress || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, returnAddress: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Médiateur de la consommation</span>
+                <input
+                  type="text"
+                  value={editCompany.mediatorName || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, mediatorName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-[#1D3B31]">Site web du médiateur</span>
+                <input
+                  type="text"
+                  value={editCompany.mediatorWebsite || ''}
+                  onChange={(e) => setEditCompany({ ...editCompany, mediatorWebsite: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
+                />
+              </label>
             </div>
-
-            {/* Raccourci coordonnées légales de l'entreprise */}
-            {showCompanyFields && (
-              <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#C99A3B]/45 space-y-3">
-                <p className="text-xs font-extrabold text-[#1D3B31] uppercase tracking-wider">
-                  Coordonnées légales utilisées sur toutes tes pages (Mentions légales, CGV, Livraison…)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Nom / Raison sociale</span>
-                    <input
-                      type="text"
-                      value={editCompany.legalTradeName || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, legalTradeName: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Statut juridique</span>
-                    <input
-                      type="text"
-                      value={editCompany.legalForm || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, legalForm: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Numéro SIRET</span>
-                    <input
-                      type="text"
-                      value={editCompany.siret || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, siret: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Adresse du siège</span>
-                    <input
-                      type="text"
-                      value={editCompany.businessAddress || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, businessAddress: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">E-mail de contact</span>
-                    <input
-                      type="email"
-                      value={editCompany.contactEmail || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, contactEmail: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Téléphone</span>
-                    <input
-                      type="text"
-                      value={editCompany.contactPhone || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, contactPhone: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Adresse de retour (SAV / Rétractation)</span>
-                    <input
-                      type="text"
-                      value={editCompany.returnAddress || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, returnAddress: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Médiateur de la consommation</span>
-                    <input
-                      type="text"
-                      value={editCompany.mediatorName || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, mediatorName: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-bold text-[#1D3B31]">Site web du médiateur</span>
-                    <input
-                      type="text"
-                      value={editCompany.mediatorWebsite || ''}
-                      onChange={(e) => setEditCompany({ ...editCompany, mediatorWebsite: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white"
-                    />
-                  </label>
-                </div>
-              </div>
-            )}
-
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-[#1D3B31]">Titre de la page</span>
-              <input
-                type="text"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm font-bold text-[#1D3B31]"
-              />
-            </label>
-
-            <div className="space-y-1.5">
-              <span className="block text-xs font-bold text-[#1D3B31]">
-                Contenu de la page (éditeur visuel : titres, gras, listes, liens…)
-              </span>
-              <ShopRichTextEditor
-                value={editHtml}
-                onChange={setEditHtml}
-                placeholder="Rédige ou modifie le contenu de cette page légale…"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E5DDD0]">
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="px-4 py-2.5 rounded-full border border-[#D6CEC2] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={handleSaveAndPublish}
-                className="px-6 py-2.5 rounded-full bg-[#21463A] hover:bg-[#B82E3D] text-[#FAF6EE] border border-[#C99A3B]/50 text-xs sm:text-sm font-extrabold cursor-pointer shadow-sm disabled:opacity-50"
-              >
-                {isSaving ? 'Enregistrement…' : '💾 Enregistrer et publier'}
-              </button>
-            </div>
-          </section>
+          </div>
         )}
 
-        <article className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-10 shadow-sm space-y-5 overflow-hidden">
+        <article className={`relative bg-white rounded-[24px] p-6 sm:p-10 shadow-sm space-y-5 overflow-hidden ${isEditing ? 'border-2 border-[#C83E4D]/55' : 'border border-[#D4E0DC]'}`}>
           <HollySprigCorner className="top-3 right-3 opacity-85" />
           <div className="border-b border-[#D4E0DC] pb-4 space-y-1.5 pr-16">
             <p className="text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
               Informations légales · Sticky &amp; Kawaii
             </p>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-              {page.title}
-            </h1>
+            <DirectText
+              as="h1"
+              editing={isEditing}
+              value={isEditing ? editTitle : page.title}
+              onChange={setEditTitle}
+              placeholder="Titre de la page"
+              className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]"
+            />
             <p className="text-xs text-[#6B7672]">
               Dernière mise à jour : {formatParisDateTime(page.updatedAt || Date.now())} · Version{' '}
               {page.version || 1}
             </p>
           </div>
 
-          {page.status === 'draft' && isAdminUser && (
+          {page.status === 'draft' && isAdminUser && !isEditing && (
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start justify-between gap-2.5">
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
@@ -698,20 +656,33 @@ export const LegalPageView: React.FC<
             </div>
           )}
 
-          <div
-            className="text-sm text-[#352F2A] leading-relaxed space-y-3 prose prose-sm max-w-none [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-[#1E1B18] [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_a]:text-[#C83E4D] [&_a]:underline"
-            onClick={(e) => {
-              const target = (e.target as HTMLElement | null)?.closest('a');
-              if (!target) return;
-              const href = target.getAttribute('href') || '';
-              if (href.startsWith('/') || href.startsWith('#')) {
-                e.preventDefault();
-                navigateToPath(href);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
-            }}
-            dangerouslySetInnerHTML={{ __html: renderedHtml }}
-          />
+          {isEditing ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#5C534A]">
+                Contenu de la page (éditeur visuel direct : titres, gras, listes, liens…)
+              </p>
+              <ShopRichTextEditor
+                value={editHtml}
+                onChange={setEditHtml}
+                placeholder="Rédige ou modifie le contenu de cette page légale…"
+              />
+            </div>
+          ) : (
+            <div
+              className="text-sm text-[#352F2A] leading-relaxed space-y-3 prose prose-sm max-w-none [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-[#1E1B18] [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_a]:text-[#C83E4D] [&_a]:underline"
+              onClick={(e) => {
+                const target = (e.target as HTMLElement | null)?.closest('a');
+                if (!target) return;
+                const href = target.getAttribute('href') || '';
+                if (href.startsWith('/') || href.startsWith('#')) {
+                  e.preventDefault();
+                  navigateToPath(href);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              dangerouslySetInnerHTML={{ __html: renderedHtml }}
+            />
+          )}
 
           <div className="pt-4 border-t border-[#E5DDD0] flex flex-wrap gap-2.5">
             {(slug === 'cgv' || slug === 'livraison-retours' || slug === 'paiement-securite') && (
@@ -755,10 +726,12 @@ export const RetractionPageView: React.FC<
   SharedNavProps & {
     orders: ShopOrder[];
     settings: ShopStoreSettings;
+    onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
     onCreateReturnCase: (rc: ShopReturnCase) => Promise<void> | void;
     onUpdateOrder: (orderId: string, updates: Partial<ShopOrder>) => Promise<void> | void;
   }
-> = ({ orders, settings, onCreateReturnCase, onUpdateOrder, ...nav }) => {
+> = ({ orders, settings, onSaveSettings, onCreateReturnCase, onUpdateOrder, ...nav }) => {
+  const isAdmin = isAdminEmail(nav.currentUserEmail || auth.currentUser?.email || '');
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [orderNumber, setOrderNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -769,6 +742,52 @@ export const RetractionPageView: React.FC<
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [createdCase, setCreatedCase] = useState<ShopReturnCase | null>(null);
+
+  const defaultRetractionCopy = useMemo(
+    () => ({
+      retractionEyebrow:
+        settings.servicePagesCopy?.retractionEyebrow ||
+        'Procédure légale gratuite · Sans création de compte',
+      retractionTitle:
+        settings.servicePagesCopy?.retractionTitle || 'Exercer mon droit de rétractation',
+      retractionSubtitle:
+        settings.servicePagesCopy?.retractionSubtitle ||
+        'Conformément aux articles L221-18 et D221-5 du Code de la consommation, tu disposes d’un délai légal de 14 jours à compter de la réception de ta commande pour exercer ton droit de rétractation, sans avoir à justifier de motif.',
+      retractionButtonLabel:
+        settings.servicePagesCopy?.retractionButtonLabel || 'Vérifier ma demande (étape 2/2) →',
+    }),
+    [settings.servicePagesCopy]
+  );
+
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [isSavingCopy, setIsSavingCopy] = useState(false);
+  const [retractionDraft, setRetractionDraft] = useState(defaultRetractionCopy);
+
+  useEffect(() => {
+    if (!isDirectEditing) {
+      setRetractionDraft(defaultRetractionCopy);
+    }
+  }, [defaultRetractionCopy, isDirectEditing]);
+
+  const activeRetractionCopy = isDirectEditing ? retractionDraft : defaultRetractionCopy;
+
+  const handleSaveRetractionCopy = async () => {
+    if (!onSaveSettings) return;
+    setIsSavingCopy(true);
+    try {
+      await onSaveSettings({
+        ...settings,
+        servicePagesCopy: {
+          ...(settings.servicePagesCopy || {}),
+          ...retractionDraft,
+        },
+        updatedAt: Date.now(),
+      });
+      setIsDirectEditing(false);
+    } finally {
+      setIsSavingCopy(false);
+    }
+  };
 
   const matchedOrder = useMemo(() => {
     const cleanNum = orderNumber.trim().toUpperCase();
@@ -899,7 +918,39 @@ export const RetractionPageView: React.FC<
   };
 
   return (
-    <PageShell {...nav} pageTitle="Droit de Rétractation">
+    <PageShell
+      {...nav}
+      pageTitle="Droit de Rétractation"
+      headerExtra={
+        isAdmin && onSaveSettings ? (
+          <DirectEditToggleButton
+            editing={isDirectEditing}
+            onClick={() => {
+              if (isDirectEditing) {
+                setRetractionDraft(defaultRetractionCopy);
+                setIsDirectEditing(false);
+              } else {
+                setRetractionDraft(defaultRetractionCopy);
+                setIsDirectEditing(true);
+              }
+            }}
+          />
+        ) : undefined
+      }
+      toolbar={
+        isAdmin && isDirectEditing ? (
+          <DirectPageToolbar
+            pageLabel="Droit de Rétractation"
+            isSaving={isSavingCopy}
+            onSave={handleSaveRetractionCopy}
+            onCancel={() => {
+              setRetractionDraft(defaultRetractionCopy);
+              setIsDirectEditing(false);
+            }}
+          />
+        ) : undefined
+      }
+    >
       <div className="max-w-2xl mx-auto space-y-5">
         <button
           type="button"
@@ -910,18 +961,31 @@ export const RetractionPageView: React.FC<
           <span>Retour à la boutique</span>
         </button>
 
-        <section className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
+        <section className={`relative bg-white rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden ${isDirectEditing ? 'border-2 border-[#C83E4D]/55' : 'border border-[#D4E0DC]'}`}>
           <HollySprigCorner className="top-3 right-3 opacity-85" />
           <div className="space-y-1.5 pr-16">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
-              Procédure légale gratuite · Sans création de compte
-            </p>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-              Exercer mon droit de rétractation
-            </h1>
-            <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              Conformément aux articles L221-18 et D221-5 du Code de la consommation, tu disposes d’un délai légal de 14 jours à compter de la réception de ta commande pour exercer ton droit de rétractation, sans avoir à justifier de motif.
-            </p>
+            <DirectText
+              as="p"
+              editing={isDirectEditing}
+              value={activeRetractionCopy.retractionEyebrow}
+              onChange={(val) => setRetractionDraft((d) => ({ ...d, retractionEyebrow: val }))}
+              className="text-xs font-bold uppercase tracking-wider text-[#B82E3D]"
+            />
+            <DirectText
+              as="h1"
+              editing={isDirectEditing}
+              value={activeRetractionCopy.retractionTitle}
+              onChange={(val) => setRetractionDraft((d) => ({ ...d, retractionTitle: val }))}
+              className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]"
+            />
+            <DirectText
+              as="p"
+              multiline
+              editing={isDirectEditing}
+              value={activeRetractionCopy.retractionSubtitle}
+              onChange={(val) => setRetractionDraft((d) => ({ ...d, retractionSubtitle: val }))}
+              className="text-xs sm:text-sm text-[#5C534A] leading-relaxed"
+            />
           </div>
 
           {error && (
@@ -1019,12 +1083,25 @@ export const RetractionPageView: React.FC<
                 />
               </label>
 
-              <button
-                type="submit"
-                className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
-              >
-                Vérifier ma demande (étape 2/2) →
-              </button>
+              {isDirectEditing ? (
+                <div className="w-full py-2.5 px-4 bg-[#C83E4D] text-white text-sm font-bold rounded-full text-center">
+                  <DirectText
+                    as="span"
+                    editing={true}
+                    value={activeRetractionCopy.retractionButtonLabel}
+                    onChange={(val) => setRetractionDraft((d) => ({ ...d, retractionButtonLabel: val }))}
+                    className="text-center font-bold"
+                    inputClassName="!text-[#1E1B18] !bg-white/95 text-center"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
+                >
+                  {activeRetractionCopy.retractionButtonLabel}
+                </button>
+              )}
             </form>
           )}
 
@@ -1315,14 +1392,57 @@ export const OrderTrackingView: React.FC<
   SharedNavProps & {
     orders: ShopOrder[];
     settings?: ShopStoreSettings;
+    onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
     onRequestCancellation: (order: ShopOrder) => Promise<void> | void;
     onOpenRetraction: () => void;
   }
-> = ({ orders, settings, onRequestCancellation, onOpenRetraction, ...nav }) => {
+> = ({ orders, settings, onSaveSettings, onRequestCancellation, onOpenRetraction, ...nav }) => {
+  const isAdmin = isAdminEmail(nav.currentUserEmail || auth.currentUser?.email || '');
   const [searchOrderNum, setSearchOrderNum] = useState('');
   const [searchEmail, setSearchEmail] = useState(nav.currentUserEmail || '');
   const [hasSearched, setHasSearched] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const defaultTrackingCopy = useMemo(
+    () => ({
+      trackingTitle: settings?.servicePagesCopy?.trackingTitle || 'Suivre ma commande',
+      trackingSubtitle:
+        settings?.servicePagesCopy?.trackingSubtitle ||
+        'Saisis ton numéro de commande et l’adresse e-mail utilisée lors de l’achat.',
+      trackingButtonLabel: settings?.servicePagesCopy?.trackingButtonLabel || 'Rechercher',
+    }),
+    [settings?.servicePagesCopy]
+  );
+
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [isSavingCopy, setIsSavingCopy] = useState(false);
+  const [trackingDraft, setTrackingDraft] = useState(defaultTrackingCopy);
+
+  useEffect(() => {
+    if (!isDirectEditing) {
+      setTrackingDraft(defaultTrackingCopy);
+    }
+  }, [defaultTrackingCopy, isDirectEditing]);
+
+  const activeTrackingCopy = isDirectEditing ? trackingDraft : defaultTrackingCopy;
+
+  const handleSaveTrackingCopy = async () => {
+    if (!onSaveSettings || !settings) return;
+    setIsSavingCopy(true);
+    try {
+      await onSaveSettings({
+        ...settings,
+        servicePagesCopy: {
+          ...(settings.servicePagesCopy || {}),
+          ...trackingDraft,
+        },
+        updatedAt: Date.now(),
+      });
+      setIsDirectEditing(false);
+    } finally {
+      setIsSavingCopy(false);
+    }
+  };
 
   const visibleOrders = useMemo(() => {
     const cleanNum = searchOrderNum.trim().toUpperCase();
@@ -1343,7 +1463,39 @@ export const OrderTrackingView: React.FC<
   }, [orders, searchOrderNum, searchEmail, nav.currentUserEmail, hasSearched]);
 
   return (
-    <PageShell {...nav} pageTitle="Suivi de Commande">
+    <PageShell
+      {...nav}
+      pageTitle="Suivi de Commande"
+      headerExtra={
+        isAdmin && onSaveSettings && settings ? (
+          <DirectEditToggleButton
+            editing={isDirectEditing}
+            onClick={() => {
+              if (isDirectEditing) {
+                setTrackingDraft(defaultTrackingCopy);
+                setIsDirectEditing(false);
+              } else {
+                setTrackingDraft(defaultTrackingCopy);
+                setIsDirectEditing(true);
+              }
+            }}
+          />
+        ) : undefined
+      }
+      toolbar={
+        isAdmin && isDirectEditing ? (
+          <DirectPageToolbar
+            pageLabel="Suivi de Commande"
+            isSaving={isSavingCopy}
+            onSave={handleSaveTrackingCopy}
+            onCancel={() => {
+              setTrackingDraft(defaultTrackingCopy);
+              setIsDirectEditing(false);
+            }}
+          />
+        ) : undefined
+      }
+    >
       <div className="space-y-6">
         <button
           type="button"
@@ -1354,15 +1506,24 @@ export const OrderTrackingView: React.FC<
           <span>Retour à la boutique</span>
         </button>
 
-        <section className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
+        <section className={`relative bg-white rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden ${isDirectEditing ? 'border-2 border-[#C83E4D]/55' : 'border border-[#D4E0DC]'}`}>
           <HollySprigCorner className="top-3 right-3 opacity-85" />
-          <div className="pr-16">
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-              Suivre ma commande
-            </h1>
-            <p className="text-xs sm:text-sm text-[#5C534A] mt-1">
-              Saisis ton numéro de commande et l’adresse e-mail utilisée lors de l’achat.
-            </p>
+          <div className="pr-16 space-y-1">
+            <DirectText
+              as="h1"
+              editing={isDirectEditing}
+              value={activeTrackingCopy.trackingTitle}
+              onChange={(val) => setTrackingDraft((d) => ({ ...d, trackingTitle: val }))}
+              className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]"
+            />
+            <DirectText
+              as="p"
+              multiline
+              editing={isDirectEditing}
+              value={activeTrackingCopy.trackingSubtitle}
+              onChange={(val) => setTrackingDraft((d) => ({ ...d, trackingSubtitle: val }))}
+              className="text-xs sm:text-sm text-[#5C534A] mt-1"
+            />
           </div>
 
           <form
@@ -1386,13 +1547,26 @@ export const OrderTrackingView: React.FC<
               placeholder="Ton adresse e-mail"
               className="px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
             />
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              <Search className="w-4 h-4" />
-              <span>Rechercher</span>
-            </button>
+            {isDirectEditing ? (
+              <div className="px-4 py-2 bg-[#C83E4D] text-white text-sm font-bold rounded-xl inline-flex items-center justify-center gap-2">
+                <Search className="w-4 h-4 shrink-0" />
+                <DirectText
+                  as="span"
+                  editing={true}
+                  value={activeTrackingCopy.trackingButtonLabel}
+                  onChange={(val) => setTrackingDraft((d) => ({ ...d, trackingButtonLabel: val }))}
+                  inputClassName="!text-[#1E1B18] !bg-white/95"
+                />
+              </div>
+            ) : (
+              <button
+                type="submit"
+                className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
+              >
+                <Search className="w-4 h-4" />
+                <span>{activeTrackingCopy.trackingButtonLabel}</span>
+              </button>
+            )}
           </form>
 
           {notice && (
@@ -1428,30 +1602,28 @@ export const NewsletterPageView: React.FC<
   SharedNavProps & {
     onSaveSubscriber: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
     subscribers: ShopNewsletterSubscriber[];
+    settings?: ShopStoreSettings;
+    onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
   }
-> = ({ onSaveSubscriber, subscribers, ...nav }) => {
+> = ({ onSaveSubscriber, subscribers, settings, onSaveSettings, ...nav }) => {
+  const isAdmin = isAdminEmail(nav.currentUserEmail || auth.currentUser?.email || '');
   const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState(nav.currentUserEmail || '');
   const [consent, setConsent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copy, setCopy] = useState(() => {
-    try {
-      const raw = localStorage.getItem('sk_newsletter_block_copy_v1');
-      if (raw) return { ... JSON.parse(raw) };
-    } catch {
-      // ignore
+  const [copy, setCopy] = useState(() => resolveNewsletterBlockCopy(settings));
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [isSavingCopy, setIsSavingCopy] = useState(false);
+  const [copyDraft, setCopyDraft] = useState(() => resolveNewsletterBlockCopy(settings));
+
+  useEffect(() => {
+    const resolved = resolveNewsletterBlockCopy(settings);
+    setCopy(resolved);
+    if (!isDirectEditing) {
+      setCopyDraft(resolved);
     }
-    return {
-      eyebrow: 'La gazette de l’atelier',
-      title: 'S’inscrire à la newsletter',
-      description:
-        'Reçois les coulisses de l’atelier, les nouvelles collections en avant-première et des surprises de papeterie. Aucun spam, désinscription en un clic.',
-      buttonLabel: 'Je m’inscris',
-      consentLabel:
-        'J’accepte de recevoir la newsletter Sticky & Kawaii par e-mail (désinscription possible à tout moment).',
-    };
-  });
+  }, [settings, isDirectEditing]);
 
   React.useEffect(() => {
     const onUpdated = (e: Event) => {
@@ -1461,6 +1633,37 @@ export const NewsletterPageView: React.FC<
     window.addEventListener('sk-newsletter-copy-updated', onUpdated);
     return () => window.removeEventListener('sk-newsletter-copy-updated', onUpdated);
   }, []);
+
+  const activeCopy = isDirectEditing ? copyDraft : copy;
+
+  const handleSaveCopyDirect = async () => {
+    setIsSavingCopy(true);
+    try {
+      const nextBlock = {
+        eyebrow: copyDraft.eyebrow.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.eyebrow,
+        title: copyDraft.title.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.title,
+        description: copyDraft.description.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.description,
+        buttonLabel: copyDraft.buttonLabel.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.buttonLabel,
+        consentLabel: copyDraft.consentLabel.trim() || DEFAULT_NEWSLETTER_BLOCK_COPY.consentLabel,
+      };
+      broadcastNewsletterCopyUpdate(nextBlock);
+      setCopy(nextBlock);
+      if (onSaveSettings && settings) {
+        await onSaveSettings({
+          ...settings,
+          newsletterBlock: nextBlock,
+          companySettings: {
+            ...(settings.companySettings || ({} as any)),
+            newsletterBlock: nextBlock,
+          } as any,
+          updatedAt: Date.now(),
+        });
+      }
+      setIsDirectEditing(false);
+    } finally {
+      setIsSavingCopy(false);
+    }
+  };
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1512,26 +1715,72 @@ export const NewsletterPageView: React.FC<
   };
 
   return (
-    <PageShell {...nav} pageTitle="La Newsletter de l’Atelier">
-      <div className="relative max-w-xl mx-auto bg-white border border-[#D4E0DC] rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden">
+    <PageShell
+      {...nav}
+      pageTitle="La Newsletter de l’Atelier"
+      headerExtra={
+        isAdmin ? (
+          <DirectEditToggleButton
+            editing={isDirectEditing}
+            onClick={() => {
+              if (isDirectEditing) {
+                setCopyDraft(copy);
+                setIsDirectEditing(false);
+              } else {
+                setCopyDraft(copy);
+                setIsDirectEditing(true);
+              }
+            }}
+          />
+        ) : undefined
+      }
+      toolbar={
+        isAdmin && isDirectEditing ? (
+          <DirectPageToolbar
+            pageLabel="Page Newsletter"
+            isSaving={isSavingCopy}
+            onSave={handleSaveCopyDirect}
+            onCancel={() => {
+              setCopyDraft(copy);
+              setIsDirectEditing(false);
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <div className={`relative max-w-xl mx-auto bg-white rounded-[24px] p-6 sm:p-8 shadow-sm space-y-5 overflow-hidden ${isDirectEditing ? 'border-2 border-[#C83E4D]/55' : 'border border-[#D4E0DC]'}`}>
         <HollySprigCorner className="top-3 right-3 opacity-85" />
         <div className="space-y-1.5 pr-12">
-          <div className="inline-flex items-center gap-2">
-            <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center">
+          <div className="inline-flex items-center gap-2 w-full">
+            <div className="w-11 h-11 rounded-2xl bg-[#EEF6F3] text-[#21463A] flex items-center justify-center shrink-0">
               <Mail className="w-5 h-5" />
             </div>
-            {copy.eyebrow && (
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#B82E3D]">
-                {copy.eyebrow}
-              </span>
+            {(activeCopy.eyebrow || isDirectEditing) && (
+              <DirectText
+                as="span"
+                editing={isDirectEditing}
+                value={activeCopy.eyebrow}
+                onChange={(val) => setCopyDraft((d) => ({ ...d, eyebrow: val }))}
+                placeholder="Sur-titre newsletter"
+                className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#B82E3D]"
+              />
             )}
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]">
-            {copy.title || 'S’inscrire à la newsletter'}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed whitespace-pre-line">
-            {copy.description}
-          </p>
+          <DirectText
+            as="h1"
+            editing={isDirectEditing}
+            value={activeCopy.title || 'S’inscrire à la newsletter'}
+            onChange={(val) => setCopyDraft((d) => ({ ...d, title: val }))}
+            className="font-editorial text-2xl sm:text-3xl font-bold text-[#21463A]"
+          />
+          <DirectText
+            as="p"
+            multiline
+            editing={isDirectEditing}
+            value={activeCopy.description}
+            onChange={(val) => setCopyDraft((d) => ({ ...d, description: val }))}
+            className="text-xs sm:text-sm text-[#5C534A] leading-relaxed whitespace-pre-line"
+          />
         </div>
 
         {error && (
@@ -1574,15 +1823,35 @@ export const NewsletterPageView: React.FC<
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-0.5 w-4 h-4 accent-[#C83E4D] shrink-0"
             />
-            <span>{copy.consentLabel}</span>
+            <span className="flex-1 min-w-0">
+              <DirectText
+                as="span"
+                multiline
+                editing={isDirectEditing}
+                value={activeCopy.consentLabel}
+                onChange={(val) => setCopyDraft((d) => ({ ...d, consentLabel: val }))}
+              />
+            </span>
           </label>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="submit"
-              className="px-6 py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
-            >
-              {copy.buttonLabel || 'Je m’inscris'}
-            </button>
+            {isDirectEditing ? (
+              <div className="px-5 py-2.5 bg-[#C83E4D] text-white text-sm font-bold rounded-full">
+                <DirectText
+                  as="span"
+                  editing={true}
+                  value={activeCopy.buttonLabel || 'Je m’inscris'}
+                  onChange={(val) => setCopyDraft((d) => ({ ...d, buttonLabel: val }))}
+                  inputClassName="!text-[#1E1B18] !bg-white/95"
+                />
+              </div>
+            ) : (
+              <button
+                type="submit"
+                className="px-6 py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-bold rounded-full cursor-pointer"
+              >
+                {activeCopy.buttonLabel || 'Je m’inscris'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleUnsubscribe}
@@ -2430,25 +2699,7 @@ export const CustomerAccountView: React.FC<
               <p className="text-xs text-[#5C534A] [overflow-wrap:anywhere]">{loggedEmail}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {isAdminEmail(loggedEmail) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof (window as any).__onOpenShopBV === 'function') {
-                      (window as any).__onOpenShopBV();
-                    } else if (typeof (window as any).__onOpenShop === 'function') {
-                      (window as any).__onOpenShop('bv');
-                    } else {
-                      navigateToPath('/bv');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A]" />
-                  <span>Bureau Admin (BV)</span>
-                </button>
-              )}
+              {isAdminEmail(loggedEmail) && <AdminBvButton className="!rounded-xl" />}
               <button
                 type="button"
                 onClick={async () => {

@@ -4,13 +4,15 @@ import {
   EyeOff,
   HelpCircle,
   Mail,
+  Plus,
   Search,
   Settings,
   ShoppingBag,
   Sparkles,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
-import { ShopStoreSettings } from '../../types';
+import { ShopFaqSettings, ShopStoreSettings } from '../../types';
 import { ShopTabRoute, navigateToPath } from '../../utils/appRouter';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { useSiteTheme } from '../../utils/siteTheme';
@@ -24,11 +26,18 @@ import {
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { resolveFaqSettings } from '../../data/defaultFaqContent';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectPageToolbar,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 export interface ShopFaqPageProps {
   settings: ShopStoreSettings;
   currentUserEmail?: string | null;
   isSubscriber?: boolean;
+  onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
   onSwitchToHome: () => void;
   onSwitchToShop: (tab?: ShopTabRoute) => void;
   onSwitchToMailClub: () => void;
@@ -45,6 +54,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
   settings,
   currentUserEmail,
   isSubscriber,
+  onSaveSettings,
   onSwitchToHome,
   onSwitchToShop,
   onSwitchToMailClub,
@@ -61,7 +71,20 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
   const isWinterTheme = siteTheme === 'noel' || siteTheme === 'hiver';
   const isAdmin = isAdminEmail(currentUserEmail);
 
-  const faq = useMemo(() => resolveFaqSettings(settings), [settings]);
+  const savedFaq = useMemo(() => resolveFaqSettings(settings), [settings]);
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [draftFaq, setDraftFaq] = useState<ShopFaqSettings>(() => resolveFaqSettings(settings));
+  const [savingFaq, setSavingFaq] = useState(false);
+
+  useEffect(() => {
+    if (!isDirectEditing) {
+      setDraftFaq(resolveFaqSettings(settings));
+    }
+  }, [settings, isDirectEditing]);
+
+  const faq = isAdmin && isDirectEditing ? draftFaq : savedFaq;
+  const editing = isAdmin && isDirectEditing && Boolean(onSaveSettings);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState<string>('all');
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => {
@@ -80,7 +103,44 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
     setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const handleSaveFaq = async () => {
+    if (!onSaveSettings) return;
+    setSavingFaq(true);
+    try {
+      const cleaned: ShopFaqSettings = {
+        ...draftFaq,
+        menuLabel: (draftFaq.menuLabel || '').trim() || 'Foire Aux Questions',
+        eyebrow: (draftFaq.eyebrow || '').trim() || 'Foire aux questions',
+        title: (draftFaq.title || '').trim() || 'Questions fréquentes',
+        subtitle: (draftFaq.subtitle || '').trim(),
+        categories: draftFaq.categories.map((cat, idx) => ({
+          id: cat.id || `faq-cat-${idx + 1}`,
+          title: cat.title.trim() || `Catégorie ${idx + 1}`,
+          description: (cat.description || '').trim(),
+          items: cat.items.map((it, itemIdx) => ({
+            id: it.id || `faq-item-${idx + 1}-${itemIdx + 1}`,
+            question: it.question.trim() || `Question ${itemIdx + 1}`,
+            answer: it.answer.trim(),
+          })),
+        })),
+        updatedAt: Date.now(),
+      };
+      await onSaveSettings({
+        ...settings,
+        faqSettings: cleaned,
+        updatedAt: Date.now(),
+      });
+      setDraftFaq(cleaned);
+      setIsDirectEditing(false);
+    } finally {
+      setSavingFaq(false);
+    }
+  };
+
   const filteredCategories = useMemo(() => {
+    if (editing) {
+      return faq.categories.filter((cat) => activeCategoryId === 'all' || cat.id === activeCategoryId);
+    }
     const q = searchQuery.trim().toLowerCase();
     return faq.categories
       .filter((cat) => activeCategoryId === 'all' || cat.id === activeCategoryId)
@@ -98,7 +158,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
         return { ...cat, items: matchingItems };
       })
       .filter((cat) => cat.items.length > 0);
-  }, [faq.categories, activeCategoryId, searchQuery]);
+  }, [faq.categories, activeCategoryId, searchQuery, editing]);
 
   const totalQuestions = useMemo(
     () => faq.categories.reduce((sum, cat) => sum + cat.items.length, 0),
@@ -133,29 +193,77 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
           </span>
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-            {isAdmin && (
-              <button
-                type="button"
+            {isAdmin && onSaveSettings && (
+              <DirectEditToggleButton
+                editing={isDirectEditing}
                 onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
+                  if (isDirectEditing) {
+                    setIsDirectEditing(false);
+                    setDraftFaq(resolveFaqSettings(settings));
                   } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    setDraftFaq(resolveFaqSettings(settings));
+                    setSearchQuery('');
+                    setActiveCategoryId('all');
+                    setIsDirectEditing(true);
                   }
                 }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              />
             )}
+            {isAdmin && <AdminBvButton />}
           </div>
         </div>
       </div>
+
+      {editing && (
+        <DirectPageToolbar
+          pageLabel="Foire Aux Questions"
+          isSaving={savingFaq}
+          onSave={handleSaveFaq}
+          onCancel={() => {
+            setDraftFaq(resolveFaqSettings(settings));
+            setIsDirectEditing(false);
+          }}
+          extraActions={
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftFaq((prev) => ({ ...prev, enabled: !prev.enabled }))
+                }
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                  draftFaq.enabled
+                    ? 'bg-emerald-600/25 text-emerald-200 border-emerald-400/50'
+                    : 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                }`}
+              >
+                {draftFaq.enabled ? 'Page activée' : 'Page désactivée'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftFaq((prev) => ({ ...prev, showInMenu: !prev.showInMenu }))
+                }
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                  draftFaq.showInMenu
+                    ? 'bg-white/15 text-white border-white/30'
+                    : 'bg-white/5 text-white/65 border-white/15'
+                }`}
+              >
+                {draftFaq.showInMenu ? 'Visible dans le menu' : 'Masquée du menu'}
+              </button>
+              {onOpenAdminFaq && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminFaq}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold cursor-pointer"
+                >
+                  JSON (BV)
+                </button>
+              )}
+            </>
+          }
+        />
+      )}
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-5 sm:py-8 space-y-6">
         {/* Admin draft preview banner when FAQ is still inactive */}
@@ -168,7 +276,15 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                 visiteurs.
               </span>
             </div>
-            {onOpenAdminFaq && (
+            {editing ? (
+              <button
+                type="button"
+                onClick={() => setDraftFaq((prev) => ({ ...prev, enabled: true }))}
+                className="px-3.5 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <span>Activer la page FAQ</span>
+              </button>
+            ) : onOpenAdminFaq ? (
               <button
                 type="button"
                 onClick={onOpenAdminFaq}
@@ -177,7 +293,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                 <Settings className="w-3.5 h-3.5" />
                 <span>Activer / Modifier dans Configuration</span>
               </button>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -277,34 +393,45 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
               <div className="relative z-10 px-4 sm:px-8 pt-2 pb-6 sm:pb-8 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pr-10 sm:pr-12">
                   <div className="space-y-1.5 flex-1 min-w-0">
-                    <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
-                      {isNoel ? (
+                    <div className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D] flex flex-wrap items-center gap-1.5">
+                      {isNoel && !editing && (
                         <>
                           <span>Chalet de Noël</span>
-                          <span className="mx-1.5 text-[#C99A3B]" aria-hidden="true">
+                          <span className="text-[#C99A3B]" aria-hidden="true">
                             ·
                           </span>
-                          <span className="text-[#21463A]">
-                            {faq.eyebrow || 'Foire aux questions'}
-                          </span>
                         </>
-                      ) : (
-                        <span className="text-[#21463A]">
-                          {faq.eyebrow || 'Foire aux questions'}
-                        </span>
                       )}
-                    </p>
-                    <h1 className="font-editorial text-2xl sm:text-4xl font-bold text-[#1D3B31] leading-tight">
-                      {faq.title || 'Questions fréquentes'}
-                    </h1>
-                    {faq.subtitle && (
-                      <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-                        {faq.subtitle}
-                      </p>
+                      <DirectText
+                        editing={editing}
+                        value={faq.eyebrow || ''}
+                        placeholder="Foire aux questions"
+                        onChange={(val) => setDraftFaq((prev) => ({ ...prev, eyebrow: val }))}
+                        className="text-[#21463A]"
+                      />
+                    </div>
+                    <DirectText
+                      as="h1"
+                      editing={editing}
+                      value={faq.title || ''}
+                      placeholder="Questions fréquentes"
+                      onChange={(val) => setDraftFaq((prev) => ({ ...prev, title: val }))}
+                      className="font-editorial text-2xl sm:text-4xl font-bold text-[#1D3B31] leading-tight"
+                    />
+                    {(faq.subtitle || editing) && (
+                      <DirectText
+                        as="p"
+                        multiline
+                        editing={editing}
+                        value={faq.subtitle || ''}
+                        placeholder="Sous-titre de la FAQ…"
+                        onChange={(val) => setDraftFaq((prev) => ({ ...prev, subtitle: val }))}
+                        className="text-xs sm:text-sm text-[#5C534A] leading-relaxed"
+                      />
                     )}
                   </div>
 
-                  {isAdmin && onOpenAdminFaq && (
+                  {isAdmin && onOpenAdminFaq && !editing && (
                     <button
                       type="button"
                       onClick={onOpenAdminFaq}
@@ -363,7 +490,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
             </section>
 
             {/* FAQ CATEGORIES & ACCORDION CARDS */}
-            {filteredCategories.length === 0 ? (
+            {filteredCategories.length === 0 && !editing ? (
               <div className="bg-white border border-[#E5DDD0] rounded-3xl p-8 text-center space-y-3 shadow-2xs">
                 <p className="font-editorial text-lg font-bold text-[#1D3B31]">
                   Aucune question ne correspond à « {searchQuery} »
@@ -394,14 +521,14 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                     }`}
                   >
                     <div
-                      className={`px-5 sm:px-7 py-4 border-b flex items-center justify-between gap-3 ${
+                      className={`px-5 sm:px-7 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
                         isNoel
                           ? 'bg-gradient-to-r from-[#FDF8EE] via-[#FFFDF8] to-[#FDF5EA] border-[#EFE2C8]'
                           : 'bg-[#FAF8F5] border-[#EFE8DC]'
                       }`}
                     >
-                      <div className="space-y-0.5">
-                        <h2 className="font-editorial text-lg sm:text-xl font-bold text-[#1D3B31] flex items-center gap-2">
+                      <div className="space-y-1 flex-1 min-w-0">
+                        <div className="font-editorial text-lg sm:text-xl font-bold text-[#1D3B31] flex items-center gap-2">
                           <span
                             className={`w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-extrabold shrink-0 ${
                               catIdx % 2 === 0
@@ -411,51 +538,200 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                           >
                             {catIdx + 1}
                           </span>
-                          <span>{category.title}</span>
-                        </h2>
-                        {category.description && (
-                          <p className="text-xs text-[#6E655C] pl-8">{category.description}</p>
+                          <div className="flex-1 min-w-0">
+                            <DirectText
+                              editing={editing}
+                              value={category.title}
+                              placeholder="Titre de la catégorie"
+                              onChange={(val) =>
+                                setDraftFaq((prev) => ({
+                                  ...prev,
+                                  categories: prev.categories.map((c) =>
+                                    c.id === category.id ? { ...c, title: val } : c
+                                  ),
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                        {(category.description || editing) && (
+                          <div className="pl-8">
+                            <DirectText
+                              as="p"
+                              editing={editing}
+                              value={category.description || ''}
+                              placeholder="Courte description de la catégorie (facultatif)…"
+                              onChange={(val) =>
+                                setDraftFaq((prev) => ({
+                                  ...prev,
+                                  categories: prev.categories.map((c) =>
+                                    c.id === category.id ? { ...c, description: val } : c
+                                  ),
+                                }))
+                              }
+                              className="text-xs text-[#6E655C]"
+                            />
+                          </div>
                         )}
                       </div>
-                      <span className="text-[11px] font-bold text-[#7D746A] whitespace-nowrap shrink-0">
-                        {category.items.length}{' '}
-                        {category.items.length > 1 ? 'questions' : 'question'}
-                      </span>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-bold text-[#7D746A] whitespace-nowrap">
+                          {category.items.length}{' '}
+                          {category.items.length > 1 ? 'questions' : 'question'}
+                        </span>
+                        {editing && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftFaq((prev) => ({
+                                  ...prev,
+                                  categories: prev.categories.map((c) =>
+                                    c.id === category.id
+                                      ? {
+                                          ...c,
+                                          items: [
+                                            ...c.items,
+                                            {
+                                              id: `faq-${Date.now()}`,
+                                              question: 'Nouvelle question',
+                                              answer: 'Ta réponse ici…',
+                                            },
+                                          ],
+                                        }
+                                      : c
+                                  ),
+                                }))
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-[#21463A] hover:bg-[#17332A] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>Question</span>
+                            </button>
+                            {faq.categories.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftFaq((prev) => ({
+                                    ...prev,
+                                    categories: prev.categories.filter((c) => c.id !== category.id),
+                                  }))
+                                }
+                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#C83E4D] border border-rose-200 cursor-pointer"
+                                title="Supprimer cette catégorie"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     <div className="divide-y divide-[#F0E8DA]">
                       {category.items.map((item) => {
-                        const isOpen = Boolean(openIds[item.id]) || Boolean(searchQuery.trim());
+                        const isOpen = editing || Boolean(openIds[item.id]) || Boolean(searchQuery.trim());
                         return (
                           <div key={item.id} className="transition-colors">
-                            <button
-                              type="button"
-                              onClick={() => toggleItem(item.id)}
-                              aria-expanded={isOpen}
-                              className="w-full px-5 sm:px-7 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FFFBF4] transition-colors cursor-pointer"
-                            >
-                              <span
-                                className={`text-sm sm:text-[15px] font-bold leading-snug ${
-                                  isOpen ? 'text-[#B82E3D]' : 'text-[#1E1B18]'
-                                }`}
+                            {editing ? (
+                              <div className="px-5 sm:px-7 py-4 flex items-center justify-between gap-3 bg-[#FFFBF4]">
+                                <div className="flex-1 min-w-0">
+                                  <DirectText
+                                    editing
+                                    value={item.question}
+                                    placeholder="Intitulé de la question…"
+                                    onChange={(val) =>
+                                      setDraftFaq((prev) => ({
+                                        ...prev,
+                                        categories: prev.categories.map((c) =>
+                                          c.id === category.id
+                                            ? {
+                                                ...c,
+                                                items: c.items.map((it) =>
+                                                  it.id === item.id ? { ...it, question: val } : it
+                                                ),
+                                              }
+                                            : c
+                                        ),
+                                      }))
+                                    }
+                                    className="text-sm sm:text-[15px] font-bold text-[#B82E3D]"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftFaq((prev) => ({
+                                      ...prev,
+                                      categories: prev.categories.map((c) =>
+                                        c.id === category.id
+                                          ? {
+                                              ...c,
+                                              items: c.items.filter((it) => it.id !== item.id),
+                                            }
+                                          : c
+                                      ),
+                                    }))
+                                  }
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#C83E4D] border border-rose-200 cursor-pointer shrink-0"
+                                  title="Supprimer cette question"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => toggleItem(item.id)}
+                                aria-expanded={isOpen}
+                                className="w-full px-5 sm:px-7 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FFFBF4] transition-colors cursor-pointer"
                               >
-                                {item.question}
-                              </span>
-                              <span
-                                className={`w-7 h-7 rounded-lg shrink-0 inline-flex items-center justify-center border transition-all ${
-                                  isOpen
-                                    ? 'bg-[#B82E3D] text-white border-[#B82E3D] rotate-180'
-                                    : 'bg-[#FAF6EE] text-[#21463A] border-[#E4D7C0]'
-                                }`}
-                              >
-                                <ChevronDown className="w-4 h-4" />
-                              </span>
-                            </button>
+                                <span
+                                  className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                    isOpen ? 'text-[#B82E3D]' : 'text-[#1E1B18]'
+                                  }`}
+                                >
+                                  {item.question}
+                                </span>
+                                <span
+                                  className={`w-7 h-7 rounded-lg shrink-0 inline-flex items-center justify-center border transition-all ${
+                                    isOpen
+                                      ? 'bg-[#B82E3D] text-white border-[#B82E3D] rotate-180'
+                                      : 'bg-[#FAF6EE] text-[#21463A] border-[#E4D7C0]'
+                                  }`}
+                                >
+                                  <ChevronDown className="w-4 h-4" />
+                                </span>
+                              </button>
+                            )}
 
                             {isOpen && (
                               <div className="px-5 sm:px-7 pb-5 pt-0.5 text-xs sm:text-sm text-[#4A423B] leading-relaxed whitespace-pre-line select-text">
                                 <div className="pl-3.5 border-l-2 border-[#D8B25D]/75">
-                                  {item.answer}
+                                  <DirectText
+                                    as="div"
+                                    multiline
+                                    editing={editing}
+                                    value={item.answer}
+                                    placeholder="Réponse détaillée…"
+                                    onChange={(val) =>
+                                      setDraftFaq((prev) => ({
+                                        ...prev,
+                                        categories: prev.categories.map((c) =>
+                                          c.id === category.id
+                                            ? {
+                                                ...c,
+                                                items: c.items.map((it) =>
+                                                  it.id === item.id ? { ...it, answer: val } : it
+                                                ),
+                                              }
+                                            : c
+                                        ),
+                                      }))
+                                    }
+                                    className="text-xs sm:text-sm text-[#4A423B] leading-relaxed"
+                                  />
                                 </div>
                               </div>
                             )}
@@ -465,6 +741,38 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
                     </div>
                   </section>
                 ))}
+
+                {editing && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftFaq((prev) => ({
+                          ...prev,
+                          categories: [
+                            ...prev.categories,
+                            {
+                              id: `faq-cat-${Date.now()}`,
+                              title: 'Nouvelle catégorie',
+                              description: '',
+                              items: [
+                                {
+                                  id: `faq-${Date.now()}`,
+                                  question: 'Première question de cette catégorie',
+                                  answer: 'Ta réponse détaillée ici…',
+                                },
+                              ],
+                            },
+                          ],
+                        }))
+                      }
+                      className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF6EE] border border-dashed border-[#C99A3B] text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    >
+                      <Plus className="w-4 h-4 text-[#B82E3D]" />
+                      <span>Ajouter une catégorie FAQ</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -510,3 +818,4 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
     </div>
   );
 };
+

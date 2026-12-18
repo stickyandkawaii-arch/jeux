@@ -98,7 +98,7 @@ export function getChristmasDeliveryNotice(
     return {
       status: 'after_cutoff',
       isAfterDeadline: true,
-      text: 'Pour une arrivée avant Noël, il fallait commander avant le 15 décembre. Les commandes restent ouvertes mais je ne peux garantir une arrivée avant le 24, merci de votre compréhension.',
+      text: 'Pour une arrivée avant Noël, il fallait commander avant le 15 décembre. Les commandes restent ouvertes mais je ne peux garantir une arrivée avant le 24, merci de ta compréhension.',
     };
   }
 
@@ -107,7 +107,7 @@ export function getChristmasDeliveryNotice(
     return {
       status: 'before_cutoff',
       isAfterDeadline: false,
-      text: "Pour Noël, commandez avant le 15 décembre · Expédition sous 2 à 4 jours ouvrés",
+      text: "Pour Noël, commande avant le 15 décembre · Expédition sous 2 à 4 jours ouvrés",
     };
   }
 
@@ -130,11 +130,12 @@ export interface CalaisMarketBannerState {
 }
 
 /**
- * Homepage banner for the Calais Cœur de Vie Christmas Market (19–20 December, 10h–18h).
+ * Homepage banner for the Calais Cœur de Vie Market (19–20 December, 10h–18h).
  * Automatically hides on Monday 21 December at 00:00 (Europe/Paris).
  */
 export function getCalaisChristmasMarketBannerState(
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  theme: 'noel' | 'hiver' | 'classique' = 'noel'
 ): CalaisMarketBannerState {
   const now = getParisDateParts(nowMs);
   // Active during December through Sunday 20 December 23:59 Paris time (hides at Monday 21 December 00:00)
@@ -147,11 +148,18 @@ export function getCalaisChristmasMarketBannerState(
     return { visible: false, scheduleTag: '', headline: '' };
   }
 
+  const marketKind =
+    theme === 'noel'
+      ? 'marché de Noël'
+      : theme === 'hiver'
+      ? 'marché d’hiver'
+      : 'marché des créateurs';
+
   if (now.day === 19) {
     return {
       visible: true,
       scheduleTag: "Aujourd'hui & demain · 19 & 20 décembre · 10h – 18h",
-      headline: 'Retrouvez-moi ce week-end à Calais Cœur de Vie pour le marché de Noël',
+      headline: `Retrouve-moi ce week-end à Calais Cœur de Vie pour le ${marketKind}`,
     };
   }
 
@@ -159,13 +167,13 @@ export function getCalaisChristmasMarketBannerState(
     return {
       visible: true,
       scheduleTag: "Dernier jour aujourd'hui · 20 décembre · 10h – 18h",
-      headline: 'Dernier jour au marché de Noël de Calais Cœur de Vie',
+      headline: `Dernier jour au ${marketKind} de Calais Cœur de Vie`,
     };
   }
 
   return {
     visible: true,
     scheduleTag: 'Ce week-end · 19 & 20 décembre · 10h – 18h',
-    headline: 'Retrouvez-moi ce week-end des 19 & 20 décembre à Calais Cœur de Vie pour le marché de Noël',
+    headline: `Retrouve-moi ce week-end des 19 & 20 décembre à Calais Cœur de Vie pour le ${marketKind}`,
   };
 }

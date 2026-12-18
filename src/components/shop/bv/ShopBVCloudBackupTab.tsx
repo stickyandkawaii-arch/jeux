@@ -1,10 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Cloud,
   CloudDownload,
   CloudUpload,
+  Database,
+  FileDown,
+  FileText,
+  FileUp,
   Image as ImageIcon,
   Loader2,
   RefreshCw,
@@ -13,6 +18,11 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
+import { formatLastSyncTime } from '../../../services/cloudSync';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+const AdminChangelogModal = lazyWithRetry(() =>
+  import('../../AdminChangelogModal').then((m) => ({ default: m.AdminChangelogModal }))
+);
 import { signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../../../firebase';
 import {
@@ -63,6 +73,14 @@ export interface ShopBVCloudBackupTabProps {
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
   onNotify: (msg: string) => void;
+  lastSyncTime?: number | null;
+  isSyncingCloud?: boolean;
+  isRestoringCloud?: boolean;
+  onManualCloudSync?: () => Promise<void>;
+  onManualCloudRestore?: () => Promise<void>;
+  onExportGamesJson?: () => void;
+  onImportGamesJson?: (file: File) => Promise<void>;
+  onOpenFooterPagesEditor?: () => void;
 }
 
 const formatFrenchDateTime = (ts: number): string => {
@@ -97,6 +115,14 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
   onSaveProduct,
   onRestoreFromCloudBackup,
   onNotify,
+  lastSyncTime = null,
+  isSyncingCloud = false,
+  isRestoringCloud = false,
+  onManualCloudSync,
+  onManualCloudRestore,
+  onExportGamesJson,
+  onImportGamesJson,
+  onOpenFooterPagesEditor,
 }) => {
   const [backups, setBackups] = useState<BVCloudBackupRecord[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(false);
@@ -113,6 +139,12 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
+
+  // Games/Scores Cloud Sync + JSON + Changelog state (moved from footer into BV)
+  const [confirmGamesRestoreOpen, setConfirmGamesRestoreOpen] = useState(false);
+  const [isImportingGamesJson, setIsImportingGamesJson] = useState(false);
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
+  const gamesJsonFileRef = useRef<HTMLInputElement>(null);
 
   // Image optimizer state
   const [isOptimizingImages, setIsOptimizingImages] = useState(false);
@@ -434,8 +466,175 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
     ? homeSettings.hiddenSections.length
     : 0;
 
+  const handleGamesJsonImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onImportGamesJson) return;
+    if (!file.name.endsWith('.json')) {
+      setErrorMsg('Sélectionne un fichier au format .json.');
+      return;
+    }
+    setIsImportingGamesJson(true);
+    setErrorMsg(null);
+    try {
+      await onImportGamesJson(file);
+      onNotify('✅ Importation JSON terminée !');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de l’importation JSON.');
+    } finally {
+      setIsImportingGamesJson(false);
+      if (gamesJsonFileRef.current) gamesJsonFileRef.current.value = '';
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* HIDDEN INPUT FOR GAMES JSON IMPORT */}
+      <input
+        type="file"
+        ref={gamesJsonFileRef}
+        onChange={handleGamesJsonImport}
+        accept=".json,application/json"
+        className="hidden"
+      />
+
+      {/* SECTION 0: GAMES / SCORES CLOUD SYNC, JSON BACKUP, CHANGELOG & FOOTER PAGES (MOVED FROM FOOTER) */}
+      <section className="bg-gradient-to-r from-[#FAF6EE] via-white to-[#F4F0FB] border border-[#DFD5C5] rounded-[22px] p-5 space-y-4 shadow-2xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-xl border border-[#DFD5C5] text-xs font-bold text-[#1E1B18] shadow-2xs">
+              <Database className="w-4 h-4 text-[#532989] shrink-0" />
+              <span>Dernière sauvegarde Cloud :</span>
+              <span className="text-[#532989]">{formatLastSyncTime(lastSyncTime)}</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 bg-[#F4F0FB] px-3 py-1.5 rounded-xl border border-[#D8C5ED] text-[11px] font-bold text-[#532989]">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Sauvegardes auto quotidiennes à 12h00 &amp; 00h00</span>
+            </div>
+          </div>
+
+          {onOpenFooterPagesEditor && (
+            <button
+              type="button"
+              onClick={onOpenFooterPagesEditor}
+              className="px-3.5 py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#EFE7D6] text-[#21463A] border border-[#C99A3B]/60 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 self-start lg:self-auto"
+              title="Modifier les Mentions légales, CGV, Confidentialité, Cookies, Livraison et Paiement"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#B82E3D]" />
+              <span>Modifier les pages du footer</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {onManualCloudSync && (
+            <button
+              type="button"
+              onClick={onManualCloudSync}
+              disabled={isSyncingCloud || isRestoringCloud || isImportingGamesJson}
+              className="px-3.5 py-2 rounded-xl font-bold text-xs bg-[#532989] hover:bg-[#411E6E] text-white shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Sauvegarder immédiatement tous les jeux et les scores sur le Cloud"
+            >
+              {isSyncingCloud ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="w-3.5 h-3.5" />
+              )}
+              <span>{isSyncingCloud ? 'Sauvegarde…' : 'Sauvegarder Cloud'}</span>
+            </button>
+          )}
+
+          {onManualCloudRestore && (
+            <button
+              type="button"
+              onClick={() => setConfirmGamesRestoreOpen(true)}
+              disabled={isSyncingCloud || isRestoringCloud || isImportingGamesJson}
+              className="px-3.5 py-2 rounded-xl font-bold text-xs bg-white hover:bg-[#F4F0FB] text-[#532989] border border-[#D8C5ED] shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Restaurer la dernière version jeux & scores depuis le Cloud"
+            >
+              {isRestoringCloud ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudDownload className="w-3.5 h-3.5" />
+              )}
+              <span>{isRestoringCloud ? 'Restauration…' : 'Restaurer Cloud'}</span>
+            </button>
+          )}
+
+          {onExportGamesJson && (
+            <button
+              type="button"
+              onClick={onExportGamesJson}
+              disabled={isSyncingCloud || isRestoringCloud || isImportingGamesJson}
+              className="px-3.5 py-2 rounded-xl font-bold text-xs bg-rose-50 hover:bg-rose-100 text-[#B82E3D] border border-rose-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Télécharger une copie complète des jeux et scores au format .json"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Exporter JSON</span>
+            </button>
+          )}
+
+          {onImportGamesJson && (
+            <button
+              type="button"
+              onClick={() => gamesJsonFileRef.current?.click()}
+              disabled={isSyncingCloud || isRestoringCloud || isImportingGamesJson}
+              className="px-3.5 py-2 rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Importer et restaurer un fichier de sauvegarde .json"
+            >
+              {isImportingGamesJson ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileUp className="w-3.5 h-3.5" />
+              )}
+              <span>{isImportingGamesJson ? 'Importation…' : 'Importer JSON'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowChangelogModal(true)}
+            className="px-3.5 py-2 rounded-xl font-bold text-xs bg-white hover:bg-[#FAF6EE] text-[#21463A] border border-[#D4E0DC] shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            title="Voir, compléter et exporter tous les changements"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#532989]" />
+            <span>Journal &amp; Export</span>
+          </button>
+        </div>
+
+        {confirmGamesRestoreOpen && onManualCloudRestore && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-amber-950 font-medium">
+              Récupérer la dernière version de tes jeux et scores depuis le Cloud pour synchroniser tes données locales ?
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmGamesRestoreOpen(false)}
+                className="px-3 py-1.5 bg-white border border-[#D6CEC2] rounded-lg text-xs font-bold text-[#37322D] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setConfirmGamesRestoreOpen(false);
+                  await onManualCloudRestore();
+                }}
+                className="px-3 py-1.5 bg-[#532989] hover:bg-[#411E6E] text-white rounded-lg text-xs font-bold cursor-pointer"
+              >
+                Confirmer la restauration
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {showChangelogModal && (
+        <Suspense fallback={null}>
+          <AdminChangelogModal onClose={() => setShowChangelogModal(false)} />
+        </Suspense>
+      )}
+
       {/* AUTH WARNING BANNER IF NOT FIREBASE AUTHED */}
       {!hasFirebaseUser && (
         <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

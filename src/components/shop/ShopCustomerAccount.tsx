@@ -377,7 +377,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
                 : 'Me connecter à mon compte'}
             </h1>
             <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
-              Retrouvez votre historique de commandes, vos adresses enregistrées, votre panier et vos préférences newsletter.
+              Retrouve ton historique de commandes, tes adresses enregistrées, ton panier et tes préférences newsletter.
             </p>
           </div>
 

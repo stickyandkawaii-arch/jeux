@@ -70,6 +70,102 @@ export function getGameCategory(game: GameItem): GameCategory {
   return typeMap[game.gameType] || 'Quiz';
 }
 
+export function getGameTypeLabel(type?: string | null): string {
+  switch (type) {
+    case 'wordsearch':
+      return 'Mots mêlés';
+    case 'quiz':
+      return 'Quiz';
+    case 'hangman':
+      return 'Le Pendu';
+    case 'crossword':
+      return 'Mots croisés';
+    case 'scramble':
+      return 'Mots brouillés';
+    case 'memory':
+      return 'Mémoire';
+    case 'flashcards':
+      return 'Cartes éclair';
+    case 'slidingpuzzle':
+      return 'Puzzle coulissant';
+    case 'nonogram':
+      return 'Nonogramme';
+    case 'takuzu':
+      return 'Takuzu';
+    case 'kakuro':
+      return 'Kakuro';
+    case 'secret_code':
+      return 'Code secret';
+    case 'digital_lock':
+      return 'Cadenas numérique';
+    case 'maze':
+      return 'Labyrinthe';
+    case 'maze_quiz':
+      return 'Labyrinthe Quiz';
+    case 'odd_one_out':
+      return 'Trouver l’intrus';
+    case 'hidden_objects':
+      return 'Cherche & trouve';
+    case 'sudoku':
+      return 'Sudoku';
+    case 'spot_difference':
+      return 'Jeu des différences';
+    case 'coded_phrase':
+    case 'phrase':
+      return 'Phrase codée';
+    case 'text_ajoure':
+      return 'Texte ajouré';
+    case 'cryptogram':
+      return 'Cryptogramme';
+    case 'logical_sequence':
+      return 'Suite logique';
+    case 'true_false':
+      return 'Vrai ou Faux';
+    case 'who_am_i':
+      return 'Qui suis-je ?';
+    case 'association':
+      return 'Association';
+    case 'categorization':
+      return 'Catégorisation';
+    case 'sorting':
+      return 'Tri';
+    case 'mathpuzzle':
+      return 'Calcul mystère';
+    case 'decomposer':
+      return 'Décomposition';
+    case 'acrostic':
+      return 'Acrostiche';
+    case 'strands':
+      return 'Fils de mots';
+    case 'typing':
+      return 'Frappe rapide';
+    case 'bingo':
+      return 'Bingo';
+    case 'fortune_wheel':
+      return 'Roue de la fortune';
+    case 'treasure_hunt':
+      return 'Chasse au trésor';
+    case 'battleship':
+      return 'Bataille navale';
+    case 'magic_square':
+      return 'Carré magique';
+    case 'hitori':
+      return 'Hitori';
+    case 'futoshiki':
+      return 'Futoshiki';
+    case 'hashi':
+      return 'Hashi (Ponts)';
+    case 'slitherlink':
+      return 'Slitherlink';
+    case 'shadow_match':
+      return 'Jeu des ombres';
+    case 'logigramme':
+      return 'Logigramme';
+    default:
+      return type || 'Jeu interactif';
+  }
+}
+
 export function getGameShortCode(game: GameItem): string {
   if (game.shortCode) return game.shortCode;
   return game.id.replace('game-', '').slice(0, 6);

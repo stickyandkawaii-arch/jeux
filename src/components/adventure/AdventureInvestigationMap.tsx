@@ -30,6 +30,7 @@ import {
 } from '../../types';
 import { StepUnlockResult } from '../../utils/adventureEngine';
 import { MazeAssetBadge } from '../../utils/mazeAssets';
+import { getGameTypeLabel } from '../../utils/categoriesAndUrls';
 
 interface AdventureInvestigationMapProps {
   adventure: AdventureItem;
@@ -44,6 +45,7 @@ interface AdventureInvestigationMapProps {
   onUnlockStepPassword: (adventureId: string, stepId: string, password: string) => boolean;
   onOpenInventory: () => void;
   currentStepId?: string;
+  isLoadingGames?: boolean;
   className?: string;
 }
 
@@ -366,6 +368,7 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
   onUnlockStepPassword,
   onOpenInventory,
   currentStepId,
+  isLoadingGames = false,
   className = '',
 }) => {
   const steps = adventure.steps;
@@ -400,6 +403,13 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
   const [selectedStepId, setSelectedStepId] = useState<string>(() => {
     return activeStep?.step.id || steps[0]?.id || '';
   });
+
+  // Reset selected step whenever switching to a different adventure or if selected step no longer exists
+  useEffect(() => {
+    if (!steps.some((s) => s.id === selectedStepId)) {
+      setSelectedStepId(activeStep?.step.id || steps[0]?.id || '');
+    }
+  }, [adventure.id, steps, selectedStepId, activeStep?.step.id]);
 
   // Password submission state for locked steps
   const [passwordInput, setPasswordInput] = useState('');
@@ -642,22 +652,22 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
     }
   };
 
-  // Safe game resolver for selected step
-  const effectiveSelectedGame = useMemo(() => {
+  // Strict game resolver for selected step — NEVER fabricate an empty maze or demo game
+  const effectiveSelectedGame = useMemo<GameItem | null>(() => {
     if (selectedStatus?.game) return selectedStatus.game;
     const embedded = (adventure as any).games || (adventure as any).embeddedGames;
-    if (Array.isArray(embedded)) {
-      const found = embedded.find((g: any) => g?.id === selectedStatus?.step.gameId);
+    if (Array.isArray(embedded) && selectedStatus?.step.gameId) {
+      const target = selectedStatus.step.gameId.trim().toLowerCase();
+      const targetBare = target.replace(/^game-/, '');
+      const found = embedded.find((g: any) => {
+        if (!g?.id) return false;
+        const gId = String(g.id).trim().toLowerCase();
+        const gShort = String(g.shortCode || '').trim().toLowerCase();
+        return gId === target || gShort === target || gId.replace(/^game-/, '') === targetBare;
+      });
       if (found) return found as GameItem;
     }
-    return {
-      id: selectedStatus?.step.gameId || 'game-step',
-      title: selectedStatus?.step.titleOverride || 'Jeu de l’aventure',
-      description: selectedStatus?.step.introText || selectedStatus?.step.description || '',
-      gameType: 'maze',
-      accessType: 'public',
-      data: {},
-    } as GameItem;
+    return null;
   }, [selectedStatus, adventure]);
 
   // Exact 3-state resolution for consistency
@@ -912,12 +922,12 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
                     </div>
 
                     {/* QUICK ACTION BUTTON UNDER CURRENT ACTIVE STEP MEDALLION */}
-                    {isCurrent && unlock.unlocked && (
+                    {isCurrent && unlock.unlocked && game && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onPlayStep(adventure, step, game || effectiveSelectedGame);
+                          onPlayStep(adventure, step, game);
                         }}
                         className="mt-1 px-2.5 py-0.5 rounded-full bg-[#B82E3D] hover:bg-[#96212E] text-white text-[9px] font-black shadow-xs cursor-pointer transition-all active:scale-95 flex items-center gap-1 z-20 whitespace-nowrap"
                       >
@@ -950,8 +960,12 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
                       Type de défi :{' '}
                       <span className="font-extrabold text-[#1D3B31]">
                         {selectedStatus.completed || isSelectedPlayable
-                          ? selectedStatus.game?.gameType?.toUpperCase() || 'JEU INTERACTIF'
-                          : 'DÉFI MYSTÈRE'}
+                          ? effectiveSelectedGame?.gameType
+                            ? getGameTypeLabel(effectiveSelectedGame.gameType)
+                            : isLoadingGames
+                            ? 'Chargement…'
+                            : 'Jeu introuvable'
+                          : 'Défi mystère'}
                       </span>
                     </span>
                   </div>
@@ -1117,7 +1131,19 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
 
               {/* EXACT 3-STATE BUTTON: "Rejouer cette étape", "Jouer cette étape", or Disabled Locked */}
               <div className="pt-1">
-                {isSelectedCompleted ? (
+                {!effectiveSelectedGame && (isSelectedCompleted || isSelectedPlayable) ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs bg-amber-50 border border-amber-200 text-amber-900 cursor-not-allowed flex items-center justify-center gap-1.5"
+                  >
+                    <span>
+                      {isLoadingGames
+                        ? 'Chargement du jeu de cette étape…'
+                        : `Jeu introuvable (${selectedStatus.step.gameId}). Réimporte l’aventure pour le restaurer.`}
+                    </span>
+                  </button>
+                ) : isSelectedCompleted && effectiveSelectedGame ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -1128,7 +1154,7 @@ export const AdventureInvestigationMap: React.FC<AdventureInvestigationMapProps>
                     <Play className="w-3.5 h-3.5 fill-current text-[#21463A]" />
                     <span>Rejouer cette étape</span>
                   </button>
-                ) : isSelectedPlayable ? (
+                ) : isSelectedPlayable && effectiveSelectedGame ? (
                   <button
                     type="button"
                     onClick={() =>

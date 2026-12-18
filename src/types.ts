@@ -710,6 +710,7 @@ export interface MailClubFormula {
   description: string;
   imageUrl?: string;
   contents: string[];
+  contentsLabel?: string;
   ctaLabel: string;
   ctaUrl: string;
   highlighted?: boolean;
@@ -1534,6 +1535,40 @@ export interface ShopStoreSettings {
   birthdayEmailSettings?: ShopBirthdayEmailSettings;
   googleAnalytics?: ShopGoogleAnalyticsSettings;
   faqSettings?: ShopFaqSettings;
+  catalogCopy?: {
+    eyebrow?: string;
+    heroTitle?: string;
+    heroDescription?: string;
+    giftCardButtonLabel?: string;
+  };
+  gamesPageCopy?: {
+    eyebrow?: string;
+    heroTitle?: string;
+    heroSubtitle?: string;
+    browseButtonLabel?: string;
+    mailClubButtonLabel?: string;
+    adventuresTitle?: string;
+    adventuresDescription?: string;
+    adminTitle?: string;
+    adminSubtitle?: string;
+  };
+  servicePagesCopy?: {
+    trackingTitle?: string;
+    trackingSubtitle?: string;
+    trackingButtonLabel?: string;
+    retractionEyebrow?: string;
+    retractionTitle?: string;
+    retractionSubtitle?: string;
+    retractionButtonLabel?: string;
+  };
+  blogPageCopy?: {
+    barTitle?: string;
+    featuredEyebrow?: string;
+    featuredTitle?: string;
+    allArticlesTitle?: string;
+    emptyTitle?: string;
+    emptySubtitle?: string;
+  };
   updatedAt?: number;
 }
 

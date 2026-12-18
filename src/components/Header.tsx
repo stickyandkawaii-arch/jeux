@@ -6,6 +6,7 @@ import { OfficialShopHeader } from './OfficialShopHeader';
 import { FestivePineGarland } from './common/ChristmasThemeDecor';
 import { formatLastSyncTime, forceHardCacheReset } from '../services/cloudSync';
 import { SITE_THEMES_META, useSiteTheme } from '../utils/siteTheme';
+import { AdminBvButton } from './common/DirectEditPrimitives';
 
 interface HeaderProps {
   activeTab: 'games' | 'create' | 'adventures' | 'stats' | 'dashboard' | 'generator' | 'uploader';
@@ -25,6 +26,7 @@ interface HeaderProps {
   isSyncingCloud?: boolean;
   isRestoringCloud?: boolean;
   lastSyncTime?: number | null;
+  extraAdminButton?: React.ReactNode;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,7 +45,8 @@ export const Header: React.FC<HeaderProps> = ({
   onManualCloudRestore,
   isSyncingCloud = false,
   isRestoringCloud = false,
-  lastSyncTime = null
+  lastSyncTime = null,
+  extraAdminButton,
 }) => {
   const isCreator = isAdminEmail(currentUserEmail);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
@@ -150,7 +153,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="border-t border-[#E5DDD0] pt-1 space-y-1">
         <button
           onClick={() => {
-            if (window.confirm("Voulez-vous forcer le nettoyage du cache du navigateur et recharger la dernière version ?")) {
+            if (window.confirm("Veux-tu forcer le nettoyage du cache du navigateur et recharger la dernière version ?")) {
               forceHardCacheReset();
             }
           }}
@@ -201,26 +204,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Zone 3: Actions & Mon Compte */}
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2 relative">
-            {isCreator && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
-            )}
+            {isCreator && extraAdminButton}
+            {isCreator && <AdminBvButton />}
 
             {currentUserEmail ? (
               <div className="relative">

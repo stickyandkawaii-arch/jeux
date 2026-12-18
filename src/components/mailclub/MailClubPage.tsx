@@ -65,6 +65,14 @@ import {
   MailClubFormulasGrid,
   resolveFormulaPopupImageUrl,
 } from './MailClubFormulasGrid';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectImageControls,
+  DirectPageToolbar,
+  DirectSectionFrame,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 interface MailClubPageProps {
   settings: MailClubPageSettings;
@@ -166,6 +174,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   const siteTheme = useSiteTheme();
 
   const [editMode, setEditMode] = useState(false);
+  const [previewDraft, setPreviewDraft] = useState(false);
+  const [directSettingsSection, setDirectSettingsSection] =
+    useState<MailClubSectionId | null>(null);
   const [draft, setDraft] = useState<MailClubPageSettings>(() => ({
     ...settings,
     sectionsOrder: ensureOrder(settings.sectionsOrder),
@@ -196,8 +207,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     });
     setUploadError(null);
     setSaveNotice(null);
+    setPreviewDraft(false);
+    setDirectSettingsSection(null);
     setEditMode(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleUploadHeroImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -348,6 +360,8 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       };
       await onSaveSettings(cleaned);
       setEditMode(false);
+      setPreviewDraft(false);
+      setDirectSettingsSection(null);
       setSaveNotice('La disposition et les modifications de la page ont été enregistrées avec succès.');
       setTimeout(() => setSaveNotice(null), 4000);
     } finally {
@@ -355,12 +369,10 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     }
   };
 
-  const activeData = settings;
+  const isDirectEditing = isAdmin && editMode && !previewDraft;
+  const activeData = isAdmin && editMode ? draft : settings;
   const activeOrder = ensureOrder(activeData.sectionsOrder);
   const activeHiddenSet = new Set(ensureHidden(activeData.hiddenSections));
-
-  const draftOrder = ensureOrder(draft.sectionsOrder);
-  const draftHiddenSet = new Set(ensureHidden(draft.hiddenSections));
 
   const heroSrc =
     !brokenImages.hero && (activeData.heroImageUrl || DEFAULT_MAIL_CLUB_IMAGES.hero);
@@ -371,6 +383,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
 
   const renderPublicHero = () => {
     const showHeroImage = !activeData.hideHeroImage && Boolean(heroSrc);
+
+    const handleDirectHeroFile = async (file: File) => {
+      setUploadError(null);
+      try {
+        const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+        setBrokenImages((p) => ({ ...p, hero: false }));
+        setDraft((prev) => ({ ...prev, heroImageUrl: dataUrl, hideHeroImage: false }));
+      } catch (err: any) {
+        setUploadError(err?.message || 'Impossible de charger cette image.');
+      }
+    };
 
     return (
       <section className="relative bg-gradient-to-b from-[#FFFDF9] to-[#FAF4EC] border-2 border-[#C99A3B]/45 rounded-3xl overflow-hidden shadow-[0_12px_28px_rgba(33,70,58,0.08)]">
@@ -386,94 +409,155 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               showHeroImage ? 'lg:col-span-7' : 'w-full'
             } p-4 sm:p-10 flex flex-col justify-between space-y-4 sm:space-y-6 relative`}
           >
-          <div className={`space-y-2.5 sm:space-y-3.5 sm:pr-12 ${showHeroImage ? 'max-w-xl' : 'w-full'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              {activeData.heroEyebrow && (
-                <p className="text-[11px] sm:text-xs font-semibold text-[#C83E4D]">
-                  {activeData.heroEyebrow}
-                </p>
-              )}
-              {!showHeroImage && isAdmin && (
-                <button
-                  type="button"
-                  onClick={startEditing}
-                  className="ml-auto px-3 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                  <span>Modifier la page</span>
-                </button>
-              )}
+            <div className={`space-y-2.5 sm:space-y-3.5 sm:pr-12 ${showHeroImage ? 'max-w-xl' : 'w-full'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                {(activeData.heroEyebrow || isDirectEditing) && (
+                  <DirectText
+                    editing={isDirectEditing}
+                    value={activeData.heroEyebrow || ''}
+                    onChange={(v) => setDraft((p) => ({ ...p, heroEyebrow: v }))}
+                    as="p"
+                    placeholder="Sur-titre (ex : Sticky & Kawaii · Mail Club)"
+                    className="text-[11px] sm:text-xs font-semibold text-[#C83E4D]"
+                  />
+                )}
+                {!showHeroImage && isAdmin && !editMode && (
+                  <div className="ml-auto">
+                    <DirectEditToggleButton editing={false} onClick={startEditing} />
+                  </div>
+                )}
+              </div>
+              <DirectText
+                editing={isDirectEditing}
+                value={activeData.heroTitle}
+                onChange={(v) => setDraft((p) => ({ ...p, heroTitle: v }))}
+                as="h1"
+                multiline
+                placeholder="Titre principal du Mail Club"
+                className={`font-editorial text-2xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight ${
+                  showHeroImage && !isDirectEditing ? 'text-balance' : ''
+                }`}
+              />
+              <DirectText
+                editing={isDirectEditing}
+                value={activeData.heroSubtitle}
+                onChange={(v) => setDraft((p) => ({ ...p, heroSubtitle: v }))}
+                as="p"
+                multiline
+                placeholder="Texte d’introduction..."
+                className="text-xs sm:text-base text-[#5C534A] leading-relaxed"
+              />
             </div>
-            <h1
-              className={`font-editorial text-2xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight ${
-                showHeroImage ? 'text-balance' : ''
-              }`}
-            >
-              {activeData.heroTitle}
-            </h1>
-            <p className="text-xs sm:text-base text-[#5C534A] leading-relaxed">
-              {activeData.heroSubtitle}
-            </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5 sm:pt-1">
-            <a
-              href="#formules-mail-club"
-              onClick={(e) => {
-                e.preventDefault();
-                document
-                  .getElementById('formules-mail-club')
-                  ?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className="px-3.5 py-2 sm:px-5 sm:py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors inline-flex items-center gap-1.5 sm:gap-2 shadow-2xs"
-            >
-              <span>Découvrir les deux formules</span>
-              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
-            <button
-              type="button"
-              onClick={onSwitchToPostOffice}
-              className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
-            >
-              <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C83E4D]" />
-              <span>Bureau de Poste</span>
-            </button>
-            <a
-              href="/jeux"
-              onClick={(e) => {
-                e.preventDefault();
-                onSwitchToGames();
-              }}
-              className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
-            >
-              <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#21463A]" />
-              <span>Salon des Jeux</span>
-            </a>
-          </div>
-        </div>
+            {!showHeroImage && isDirectEditing && (
+              <div className="pt-1">
+                <DirectImageControls
+                  imageUrl={draft.heroImageUrl || ''}
+                  hideImage={Boolean(draft.hideHeroImage)}
+                  onUploadFile={handleDirectHeroFile}
+                  onChangeUrl={(val) => {
+                    setBrokenImages((p) => ({ ...p, hero: false }));
+                    setDraft((p) => ({ ...p, heroImageUrl: val, hideHeroImage: false }));
+                  }}
+                  onResetDefault={() => {
+                    setBrokenImages((p) => ({ ...p, hero: false }));
+                    setDraft((p) => ({
+                      ...p,
+                      heroImageUrl: DEFAULT_MAIL_CLUB_IMAGES.hero,
+                      hideHeroImage: false,
+                    }));
+                  }}
+                  onToggleHide={(hide) =>
+                    setDraft((p) => ({
+                      ...p,
+                      hideHeroImage: hide,
+                      heroImageUrl: hide ? '' : (p.heroImageUrl || DEFAULT_MAIL_CLUB_IMAGES.hero),
+                    }))
+                  }
+                />
+              </div>
+            )}
 
-        {showHeroImage && (
-          <div className="relative lg:col-span-5 h-44 sm:h-64 lg:h-auto lg:min-h-[340px] bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0] overflow-hidden">
-            <img
-              src={heroSrc as string}
-              alt={activeData.heroTitle}
-              referrerPolicy="no-referrer"
-              onError={() => setBrokenImages((p) => ({ ...p, hero: true }))}
-              className="w-full h-full object-cover object-[center_35%]"
-            />
-
-            {isAdmin && (
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5 sm:pt-1">
+              <a
+                href="#formules-mail-club"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document
+                    .getElementById('formules-mail-club')
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="px-3.5 py-2 sm:px-5 sm:py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors inline-flex items-center gap-1.5 sm:gap-2 shadow-2xs"
+              >
+                <span>Découvrir les deux formules</span>
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </a>
               <button
                 type="button"
-                onClick={startEditing}
-                className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#1E1B18]/90 hover:bg-[#C83E4D] text-white text-[11px] sm:text-xs font-semibold rounded-lg sm:rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                onClick={onSwitchToPostOffice}
+                className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
               >
-                <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                <span>Modifier la page</span>
+                <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C83E4D]" />
+                <span>Bureau de Poste</span>
               </button>
-            )}
+              <a
+                href="/jeux"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSwitchToGames();
+                }}
+                className="px-2.5 py-2 sm:px-4 sm:py-3 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-[11px] sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 sm:gap-2"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#21463A]" />
+                <span>Salon des Jeux</span>
+              </a>
+            </div>
           </div>
-        )}
+
+          {showHeroImage && (
+            <div className="relative lg:col-span-5 h-44 sm:h-64 lg:h-auto lg:min-h-[340px] bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#E5DDD0] overflow-hidden">
+              <img
+                src={heroSrc as string}
+                alt={activeData.heroTitle}
+                referrerPolicy="no-referrer"
+                onError={() => setBrokenImages((p) => ({ ...p, hero: true }))}
+                className="w-full h-full object-cover object-[center_35%]"
+              />
+
+              {isDirectEditing ? (
+                <div className="absolute inset-x-2.5 bottom-2.5 z-20">
+                  <DirectImageControls
+                    imageUrl={draft.heroImageUrl || ''}
+                    hideImage={Boolean(draft.hideHeroImage)}
+                    onUploadFile={handleDirectHeroFile}
+                    onChangeUrl={(val) => {
+                      setBrokenImages((p) => ({ ...p, hero: false }));
+                      setDraft((p) => ({ ...p, heroImageUrl: val, hideHeroImage: false }));
+                    }}
+                    onResetDefault={() => {
+                      setBrokenImages((p) => ({ ...p, hero: false }));
+                      setDraft((p) => ({
+                        ...p,
+                        heroImageUrl: DEFAULT_MAIL_CLUB_IMAGES.hero,
+                        hideHeroImage: false,
+                      }));
+                    }}
+                    onToggleHide={(hide) =>
+                      setDraft((p) => ({
+                        ...p,
+                        hideHeroImage: hide,
+                        heroImageUrl: hide ? '' : (p.heroImageUrl || DEFAULT_MAIL_CLUB_IMAGES.hero),
+                      }))
+                    }
+                  />
+                </div>
+              ) : isAdmin && !editMode ? (
+                <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-10">
+                  <DirectEditToggleButton editing={false} onClick={startEditing} />
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </section>
     );
@@ -491,125 +575,205 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
       <HollySprigCorner className="bottom-2 right-2 opacity-45" />
       <div className="p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start relative z-10">
-      <div className="lg:col-span-6 space-y-2.5 sm:space-y-3">
-        <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
-          {siteTheme === 'classique' ? 'Le concept papier · Édition atelier' : 'Le concept papier · Édition d’hiver'}
-        </p>
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
-          {activeData.whatIsTitle}
-        </h2>
-        <p className="text-xs sm:text-base text-[#5C534A] leading-relaxed whitespace-pre-line">
-          {activeData.whatIsText}
-        </p>
-      </div>
+        <div className="lg:col-span-6 space-y-2.5 sm:space-y-3">
+          <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
+            {siteTheme === 'classique' ? 'Le concept papier · Édition atelier' : 'Le concept papier · Édition d’hiver'}
+          </p>
+          <DirectText
+            editing={isDirectEditing}
+            value={activeData.whatIsTitle}
+            onChange={(v) => setDraft((p) => ({ ...p, whatIsTitle: v }))}
+            as="h2"
+            multiline
+            placeholder="Titre du concept"
+            className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+          />
+          <DirectText
+            editing={isDirectEditing}
+            value={activeData.whatIsText}
+            onChange={(v) => setDraft((p) => ({ ...p, whatIsText: v }))}
+            as="p"
+            multiline
+            placeholder="Texte explicatif du concept..."
+            className="text-xs sm:text-base text-[#5C534A] leading-relaxed whitespace-pre-line"
+          />
+        </div>
 
-      <div className="lg:col-span-6 bg-[#FAF4EC] border border-[#E5DDD0] rounded-2xl overflow-hidden relative z-10">
-        {/* SMARTPHONE UNIQUEMENT (< md) : liste dépliante */}
-        <div className="md:hidden">
-          <button
-            type="button"
-            onClick={() => setHighlightsExpanded((prev) => !prev)}
-            aria-expanded={highlightsExpanded}
-            className="w-full p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#F3ECE2]/80 transition-colors"
-          >
-            <span className="text-xs font-semibold text-[#37322D]">
-              {activeData.whatIsHighlightsTitle ||
-                DEFAULT_MAIL_CLUB_SETTINGS.whatIsHighlightsTitle ||
-                'Ce que tu aimes dans le courrier du mois'}
-            </span>
-            <span className="w-7 h-7 rounded-lg bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 shadow-2xs">
-              <ChevronDown
-                className={`w-4 h-4 transition-transform duration-200 ${
-                  highlightsExpanded ? 'rotate-180' : ''
-                }`}
-              />
-            </span>
-          </button>
+        <div className="lg:col-span-6 bg-[#FAF4EC] border border-[#E5DDD0] rounded-2xl overflow-hidden relative z-10">
+          {!isDirectEditing && (
+            <div className="md:hidden">
+              <button
+                type="button"
+                onClick={() => setHighlightsExpanded((prev) => !prev)}
+                aria-expanded={highlightsExpanded}
+                className="w-full p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#F3ECE2]/80 transition-colors"
+              >
+                <span className="text-xs font-semibold text-[#37322D]">
+                  {activeData.whatIsHighlightsTitle ||
+                    DEFAULT_MAIL_CLUB_SETTINGS.whatIsHighlightsTitle ||
+                    'Ce que tu aimes dans le courrier du mois'}
+                </span>
+                <span className="w-7 h-7 rounded-lg bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 shadow-2xs">
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      highlightsExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
 
-          {highlightsExpanded && (
-            <div className="px-4 pb-4 pt-1 border-t border-[#E5DDD0]/70 animate-fade-in">
-              <ul className="space-y-2.5 pt-2.5">
-                {activeData.whatIsHighlights.map((highlight, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-2.5 text-xs text-[#37322D]"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                      <Check className="w-3.5 h-3.5" />
-                    </span>
-                    <span className="leading-snug">{highlight}</span>
-                  </li>
-                ))}
-              </ul>
+              {highlightsExpanded && (
+                <div className="px-4 pb-4 pt-1 border-t border-[#E5DDD0]/70 animate-fade-in">
+                  <ul className="space-y-2.5 pt-2.5">
+                    {activeData.whatIsHighlights.map((highlight, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2.5 text-xs text-[#37322D]"
+                      >
+                        <span className="w-5 h-5 rounded-md bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="leading-snug">{highlight}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
-        </div>
 
-        {/* TABLETTE & ORDINATEUR (md+) : toujours affiché */}
-        <div className="hidden md:block p-5 sm:p-6 space-y-3.5">
-          <p className="text-sm font-semibold text-[#37322D]">
-            {activeData.whatIsHighlightsTitle ||
-              DEFAULT_MAIL_CLUB_SETTINGS.whatIsHighlightsTitle ||
-              'Ce que tu aimes dans le courrier du mois'}
-          </p>
-          <ul className="space-y-2.5">
-            {activeData.whatIsHighlights.map((highlight, idx) => (
-              <li
-                key={idx}
-                className="flex items-start gap-2.5 text-sm text-[#37322D]"
+          {/* TABLETTE & ORDINATEUR (et toujours affiché en édition directe) */}
+          <div className={`${isDirectEditing ? 'block' : 'hidden md:block'} p-5 sm:p-6 space-y-3.5`}>
+            <DirectText
+              editing={isDirectEditing}
+              value={
+                activeData.whatIsHighlightsTitle ??
+                DEFAULT_MAIL_CLUB_SETTINGS.whatIsHighlightsTitle ??
+                'Ce que tu aimes dans le courrier du mois'
+              }
+              onChange={(v) => setDraft((p) => ({ ...p, whatIsHighlightsTitle: v }))}
+              as="p"
+              placeholder="Titre des points clés"
+              className="text-sm font-semibold text-[#37322D]"
+            />
+            <ul className="space-y-2.5">
+              {activeData.whatIsHighlights.map((highlight, idx) => (
+                <li
+                  key={idx}
+                  className="flex items-start gap-2.5 text-sm text-[#37322D]"
+                >
+                  <span className="w-5 h-5 rounded-md bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                    <Check className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <DirectText
+                      editing={isDirectEditing}
+                      value={highlight}
+                      onChange={(val) =>
+                        setDraft((p) => ({
+                          ...p,
+                          whatIsHighlights: p.whatIsHighlights.map((h, i) =>
+                            i === idx ? val : h
+                          ),
+                        }))
+                      }
+                      as="span"
+                      placeholder="Point clé..."
+                      className="leading-snug block"
+                    />
+                  </div>
+                  {isDirectEditing && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          whatIsHighlights: p.whatIsHighlights.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="p-1 text-[#C83E4D] hover:bg-[#FEF2F2] rounded cursor-pointer shrink-0"
+                      title="Supprimer ce point"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {isDirectEditing && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft((p) => ({
+                    ...p,
+                    whatIsHighlights: [...p.whatIsHighlights, 'Nouveau point clé'],
+                  }))
+                }
+                className="px-3 py-1.5 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
               >
-                <span className="w-5 h-5 rounded-md bg-white border border-[#E5DDD0] text-[#C83E4D] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                  <Check className="w-3.5 h-3.5" />
-                </span>
-                <span className="leading-snug">{highlight}</span>
-              </li>
-            ))}
-          </ul>
+                <Plus className="w-3.5 h-3.5 text-[#C83E4D]" />
+                <span>Ajouter un point clé</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
       </div>
     </section>
   );
 
   const renderPublicPrinciple = () => (
     <section className="space-y-3 sm:space-y-5">
-      <div className="max-w-2xl space-y-1 sm:space-y-1.5">
-        <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
-          {activeData.principleTitle}
-        </h2>
-        {activeData.principleSubtitle && (
-          <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.principleSubtitle}</p>
+      <div className="w-full space-y-1 sm:space-y-1.5">
+        <DirectText
+          editing={isDirectEditing}
+          value={activeData.principleTitle}
+          onChange={(v) => setDraft((p) => ({ ...p, principleTitle: v }))}
+          as="h2"
+          placeholder="Titre du principe"
+          className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+        />
+        {(activeData.principleSubtitle || isDirectEditing) && (
+          <DirectText
+            editing={isDirectEditing}
+            value={activeData.principleSubtitle || ''}
+            onChange={(v) => setDraft((p) => ({ ...p, principleSubtitle: v }))}
+            as="p"
+            placeholder="Sous-titre (optionnel)"
+            className="text-xs sm:text-sm text-[#5C534A]"
+          />
         )}
       </div>
 
-      {/* MOBILE: 3 compact interactive buttons on 1 line opening a popup */}
-      <div className="grid grid-cols-3 gap-2 md:hidden">
-        {activeData.principleSteps.map((step, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => setActiveStepModalIdx(idx)}
-            className="bg-[#FFFDF9] hover:bg-[#FAF4EC] active:scale-95 border border-[#C99A3B]/45 hover:border-[#B82E3D] rounded-xl py-3 px-2 flex flex-col items-center justify-center text-center gap-1 shadow-2xs transition-all cursor-pointer"
-          >
-            <span
-              className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${
-                idx % 2 === 0 ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
-              }`}
+      {/* MOBILE: 3 compact interactive buttons on 1 line opening a popup (hidden during inline editing) */}
+      {!isDirectEditing && (
+        <div className="grid grid-cols-3 gap-2 md:hidden">
+          {activeData.principleSteps.map((step, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setActiveStepModalIdx(idx)}
+              className="bg-[#FFFDF9] hover:bg-[#FAF4EC] active:scale-95 border border-[#C99A3B]/45 hover:border-[#B82E3D] rounded-xl py-3 px-2 flex flex-col items-center justify-center text-center gap-1 shadow-2xs transition-all cursor-pointer"
             >
-              {idx + 1}
-            </span>
-            <span className="text-xs font-bold text-[#1E1B18] leading-tight">
-              Étape {idx + 1}
-            </span>
-            <span className="text-[10px] font-semibold text-[#B82E3D]">
-              Découvrir →
-            </span>
-          </button>
-        ))}
-      </div>
+              <span
+                className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${
+                  idx % 2 === 0 ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
+                }`}
+              >
+                {idx + 1}
+              </span>
+              <span className="text-xs font-bold text-[#1E1B18] leading-tight">
+                Étape {idx + 1}
+              </span>
+              <span className="text-[10px] font-semibold text-[#B82E3D]">
+                Découvrir →
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      {/* DESKTOP: 3 full cards side by side */}
-      <div className="hidden md:grid md:grid-cols-3 gap-5">
+      {/* DESKTOP (et toutes tailles en édition directe): 3 full cards side by side */}
+      <div className={`${isDirectEditing ? 'grid grid-cols-1 md:grid-cols-3' : 'hidden md:grid md:grid-cols-3'} gap-5`}>
         {activeData.principleSteps.map((step, idx) => (
           <article
             key={idx}
@@ -621,12 +785,37 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               }`}
             />
             <HollySprigCorner className="bottom-1 right-1 opacity-35" />
-            <h3 className="font-editorial text-lg font-semibold text-[#21463A] leading-snug relative z-10">
-              {step.title}
-            </h3>
-            <p className="text-sm text-[#5C534A] leading-relaxed relative z-10">
-              {step.description}
-            </p>
+            <DirectText
+              editing={isDirectEditing}
+              value={step.title}
+              onChange={(val) =>
+                setDraft((p) => ({
+                  ...p,
+                  principleSteps: p.principleSteps.map((s, i) =>
+                    i === idx ? { ...s, title: val } : s
+                  ),
+                }))
+              }
+              as="h3"
+              placeholder={`Étape ${idx + 1}`}
+              className="font-editorial text-lg font-semibold text-[#21463A] leading-snug relative z-10"
+            />
+            <DirectText
+              editing={isDirectEditing}
+              value={step.description}
+              onChange={(val) =>
+                setDraft((p) => ({
+                  ...p,
+                  principleSteps: p.principleSteps.map((s, i) =>
+                    i === idx ? { ...s, description: val } : s
+                  ),
+                }))
+              }
+              as="p"
+              multiline
+              placeholder="Description de l’étape..."
+              className="text-sm text-[#5C534A] leading-relaxed relative z-10"
+            />
           </article>
         ))}
       </div>
@@ -641,29 +830,38 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
         className="bg-white border border-[#E7DEC8] rounded-3xl sm:rounded-[28px] p-3 sm:p-6 lg:p-7 shadow-[0_8px_28px_rgba(33,70,58,0.06)] space-y-3 sm:space-y-4 scroll-mt-6"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 border-b border-[#EFE8DC] pb-3">
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 flex-1 min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#B82E3D]">
               {siteTheme === 'classique'
                 ? 'Formules mensuelles ou achats sans abonnement'
                 : 'Formules d’hiver · Abonnement ou sans engagement'}
             </p>
-            <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
-              {activeData.formulasTitle}
-            </h2>
-            {activeData.formulasSubtitle && (
-              <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.formulasSubtitle}</p>
+            <DirectText
+              editing={isDirectEditing}
+              value={activeData.formulasTitle}
+              onChange={(v) => setDraft((p) => ({ ...p, formulasTitle: v }))}
+              as="h2"
+              placeholder="Titre des formules"
+              className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+            />
+            {(activeData.formulasSubtitle || isDirectEditing) && (
+              <DirectText
+                editing={isDirectEditing}
+                value={activeData.formulasSubtitle || ''}
+                onChange={(v) => setDraft((p) => ({ ...p, formulasSubtitle: v }))}
+                as="p"
+                placeholder="Sous-titre des formules (optionnel)"
+                className="text-xs sm:text-sm text-[#5C534A]"
+              />
             )}
           </div>
 
-          {isAdmin && (
-            <button
-              type="button"
+          {isAdmin && !editMode && (
+            <DirectEditToggleButton
+              editing={false}
               onClick={startEditing}
-              className="self-start sm:self-auto px-3 py-1.5 bg-[#FAF7F2] hover:bg-white border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shrink-0"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-              <span>Modifier les formules</span>
-            </button>
+              label="Modifier les formules"
+            />
           )}
         </div>
 
@@ -700,6 +898,15 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           mailClubSettings={activeData}
           storeSettings={storeSettings}
           isAdmin={isAdmin}
+          editMode={isDirectEditing}
+          onPatchFormula={(formulaId, formulaIndex, patch) => {
+            setDraft((prev) => ({
+              ...prev,
+              formulas: (prev.formulas || []).map((f, i) =>
+                f.id === formulaId || i === formulaIndex ? { ...f, ...patch } : f
+              ),
+            }));
+          }}
           onUpdateFormulaImage={async (formulaId, formulaIndex, nextImageUrl) => {
             const nextFormulas = (activeData.formulas || []).map((f, i) =>
               f.id === formulaId || i === formulaIndex
@@ -718,7 +925,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               updatedAt: Date.now(),
             };
             setDraft(nextSettings);
-            await onSaveSettings(nextSettings);
+            if (!editMode) {
+              await onSaveSettings(nextSettings);
+            }
           }}
           onUpdateFormulaCrop={async (formulaId, formulaIndex, nextCrop) => {
             const nextFormulas = (activeData.formulas || []).map((f, i) =>
@@ -732,7 +941,9 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               updatedAt: Date.now(),
             };
             setDraft(nextSettings);
-            await onSaveSettings(nextSettings);
+            if (!editMode) {
+              await onSaveSettings(nextSettings);
+            }
           }}
           onSubscribeFormula={onSubscribeFormula}
         />
@@ -753,12 +964,24 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       <CandyCaneRibbonTrim />
       <HollySprigCorner className="top-3 right-3 sm:top-4 sm:right-4 opacity-85 z-10" />
       <div className="p-4 sm:p-7 lg:p-8 space-y-4 sm:space-y-5 relative z-10">
-        <div className="max-w-2xl space-y-1 pr-10">
-          <h2 className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]">
-            {activeData.spacesTitle || 'L’expérience continue en ligne !'}
-          </h2>
-          {activeData.spacesSubtitle && (
-            <p className="text-xs sm:text-sm text-[#5C534A]">{activeData.spacesSubtitle}</p>
+        <div className="w-full space-y-1 pr-10">
+          <DirectText
+            editing={isDirectEditing}
+            value={activeData.spacesTitle || 'L’expérience continue en ligne !'}
+            onChange={(v) => setDraft((p) => ({ ...p, spacesTitle: v }))}
+            as="h2"
+            placeholder="Titre de la section"
+            className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+          />
+          {(activeData.spacesSubtitle || isDirectEditing) && (
+            <DirectText
+              editing={isDirectEditing}
+              value={activeData.spacesSubtitle || ''}
+              onChange={(v) => setDraft((p) => ({ ...p, spacesSubtitle: v }))}
+              as="p"
+              placeholder="Sous-titre (optionnel)"
+              className="text-xs sm:text-sm text-[#5C534A]"
+            />
           )}
         </div>
 
@@ -1627,6 +1850,20 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
 
               {/* Contenus inclus */}
               <div className="space-y-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
+                    Intitulé du bouton « Découvrir le contenu » (nb de produits)
+                  </label>
+                  <input
+                    type="text"
+                    value={formula.contentsLabel || ''}
+                    onChange={(e) =>
+                      updateFormula(idx, { contentsLabel: e.target.value })
+                    }
+                    placeholder={`Défaut : Découvrir les ${formula.contents.filter((c) => c.trim()).length} produit${formula.contents.filter((c) => c.trim()).length > 1 ? 's' : ''} inclus`}
+                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs"
+                  />
+                </div>
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-[#37322D]">
                     Contenu de l’enveloppe
@@ -1776,120 +2013,10 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
     }
   };
 
-  const renderSectionEditorCard = (
-    sectionId: MailClubSectionId,
-    index: number,
-    total: number
-  ) => {
-    const isHidden = draftHiddenSet.has(sectionId);
-    const meta = SECTIONS_META[sectionId];
+  const visibleActiveSections = activeOrder.filter((secId) => !activeHiddenSet.has(secId));
+  const hiddenActiveSections = activeOrder.filter((secId) => activeHiddenSet.has(secId));
 
-    return (
-      <div
-        key={sectionId}
-        id={`editor-section-${sectionId}`}
-        className={`bg-white border rounded-2xl overflow-hidden transition-all shadow-2xs ${
-          isHidden ? 'border-amber-300 bg-amber-50/15' : 'border-[#E5DDD0]'
-        }`}
-      >
-        {/* Header with Title, Position & Controls */}
-        <div className="p-4 sm:p-5 bg-[#FAF7F2] border-b border-[#EFEAE1] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-white border border-[#E5DDD0] shadow-2xs">
-              {meta.icon}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-extrabold text-[#C83E4D] uppercase tracking-wider">
-                  Position {index + 1} / {total}
-                </span>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#EFEAE1] text-[#5C534A]">
-                  {meta.badge}
-                </span>
-                {isHidden && (
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
-                    <EyeOff className="w-3 h-3" />
-                    Bloc invisible
-                  </span>
-                )}
-              </div>
-              <h3 className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18]">
-                {meta.label}
-              </h3>
-            </div>
-          </div>
 
-          {/* Action buttons (Monter / Descendre / Rendre invisible ou Rendre visible) */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={index === 0}
-              onClick={() => moveSectionUp(sectionId)}
-              className="px-2.5 py-1.5 bg-white hover:bg-[#EFEAE1] disabled:opacity-25 border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
-              title="Monter cette section vers le haut de la page"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-              <span>Monter</span>
-            </button>
-            <button
-              type="button"
-              disabled={index === total - 1}
-              onClick={() => moveSectionDown(sectionId)}
-              className="px-2.5 py-1.5 bg-white hover:bg-[#EFEAE1] disabled:opacity-25 border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
-              title="Descendre cette section vers le bas de la page"
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-              <span>Descendre</span>
-            </button>
-
-            {isHidden ? (
-              <button
-                type="button"
-                onClick={() => restoreSection(sectionId)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 shadow-2xs transition-colors"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Rendre visible</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => hideSection(sectionId)}
-                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                title="Rendre ce bloc invisible sur la page publique sans perdre ses textes"
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                <span>Rendre invisible</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Content */}
-        {isHidden ? (
-          <div className="p-5 bg-amber-50/40 text-xs text-[#5C534A] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <EyeOff className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                Ce bloc est actuellement <strong>invisible</strong> pour les visiteurs. Tes textes et réglages sont conservés en mémoire.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => restoreSection(sectionId)}
-              className="text-xs font-bold text-[#21463A] hover:underline cursor-pointer"
-            >
-              Rendre visible ce bloc →
-            </button>
-          </div>
-        ) : (
-          <div className="p-5 sm:p-6 space-y-4">
-            {renderSectionEditorContent(sectionId)}
-          </div>
-        )}
-      </div>
-    );
-  };
 
   return (
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
@@ -1923,24 +2050,21 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               </span>
             )}
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              <>
+                <DirectEditToggleButton
+                  editing={editMode}
+                  onClick={() => {
+                    if (editMode) {
+                      setEditMode(false);
+                      setPreviewDraft(false);
+                      setDirectSettingsSection(null);
+                    } else {
+                      startEditing();
+                    }
+                  }}
+                />
+                <AdminBvButton />
+              </>
             )}
           </div>
 
@@ -1986,6 +2110,46 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
 
       <FestivePineGarland />
 
+      {isAdmin && editMode && (
+        <DirectPageToolbar
+          pageLabel="Le Mail Club"
+          isSaving={isSaving}
+          saveLabel="Enregistrer et publier"
+          onSave={() => void handleSave()}
+          onCancel={() => {
+            setEditMode(false);
+            setPreviewDraft(false);
+            setDirectSettingsSection(null);
+          }}
+          extraActions={
+            <>
+              <button
+                type="button"
+                onClick={() => setPreviewDraft((p) => !p)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  previewDraft
+                    ? 'bg-[#C99A3B] text-[#1E1B18] border-[#C99A3B]'
+                    : 'bg-white/10 hover:bg-white/20 text-[#FAF6EE] border-white/20'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{previewDraft ? 'Reprendre l’édition' : 'Aperçu visiteur'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(JSON.parse(JSON.stringify(DEFAULT_MAIL_CLUB_SETTINGS)));
+                }}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Textes par défaut</span>
+              </button>
+            </>
+          }
+        />
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10">
         {saveNotice && (
           <div className="bg-white border border-emerald-200 rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-800 flex items-center gap-2 shadow-2xs animate-fade-in">
@@ -1994,223 +2158,88 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           </div>
         )}
 
-        {isAdmin && editMode ? (
-          /* ========================================================== */
-          /* ADMIN FULL PAGE EDITOR WITH SECTION REORDER & VISIBILITY   */
-          /* ========================================================== */
-          <form onSubmit={handleSave} className="space-y-6">
-            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-              <div>
-                <p className="text-xs font-semibold text-[#C83E4D]">
-                  Éditeur de la page · Le Mail Club
-                </p>
-                <h1 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
-                  Personnaliser l’ordre, rendre invisible ou modifier les blocs
-                </h1>
-                <p className="text-xs text-[#5C534A] mt-0.5">
-                  Utilise « Monter » / « Descendre » pour réordonner et « Rendre invisible » pour masquer un bloc ou une formule sans rien perdre.
-                </p>
-              </div>
+        {uploadError && (
+          <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
+            {uploadError}
+          </div>
+        )}
 
-              <div className="flex flex-wrap items-center gap-2.5">
+        {isDirectEditing && hiddenActiveSections.length > 0 && (
+          <div className="bg-amber-50/90 border border-amber-300 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-amber-900 inline-flex items-center gap-1.5">
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Blocs masqués :</span>
+              </span>
+              {hiddenActiveSections.map((secId) => (
+                <button
+                  key={secId}
+                  type="button"
+                  onClick={() => restoreSection(secId)}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-amber-300 text-[#1E1B18] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Eye className="w-3 h-3 text-emerald-700" />
+                  <span>Réactiver « {SECTIONS_META[secId].badge} »</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={resetSectionsOrderAndVisibility}
+              className="text-xs font-bold text-[#21463A] hover:underline cursor-pointer"
+            >
+              Tout réafficher (ordre d’origine)
+            </button>
+          </div>
+        )}
+
+        {/* LIVE PAGE PRESENTATION (ALWAYS RENDERED DIRECTLY) */}
+        <div className="space-y-6 sm:space-y-10">
+          {visibleActiveSections.map((secId, index) => (
+            <DirectSectionFrame
+              key={secId}
+              editing={isDirectEditing}
+              label={SECTIONS_META[secId].label}
+              canMoveUp={index > 0}
+              canMoveDown={index < visibleActiveSections.length - 1}
+              onMoveUp={() => moveSectionUp(secId)}
+              onMoveDown={() => moveSectionDown(secId)}
+              onHide={() => hideSection(secId)}
+              settingsOpen={directSettingsSection === secId}
+              onOpenSettings={() =>
+                setDirectSettingsSection((cur) => (cur === secId ? null : secId))
+              }
+              settingsPanel={renderSectionEditorContent(secId)}
+            >
+              {renderPublicSection(secId)}
+            </DirectSectionFrame>
+          ))}
+
+          {/* EMPTY STATE IF ALL SECTIONS HIDDEN */}
+          {visibleActiveSections.length === 0 && (
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-12 text-center space-y-4 shadow-2xs">
+              <MailOpen className="w-12 h-12 text-[#C83E4D] mx-auto opacity-70" />
+              <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
+                Toutes les sections sont actuellement masquées
+              </h2>
+              <p className="text-sm text-[#5C534A] max-w-md mx-auto">
+                Aucune section n'est actuellement visible sur cette page. Tu peux réactiver les sections depuis le mode édition.
+              </p>
+              {isAdmin && (
                 <button
                   type="button"
                   onClick={() => {
-                    setDraft(JSON.parse(JSON.stringify(DEFAULT_MAIL_CLUB_SETTINGS)));
+                    resetSectionsOrderAndVisibility();
+                    startEditing();
                   }}
-                  className="px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl cursor-pointer shadow-2xs"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Textes par défaut</span>
+                  Réinitialiser les sections par défaut
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setEditMode(false)}
-                  className="px-4 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#5C534A] text-xs font-semibold rounded-xl cursor-pointer"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{isSaving ? 'Enregistrement...' : 'Enregistrer la page'}</span>
-                </button>
-              </div>
-            </div>
-
-            {uploadError && (
-              <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
-                {uploadError}
-              </div>
-            )}
-
-            {/* TOP SECTION MANAGER BOARD */}
-            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE1] pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#C83E4D]">
-                    <LayoutGrid className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="font-editorial text-base sm:text-lg font-semibold text-[#1E1B18]">
-                      Ordre et visibilité des 5 sections de la page
-                    </h2>
-                    <p className="text-xs text-[#5C534A]">
-                      Organisez les blocs dans l'ordre que vous voulez ou masquez ceux dont vous ne voulez pas.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={resetSectionsOrderAndVisibility}
-                  className="px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Réinitialiser l'ordre d'origine</span>
-                </button>
-              </div>
-
-              {/* Quick section list pills */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {draftOrder.map((secId, idx) => {
-                  const meta = SECTIONS_META[secId];
-                  const isHidden = draftHiddenSet.has(secId);
-                  return (
-                    <div
-                      key={secId}
-                      className={`p-3 rounded-xl border flex flex-col justify-between space-y-2.5 transition-all ${
-                        isHidden
-                          ? 'border-amber-300 bg-amber-50/30'
-                          : 'border-[#E5DDD0] bg-[#FAF7F2]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="w-5 h-5 rounded-full bg-white border border-[#D6CEC2] text-[10px] font-extrabold text-[#C83E4D] flex items-center justify-center shrink-0">
-                            {idx + 1}
-                          </span>
-                          <span className="text-xs font-bold text-[#1E1B18] truncate">
-                            {meta.label}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 border-t border-stone-200/60">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveSectionUp(secId)}
-                            className="p-1 bg-white hover:bg-stone-100 disabled:opacity-20 border border-stone-200 rounded text-stone-700 cursor-pointer disabled:cursor-not-allowed"
-                            title="Monter"
-                          >
-                            <ArrowUp className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === draftOrder.length - 1}
-                            onClick={() => moveSectionDown(secId)}
-                            className="p-1 bg-white hover:bg-stone-100 disabled:opacity-20 border border-stone-200 rounded text-stone-700 cursor-pointer disabled:cursor-not-allowed"
-                            title="Descendre"
-                          >
-                            <ArrowDown className="w-3 h-3" />
-                          </button>
-                        </div>
-
-                        {isHidden ? (
-                          <button
-                            type="button"
-                            onClick={() => restoreSection(secId)}
-                            className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold cursor-pointer"
-                          >
-                            Rendre visible
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => hideSection(secId)}
-                            className="px-2 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded text-[10px] font-bold cursor-pointer"
-                            title="Rendre invisible"
-                          >
-                            Masquer
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* DYNAMIC ORDERED EDITORS */}
-            <div className="space-y-6">
-              {draftOrder.map((sectionId, index) =>
-                renderSectionEditorCard(sectionId, index, draftOrder.length)
               )}
             </div>
-
-            {/* BOTTOM SAVE BUTTONS */}
-            <div className="flex justify-end gap-3 pb-4">
-              <button
-                type="button"
-                onClick={() => setEditMode(false)}
-                className="px-5 py-2.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] text-[#37322D] text-xs font-semibold rounded-xl cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="px-6 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs"
-              >
-                <Save className="w-4 h-4" />
-                <span>{isSaving ? 'Enregistrement...' : 'Enregistrer les modifications'}</span>
-              </button>
-            </div>
-          </form>
-        ) : (
-          /* ========================================================== */
-          /* PUBLIC PRESENTATION VIEW (RESPECTS ORDER & HIDDEN)         */
-          /* ========================================================== */
-          <div className="space-y-6 sm:space-y-10">
-            {activeOrder
-              .filter((secId) => !activeHiddenSet.has(secId))
-              .map((secId) => (
-                <React.Fragment key={secId}>
-                  {renderPublicSection(secId)}
-                </React.Fragment>
-              ))}
-
-            {/* EMPTY STATE IF ALL SECTIONS HIDDEN */}
-            {activeOrder.filter((secId) => !activeHiddenSet.has(secId)).length === 0 && (
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-12 text-center space-y-4 shadow-2xs">
-                <MailOpen className="w-12 h-12 text-[#C83E4D] mx-auto opacity-70" />
-                <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
-                  Toutes les sections sont actuellement masquées
-                </h2>
-                <p className="text-sm text-[#5C534A] max-w-md mx-auto">
-                  Aucune section n'est actuellement visible sur cette page. Vous pouvez réactiver les sections depuis votre interface d'édition.
-                </p>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetSectionsOrderAndVisibility();
-                      startEditing();
-                    }}
-                    className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl cursor-pointer shadow-2xs"
-                  >
-                    Réinitialiser les sections par défaut
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
       {/* POPUP MODAL POUR LES ÉTAPES SUR MOBILE */}

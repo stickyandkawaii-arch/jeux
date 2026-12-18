@@ -18,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { getGameCategory, getGameShortUrl } from '../utils/categoriesAndUrls';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
 
 interface GameCardProps {
   game: GameItem;
@@ -44,6 +45,11 @@ interface GameCardProps {
 
 export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) => {
   const { gameType, data } = game;
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+  const symbolA = siteTheme === 'noel' ? '🎄' : siteTheme === 'hiver' ? '❄️' : '🌸';
+  const symbolB = siteTheme === 'noel' ? '🎁' : siteTheme === 'hiver' ? '💎' : '✨';
+  const symbolC = siteTheme === 'noel' ? '❄️' : siteTheme === 'hiver' ? '🌟' : '🦋';
 
   // Custom Image Preview if available (clean 16:10 artwork without nested box or duplicate title)
   if (data?.imageUrl) {
@@ -195,8 +201,8 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       }));
     }
 
-    const pair1 = pairs[0] || { a: '🎄', b: '🎄' };
-    const pair2 = pairs[1] || { a: '🎁', b: '🎁' };
+    const pair1 = pairs[0] || { a: symbolA, b: symbolA };
+    const pair2 = pairs[1] || { a: symbolB, b: symbolB };
 
     const renderCardValue = (val: string) => {
       if (!val) return '?';
@@ -301,10 +307,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0">
-          <span className="text-sm">🎄</span>
-          <span className="text-sm">🎁</span>
+          <span className="text-sm">{symbolA}</span>
+          <span className="text-sm">{symbolB}</span>
           <span className="text-sm">⭐</span>
-          <span className="text-sm">❄️</span>
+          <span className="text-sm">{symbolC}</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Code secret</div>
@@ -319,10 +325,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="w-12 h-12 bg-[#1D3B31] rounded-lg p-1.5 flex items-center justify-center shrink-0">
           <svg viewBox="0 0 36 36" className="w-full h-full" aria-hidden="true">
-            <rect x="2" y="2" width="32" height="32" rx="4" fill="#FAF6EE" stroke="#C99A3B" strokeWidth="2" />
-            <path d="M9 2v12h10V9h8M2 20h14v8h10M24 20v14" fill="none" stroke="#1D3B31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="6" cy="6" r="2.6" fill="#B82E3D" />
-            <circle cx="30" cy="30" r="2.6" fill="#C99A3B" />
+            <rect x="2" y="2" width="32" height="32" rx="4" fill={tokens.creamHex} stroke={tokens.borderHex} strokeWidth="2" />
+            <path d="M9 2v12h10V9h8M2 20h14v8h10M24 20v14" fill="none" stroke={tokens.primaryHex} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="6" cy="6" r="2.6" fill={tokens.accentHex} />
+            <circle cx="30" cy="30" r="2.6" fill={tokens.borderHex} />
           </svg>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -337,10 +343,10 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0">
-          <span className="text-sm">🎄</span>
-          <span className="text-sm">❄️</span>
+          <span className="text-sm">{symbolA}</span>
+          <span className="text-sm">{symbolC}</span>
           <span className="text-sm bg-[#EEF6F3] rounded px-0.5">🚀</span>
-          <span className="text-sm">🎁</span>
+          <span className="text-sm">{symbolB}</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
           <div className="text-xs font-semibold text-[#1E1B18] truncate">Trouver l’intrus</div>
@@ -354,7 +360,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="w-12 h-12 bg-white rounded-lg p-1 relative flex items-center justify-center shrink-0 border border-[#E5DDD0]">
-          <span className="text-base">🎄</span>
+          <span className="text-base">{symbolA}</span>
           <span className="absolute bottom-1 right-1 text-[10px]">🔍</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -386,9 +392,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
-          <div className="w-7 h-9 rounded-md bg-white border border-[#E5DDD0] flex items-center justify-center text-xs">🎄</div>
+          <div className="w-7 h-9 rounded-md bg-white border border-[#E5DDD0] flex items-center justify-center text-xs">{symbolA}</div>
           <div className="w-7 h-9 rounded-md bg-white border border-[#C83E4D] flex items-center justify-center text-xs relative">
-            🎄
+            {symbolA}
           </div>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -404,11 +410,11 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex gap-1 shrink-0">
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
-            <span>❄️</span>
+            <span>{symbolC}</span>
             <span className="text-[8px] text-[#C83E4D]">A</span>
           </div>
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
-            <span>🎄</span>
+            <span>{symbolA}</span>
             <span className="text-[8px] text-[#C83E4D]">E</span>
           </div>
           <div className="w-6 h-8 bg-white border border-[#D6CEC2] rounded-md flex flex-col items-center justify-center text-[11px] font-bold">
@@ -454,9 +460,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-[#E5DDD0] shrink-0 text-xs">
-          <span>🎄</span>
-          <span>❄️</span>
-          <span>🎄</span>
+          <span>{symbolA}</span>
+          <span>{symbolC}</span>
+          <span>{symbolA}</span>
           <span className="font-bold text-[#C83E4D]">?</span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -595,9 +601,9 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     return (
       <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-base">🎄</span>
+          <span className="text-base">{symbolA}</span>
           <span className="text-base" style={{ filter: 'brightness(0)' }}>
-            🎄
+            {symbolA}
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden text-left">
@@ -612,7 +618,7 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
   return (
     <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3 my-2.5 flex items-center gap-3 text-xs max-w-full overflow-hidden">
       <div className="w-9 h-9 rounded-lg bg-white border border-[#E5DDD0] flex items-center justify-center text-sm shrink-0">
-        🎄
+        {symbolA}
       </div>
       <div className="text-left min-w-0 flex-1 overflow-hidden">
         <div className="text-xs font-semibold text-[#1E1B18] line-clamp-1 break-words">{game.title}</div>
@@ -646,6 +652,14 @@ export const GameCard: React.FC<GameCardProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+  const footerBarGradient =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-[#F9FCFF] to-[#E6F1F9]'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-[#FCF9FF] to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3]';
 
   const gameScores = useMemo(() => {
     if (!scores || !Array.isArray(scores)) return [];
@@ -902,23 +916,23 @@ export const GameCard: React.FC<GameCardProps> = ({
   );
 
   const actionFooterBar = (
-    <div className="bg-gradient-to-r from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3] px-4 py-2.5 border-t border-[#C99A3B]/35 flex items-center justify-between gap-2">
+    <div className={`bg-gradient-to-r ${footerBarGradient} px-4 py-2.5 border-t border-[#C99A3B]/35 flex items-center justify-between gap-2`}>
       <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
         {isLocked ? (
           isMemberSpace ? (
             <button
               type="button"
               onClick={onLockedClick}
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#21463A] hover:bg-[#18352B] text-[#FAF6EE] border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#21463A] hover:bg-[#18352B] text-white border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
-              <KeyRound className="w-3.5 h-3.5 text-[#F3D27A]" />
+              <KeyRound className="w-3.5 h-3.5" style={{ color: tokens.highlightHex }} />
               <span>Débloquer</span>
             </button>
           ) : onLockedClick ? (
             <button
               type="button"
               onClick={onLockedClick}
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Mail Club Sticky</span>
@@ -928,7 +942,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               href={patreonUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#F3D27A]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <span>Mail Club Sticky</span>
               <ExternalLink className="w-3 h-3" />
@@ -938,7 +952,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             type="button"
             onClick={() => onPlay(game)}
-            className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#21463A] text-[#FAF6EE] border border-[#F3D27A]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+            className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#21463A] text-white border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Jouer</span>
@@ -1034,7 +1048,7 @@ export const GameCard: React.FC<GameCardProps> = ({
       <article className="relative bg-white rounded-2xl border border-[#C99A3B]/45 hover:border-[#21463A]/60 shadow-[0_6px_20px_rgba(33,70,58,0.06)] transition-all grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden group font-postal-sans">
         <div
           aria-hidden="true"
-          className="lg:col-span-12 h-1.5 bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]"
+          className={`lg:col-span-12 h-1.5 ${tokens.ribbonGradientClass}`}
         />
         <div
           onClick={handleCardClick}
@@ -1125,10 +1139,10 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   return (
     <article className="relative bg-white rounded-2xl border border-[#C99A3B]/45 hover:border-[#21463A]/60 shadow-[0_6px_20px_rgba(33,70,58,0.06)] transition-all flex flex-col justify-between overflow-hidden group font-postal-sans">
-      {/* Top Festive Ribbon */}
+      {/* Top Theme Ribbon */}
       <div
         aria-hidden="true"
-        className="w-full h-1.5 bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]"
+        className={`w-full h-1.5 ${tokens.ribbonGradientClass}`}
       />
       <div className="p-5 flex-1 flex flex-col">
         {topMetadataRow}

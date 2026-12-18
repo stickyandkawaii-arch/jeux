@@ -64,6 +64,13 @@ import {
   auth,
 } from '../../firebase';
 import atelierContactImg from '../../assets/images/atelier_contact_letter_1796814329092.jpg';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectImageControls,
+  DirectPageToolbar,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 export interface ContactPageProps {
   currentUserEmail: string;
@@ -148,7 +155,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const isAdmin = isAdminEmail(currentUserEmail);
   const activeSettings = normalizeContactSettings(settings);
 
-  const [activeView, setActiveView] = useState<'form' | 'edit' | 'inbox'>('form');
+  const [activeView, setActiveView] = useState<'form' | 'inbox'>('form');
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [previewDraft, setPreviewDraft] = useState(false);
   const [topic, setTopic] = useState<ContactTopic>('commande');
   const [reason, setReason] = useState<SupportTicketReason>('demande_renseignements');
   const [name, setName] = useState('');
@@ -181,6 +190,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [faqJsonNotice, setFaqJsonNotice] = useState<string | null>(null);
   const [faqJsonError, setFaqJsonError] = useState<string | null>(null);
 
+  const startDirectEditing = () => {
+    setDraft(normalizeContactSettings(settings));
+    setEditorError(null);
+    setConfirmReset(false);
+    setPreviewDraft(false);
+    setActiveView('form');
+    setIsDirectEditing(true);
+  };
+
   // Admin inbox state
   const [inboxMessages, setInboxMessages] = useState<ContactMessage[]>([]);
   const [inboxFilter, setInboxFilter] = useState<'all' | 'new' | 'replied'>('all');
@@ -194,14 +212,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   }, [currentUserEmail, email]);
 
   useEffect(() => {
-    if (activeView !== 'edit') {
+    if (!isDirectEditing) {
       setDraft(normalizeContactSettings(settings));
     }
-  }, [settings, activeView]);
+  }, [settings, isDirectEditing]);
 
   useEffect(() => {
     setImgError(false);
-  }, [activeSettings.atelierImageUrl]);
+  }, [activeSettings.atelierImageUrl, draft.atelierImageUrl]);
 
   const loadAdminInbox = async () => {
     if (!isAdmin) return;
@@ -244,7 +262,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         console.warn('Firestore contact_messages read notice:', err?.message || err);
         if (map.size === 0) {
           setInboxError(
-            "Connectez-vous avec votre compte Google administrateur pour consulter les messages synchronisés dans le cloud."
+            "Connecte-toi avec ton compte Google administrateur pour consulter les messages synchronisés dans le cloud."
           );
         }
       }
@@ -506,7 +524,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     const newItem: ContactFaqItem = {
       id: `faq-${Date.now()}`,
       question: 'Nouvelle question fréquente',
-      answer: 'Votre réponse détaillée ici.',
+      answer: 'Ta réponse détaillée ici.',
     };
     setDraft((prev) => ({
       ...prev,
@@ -671,8 +689,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     }));
   };
 
-  const handleSaveEditor = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveEditor = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setEditorError(null);
     setSaveNotice(null);
 
@@ -687,7 +705,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
     const cleanedFaq = draft.faqItems
       .filter((item) => item.question.trim() || item.answer.trim())
-      .slice(0, 25)
+      .slice(0, 60)
       .map((item, idx) => ({
         id: item.id || `faq-${idx + 1}`,
         question: item.question.trim() || `Question ${idx + 1}`,
@@ -721,6 +739,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         await onSaveSettings(payload);
       }
       setDraft(payload);
+      setIsDirectEditing(false);
+      setPreviewDraft(false);
       setSaveNotice('Modifications enregistrées et publiées.');
       setTimeout(() => setSaveNotice(null), 3500);
     } catch (err: any) {
@@ -750,21 +770,22 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     }
   };
 
+  const editing = isAdmin && isDirectEditing && !previewDraft && activeView === 'form';
+  const displaySettings = isAdmin && isDirectEditing ? draft : activeSettings;
+  const displayDirectEmailAddress =
+    displaySettings.directEmail.trim() || DEFAULT_CONTACT_SETTINGS.directEmail;
+
   const currentTopicConfig = TOPIC_OPTIONS.find((t) => t.id === topic) || TOPIC_OPTIONS[0];
   const filteredInbox = inboxMessages.filter((m) =>
     inboxFilter === 'all' ? true : m.status === inboxFilter
   );
   const unreadCount = inboxMessages.filter((m) => m.status === 'new').length;
   const resolvedAtelierImg =
-    activeSettings.atelierImageUrl && activeSettings.atelierImageUrl.trim()
-      ? activeSettings.atelierImageUrl.trim()
-      : atelierContactImg;
-  const resolvedDraftAtelierImg =
-    draft.atelierImageUrl && draft.atelierImageUrl.trim()
-      ? draft.atelierImageUrl.trim()
+    displaySettings.atelierImageUrl && displaySettings.atelierImageUrl.trim()
+      ? displaySettings.atelierImageUrl.trim()
       : atelierContactImg;
   const hasVisibleFaq =
-    activeSettings.showFaq !== false && activeSettings.faqItems.length > 0;
+    displaySettings.showFaq !== false && (displaySettings.faqItems.length > 0 || editing);
 
   return (
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
@@ -800,24 +821,20 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               </span>
             )}
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              <>
+                <DirectEditToggleButton
+                  editing={isDirectEditing}
+                  onClick={() => {
+                    if (isDirectEditing) {
+                      setIsDirectEditing(false);
+                      setPreviewDraft(false);
+                    } else {
+                      startDirectEditing();
+                    }
+                  }}
+                />
+                <AdminBvButton />
+              </>
             )}
           </div>
 
@@ -850,43 +867,24 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             )}
 
             {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraft(normalizeContactSettings(settings));
-                    setEditorError(null);
-                    setSaveNotice(null);
-                    setActiveView('edit');
-                  }}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 flex items-center gap-1.5 transition-colors ${
-                    activeView === 'edit'
-                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                      : 'hover:text-[#1E1B18]'
-                  }`}
-                >
-                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Modifier le contenu</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveView('inbox');
-                    loadAdminInbox();
-                  }}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 flex items-center gap-1.5 transition-colors ${
-                    activeView === 'inbox'
-                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                      : 'hover:text-[#1E1B18]'
-                  }`}
-                >
-                  <Inbox className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    Boîte de réception <span className="tabular-nums">({unreadCount})</span>
-                  </span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDirectEditing(false);
+                  setActiveView('inbox');
+                  loadAdminInbox();
+                }}
+                className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 flex items-center gap-1.5 transition-colors ${
+                  activeView === 'inbox'
+                    ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
+                    : 'hover:text-[#1E1B18]'
+                }`}
+              >
+                <Inbox className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Boîte de réception <span className="tabular-nums">({unreadCount})</span>
+                </span>
+              </button>
             )}
           </nav>
         </div>
@@ -894,632 +892,77 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
       <FestivePineGarland />
 
-      <main className="flex-1 w-full">
-        {activeView === 'edit' && isAdmin ? (
-          /* ADMIN PAGE CONTENT EDITOR */
-          <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-10 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold text-[#C83E4D] mb-1">
-                  Administration · Éditeur de la page Contactez-moi
-                </p>
-                <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E1B18]">
-                  Personnaliser le contenu de la page Contact
-                </h1>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
+      {isAdmin && isDirectEditing && activeView === 'form' && (
+        <DirectPageToolbar
+          pageLabel="Contact & Atelier"
+          isSaving={isSavingSettings}
+          saveLabel="Enregistrer et publier"
+          onSave={() => void handleSaveEditor()}
+          onCancel={() => {
+            setIsDirectEditing(false);
+            setPreviewDraft(false);
+            setEditorError(null);
+            setConfirmReset(false);
+          }}
+          extraActions={
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft((p) => ({ ...p, showHeroIntro: p.showHeroIntro === false }))
+                }
+                className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+              >
+                {draft.showHeroIntro !== false ? <Eye className="w-3.5 h-3.5 text-emerald-300" /> : <EyeOff className="w-3.5 h-3.5 text-amber-300" />}
+                <span>Intro {draft.showHeroIntro !== false ? 'visible' : 'masquée'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft((p) => ({ ...p, showFaq: p.showFaq === false }))
+                }
+                className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+              >
+                {draft.showFaq !== false ? <Eye className="w-3.5 h-3.5 text-emerald-300" /> : <EyeOff className="w-3.5 h-3.5 text-amber-300" />}
+                <span>FAQ {draft.showFaq !== false ? 'visible' : 'masquée'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewDraft((p) => !p)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 cursor-pointer ${
+                  previewDraft
+                    ? 'bg-[#C99A3B] text-[#1E1B18] border-[#C99A3B]'
+                    : 'bg-white/10 hover:bg-white/20 text-[#FAF6EE] border-white/20'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{previewDraft ? 'Reprendre l’édition' : 'Aperçu'}</span>
+              </button>
+              {confirmReset ? (
                 <button
                   type="button"
-                  onClick={() => setActiveView('form')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                  onClick={() => void handleResetDefaults()}
+                  className="px-2.5 py-1.5 bg-[#C83E4D] text-white text-xs font-bold rounded-lg cursor-pointer"
                 >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Voir la page publique</span>
+                  Confirmer réinitialisation
                 </button>
-              </div>
-            </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1"
+                  title="Réinitialiser les textes par défaut"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </>
+          }
+        />
+      )}
 
-            {editorError && (
-              <div
-                role="alert"
-                className="bg-rose-50 border border-rose-200 text-rose-900 rounded-xl px-4 py-3 text-xs font-medium flex items-center gap-2"
-              >
-                <AlertCircle className="w-4 h-4 text-[#C83E4D] shrink-0" />
-                <span>{editorError}</span>
-              </div>
-            )}
-
-            {saveNotice && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-3 text-xs font-medium flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>{saveNotice}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveEditor} className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Intro & Form + Coordinates */}
-                <div className="lg:col-span-7 space-y-6">
-                  {/* Block 1: Intro */}
-                  <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4 shadow-2xs">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DDD0]">
-                      <h2 className="font-editorial text-lg font-bold text-[#1E1B18]">
-                        1. Introduction de la page
-                      </h2>
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#5C534A] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draft.showHeroIntro !== false}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, showHeroIntro: e.target.checked }))
-                          }
-                          className="rounded border-[#D6CEC2] text-[#C83E4D] focus:ring-[#C83E4D]"
-                        />
-                        <span>Afficher cette section</span>
-                      </label>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Sur-titre (optionnel)
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={160}
-                        value={draft.heroEyebrow || ''}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, heroEyebrow: e.target.value }))
-                        }
-                        placeholder="Ex : Sticky & Kawaii · Atelier de Calais"
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Titre principal *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={240}
-                        value={draft.heroTitle}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, heroTitle: e.target.value }))
-                        }
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Texte d’introduction
-                      </label>
-                      <textarea
-                        rows={3}
-                        maxLength={1600}
-                        value={draft.heroSubtitle}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, heroSubtitle: e.target.value }))
-                        }
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text leading-relaxed"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Block 2: Form & Direct Coordinates */}
-                  <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4 shadow-2xs">
-                    <h2 className="font-editorial text-lg font-bold text-[#1E1B18] pb-3 border-b border-[#E5DDD0]">
-                      2. Textes du formulaire & Coordonnées directes
-                    </h2>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Titre du formulaire
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={160}
-                          value={draft.formTitle || ''}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, formTitle: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Note sous le bouton d’envoi
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={240}
-                          value={draft.formResponseNote || ''}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, formResponseNote: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Sous-titre du formulaire
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={400}
-                        value={draft.formSubtitle || ''}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, formSubtitle: e.target.value }))
-                        }
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                      />
-                    </div>
-
-                    <div className="pt-3 border-t border-[#E5DDD0] grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Titre de l’encadré coordonnées
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={160}
-                          value={draft.coordinatesTitle || ''}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, coordinatesTitle: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Adresse e-mail affichée *
-                        </label>
-                        <input
-                          type="email"
-                          required
-                          maxLength={200}
-                          value={draft.directEmail}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, directEmail: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Sous-titre des coordonnées
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={400}
-                        value={draft.coordinatesSubtitle || ''}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, coordinatesSubtitle: e.target.value }))
-                        }
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Délai & horaires de réponse
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={400}
-                          value={draft.responseHoursText || ''}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, responseHoursText: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#1E1B18]">
-                          Localisation de l’atelier
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={400}
-                          value={draft.locationText || ''}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, locationText: e.target.value }))
-                          }
-                          className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right column: Atelier Photo & Caption */}
-                <div className="lg:col-span-5 space-y-6">
-                  <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4 shadow-2xs">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DDD0]">
-                      <h2 className="font-editorial text-lg font-bold text-[#1E1B18]">
-                        3. Photo & légende de l’atelier
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            hideAtelierImage: !prev.hideAtelierImage,
-                          }))
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                          draft.hideAtelierImage
-                            ? 'bg-amber-50 border-amber-200 text-amber-900'
-                            : 'bg-[#FAF7F2] border-[#D6CEC2] text-[#1E1B18] hover:bg-[#EFEAE1]'
-                        }`}
-                      >
-                        {draft.hideAtelierImage ? (
-                          <>
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>Bloc photo masqué</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Bloc photo visible</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2] aspect-[4/3]">
-                      <img
-                        src={resolvedDraftAtelierImg}
-                        alt="Aperçu de la photo de l’atelier"
-                        referrerPolicy="no-referrer"
-                        className={`w-full h-full object-cover transition-opacity ${
-                          draft.hideAtelierImage ? 'opacity-35 grayscale' : 'opacity-100'
-                        }`}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleAtelierImageUpload}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploadingAtelierImg}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1E1B18] hover:bg-[#35302B] text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-60"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>
-                          {uploadingAtelierImg ? 'Importation...' : 'Importer une image'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            atelierImageUrl: '',
-                            hideAtelierImage: false,
-                          }))
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Image d’origine</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Ou lien d’image personnalisé (URL)
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.atelierImageUrl || ''}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, atelierImageUrl: e.target.value }))
-                        }
-                        placeholder="https://..."
-                        className="w-full px-3.5 py-2 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-xs text-[#1E1B18] focus:outline-none select-text"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1E1B18]">
-                        Légende sous la photo
-                      </label>
-                      <textarea
-                        rows={3}
-                        maxLength={600}
-                        value={draft.atelierCaption || ''}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, atelierCaption: e.target.value }))
-                        }
-                        placeholder="Laissez vide pour ne pas afficher de légende."
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text leading-relaxed"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Block 4: FAQ */}
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-5 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DDD0]">
-                  <h2 className="font-editorial text-lg font-bold text-[#1E1B18]">
-                    4. Questions fréquentes (FAQ)
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#5C534A] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={draft.showFaq !== false}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, showFaq: e.target.checked }))
-                        }
-                        className="rounded border-[#D6CEC2] text-[#C83E4D] focus:ring-[#C83E4D]"
-                      />
-                      <span>Afficher la FAQ sur la page</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleExportFaqJson}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#21463A] hover:bg-[#17332A] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Exporter JSON</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => faqJsonFileRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#B82E3D] hover:bg-[#992230] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Importer JSON</span>
-                    </button>
-                    <input
-                      ref={faqJsonFileRef}
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={handleImportFaqJsonFile}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowFaqPasteBox((v) => !v);
-                        setFaqJsonError(null);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
-                    >
-                      <Code2 className="w-3.5 h-3.5" />
-                      <span>{showFaqPasteBox ? 'Fermer JSON' : 'Coller JSON'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAddFaqItem}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Ajouter une question</span>
-                    </button>
-                  </div>
-                </div>
-
-                {faqJsonError && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
-                    {faqJsonError}
-                  </div>
-                )}
-
-                {faqJsonNotice && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A]">
-                    {faqJsonNotice}
-                  </div>
-                )}
-
-                {showFaqPasteBox && (
-                  <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3.5 space-y-2.5">
-                    <label className="block text-xs font-semibold text-[#21463A]">
-                      Colle ton JSON FAQ (format exporté ou liste de questions/réponses) :
-                    </label>
-                    <textarea
-                      rows={6}
-                      value={faqPastedJson}
-                      onChange={(e) => setFaqPastedJson(e.target.value)}
-                      placeholder='{"faqTitle":"Questions fréquentes","faqItems":[{"question":"...","answer":"..."}]}'
-                      className="w-full p-2.5 rounded-lg border border-[#D6CEC2] bg-white font-mono text-xs text-[#1E1B18] focus:outline-none focus:border-[#21463A] select-text"
-                    />
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFaqPasteBox(false);
-                          setFaqPastedJson('');
-                        }}
-                        className="px-3 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
-                      >
-                        Annuler
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!faqPastedJson.trim()}
-                        onClick={() => applyImportedFaqJson(faqPastedJson)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17332A] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Charger ce JSON
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#1E1B18]">
-                      Titre de la section FAQ
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={draft.faqTitle || ''}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, faqTitle: e.target.value }))
-                      }
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#1E1B18]">
-                      Sous-titre de la section FAQ
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={400}
-                      value={draft.faqSubtitle || ''}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, faqSubtitle: e.target.value }))
-                      }
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] focus:bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm text-[#1E1B18] focus:outline-none select-text"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  {draft.faqItems.length === 0 ? (
-                    <p className="text-xs text-[#5C534A] py-4 text-center bg-[#FAF7F2] rounded-xl border border-[#E5DDD0]">
-                      Aucune question fréquente pour le moment. Cliquez sur « Ajouter une question ».
-                    </p>
-                  ) : (
-                    draft.faqItems.map((faq, idx) => (
-                      <div
-                        key={faq.id || idx}
-                        className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#5C534A] tabular-nums">
-                            Question #{idx + 1}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleMoveFaqItem(idx, -1)}
-                              disabled={idx === 0}
-                              aria-label="Monter la question"
-                              className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#5C534A] hover:text-[#1E1B18] disabled:opacity-40 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveFaqItem(idx, 1)}
-                              disabled={idx === draft.faqItems.length - 1}
-                              aria-label="Descendre la question"
-                              className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#5C534A] hover:text-[#1E1B18] disabled:opacity-40 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteFaqItem(idx)}
-                              aria-label="Supprimer cette question"
-                              className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#5C534A] hover:text-[#C83E4D] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <input
-                          type="text"
-                          value={faq.question}
-                          onChange={(e) => handleUpdateFaqItem(idx, 'question', e.target.value)}
-                          placeholder="Intitulé de la question"
-                          className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-lg text-sm font-medium text-[#1E1B18] focus:outline-none select-text"
-                        />
-
-                        <textarea
-                          rows={3}
-                          value={faq.answer}
-                          onChange={(e) => handleUpdateFaqItem(idx, 'answer', e.target.value)}
-                          placeholder="Réponse affichée lors du dépliage"
-                          className="w-full px-3.5 py-2 bg-white border border-[#D6CEC2] focus:border-[#C83E4D] rounded-lg text-sm text-[#1E1B18] focus:outline-none select-text leading-relaxed"
-                        />
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Action bar */}
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
-                <div>
-                  {confirmReset ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-[#5C534A]">
-                        Rétablir tous les textes et la FAQ d’origine ?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleResetDefaults}
-                        className="px-3 py-1.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        Confirmer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReset(false)}
-                        className="px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] text-[#1E1B18] text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        Annuler
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs font-semibold text-[#5C534A] hover:text-[#1E1B18] rounded-xl cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Réinitialiser par défaut</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('form')}
-                    className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-xs sm:text-sm font-semibold text-[#1E1B18] rounded-xl cursor-pointer"
-                  >
-                    Fermer l’éditeur
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingSettings}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>
-                      {isSavingSettings ? 'Enregistrement...' : 'Enregistrer les modifications'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </form>
-          </section>
-        ) : activeView === 'inbox' && isAdmin ? (
+      <main className="flex-1 w-full">
+        {activeView === 'inbox' && isAdmin ? (
           /* ADMIN INBOX VIEW */
           <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-10 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -1672,63 +1115,92 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             )}
           </section>
         ) : (
-          /* PUBLIC EDITORIAL CONTACT PAGE */
+          /* PUBLIC & DIRECT-EDIT EDITORIAL CONTACT PAGE */
           <>
-            {activeSettings.showHeroIntro !== false ? (
-              <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pt-10 pb-8">
+            {(editorError || saveNotice) && (
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pt-5 space-y-2">
+                {editorError && (
+                  <div
+                    role="alert"
+                    className="bg-rose-50 border border-rose-200 text-rose-900 rounded-xl px-4 py-3 text-xs font-medium flex items-center gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-[#C83E4D] shrink-0" />
+                    <span>{editorError}</span>
+                  </div>
+                )}
+                {saveNotice && (
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-3 text-xs font-medium flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>{saveNotice}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {displaySettings.showHeroIntro !== false || editing ? (
+              <section className={`max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pt-10 pb-8 ${displaySettings.showHeroIntro === false ? 'opacity-65' : ''}`}>
+                {displaySettings.showHeroIntro === false && editing && (
+                  <div className="mb-3 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold">
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Introduction actuellement masquée aux visiteurs (clique sur « Intro masquée » ci-dessus pour la réafficher)</span>
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
-                    {activeSettings.heroEyebrow && (
-                      <p className="text-xs font-semibold tracking-wide text-[#C83E4D] mb-2">
-                        {activeSettings.heroEyebrow}
-                      </p>
+                    {(displaySettings.heroEyebrow || editing) && (
+                      <DirectText
+                        editing={editing}
+                        value={displaySettings.heroEyebrow || ''}
+                        onChange={(v) => setDraft((p) => ({ ...p, heroEyebrow: v }))}
+                        as="p"
+                        placeholder="Sur-titre (optionnel)"
+                        className="text-xs font-semibold tracking-wide text-[#C83E4D] mb-2"
+                      />
                     )}
-                    <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#1E1B18] leading-tight text-balance">
-                      {activeSettings.heroTitle}
-                    </h1>
+                    <DirectText
+                      editing={editing}
+                      value={displaySettings.heroTitle}
+                      onChange={(v) => setDraft((p) => ({ ...p, heroTitle: v }))}
+                      as="h1"
+                      multiline
+                      placeholder="Titre principal"
+                      className={`font-editorial text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#1E1B18] leading-tight ${editing ? '' : 'text-balance'}`}
+                    />
                   </div>
 
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(normalizeContactSettings(settings));
-                        setEditorError(null);
-                        setSaveNotice(null);
-                        setActiveView('edit');
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                      <span>Modifier cette page</span>
-                    </button>
+                  {isAdmin && !isDirectEditing && (
+                    <DirectEditToggleButton
+                      editing={false}
+                      onClick={startDirectEditing}
+                      label="Modifier cette page"
+                    />
                   )}
                 </div>
 
-                {activeSettings.heroSubtitle && (
-                  <p className="mt-3 text-sm sm:text-base text-[#5C534A] leading-relaxed w-full">
-                    {activeSettings.heroSubtitle}
-                  </p>
+                {(displaySettings.heroSubtitle || editing) && (
+                  <DirectText
+                    editing={editing}
+                    value={displaySettings.heroSubtitle}
+                    onChange={(v) => setDraft((p) => ({ ...p, heroSubtitle: v }))}
+                    as="p"
+                    multiline
+                    placeholder="Texte d’introduction..."
+                    className="mt-3 text-sm sm:text-base text-[#5C534A] leading-relaxed w-full"
+                  />
                 )}
               </section>
             ) : (
               <div className="pt-8">
-                {isAdmin && (
+                {isAdmin && !isDirectEditing && (
                   <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-4 flex items-center justify-between gap-3">
                     <span className="text-xs text-[#5C534A]">
                       L’introduction de la page est actuellement masquée pour les visiteurs.
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(normalizeContactSettings(settings));
-                        setActiveView('edit');
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer shrink-0"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                      <span>Modifier cette page</span>
-                    </button>
+                    <DirectEditToggleButton
+                      editing={false}
+                      onClick={startDirectEditing}
+                      label="Modifier cette page"
+                    />
                   </div>
                 )}
               </div>
@@ -1798,12 +1270,24 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                    <div className="pr-14">
-                      <h2 className="font-editorial text-xl font-bold text-[#21463A]">
-                        {activeSettings.formTitle || DEFAULT_CONTACT_SETTINGS.formTitle}
-                      </h2>
-                      {activeSettings.formSubtitle && (
-                        <p className="text-xs text-[#5C534A] mt-1">{activeSettings.formSubtitle}</p>
+                    <div className="pr-14 space-y-1">
+                      <DirectText
+                        editing={editing}
+                        value={displaySettings.formTitle || DEFAULT_CONTACT_SETTINGS.formTitle || ''}
+                        onChange={(v) => setDraft((p) => ({ ...p, formTitle: v }))}
+                        as="h2"
+                        placeholder="Titre du formulaire"
+                        className="font-editorial text-xl font-bold text-[#21463A]"
+                      />
+                      {(displaySettings.formSubtitle || editing) && (
+                        <DirectText
+                          editing={editing}
+                          value={displaySettings.formSubtitle || ''}
+                          onChange={(v) => setDraft((p) => ({ ...p, formSubtitle: v }))}
+                          as="p"
+                          placeholder="Sous-titre du formulaire (optionnel)"
+                          className="text-xs text-[#5C534A] mt-1"
+                        />
                       )}
                     </div>
 
@@ -2065,8 +1549,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                         )}
                       </button>
 
-                      {activeSettings.formResponseNote && (
-                        <p className="text-xs text-[#5C534A]">{activeSettings.formResponseNote}</p>
+                      {(displaySettings.formResponseNote || editing) && (
+                        <DirectText
+                          editing={editing}
+                          value={displaySettings.formResponseNote || ''}
+                          onChange={(v) => setDraft((p) => ({ ...p, formResponseNote: v }))}
+                          as="p"
+                          placeholder="Note sous le bouton (ex : Réponse sous 24–48h)"
+                          className="text-xs text-[#5C534A]"
+                        />
                       )}
                     </div>
                   </form>
@@ -2075,10 +1566,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
               {/* RIGHT: ATELIER VISUAL & DIRECT COORDINATES */}
               <aside className="lg:col-span-5 space-y-6">
-                {!activeSettings.hideAtelierImage && (
-                  <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs">
-                    {!imgError ? (
-                      <div className="aspect-[4/3] w-full bg-[#FAF7F2] overflow-hidden">
+                {(!displaySettings.hideAtelierImage || editing) && (
+                  <div className={`bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden shadow-2xs ${displaySettings.hideAtelierImage && editing ? 'opacity-70 border-dashed' : ''}`}>
+                    {!displaySettings.hideAtelierImage && !imgError ? (
+                      <div className="relative aspect-[4/3] w-full bg-[#FAF7F2] overflow-hidden">
                         <img
                           src={resolvedAtelierImg}
                           alt="Bureau d’illustration et de papeterie Sticky & Kawaii"
@@ -2086,20 +1577,98 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                           onError={() => setImgError(true)}
                           className="w-full h-full object-cover"
                         />
+                        {editing && (
+                          <div className="absolute inset-x-2.5 bottom-2.5 z-20">
+                            <DirectImageControls
+                              imageUrl={draft.atelierImageUrl || ''}
+                              hideImage={Boolean(draft.hideAtelierImage)}
+                              onUploadFile={async (file) => {
+                                setEditorError(null);
+                                setUploadingAtelierImg(true);
+                                try {
+                                  const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    atelierImageUrl: dataUrl,
+                                    hideAtelierImage: false,
+                                  }));
+                                } catch (err: any) {
+                                  setEditorError(err?.message || "Impossible d'importer l'image.");
+                                } finally {
+                                  setUploadingAtelierImg(false);
+                                }
+                              }}
+                              onChangeUrl={(val) =>
+                                setDraft((prev) => ({ ...prev, atelierImageUrl: val, hideAtelierImage: false }))
+                              }
+                              onResetDefault={() =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  atelierImageUrl: '',
+                                  hideAtelierImage: false,
+                                }))
+                              }
+                              onToggleHide={(hide) =>
+                                setDraft((prev) => ({ ...prev, hideAtelierImage: hide }))
+                              }
+                            />
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <div className="aspect-[4/3] w-full bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center">
-                        <Mail className="w-10 h-10 text-[#C83E4D] mb-2" />
+                      <div className="aspect-[4/3] w-full bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center space-y-3">
+                        <Mail className="w-10 h-10 text-[#C83E4D]" />
                         <p className="font-editorial text-lg font-semibold text-[#1E1B18]">
-                          Atelier Sticky & Kawaii
+                          {displaySettings.hideAtelierImage ? 'Bloc photo masqué' : 'Atelier Sticky & Kawaii'}
                         </p>
+                        {editing && (
+                          <DirectImageControls
+                            imageUrl={draft.atelierImageUrl || ''}
+                            hideImage={Boolean(draft.hideAtelierImage)}
+                            onUploadFile={async (file) => {
+                              setEditorError(null);
+                              setUploadingAtelierImg(true);
+                              try {
+                                const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  atelierImageUrl: dataUrl,
+                                  hideAtelierImage: false,
+                                }));
+                              } catch (err: any) {
+                                setEditorError(err?.message || "Impossible d'importer l'image.");
+                              } finally {
+                                setUploadingAtelierImg(false);
+                              }
+                            }}
+                            onChangeUrl={(val) =>
+                              setDraft((prev) => ({ ...prev, atelierImageUrl: val, hideAtelierImage: false }))
+                            }
+                            onResetDefault={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                atelierImageUrl: '',
+                                hideAtelierImage: false,
+                              }))
+                            }
+                            onToggleHide={(hide) =>
+                              setDraft((prev) => ({ ...prev, hideAtelierImage: hide }))
+                            }
+                          />
+                        )}
                       </div>
                     )}
-                    {activeSettings.atelierCaption && (
+                    {(displaySettings.atelierCaption || editing) && (
                       <div className="px-6 py-4 border-t border-[#E5DDD0]">
-                        <p className="text-xs text-[#5C534A] leading-relaxed">
-                          {activeSettings.atelierCaption}
-                        </p>
+                        <DirectText
+                          editing={editing}
+                          value={displaySettings.atelierCaption || ''}
+                          onChange={(v) => setDraft((p) => ({ ...p, atelierCaption: v }))}
+                          as="p"
+                          multiline
+                          placeholder="Légende sous la photo (optionnel)"
+                          className="text-xs text-[#5C534A] leading-relaxed"
+                        />
                       </div>
                     )}
                   </div>
@@ -2107,54 +1676,93 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
                 <div className="bg-[#F3F8F6] border border-[#D4E0DC] rounded-2xl p-6 space-y-5">
                   <div>
-                    <h3 className="font-editorial text-lg font-bold text-[#21463A]">
-                      {activeSettings.coordinatesTitle || DEFAULT_CONTACT_SETTINGS.coordinatesTitle}
-                    </h3>
-                    {activeSettings.coordinatesSubtitle && (
-                      <p className="text-xs text-[#5C534A] mt-1">
-                        {activeSettings.coordinatesSubtitle}
-                      </p>
+                    <DirectText
+                      editing={editing}
+                      value={displaySettings.coordinatesTitle || DEFAULT_CONTACT_SETTINGS.coordinatesTitle || ''}
+                      onChange={(v) => setDraft((p) => ({ ...p, coordinatesTitle: v }))}
+                      as="h3"
+                      placeholder="Titre des coordonnées"
+                      className="font-editorial text-lg font-bold text-[#21463A]"
+                    />
+                    {(displaySettings.coordinatesSubtitle || editing) && (
+                      <DirectText
+                        editing={editing}
+                        value={displaySettings.coordinatesSubtitle || ''}
+                        onChange={(v) => setDraft((p) => ({ ...p, coordinatesSubtitle: v }))}
+                        as="p"
+                        placeholder="Sous-titre des coordonnées (optionnel)"
+                        className="text-xs text-[#5C534A] mt-1"
+                      />
                     )}
                   </div>
 
                   <div className="space-y-3.5 text-sm">
                     <div className="flex items-center justify-between gap-3 bg-white border border-[#E5DDD0] rounded-xl px-4 py-3">
-                      <a
-                        href={`mailto:${encodeURIComponent(directEmailAddress)}`}
-                        className="font-semibold text-[#1E1B18] hover:text-[#C83E4D] truncate select-all"
-                      >
-                        {directEmailAddress}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={handleCopyEmail}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] cursor-pointer shrink-0 transition-colors"
-                      >
-                        {emailCopied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>Copié</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Copier</span>
-                          </>
-                        )}
-                      </button>
+                      {editing ? (
+                        <DirectText
+                          editing={editing}
+                          value={draft.directEmail}
+                          onChange={(v) => setDraft((p) => ({ ...p, directEmail: v }))}
+                          as="span"
+                          placeholder="contact@..."
+                          className="font-semibold text-[#1E1B18] flex-1"
+                        />
+                      ) : (
+                        <a
+                          href={`mailto:${encodeURIComponent(displayDirectEmailAddress)}`}
+                          className="font-semibold text-[#1E1B18] hover:text-[#C83E4D] truncate select-all"
+                        >
+                          {displayDirectEmailAddress}
+                        </a>
+                      )}
+                      {!editing && (
+                        <button
+                          type="button"
+                          onClick={handleCopyEmail}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] cursor-pointer shrink-0 transition-colors"
+                        >
+                          {emailCopied ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>Copié</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copier</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
 
-                    {activeSettings.responseHoursText && (
+                    {(displaySettings.responseHoursText || editing) && (
                       <div className="flex items-start gap-3 text-xs text-[#5C534A]">
                         <Clock className="w-4 h-4 text-[#C83E4D] shrink-0 mt-0.5" />
-                        <span>{activeSettings.responseHoursText}</span>
+                        <div className="flex-1 min-w-0">
+                          <DirectText
+                            editing={editing}
+                            value={displaySettings.responseHoursText || ''}
+                            onChange={(v) => setDraft((p) => ({ ...p, responseHoursText: v }))}
+                            as="span"
+                            placeholder="Délai et horaires de réponse"
+                          />
+                        </div>
                       </div>
                     )}
 
-                    {activeSettings.locationText && (
+                    {(displaySettings.locationText || editing) && (
                       <div className="flex items-start gap-3 text-xs text-[#5C534A]">
                         <MapPin className="w-4 h-4 text-[#C83E4D] shrink-0 mt-0.5" />
-                        <span>{activeSettings.locationText}</span>
+                        <div className="flex-1 min-w-0">
+                          <DirectText
+                            editing={editing}
+                            value={displaySettings.locationText || ''}
+                            onChange={(v) => setDraft((p) => ({ ...p, locationText: v }))}
+                            as="span"
+                            placeholder="Localisation de l’atelier"
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2162,48 +1770,216 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               </aside>
             </section>
 
-            {/* FAQ ACCORDION */}
-            {hasVisibleFaq && (
-              <section id="contact-faq" className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-16">
-                <div className="mb-5">
-                  <h2 className="font-editorial text-2xl font-bold text-[#1E1B18]">
-                    {activeSettings.faqTitle || DEFAULT_CONTACT_SETTINGS.faqTitle}
-                  </h2>
-                  {activeSettings.faqSubtitle && (
-                    <p className="text-xs sm:text-sm text-[#5C534A] mt-1">
-                      {activeSettings.faqSubtitle}
-                    </p>
+            {/* FAQ ACCORDION (INLINE EDITABLE) */}
+            {(hasVisibleFaq || editing) && (
+              <section id="contact-faq" className={`max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-16 ${displaySettings.showFaq === false && editing ? 'opacity-65' : ''}`}>
+                <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <DirectText
+                      editing={editing}
+                      value={displaySettings.faqTitle || DEFAULT_CONTACT_SETTINGS.faqTitle || ''}
+                      onChange={(v) => setDraft((p) => ({ ...p, faqTitle: v }))}
+                      as="h2"
+                      placeholder="Titre de la FAQ"
+                      className="font-editorial text-2xl font-bold text-[#1E1B18]"
+                    />
+                    {(displaySettings.faqSubtitle || editing) && (
+                      <DirectText
+                        editing={editing}
+                        value={displaySettings.faqSubtitle || ''}
+                        onChange={(v) => setDraft((p) => ({ ...p, faqSubtitle: v }))}
+                        as="p"
+                        placeholder="Sous-titre de la FAQ (optionnel)"
+                        className="text-xs sm:text-sm text-[#5C534A] mt-1"
+                      />
+                    )}
+                  </div>
+
+                  {editing && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleExportFaqJson}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#21463A] hover:bg-[#17332A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Exporter JSON</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => faqJsonFileRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B82E3D] hover:bg-[#992230] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Importer JSON</span>
+                      </button>
+                      <input
+                        ref={faqJsonFileRef}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={handleImportFaqJsonFile}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFaqPasteBox((v) => !v);
+                          setFaqJsonError(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                      >
+                        <Code2 className="w-3.5 h-3.5" />
+                        <span>{showFaqPasteBox ? 'Fermer JSON' : 'Coller JSON'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddFaqItem}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1E1B18] hover:bg-[#C83E4D] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Ajouter une question</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
+                {editing && faqJsonError && (
+                  <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#B82E3D]">
+                    {faqJsonError}
+                  </div>
+                )}
+
+                {editing && faqJsonNotice && (
+                  <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-[#EEF6F3] border border-[#BBD6CB] text-xs font-semibold text-[#21463A]">
+                    {faqJsonNotice}
+                  </div>
+                )}
+
+                {editing && showFaqPasteBox && (
+                  <div className="mb-4 rounded-xl border border-[#E5DDD0] bg-white p-3.5 space-y-2.5">
+                    <label className="block text-xs font-semibold text-[#21463A]">
+                      Colle ton JSON FAQ (format exporté ou liste de questions/réponses) :
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={faqPastedJson}
+                      onChange={(e) => setFaqPastedJson(e.target.value)}
+                      placeholder='{"faqTitle":"Questions fréquentes","faqItems":[{"question":"...","answer":"..."}]}'
+                      className="w-full p-2.5 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] font-mono text-xs text-[#1E1B18] focus:outline-none focus:border-[#21463A] select-text"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFaqPasteBox(false);
+                          setFaqPastedJson('');
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!faqPastedJson.trim()}
+                        onClick={() => applyImportedFaqJson(faqPastedJson)}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#21463A] hover:bg-[#17332A] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Charger ce JSON
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-white border border-[#E5DDD0] rounded-2xl divide-y divide-[#E5DDD0] shadow-2xs overflow-hidden">
-                  {activeSettings.faqItems.map((faq, idx) => {
-                    const isOpen = openFaqIndex === idx;
-                    return (
-                      <div key={faq.id || `${idx}-${faq.question}`}>
-                        <button
-                          type="button"
-                          onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                          aria-expanded={isOpen}
-                          className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F2]/70 transition-colors cursor-pointer"
-                        >
-                          <span className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
-                            {faq.question}
-                          </span>
-                          <ChevronDown
-                            className={`w-4 h-4 text-[#5C534A] shrink-0 transition-transform duration-200 ${
-                              isOpen ? 'rotate-180 text-[#C83E4D]' : ''
-                            }`}
-                          />
-                        </button>
-                        {isOpen && (
-                          <div className="px-6 pb-5 pt-0.5 text-sm text-[#5C534A] whitespace-pre-wrap leading-relaxed select-text">
-                            {faq.answer}
+                  {displaySettings.faqItems.length === 0 && editing ? (
+                    <div className="p-6 text-center text-xs text-[#5C534A]">
+                      Aucune question fréquente pour le moment. Clique sur « Ajouter une question ».
+                    </div>
+                  ) : (
+                    displaySettings.faqItems.map((faq, idx) => {
+                      const isOpen = editing || openFaqIndex === idx;
+                      if (editing) {
+                        return (
+                          <div key={faq.id || idx} className="px-6 py-4 space-y-2.5 bg-[#FFFDF9]">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex-1 min-w-0">
+                                <DirectText
+                                  editing={true}
+                                  value={faq.question}
+                                  onChange={(v) => handleUpdateFaqItem(idx, 'question', v)}
+                                  as="span"
+                                  placeholder={`Question #${idx + 1}`}
+                                  className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18] block"
+                                />
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveFaqItem(idx, -1)}
+                                  disabled={idx === 0}
+                                  aria-label="Monter la question"
+                                  className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#5C534A] hover:text-[#1E1B18] disabled:opacity-35 cursor-pointer"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveFaqItem(idx, 1)}
+                                  disabled={idx === displaySettings.faqItems.length - 1}
+                                  aria-label="Descendre la question"
+                                  className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#5C534A] hover:text-[#1E1B18] disabled:opacity-35 cursor-pointer"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteFaqItem(idx)}
+                                  aria-label="Supprimer cette question"
+                                  className="p-1.5 bg-white border border-[#D6CEC2] rounded-lg text-[#C83E4D] hover:bg-rose-50 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <DirectText
+                              editing={true}
+                              value={faq.answer}
+                              onChange={(v) => handleUpdateFaqItem(idx, 'answer', v)}
+                              as="p"
+                              multiline
+                              placeholder="Réponse..."
+                              className="text-sm text-[#5C534A] whitespace-pre-wrap leading-relaxed"
+                            />
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                        );
+                      }
+
+                      return (
+                        <div key={faq.id || `${idx}-${faq.question}`}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                            aria-expanded={isOpen}
+                            className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F2]/70 transition-colors cursor-pointer"
+                          >
+                            <span className="font-editorial text-sm sm:text-base font-semibold text-[#1E1B18]">
+                              {faq.question}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-[#5C534A] shrink-0 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-[#C83E4D]' : ''
+                              }`}
+                            />
+                          </button>
+                          {isOpen && (
+                            <div className="px-6 pb-5 pt-0.5 text-sm text-[#5C534A] whitespace-pre-wrap leading-relaxed select-text">
+                              {faq.answer}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </section>
             )}

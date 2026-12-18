@@ -28,10 +28,61 @@ export const ADVENTURES_STORAGE_KEY = 'gamecraft_adventures_v1';
 export const ADVENTURE_PROGRESS_STORAGE_KEY = 'sk_adventure_progress_v1';
 
 /**
- * Determines whether a game should appear in the main Salon de jeux catalog.
- * Backward compatible: undefined visibility defaults to 'individual' (visible).
+ * Collects all normalized game identifiers referenced across all steps of the provided adventures.
  */
-export function isGameVisibleInCatalog(game: Pick<GameItem, 'visibility'>): boolean {
+export function collectAdventureGameIdSet(adventures: AdventureItem[] = []): Set<string> {
+  const ids = new Set<string>();
+  const addVariants = (raw?: string) => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return;
+    ids.add(trimmed);
+    const lower = trimmed.toLowerCase();
+    ids.add(lower);
+    if (lower.startsWith('game-')) {
+      ids.add(lower.slice(5));
+    }
+  };
+  for (const adv of adventures || []) {
+    for (const step of adv?.steps || []) {
+      addVariants(step?.gameId);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Checks whether a game belongs to the provided set of adventure step game IDs.
+ */
+export function isGameInAdventureSet(
+  game: Partial<Pick<GameItem, 'id' | 'shortCode'>>,
+  adventureGameIds?: Set<string>
+): boolean {
+  if (!adventureGameIds || adventureGameIds.size === 0) return false;
+  const check = (raw?: string) => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return false;
+    const lower = trimmed.toLowerCase();
+    return (
+      adventureGameIds.has(trimmed) ||
+      adventureGameIds.has(lower) ||
+      (lower.startsWith('game-') && adventureGameIds.has(lower.slice(5)))
+    );
+  };
+  return check(game.id) || check(game.shortCode);
+}
+
+/**
+ * Determines whether a game should appear in the main Salon de jeux ("Tous les jeux") catalog.
+ * Backward compatible: undefined visibility defaults to 'individual' (visible),
+ * UNLESS the game belongs to an adventure (excluded from "Tous les jeux").
+ */
+export function isGameVisibleInCatalog(
+  game: Pick<GameItem, 'visibility'> & Partial<Pick<GameItem, 'id' | 'shortCode'>>,
+  adventureGameIds?: Set<string>
+): boolean {
+  if (adventureGameIds && isGameInAdventureSet(game, adventureGameIds)) {
+    return false;
+  }
   const mode = game.visibility || 'individual';
   return mode === 'individual' || mode === 'both';
 }
@@ -123,7 +174,9 @@ export function findAllVirtualItemsInAdventure(adventure: AdventureItem): Advent
 
 /**
  * Evaluates all 9 unlock conditions for an adventure step.
- * Admins bypass locks during preview/testing unless explicitly overridden.
+ * Admins bypass membership/club access gates, while progression conditions
+ * (previous_game_won, required_games_won, required_item, password, unlock_date)
+ * always reflect the player's real saved progression.
  */
 export function evaluateStepUnlock(
   step: AdventureStep,
@@ -131,45 +184,73 @@ export function evaluateStepUnlock(
   progress: AdventureProgressEntry | null | undefined,
   context: PlayerAccessContext
 ): StepUnlockResult {
-  if (context.isAdmin) {
-    return { unlocked: true };
-  }
-
   const now = context.now ?? Date.now();
-  const completedGameSet = new Set<string>([
-    ...(context.completedGameIds || []),
-    ...(progress?.completedGameIds || []),
-  ]);
+  const completedGameSet = new Set<string>();
+  const addCompletedGameVariants = (id?: string) => {
+    if (!id) return;
+    const raw = String(id).trim();
+    if (!raw) return;
+    completedGameSet.add(raw);
+    const lower = raw.toLowerCase();
+    completedGameSet.add(lower);
+    const stripped = lower.replace(/^game-/, '');
+    if (stripped) {
+      completedGameSet.add(stripped);
+      completedGameSet.add(`game-${stripped}`);
+    }
+  };
   const completedStepSet = new Set<string>(progress?.completedStepIds || []);
+  (context.completedGameIds || []).forEach(addCompletedGameVariants);
+  (progress?.completedGameIds || []).forEach(addCompletedGameVariants);
+  (adventure.steps || []).forEach((s) => {
+    if (completedStepSet.has(s.id) && s.gameId) {
+      addCompletedGameVariants(s.gameId);
+    }
+  });
+
+  const hasCompletedGame = (gameId?: string): boolean => {
+    if (!gameId) return false;
+    const raw = String(gameId).trim();
+    const lower = raw.toLowerCase();
+    const stripped = lower.replace(/^game-/, '');
+    return (
+      completedGameSet.has(raw) ||
+      completedGameSet.has(lower) ||
+      (Boolean(stripped) && (completedGameSet.has(stripped) || completedGameSet.has(`game-${stripped}`)))
+    );
+  };
+
   const collectedItemIds = new Set<string>(
     (progress?.collectedItems || []).map((i) => i.id)
   );
   const passwordUnlockedSet = new Set<string>(progress?.unlockedByPasswordStepIds || []);
 
-  // Adventure-level access guard
-  if (adventure.accessType === 'members' && !context.isLoggedIn) {
-    return {
-      unlocked: false,
-      requiresLogin: true,
-      reason: 'Connecte-toi à ton compte membre pour participer à cette aventure.',
-    };
-  }
-  if (adventure.accessType === 'subscribers' && !context.isSubscriber) {
-    return {
-      unlocked: false,
-      requiresSubscriber: true,
-      reason: 'Cette aventure est réservée aux membres du Mail Club Sticky.',
-    };
-  }
-  if (adventure.clubFormula && adventure.clubFormula.trim()) {
-    const expectedFormula = normalizeCompareText(adventure.clubFormula);
-    const actualFormula = normalizeCompareText(context.clubFormula || '');
-    if (!context.isSubscriber || (actualFormula && actualFormula !== expectedFormula)) {
+  // Adventure-level access guard (bypassed for admins so creators can play subscriber-only adventures)
+  if (!context.isAdmin) {
+    if (adventure.accessType === 'members' && !context.isLoggedIn) {
+      return {
+        unlocked: false,
+        requiresLogin: true,
+        reason: 'Connecte-toi à ton compte membre pour participer à cette aventure.',
+      };
+    }
+    if (adventure.accessType === 'subscribers' && !context.isSubscriber) {
       return {
         unlocked: false,
         requiresSubscriber: true,
-        reason: `Cette aventure est réservée à la formule « ${adventure.clubFormula} » du Club Sticky.`,
+        reason: 'Cette aventure est réservée aux membres du Mail Club Sticky.',
       };
+    }
+    if (adventure.clubFormula && adventure.clubFormula.trim()) {
+      const expectedFormula = normalizeCompareText(adventure.clubFormula);
+      const actualFormula = normalizeCompareText(context.clubFormula || '');
+      if (!context.isSubscriber || (actualFormula && actualFormula !== expectedFormula)) {
+        return {
+          unlocked: false,
+          requiresSubscriber: true,
+          reason: `Cette aventure est réservée à la formule « ${adventure.clubFormula} » du Club Sticky.`,
+        };
+      }
     }
   }
 
@@ -200,7 +281,7 @@ export function evaluateStepUnlock(
         explicitPredecessors.length > 0 ? explicitPredecessors : [adventure.steps[stepIdx - 1]];
 
       const anyPredecessorDone = predecessors.some(
-        (p) => completedStepSet.has(p.id) || completedGameSet.has(p.gameId)
+        (p) => completedStepSet.has(p.id) || hasCompletedGame(p.gameId)
       );
       if (anyPredecessorDone) {
         return { unlocked: true };
@@ -216,7 +297,7 @@ export function evaluateStepUnlock(
 
     case 'required_games_won': {
       const reqIds = (cond.requiredGameIds || []).filter(Boolean);
-      const missing = reqIds.filter((id) => !completedGameSet.has(id));
+      const missing = reqIds.filter((id) => !hasCompletedGame(id));
       if (missing.length === 0) return { unlocked: true };
       return {
         unlocked: false,
@@ -277,7 +358,7 @@ export function evaluateStepUnlock(
     }
 
     case 'members_only': {
-      if (context.isLoggedIn) return { unlocked: true };
+      if (context.isAdmin || context.isLoggedIn) return { unlocked: true };
       return {
         unlocked: false,
         requiresLogin: true,
@@ -288,7 +369,7 @@ export function evaluateStepUnlock(
     }
 
     case 'club_subscribers_only': {
-      if (context.isSubscriber) return { unlocked: true };
+      if (context.isAdmin || context.isSubscriber) return { unlocked: true };
       return {
         unlocked: false,
         requiresSubscriber: true,
@@ -299,6 +380,7 @@ export function evaluateStepUnlock(
     }
 
     case 'club_formula': {
+      if (context.isAdmin) return { unlocked: true };
       const targetFormula = (cond.clubFormula || '').trim();
       if (!targetFormula) {
         return context.isSubscriber
@@ -865,8 +947,48 @@ export async function fetchAdventuresFromFirestore(): Promise<AdventureItem[]> {
   }
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+const LEGACY_ADVENTURE_FIRESTORE_KEYS = new Set([
+  'id', 'shortCode', 'title', 'description', 'coverImageUrl',
+  'difficulty', 'estimatedDuration', 'accessType', 'requiredClubFormulas',
+  'isDraft', 'hideFutureStepTitles', 'prologue', 'epilogue', 'epilogueImageUrl',
+  'finalRewardLabel', 'finalRewardCode', 'finalRewardImageUrl',
+  'startStepId', 'steps', 'endings', 'themeColor', 'createdAt', 'updatedAt',
+]);
+
 export async function saveAdventureToFirestore(adventure: AdventureItem): Promise<void> {
-  await setDoc(doc(db, 'adventures', adventure.id), adventure, { merge: true });
+  const cleaned = stripUndefinedDeep(adventure);
+  try {
+    await setDoc(doc(db, 'adventures', adventure.id), cleaned, { merge: true });
+  } catch (err: any) {
+    const code = String(err?.code || err?.message || '').toLowerCase();
+    if (code.includes('permission')) {
+      const legacySafe: Record<string, any> = {};
+      for (const [k, v] of Object.entries(cleaned as Record<string, any>)) {
+        if (LEGACY_ADVENTURE_FIRESTORE_KEYS.has(k) && v !== undefined) {
+          legacySafe[k] = v;
+        }
+      }
+      await setDoc(doc(db, 'adventures', adventure.id), legacySafe, { merge: true });
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function deleteAdventureFromFirestore(adventureId: string): Promise<void> {
@@ -1673,7 +1795,7 @@ export function validateAndPrepareAdventureImport(
       themeColor: rawG.themeColor || 'rose',
       createdAt: typeof rawG.createdAt === 'number' ? rawG.createdAt : Date.now(),
       accessType: rawG.accessType || 'public',
-      visibility: rawG.visibility || 'adventure_only',
+      visibility: 'adventure_only',
       isDraft: rawG.isDraft ?? false,
       data: rawG.data,
     } as GameItem;

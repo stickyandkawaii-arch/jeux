@@ -336,8 +336,10 @@ const CUSTOM_CSS_VAR_KEYS = [
   '--sk-highlight',
 ] as const;
 
-export function getActiveSiteTheme(explicitTheme?: SiteThemeMode): SiteThemeMode {
-  if (explicitTheme) return normalizeSiteThemeMode(explicitTheme);
+export function getActiveSiteTheme(explicitTheme?: SiteThemeMode | null): SiteThemeMode {
+  if (explicitTheme === 'hiver' || explicitTheme === 'classique' || explicitTheme === 'noel') {
+    return explicitTheme;
+  }
   if (typeof document !== 'undefined') {
     const domAttr = document.documentElement.dataset.skTheme;
     if (domAttr === 'hiver' || domAttr === 'classique' || domAttr === 'noel') {
@@ -349,6 +351,16 @@ export function getActiveSiteTheme(explicitTheme?: SiteThemeMode): SiteThemeMode
       const saved = window.localStorage.getItem(SITE_THEME_STORAGE_KEY);
       if (saved === 'hiver' || saved === 'classique' || saved === 'noel') {
         return saved;
+      }
+      const rawShop = window.localStorage.getItem('sticky_shop_settings');
+      if (rawShop) {
+        const parsed = JSON.parse(rawShop);
+        if (
+          parsed &&
+          (parsed.siteTheme === 'hiver' || parsed.siteTheme === 'classique' || parsed.siteTheme === 'noel')
+        ) {
+          return parsed.siteTheme;
+        }
       }
     } catch {
       // ignore storage errors
@@ -569,7 +581,7 @@ export function getEmailThemeTokens(
   };
 }
 
-const SiteThemeContext = createContext<SiteThemeMode>('noel');
+const SiteThemeContext = createContext<SiteThemeMode | null>(null);
 const ScopedSiteThemeContext = createContext<SiteThemeMode | null>(null);
 
 export const SiteThemeProvider: React.FC<{
@@ -608,9 +620,118 @@ export function useSiteTheme(): SiteThemeMode {
 
   useEffect(() => {
     if (scopedTheme) return;
-    setLiveTheme(getActiveSiteTheme());
+    setLiveTheme(getActiveSiteTheme(ctxTheme));
     return subscribeSiteTheme((next) => setLiveTheme(next));
   }, [ctxTheme, scopedTheme]);
 
-  return scopedTheme || liveTheme;
+  return scopedTheme || ctxTheme || liveTheme;
+}
+
+export interface ThemeUiTokens {
+  theme: SiteThemeMode;
+  ribbonGradientClass: string;
+  ribbonGradientStyle: string;
+  cardCreamBgClass: string;
+  cardBorderClass: string;
+  softBadgeBgClass: string;
+  primaryBgClass: string;
+  primaryTextClass: string;
+  accentBgClass: string;
+  accentTextClass: string;
+  goldOrAccentTextClass: string;
+  dividerBorderClass: string;
+  primaryHex: string;
+  accentHex: string;
+  softHex: string;
+  creamHex: string;
+  borderHex: string;
+  highlightHex: string;
+  themeEmoji: string;
+  giftEmoji: string;
+  salonShortLabel: string;
+  salonDefaultBadge: string;
+  chaletLabel: string;
+}
+
+export function getThemeUiTokens(theme?: SiteThemeMode): ThemeUiTokens {
+  const active = normalizeSiteThemeMode(theme ?? getActiveSiteTheme());
+  if (active === 'hiver') {
+    return {
+      theme: 'hiver',
+      ribbonGradientClass: 'bg-gradient-to-r from-[#1F4A66] via-[#5B95BC] to-[#98CBE8]',
+      ribbonGradientStyle: 'linear-gradient(90deg, #1F4A66 0%, #5B95BC 52%, #98CBE8 100%)',
+      cardCreamBgClass: 'bg-[#F0F7FC]',
+      cardBorderClass: 'border-[#BDD5E6]',
+      softBadgeBgClass: 'bg-[#E6F1F9]',
+      primaryBgClass: 'bg-[#2B5B7A]',
+      primaryTextClass: 'text-[#2B5B7A]',
+      accentBgClass: 'bg-[#4E82A6]',
+      accentTextClass: 'text-[#3D7195]',
+      goldOrAccentTextClass: 'text-[#2B5B7A]',
+      dividerBorderClass: 'border-[#C4D9E8]',
+      primaryHex: '#2B5B7A',
+      accentHex: '#4E82A6',
+      softHex: '#EBF4FA',
+      creamHex: '#F0F7FC',
+      borderHex: '#BDD5E6',
+      highlightHex: '#CFE6F5',
+      themeEmoji: '❄️',
+      giftEmoji: '🎁',
+      salonShortLabel: 'Salon d’Hiver',
+      salonDefaultBadge: 'Salon des Jeux d’Hiver · Sticky & Kawaii',
+      chaletLabel: 'Espace Hiver',
+    };
+  }
+  if (active === 'classique') {
+    return {
+      theme: 'classique',
+      ribbonGradientClass: 'bg-gradient-to-r from-[#5D3B82] via-[#8A5EB0] to-[#C2A3E3]',
+      ribbonGradientStyle: 'linear-gradient(90deg, #5D3B82 0%, #8A5EB0 52%, #C2A3E3 100%)',
+      cardCreamBgClass: 'bg-[#F7F2FC]',
+      cardBorderClass: 'border-[#D8C5ED]',
+      softBadgeBgClass: 'bg-[#EFE7F8]',
+      primaryBgClass: 'bg-[#5D3B82]',
+      primaryTextClass: 'text-[#5D3B82]',
+      accentBgClass: 'bg-[#8A5EB0]',
+      accentTextClass: 'text-[#734998]',
+      goldOrAccentTextClass: 'text-[#694191]',
+      dividerBorderClass: 'border-[#DFD1EF]',
+      primaryHex: '#5D3B82',
+      accentHex: '#8A5EB0',
+      softHex: '#EFE7F8',
+      creamHex: '#F7F2FC',
+      borderHex: '#D8C5ED',
+      highlightHex: '#E7D4FA',
+      themeEmoji: '🌸',
+      giftEmoji: '✨',
+      salonShortLabel: 'Salon des Jeux',
+      salonDefaultBadge: 'Salon des Jeux · Sticky & Kawaii',
+      chaletLabel: 'Espace Jeux',
+    };
+  }
+  return {
+    theme: 'noel',
+    ribbonGradientClass: 'bg-gradient-to-r from-[#21463A] via-[#C99A3B] to-[#B82E3D]',
+    ribbonGradientStyle: 'linear-gradient(90deg, #21463A 0%, #C99A3B 50%, #B82E3D 100%)',
+    cardCreamBgClass: 'bg-[#FAF6EE]',
+    cardBorderClass: 'border-[#C99A3B]/45',
+    softBadgeBgClass: 'bg-[#EEF6F3]',
+    primaryBgClass: 'bg-[#21463A]',
+    primaryTextClass: 'text-[#21463A]',
+    accentBgClass: 'bg-[#B82E3D]',
+    accentTextClass: 'text-[#B82E3D]',
+    goldOrAccentTextClass: 'text-[#8C641D]',
+    dividerBorderClass: 'border-[#E5DDD0]',
+    primaryHex: '#21463A',
+    accentHex: '#B82E3D',
+    softHex: '#EEF6F3',
+    creamHex: '#FAF6EE',
+    borderHex: '#DFC799',
+    highlightHex: '#F3D27A',
+    themeEmoji: '🎄',
+    giftEmoji: '🎁',
+    salonShortLabel: 'Salon de Noël',
+    salonDefaultBadge: 'Salon des Jeux de Noël · Sticky & Kawaii',
+    chaletLabel: 'Chalet de Noël',
+  };
 }

@@ -403,14 +403,46 @@ function saveDeletedGameIds(ids: string[]) {
   } catch (e) {}
 }
 
+function unmarkDeletedGameIdsServer(gamesList: Array<{ id?: string; shortCode?: string }>) {
+  try {
+    const toRemove = new Set<string>();
+    const addVariants = (val?: string) => {
+      const clean = String(val || '').trim().toLowerCase();
+      if (!clean) return;
+      const raw = clean.replace(/^game-/, '');
+      toRemove.add(clean);
+      if (raw) {
+        toRemove.add(raw);
+        toRemove.add(`game-${raw}`);
+      }
+    };
+    for (const g of gamesList) {
+      if (!g) continue;
+      addVariants(g.id);
+      addVariants(g.shortCode);
+    }
+    if (toRemove.size === 0) return;
+    const existing = loadDeletedGameIds();
+    const filtered = existing.filter(x => !toRemove.has(x));
+    if (filtered.length !== existing.length) {
+      saveDeletedGameIds(filtered);
+    }
+  } catch (e) {}
+}
+
 function isDeletedGameServer(g: any): boolean {
   if (!g) return false;
   const deletedIds = loadDeletedGameIds();
   if (deletedIds.length === 0) return false;
   const id = String(g.id || '').toLowerCase().trim();
   const shortCode = String(g.shortCode || '').toLowerCase().trim();
-  const rawId = id.replace('game-', '');
-  return deletedIds.includes(id) || deletedIds.includes(shortCode) || deletedIds.includes(rawId) || deletedIds.includes(`game-${rawId}`);
+  const rawId = id.replace(/^game-/, '');
+  return (
+    (Boolean(id) && deletedIds.includes(id)) ||
+    (Boolean(shortCode) && deletedIds.includes(shortCode)) ||
+    (Boolean(rawId) && deletedIds.includes(rawId)) ||
+    (Boolean(rawId) && deletedIds.includes(`game-${rawId}`))
+  );
 }
 
 if (!fs.existsSync(BACKUPS_DIR)) {
@@ -986,6 +1018,9 @@ async function startServer() {
       if (!incomingGame || !incomingGame.title) {
         return res.status(400).json({ success: false, error: "Données de jeu invalides" });
       }
+
+      // If this game ID / shortCode was previously deleted and is now being re-imported or re-created, unmark it!
+      unmarkDeletedGameIdsServer([incomingGame]);
 
       const games = loadSharedGames();
       const existingIdx = games.findIndex(g => 
@@ -1660,32 +1695,43 @@ async function startServer() {
   app.post("/api/backup/save", (req, res) => {
     try {
       const { games, scores, subscribers } = req.body;
-      const cleanGames = (Array.isArray(games) ? games.filter(g => !isSampleGameServer(g) && !isDeletedGameServer(g)) : loadSharedGames())
+      const incomingGames = Array.isArray(games)
+        ? games.filter(g => g && g.id && !isSampleGameServer(g))
+        : null;
+
+      // Any game explicitly included in the sync payload is active — never keep it stuck in deleted_games.json
+      if (incomingGames && incomingGames.length > 0) {
+        unmarkDeletedGameIdsServer(incomingGames);
+      }
+
+      // Merge with existing non-deleted server games so a stale client tab can never wipe out newly imported games
+      // (Explicit deletions are handled strictly by DELETE /api/games/:id)
+      const previousGames = loadSharedGames();
+      const mergedMap = new Map<string, any>();
+      for (const prev of previousGames) {
+        if (prev && prev.id && !isDeletedGameServer(prev) && !isSampleGameServer(prev)) {
+          mergedMap.set(prev.id, prev);
+        }
+      }
+      if (incomingGames) {
+        for (const inc of incomingGames) {
+          if (!isDeletedGameServer(inc)) {
+            const existing = mergedMap.get(inc.id);
+            if (!existing) {
+              mergedMap.set(inc.id, inc);
+            } else {
+              const incTime = inc.updatedAt || inc.createdAt || 0;
+              const prevTime = existing.updatedAt || existing.createdAt || 0;
+              mergedMap.set(inc.id, incTime >= prevTime ? { ...existing, ...inc } : { ...inc, ...existing });
+            }
+          }
+        }
+      }
+
+      const cleanGames = Array.from(mergedMap.values())
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const cleanScores = Array.isArray(scores) ? scores : loadSharedScores();
       const cleanSubscribers = Array.isArray(subscribers) ? subscribers : loadSharedSubscribers();
-
-      if (Array.isArray(games)) {
-        // Any game previously known on the server that is NOT in cleanGames is marked as deleted
-        const previousGames = loadSharedGames();
-        const incomingIds = new Set(cleanGames.map(g => String(g.id || '').toLowerCase().trim()));
-        let deletedIds = loadDeletedGameIds();
-        let changed = false;
-
-        for (const prev of previousGames) {
-          const prevId = String(prev.id || '').toLowerCase().trim();
-          const prevShort = String(prev.shortCode || '').toLowerCase().trim();
-          const rawId = prevId.replace('game-', '');
-          if (prevId && !incomingIds.has(prevId) && !incomingIds.has(prevShort) && !incomingIds.has(rawId)) {
-            deletedIds.push(prevId, prevShort, rawId, `game-${rawId}`);
-            changed = true;
-          }
-        }
-
-        if (changed) {
-          saveDeletedGameIds(deletedIds);
-        }
-      }
 
       saveSharedGames(cleanGames);
       saveSharedScores(cleanScores);
@@ -7294,20 +7340,37 @@ Sticky & Kawaii`;
     }
   });
 
+  function cleanSumupSecret(raw?: string) {
+    return String(raw || "")
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .replace(/^Bearer\s+/i, "")
+      .trim();
+  }
+
+  function classifySumupKeyFormat(key: string): "secret_key" | "public_key" | "other" | "missing" {
+    if (!key) return "missing";
+    if (key.startsWith("sup_sk_")) return "secret_key";
+    if (key.startsWith("sup_pk_")) return "public_key";
+    return "other";
+  }
+
   function resolveSumupMode() {
     let testModeExplicit = false;
     try {
       const shopSettings = loadSharedShopSettings();
       if (typeof shopSettings?.sumupTestMode === "boolean") {
         testModeExplicit = shopSettings.sumupTestMode;
+      } else if (String(process.env.SUMUP_TEST_MODE || "").trim().toLowerCase() === "true") {
+        testModeExplicit = true;
       }
     } catch {}
 
-    const currency = (process.env.SUMUP_CURRENCY || "EUR").trim().toUpperCase();
-    const prodApiKey = (process.env.SUMUP_API_KEY || "").trim();
-    const prodMerchantCode = (process.env.SUMUP_MERCHANT_CODE || "").trim();
-    const sandboxApiKey = (process.env.SUMUP_SANDBOX_API_KEY || "").trim();
-    const sandboxMerchantCode = (process.env.SUMUP_SANDBOX_MERCHANT_CODE || "").trim();
+    const currency = cleanSumupSecret(process.env.SUMUP_CURRENCY || "EUR").toUpperCase() || "EUR";
+    const prodApiKey = cleanSumupSecret(process.env.SUMUP_API_KEY);
+    const prodMerchantCode = cleanSumupSecret(process.env.SUMUP_MERCHANT_CODE).toUpperCase();
+    const sandboxApiKey = cleanSumupSecret(process.env.SUMUP_SANDBOX_API_KEY);
+    const sandboxMerchantCode = cleanSumupSecret(process.env.SUMUP_SANDBOX_MERCHANT_CODE).toUpperCase();
 
     if (testModeExplicit) {
       const hasOfficialSandbox = Boolean(sandboxApiKey && sandboxMerchantCode);
@@ -7321,6 +7384,7 @@ Sticky & Kawaii`;
         activeMerchantCode: hasOfficialSandbox ? sandboxMerchantCode : "",
         hasRealCredentials: Boolean(prodApiKey && prodMerchantCode),
         hasSandboxCredentials: hasOfficialSandbox,
+        apiKeyFormat: classifySumupKeyFormat(hasOfficialSandbox ? sandboxApiKey : prodApiKey),
         currency,
       };
     }
@@ -7337,6 +7401,7 @@ Sticky & Kawaii`;
       activeMerchantCode: prodMerchantCode,
       hasRealCredentials: hasLive,
       hasSandboxCredentials: Boolean(sandboxApiKey && sandboxMerchantCode),
+      apiKeyFormat: classifySumupKeyFormat(prodApiKey),
       currency,
     };
   }
@@ -7352,6 +7417,7 @@ Sticky & Kawaii`;
       isOfficialApi: m.isOfficialApi,
       hasRealCredentials: m.hasRealCredentials,
       hasSandboxCredentials: m.hasSandboxCredentials,
+      apiKeyFormat: m.apiKeyFormat,
       merchantCodeSet: Boolean(m.activeMerchantCode || process.env.SUMUP_MERCHANT_CODE),
       currency: m.currency,
     });

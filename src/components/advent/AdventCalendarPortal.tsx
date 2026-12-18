@@ -54,6 +54,13 @@ import {
   getSurpriseTypeAdminLabel,
   NEW_SURPRISE_TYPES,
 } from '../../utils/adventSurpriseHelpers';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectImageControls,
+  DirectPageToolbar,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 interface AdventCalendarPortalProps {
   days: AdventDay[];
@@ -228,21 +235,32 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
   const [patienceDay, setPatienceDay] = useState<AdventDay | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  // Admin global settings modal
+  // Direct inline & Admin global settings modal
+  const [directEditMode, setDirectEditMode] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [draftSettings, setDraftSettings] =
     useState<AdventCalendarSettings>(settings);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const startDirectEdit = () => {
+    setDraftSettings({
+      ...settings,
+      doorOrder: normalizeDoorOrder(settings.doorOrder),
+    });
+    setSettingsError(null);
+    setAdminView('calendar');
+    setDirectEditMode(true);
+  };
 
   useEffect(() => {
     setSelectedDayNum(initialSelectedDay ?? null);
   }, [initialSelectedDay]);
 
   useEffect(() => {
-    if (!showSettingsModal) {
+    if (!showSettingsModal && !directEditMode) {
       setDraftSettings(settings);
     }
-  }, [settings, showSettingsModal]);
+  }, [settings, showSettingsModal, directEditMode]);
 
   const now = new Date();
   const targetYear = settings.year || 2026;
@@ -445,28 +463,87 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              <>
+                <DirectEditToggleButton
+                  editing={directEditMode}
+                  onClick={() => {
+                    if (directEditMode) {
+                      setDirectEditMode(false);
+                      setSettingsError(null);
+                    } else {
+                      startDirectEdit();
+                    }
+                  }}
+                />
+                <AdminBvButton />
+              </>
             )}
           </div>
         </div>
       </div>
+
+      {isAdmin && directEditMode && adminView === 'calendar' && (
+        <DirectPageToolbar
+          pageLabel="Calendrier de l’Avent"
+          saveLabel="Enregistrer"
+          onSave={async () => {
+            await onSaveSettings({
+              ...draftSettings,
+              doorOrder: normalizeDoorOrder(draftSettings.doorOrder),
+              updatedAt: Date.now(),
+            });
+            setDirectEditMode(false);
+          }}
+          onCancel={() => {
+            setDirectEditMode(false);
+            setSettingsError(null);
+          }}
+          extraActions={
+            <>
+              <select
+                value={draftSettings.unlockMode}
+                onChange={(e) =>
+                  setDraftSettings((p) => ({
+                    ...p,
+                    unlockMode: e.target.value as AdventUnlockMode,
+                  }))
+                }
+                aria-label="Règle d’ouverture des cases"
+                className="px-2.5 py-1.5 bg-white/10 text-[#FAF6EE] border border-white/25 rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                <option value="allow_past_days" className="text-[#1E1B18]">
+                  Jour J + rattrapage
+                </option>
+                <option value="strict_date" className="text-[#1E1B18]">
+                  Jour J uniquement
+                </option>
+                <option value="preview_all" className="text-[#1E1B18]">
+                  Tout déverrouiller
+                </option>
+              </select>
+              <button
+                type="button"
+                onClick={handleShuffleGridOrder}
+                className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Shuffle className="w-3.5 h-3.5 text-[#F3D27A]" />
+                <span>Mélanger</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDirectEditMode(false);
+                  setAdminView('configure');
+                }}
+                className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-[#FAF6EE] border border-white/20 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#F3D27A]" />
+                <span>Cases (1–24)</span>
+              </button>
+            </>
+          }
+        />
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-8">
         {statusNotice && (
@@ -497,7 +574,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   Configuration des 24 cases (01 à 24)
                 </h1>
                 <p className="text-xs sm:text-sm text-[#5C534A]">
-                  Cliquez sur « Configurer » pour personnaliser le texte, l’image, le code promo, le cadeau à télécharger ou la couleur de chaque journée.
+                  Clique sur « Configurer » pour personnaliser le texte, l’image, le code promo, le cadeau à télécharger ou la couleur de chaque journée.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold text-[#5C534A]">
                   <span>{publishedCount}/24 publiées</span>
@@ -726,7 +803,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                     Statistiques par case (1 à 24)
                   </h2>
                   <p className="text-xs text-[#6E655B] mt-0.5">
-                    Nombre d’ouvertures enregistrées pour chaque jour du calendrier. Cliquez sur un jour pour l’éditer.
+                    Nombre d’ouvertures enregistrées pour chaque jour du calendrier. Clique sur un jour pour l’éditer.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -833,62 +910,127 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
           /* PUBLIC + ADMIN CHRISTMAS CALENDAR GRID */
           <>
             {/* HERO BANNER */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border-2 border-[#DFD5C5] rounded-3xl overflow-hidden shadow-xs">
-              <div
-                className={`${
-                  settings.heroImageUrl ? 'lg:col-span-7' : 'lg:col-span-12'
-                } p-6 sm:p-9 flex flex-col justify-center`}
-              >
-                <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                  <div className="space-y-3 max-w-2xl">
-                    {settings.eyebrow && (
-                      <p className="text-xs font-semibold text-[#215847]">
-                        {settings.eyebrow}
-                      </p>
+            {(() => {
+              const isEditingHero = isAdmin && directEditMode;
+              const activeHero = isEditingHero ? draftSettings : settings;
+              const showHeroImageBlock = Boolean(activeHero.heroImageUrl) || isEditingHero;
+
+              const handleDirectAdventHeroFile = async (file: File) => {
+                setSettingsError(null);
+                try {
+                  const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+                  setDraftSettings((p) => ({ ...p, heroImageUrl: dataUrl }));
+                } catch (err: any) {
+                  setSettingsError(err?.message || 'Impossible de charger cette image.');
+                }
+              };
+
+              return (
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-white border-2 border-[#DFD5C5] rounded-3xl overflow-hidden shadow-xs">
+                  <div
+                    className={`${
+                      showHeroImageBlock ? 'lg:col-span-7' : 'lg:col-span-12'
+                    } p-6 sm:p-9 flex flex-col justify-center`}
+                  >
+                    {settingsError && isEditingHero && (
+                      <div className="mb-3 p-3 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
+                        {settingsError}
+                      </div>
                     )}
-                    <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
-                      {settings.heroTitle ||
-                        'Le Calendrier de l’Avent de l’Atelier'}
-                    </h1>
-                    <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                      {settings.heroSubtitle}
-                    </p>
+                    <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                      <div className="space-y-3 max-w-2xl flex-1">
+                        {(activeHero.eyebrow || isEditingHero) && (
+                          <DirectText
+                            editing={isEditingHero}
+                            value={activeHero.eyebrow || ''}
+                            onChange={(v) => setDraftSettings((p) => ({ ...p, eyebrow: v }))}
+                            as="p"
+                            placeholder="Sur-titre (ex : Atelier Sticky & Kawaii)"
+                            className="text-xs font-semibold text-[#215847]"
+                          />
+                        )}
+                        <DirectText
+                          editing={isEditingHero}
+                          value={
+                            activeHero.heroTitle ||
+                            'Le Calendrier de l’Avent de l’Atelier'
+                          }
+                          onChange={(v) => setDraftSettings((p) => ({ ...p, heroTitle: v }))}
+                          as="h1"
+                          multiline
+                          placeholder="Titre principal"
+                          className={`font-editorial text-3xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight ${
+                            isEditingHero ? '' : 'text-balance'
+                          }`}
+                        />
+                        <DirectText
+                          editing={isEditingHero}
+                          value={activeHero.heroSubtitle}
+                          onChange={(v) => setDraftSettings((p) => ({ ...p, heroSubtitle: v }))}
+                          as="p"
+                          multiline
+                          placeholder="Description d’accueil..."
+                          className="text-sm sm:text-base text-[#5C534A] leading-relaxed"
+                        />
+                      </div>
+
+                      {isAdmin && !isEditingHero && (
+                        <DirectEditToggleButton
+                          editing={false}
+                          onClick={startDirectEdit}
+                          label="Modifier la page"
+                        />
+                      )}
+                    </div>
                   </div>
 
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={openSettingsEditor}
-                      className="self-start px-3.5 py-2 bg-[#FAF7F2] hover:bg-[#FDF3DF] border border-[#DFD5C5] text-[#1E1B18] text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-[#B5354B]" />
-                      <span>Modifier le texte & l’image</span>
-                    </button>
+                  {showHeroImageBlock && (
+                    <div className="relative lg:col-span-5 min-h-[230px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFD5C5]">
+                      {activeHero.heroImageUrl ? (
+                        <img
+                          src={activeHero.heroImageUrl}
+                          alt="Couverture du Calendrier de l'Avent Sticky & Kawaii"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full min-h-[230px] flex flex-col items-center justify-center p-6 text-center text-xs text-[#6E655B]">
+                          <ImagePlus className="w-8 h-8 text-[#B5354B]/70 mb-2" />
+                          <span>Ajoute une illustration de couverture ci-dessous</span>
+                        </div>
+                      )}
+                      {isEditingHero ? (
+                        <div className="absolute inset-x-3 bottom-3 z-20">
+                          <DirectImageControls
+                            imageUrl={draftSettings.heroImageUrl || ''}
+                            hideImage={!draftSettings.heroImageUrl}
+                            onUploadFile={handleDirectAdventHeroFile}
+                            onChangeUrl={(val) =>
+                              setDraftSettings((p) => ({ ...p, heroImageUrl: val }))
+                            }
+                            onToggleHide={(hide) =>
+                              setDraftSettings((p) => ({
+                                ...p,
+                                heroImageUrl: hide ? '' : p.heroImageUrl,
+                              }))
+                            }
+                          />
+                        </div>
+                      ) : isAdmin && activeHero.heroImageUrl ? (
+                        <button
+                          type="button"
+                          onClick={startDirectEdit}
+                          className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#215847] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Modifier en direct</span>
+                        </button>
+                      ) : null}
+                    </div>
                   )}
-                </div>
-              </div>
-
-              {settings.heroImageUrl && (
-                <div className="relative lg:col-span-5 min-h-[230px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFD5C5]">
-                  <img
-                    src={settings.heroImageUrl}
-                    alt="Couverture du Calendrier de l'Avent Sticky & Kawaii"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={openSettingsEditor}
-                      className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#215847] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
-                    >
-                      <ImagePlus className="w-3.5 h-3.5" />
-                      <span>Modifier le texte & l’image</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </section>
+                </section>
+              );
+            })()}
 
             {/* 24-DAY SCRAMBLED CHRISTMAS CALENDAR GRID */}
             <section className="space-y-5">
@@ -899,7 +1041,7 @@ export const AdventCalendarPortal: React.FC<AdventCalendarPortalProps> = ({
                   </h2>
                   <p className="text-xs text-[#5C534A] mt-0.5">
                     {isAdmin
-                      ? 'Les cases sont mélangées pour les visiteurs. Utilisez « Configurer » sur chaque pochette ou l’onglet Configurer (1–24).'
+                      ? 'Les cases sont mélangées pour les visiteurs. Utilise « Configurer » sur chaque pochette ou l’onglet Configurer (1–24).'
                       : 'Les numéros sont mélangés comme sur un vrai calendrier de l’Avent : repère la date du jour pour ouvrir ta surprise !'}
                   </p>
                 </div>

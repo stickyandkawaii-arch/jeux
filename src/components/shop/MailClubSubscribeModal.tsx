@@ -75,6 +75,15 @@ declare global {
     };
     paypal?: {
       Buttons: (config: any) => { render: (selector: string | HTMLElement) => Promise<void>; close?: () => void };
+      Googlepay?: () => {
+        config: () => Promise<any>;
+        confirmOrder: (params: { orderId: string; paymentMethodData: any }) => Promise<any>;
+      };
+      Applepay?: () => {
+        config: () => Promise<any>;
+        validateMerchant: (params: { validationUrl: string; displayName?: string }) => Promise<any>;
+        confirmOrder: (params: { orderId: string; token: any; billingContact?: any; shippingContact?: any }) => Promise<any>;
+      };
     };
   }
 }

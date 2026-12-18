@@ -47,7 +47,6 @@ const BUILTIN_DELETED_GAME_IDS = [
   'game-valbrume01',
   'valbru',
   'valbrume01',
-  'valbrume',
   'game-phrase01',
   'code01',
   'phrase01',
@@ -78,7 +77,7 @@ export function addDeletedGameId(id: string) {
   try {
     const ids = getDeletedGameIds();
     const cleanId = String(id || '').trim().toLowerCase();
-    const shortCode = cleanId.replace('game-', '');
+    const shortCode = cleanId.replace(/^game-/, '');
     const set = new Set([...ids, cleanId, shortCode, `game-${shortCode}`]);
     localStorage.setItem(DELETED_GAMES_STORAGE_KEY, JSON.stringify(Array.from(set)));
   } catch (e) {}
@@ -90,8 +89,13 @@ export function isGameDeleted(g: any): boolean {
   if (deletedIds.length === 0) return false;
   const id = String(g.id || '').toLowerCase().trim();
   const shortCode = String(g.shortCode || '').toLowerCase().trim();
-  const rawId = id.replace('game-', '');
-  return deletedIds.includes(id) || deletedIds.includes(shortCode) || deletedIds.includes(rawId) || deletedIds.includes(`game-${rawId}`);
+  const rawId = id.replace(/^game-/, '');
+  return (
+    (Boolean(id) && deletedIds.includes(id)) ||
+    (Boolean(shortCode) && deletedIds.includes(shortCode)) ||
+    (Boolean(rawId) && deletedIds.includes(rawId)) ||
+    (Boolean(rawId) && deletedIds.includes(`game-${rawId}`))
+  );
 }
 
 export function syncDeletedGameIds(serverDeletedIds: string[]) {
@@ -103,33 +107,44 @@ export function syncDeletedGameIds(serverDeletedIds: string[]) {
   } catch (e) {}
 }
 
-export function unmarkDeletedGameId(id: string) {
+export function unmarkDeletedGameId(id?: string, shortCodeOverride?: string) {
   try {
-    const cleanId = String(id || '').trim().toLowerCase();
-    const shortCode = cleanId.replace('game-', '');
+    const toRemove = new Set<string>();
+    const addVariants = (val?: string) => {
+      const clean = String(val || '').trim().toLowerCase();
+      if (!clean) return;
+      const raw = clean.replace(/^game-/, '');
+      toRemove.add(clean);
+      if (raw) {
+        toRemove.add(raw);
+        toRemove.add(`game-${raw}`);
+      }
+    };
+    addVariants(id);
+    addVariants(shortCodeOverride);
+    if (toRemove.size === 0) return;
+
     const existing = getDeletedGameIds();
-    const filtered = existing.filter(x => x !== cleanId && x !== shortCode && x !== `game-${shortCode}`);
+    const filtered = existing.filter(x => !toRemove.has(x));
     localStorage.setItem(DELETED_GAMES_STORAGE_KEY, JSON.stringify(filtered));
   } catch (e) {}
 }
 
 export const isSampleGame = (g: any): boolean => {
   if (!g) return false;
+  // Never treat adventure-only games as legacy samples unless explicitly deleted by exact ID
+  if (g.visibility === 'adventure_only') {
+    return isGameDeleted(g);
+  }
   if (isGameDeleted(g)) return true;
-  const id = String(g.id || '').toLowerCase();
-  const shortCode = String(g.shortCode || '').toLowerCase();
-
-  // If explicitly marked as deleted or matches old deleted games, it is removed
-  if (isGameDeleted({ id, shortCode })) return true;
-  if (id.includes('valbrume') || shortCode.includes('valbru')) return true;
-  if (id.includes('phrase01') || shortCode.includes('code01')) return true;
-  if (id.includes('maze01') || shortCode.includes('laby01')) return true;
+  const id = String(g.id || '').toLowerCase().trim();
+  const shortCode = String(g.shortCode || '').toLowerCase().trim();
 
   // Keep Gazette 178868 and Mots mêlés 344015 safe unless explicitly deleted
   if (id === 'game-178868' || shortCode === '178868') return false;
   if (id === 'game-344015' || shortCode === '344015') return false;
 
-  // ID and ShortCode check only for true samples
+  // Exact match only for true legacy sample placeholders (never broad substring matches like 'valbrume')
   if (id === 'sample' || id.startsWith('sample-')) return true;
   if (shortCode === 'sample') return true;
 
@@ -191,11 +206,12 @@ export async function performCloudSync(
         cleanGames.map(game => setDoc(doc(db, 'games', game.id), game))
       );
 
-      // Clean up deleted games in Firestore that are no longer in cleanGames or are marked deleted
+      // Only delete Firestore docs that were explicitly marked as deleted (never prune games absent from a partial local list)
       const gamesSnap = await getDocs(collection(db, 'games'));
       if (!gamesSnap.empty) {
         for (const d of gamesSnap.docs) {
-          if (!cleanIds.has(d.id) || isGameDeleted({ id: d.id })) {
+          const gData = deserializeFromFirestore(d.data()) as GameItem;
+          if (!cleanIds.has(d.id) && isGameDeleted(gData || { id: d.id })) {
             try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
           }
         }
@@ -287,15 +303,15 @@ export async function restoreFromCloud(): Promise<{
       if (!gamesSnap.empty) {
         const gameMap = new Map<string, GameItem>();
         cloudGames.forEach(g => { if (g && g.id) gameMap.set(g.id, g); });
-        const serverIds = hasServerGames ? new Set(cloudGames.map(g => g.id)) : null;
 
         for (const d of gamesSnap.docs) {
           const gData = deserializeFromFirestore(d.data()) as GameItem;
-          // If server list is available and Firestore has a game doc that was deleted from server or marked deleted locally, delete from Firestore
-          if ((serverIds && !serverIds.has(d.id)) || isGameDeleted(gData)) {
-            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
+          if (!gData || !gData.id) continue;
+          // Union Firestore + Server games; never delete Firestore games merely because they are absent from /api/games
+          if (isGameDeleted(gData)) {
             continue;
-          } else if (gData && gData.id && !d.id.includes('sample') && !isSampleGame(gData)) {
+          }
+          if (!d.id.startsWith('sample-') && d.id !== 'sample' && !isSampleGame(gData)) {
             const existing = gameMap.get(gData.id);
             if (!existing) {
               gameMap.set(gData.id, gData);

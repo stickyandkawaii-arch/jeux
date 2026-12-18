@@ -26,6 +26,7 @@ import {
   loadAllLocalSavesForOwner,
   normalizeOwnerKey,
 } from '../utils/universalSaveEngine';
+import { useSiteTheme } from '../utils/siteTheme';
 
 // ---------------------------------------------------------------------------
 // 1. Discreet Save Notice + Error Warning Banner
@@ -120,6 +121,19 @@ export const ResumeGamePromptCard: React.FC<ResumeGamePromptCardProps> = ({
 }) => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const siteTheme = useSiteTheme();
+  const cardGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-white to-[#E6F1F9]'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-white to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-white to-[#F7F1E5]';
+  const progressGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] to-[#4E82A6]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] to-[#8A5EB0]'
+      : 'from-[#21463A] to-[#B82E3D]';
 
   const clampedPercent = Math.max(0, Math.min(100, Math.round(progressPercent || 0)));
 
@@ -135,7 +149,7 @@ export const ResumeGamePromptCard: React.FC<ResumeGamePromptCardProps> = ({
 
   return (
     <>
-      <div className="w-full max-w-2xl mx-auto bg-gradient-to-b from-[#FAF6EE] via-white to-[#F7F1E5] border-2 border-[#C99A3B]/70 rounded-[28px] p-6 sm:p-8 shadow-[0_16px_38px_rgba(29,59,49,0.12)] space-y-5 text-left animate-fade-in">
+      <div className={`w-full max-w-2xl mx-auto bg-gradient-to-b ${cardGrad} border-2 border-[#C99A3B]/70 rounded-[28px] p-6 sm:p-8 shadow-[0_16px_38px_rgba(29,59,49,0.12)] space-y-5 text-left animate-fade-in`}>
         <div className="flex items-start gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-[#21463A] text-[#F3D27A] flex items-center justify-center shrink-0 shadow-sm">
             <Sparkles className="w-6 h-6" />
@@ -172,7 +186,7 @@ export const ResumeGamePromptCard: React.FC<ResumeGamePromptCardProps> = ({
             </div>
             <div className="w-full h-3 rounded-full bg-[#E8DFD0] overflow-hidden border border-[#C99A3B]/35">
               <div
-                className="h-full bg-gradient-to-r from-[#21463A] to-[#B82E3D] rounded-full transition-all duration-500"
+                className={`h-full bg-gradient-to-r ${progressGrad} rounded-full transition-all duration-500`}
                 style={{ width: `${clampedPercent}%` }}
               />
             </div>
@@ -396,6 +410,19 @@ export const InProgressAdventuresSection: React.FC<InProgressAdventuresSectionPr
 }) => {
   const cleanOwner = normalizeOwnerKey(ownerKey);
   const localGameSaves = loadAllLocalSavesForOwner(cleanOwner);
+  const siteTheme = useSiteTheme();
+  const cardGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] to-white'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] to-white'
+      : 'from-[#FAF6EE] to-white';
+  const progressGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#2B5B7A] to-[#4E82A6]'
+      : siteTheme === 'classique'
+      ? 'from-[#5D3B82] to-[#8A5EB0]'
+      : 'from-[#21463A] to-[#B82E3D]';
 
   const inProgressItems = adventures
     .filter((adv) => adv && !adv.isDraft)
@@ -421,20 +448,11 @@ export const InProgressAdventuresSection: React.FC<InProgressAdventuresSectionPr
         (progress?.completedStepIds || []).includes(s.id)
       ).length;
 
-      // Include partial step progress in overall %
       const currentStepId = progress?.currentStepId || stepSaves[0]?.stepId || adv.steps[0]?.id;
       const currentStep = adv.steps.find((s) => s.id === currentStepId) || adv.steps[0];
-      const currentStepSave = stepSaves.find((s) => s.stepId === currentStep?.id) || stepSaves[0];
-      const partialFraction = currentStepSave ? (currentStepSave.progressPercent || 0) / 100 : 0;
       const percent =
         totalSteps > 0
-          ? Math.min(
-              99,
-              Math.max(
-                completedCount > 0 || partialFraction > 0 ? 5 : 0,
-                Math.round(((completedCount + partialFraction) / totalSteps) * 100)
-              )
-            )
+          ? Math.min(99, Math.round((completedCount / totalSteps) * 100))
           : 0;
 
       const effectiveSeconds = Math.max(
@@ -485,7 +503,7 @@ export const InProgressAdventuresSection: React.FC<InProgressAdventuresSectionPr
         {inProgressItems.map((item) => (
           <div
             key={item.adventure.id}
-            className="bg-gradient-to-b from-[#FAF6EE] to-white border-2 border-[#C99A3B]/55 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+            className={`bg-gradient-to-b ${cardGrad} border-2 border-[#C99A3B]/55 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between`}
           >
             <div>
               {item.adventure.coverImageUrl && (
@@ -518,7 +536,7 @@ export const InProgressAdventuresSection: React.FC<InProgressAdventuresSectionPr
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-[#E8DFD0] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#21463A] to-[#B82E3D] rounded-full"
+                      className={`h-full bg-gradient-to-r ${progressGrad} rounded-full`}
                       style={{ width: `${item.percent}%` }}
                     />
                   </div>

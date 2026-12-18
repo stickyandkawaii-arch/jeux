@@ -40,8 +40,11 @@ import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
 import { GAME_TEMPLATES_SPECIFICATION } from './utils/gameTemplatesSpecification';
 import { downloadAdventureSpecificationJson } from './utils/adventureSpecification';
 import {
+  collectAdventureGameIdSet,
   deleteAdventureFromFirestore,
   fetchAdventuresFromFirestore,
+  isGameInAdventureSet,
+  isGameVisibleInCatalog,
   loadAdventuresFromStorage,
   loadAllAdventureProgress,
   markAdventureStepCompletedInMap,
@@ -61,6 +64,7 @@ import {
   syncCloudSavesForUser,
 } from './utils/universalSaveEngine';
 import { GuestMergeRecoveryModal } from './components/SaveStatusAndResumeModals';
+import { AdventureCatalogCard } from './components/common/AdventureCatalogCard';
 import { parseAndValidateMazeData } from './utils/mazeEngine';
 import { HomePage } from './components/home/HomePage';
 import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
@@ -92,7 +96,6 @@ const loadMailClubSubscribeModal = () => import('./components/shop/MailClubSubsc
 const loadBlogPortal = () => import('./blog/App');
 const loadShopFaqPage = () => import('./components/shop/ShopFaqPage');
 const loadCustomerViews = () => import('./components/shop/CustomerServiceAndAccountViews');
-const loadCloudSyncBar = () => import('./components/CloudSyncBar');
 const loadAdminChangelogModal = () => import('./components/AdminChangelogModal');
 const loadAdventureManager = () => import('./components/AdventureManager');
 const loadAdventurePortalView = () => import('./components/AdventurePortalView');
@@ -123,7 +126,6 @@ const LegalPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ def
 const NewsletterPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.NewsletterPageView })));
 const OrderTrackingView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.OrderTrackingView })));
 const RetractionPageView = lazyWithRetry(() => loadCustomerViews().then((m) => ({ default: m.RetractionPageView })));
-const CloudSyncBar = lazyWithRetry(() => loadCloudSyncBar().then((m) => ({ default: m.CloudSyncBar })));
 const AdminChangelogModal = lazyWithRetry(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
 const AdventureManager = lazyWithRetry(() => loadAdventureManager().then((m) => ({ default: m.AdventureManager })));
 const AdventurePortalView = lazyWithRetry(() => loadAdventurePortalView().then((m) => ({ default: m.AdventurePortalView })));
@@ -206,7 +208,7 @@ import {
   preloadImagesInBackground,
 } from './utils/fastBootstrapAndPreload';
 import { BVCloudBackupSnapshotData } from './utils/bvCloudBackupService';
-import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
+import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, unmarkDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
 import { Footer } from './components/Footer';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
@@ -215,8 +217,15 @@ import {
   HollySprigCorner,
 } from './components/common/ChristmasThemeDecor';
 import {
+  DirectEditToggleButton,
+  DirectPageToolbar,
+  DirectText,
+} from './components/common/DirectEditPrimitives';
+import {
   applySiteAmbianceToDom,
   getActiveCustomAmbianceFromSettings,
+  getActiveSiteTheme,
+  getThemeUiTokens,
 } from './utils/siteTheme';
 import {
   arrayBufferToBase64,
@@ -347,7 +356,7 @@ function resolvePostInteractionSynchronously(codeOrId: string, list: PostInterac
 
 
 
-function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentGames: GameItem[], allowGenericFallback: boolean = true): GameItem | null {
+function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentGames: GameItem[], _allowGenericFallback: boolean = false): GameItem | null {
   if (!codeOrId) return null;
 
   // 1. Try to decode payload if present
@@ -380,20 +389,28 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
     const cleanKey = codeOrId.toLowerCase().trim();
     if (customSlugs[cleanKey] && customSlugs[cleanKey] !== codeOrId) {
       const target = customSlugs[cleanKey];
-      const directFound = currentGames.find(g => g.id === target || g.shortCode === target || g.id.replace('game-', '') === target);
+      const directFound = currentGames.find(g => g.id === target || g.shortCode === target || g.id.replace(/^game-/, '') === target);
       if (directFound) return directFound;
     }
   } catch (e) {}
 
   // 2. Search in current games (case-insensitive)
   const cleanLookup = codeOrId.trim().toLowerCase();
-  const found = currentGames.find(g => 
-    g.id.toLowerCase() === cleanLookup || 
-    (g.shortCode && g.shortCode.toLowerCase() === cleanLookup) ||
-    g.id.replace('game-', '').toLowerCase() === cleanLookup ||
-    g.id.slice(0, 6).toLowerCase() === cleanLookup ||
-    (cleanLookup === '178868' && (g.id === 'game-178868' || g.shortCode === '178868'))
-  );
+  const cleanNoPrefix = cleanLookup.replace(/^game-/, '');
+  const matchesLookup = (g: GameItem) => {
+    const gId = String(g.id || '').toLowerCase();
+    const gShort = String(g.shortCode || '').toLowerCase();
+    const gNoPrefix = gId.replace(/^game-/, '');
+    return (
+      gId === cleanLookup ||
+      gId === `game-${cleanNoPrefix}` ||
+      (Boolean(gShort) && (gShort === cleanLookup || gShort === cleanNoPrefix)) ||
+      gNoPrefix === cleanNoPrefix ||
+      (cleanLookup === '178868' && (gId === 'game-178868' || gShort === '178868'))
+    );
+  };
+
+  const found = currentGames.find(matchesLookup);
   if (found) return found;
 
   // 3. Search in localStorage
@@ -401,54 +418,28 @@ function resolveGameSynchronously(codeOrId: string, payloadStr: string, currentG
     const saved = localStorage.getItem('gamecraft_games');
     if (saved) {
       const parsed: GameItem[] = JSON.parse(saved);
-      const localFound = parsed.find(g => 
-        g.id.toLowerCase() === cleanLookup || 
-        (g.shortCode && g.shortCode.toLowerCase() === cleanLookup) ||
-        g.id.replace('game-', '').toLowerCase() === cleanLookup ||
-        (cleanLookup === '178868' && (g.id === 'game-178868' || g.shortCode === '178868'))
-      );
-      if (localFound) return localFound;
+      if (Array.isArray(parsed)) {
+        const localFound = parsed.find(matchesLookup);
+        if (localFound) return localFound;
+      }
     }
   } catch (e) {}
 
-  // 3.5 Search in DEFAULT_GAMES
-  const defaultFound = DEFAULT_GAMES.find(g => 
-    g.id.toLowerCase() === cleanLookup || 
+  // 3.5 Search in DEFAULT_GAMES (strict exact ID / shortCode match only — never fuzzy substring matches)
+  const defaultFound = DEFAULT_GAMES.find(g =>
+    g.id.toLowerCase() === cleanLookup ||
     (g.shortCode && g.shortCode.toLowerCase() === cleanLookup) ||
-    g.id.replace('game-', '').toLowerCase() === cleanLookup ||
-    (codeOrId.toUpperCase() === 'VALBRU' && g.id === 'game-valbrume01') ||
-    (codeOrId.toLowerCase().includes('valbrume') && g.id === 'game-valbrume01') ||
-    (codeOrId.toUpperCase() === 'CODE01' && g.id === 'game-phrase01') ||
-    (codeOrId.toLowerCase().includes('phrase') && g.gameType === 'coded_phrase')
+    g.id.replace(/^game-/, '').toLowerCase() === cleanLookup
   );
   if (defaultFound) return defaultFound;
 
-  // 4. Default fallback for Gazette 178868
-  if (cleanLookup === '178868' || cleanLookup.includes('178868')) {
+  // 4. Default fallback for Gazette 178868 only
+  if (cleanLookup === '178868' || cleanLookup === 'game-178868') {
     return GAZETTE_178868_GAME;
   }
 
-  if (!allowGenericFallback) {
-    return null;
-  }
-
-  // 5. Generic dynamic fallback for direct URL payload links
-  return {
-    id: codeOrId.startsWith('game-') ? codeOrId : `game-${codeOrId}`,
-    shortCode: codeOrId,
-    title: `Jeu Spécial (${codeOrId})`,
-    description: "Jeu interactif Sticky & Kawaii !",
-    gameType: 'slidingpuzzle',
-    category: 'Logique',
-    creatorName: 'KarineCréa',
-    themeColor: 'rose',
-    createdAt: Date.now(),
-    stats: { playsCount: 0, completionsCount: 0 },
-    data: {
-      gridSize: 3,
-      imageUrl: "/assets/logo.png"
-    }
-  };
+  // Never fabricate a demo sliding puzzle for unknown or still-loading games
+  return null;
 }
 
 function sanitizeGameItem(g: GameItem): GameItem {
@@ -648,9 +639,45 @@ export default function App() {
     }
   });
   const [guestMergeSummary, setGuestMergeSummary] = useState<GuestMergeCandidateSummary | null>(null);
-  const [activeAdventureId, setActiveAdventureId] = useState<string | null>(null);
-  const [activeAdventureStepId, setActiveAdventureStepId] = useState<string | null>(null);
-  const [viewingAdventurePortalId, setViewingAdventurePortalId] = useState<string | null>(null);
+  const [activeAdventureId, setActiveAdventureId] = useState<string | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('sticky_active_adventure_ctx');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.adventureId === 'string') return parsed.adventureId;
+      }
+    } catch {}
+    return null;
+  });
+  const [activeAdventureStepId, setActiveAdventureStepId] = useState<string | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('sticky_active_adventure_ctx');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.stepId === 'string') return parsed.stepId;
+      }
+    } catch {}
+    return null;
+  });
+  const [viewingAdventurePortalId, setViewingAdventurePortalId] = useState<string | null>(() => {
+    try {
+      const route = resolveAppRoute();
+      if (!route.gameCode) {
+        const saved = sessionStorage.getItem('sticky_viewing_adventure_id');
+        if (saved) return saved;
+      }
+    } catch {}
+    return null;
+  });
+
+  // Never let games actively referenced by any adventure remain trapped in local deleted_game_ids
+  useEffect(() => {
+    for (const adv of adventures) {
+      for (const step of adv.steps || []) {
+        if (step.gameId) unmarkDeletedGameId(step.gameId);
+      }
+    }
+  }, [adventures]);
 
   // Sync adventures from Firestore on mount
   useEffect(() => {
@@ -658,6 +685,11 @@ export default function App() {
     fetchAdventuresFromFirestore()
       .then((cloudAdvs) => {
         if (!active || cloudAdvs.length === 0) return;
+        cloudAdvs.forEach((a) => {
+          (a.steps || []).forEach((s) => {
+            if (s.gameId) unmarkDeletedGameId(s.gameId);
+          });
+        });
         setAdventures((prev) => {
           const map = new Map<string, AdventureItem>();
           prev.forEach((a) => map.set(a.id, a));
@@ -687,6 +719,14 @@ export default function App() {
   const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
+  const [isAdminDirectEditingGames, setIsAdminDirectEditingGames] = useState(false);
+  const [isSavingGamesCopy, setIsSavingGamesCopy] = useState(false);
+  const [previewVisitorGames, setPreviewVisitorGames] = useState(false);
+  const [adminGamesCopyDraft, setAdminGamesCopyDraft] = useState({
+    adminTitle: 'Studio Créateur · Salon des Jeux',
+    adminSubtitle:
+      'Gère tes jeux illustrés, modifie les paramètres ou copie les liens publics pour tes publications et courriers du Mail Club Sticky.',
+  });
   const [allSubscribers, setAllSubscribers] = useState<{ email: string; lastActive?: number; unlockedGameIds?: string[]; role?: string; isSubscriber?: boolean; firstName?: string; deleteRequested?: boolean; deleteRequestedAt?: number }[]>(() => {
     try {
       const saved = localStorage.getItem('gamecraft_subscribers');
@@ -937,10 +977,26 @@ export default function App() {
   const [playingGame, setPlayingGame] = useState<GameItem | null>(() => {
     const urlCode = resolveAppRoute().gameCode;
     if (urlCode) {
-      return resolveGameSynchronously(urlCode.code, urlCode.payload, games);
+      return resolveGameSynchronously(urlCode.code, urlCode.payload, games, false);
     }
     return null;
   });
+  const [resolvingGameCode, setResolvingGameCode] = useState<string | null>(() => {
+    const urlCode = resolveAppRoute().gameCode;
+    if (!urlCode) return null;
+    const syncMatch = resolveGameSynchronously(urlCode.code, urlCode.payload, games, false);
+    return syncMatch ? null : urlCode.code;
+  });
+
+  // If the URL points to /jeu/:code and games finish loading from cloud/server, resolve immediately
+  useEffect(() => {
+    if (!resolvingGameCode || playingGame) return;
+    const matched = resolveGameSynchronously(resolvingGameCode, '', games, false);
+    if (matched) {
+      setPlayingGame(matched);
+      setResolvingGameCode(null);
+    }
+  }, [games, resolvingGameCode, playingGame]);
 
   // BUREAU DE POSTE VIRTUEL & CALENDRIER DE L'AVENT SUB-APPLICATIONS STATE
   const [postInteractions, setPostInteractions] = useState<PostInteraction[]>(() =>
@@ -1668,9 +1724,10 @@ export default function App() {
           ...DEFAULT_SHOP_SETTINGS,
           ...boot.shopSettings,
         });
-        if (typeof document !== 'undefined') {
-          document.documentElement.dataset.skTheme = merged.siteTheme || 'noel';
-        }
+        applySiteAmbianceToDom(
+          merged.siteTheme || 'noel',
+          getActiveCustomAmbianceFromSettings(merged)
+        );
         try { localStorage.setItem('sticky_shop_settings', JSON.stringify(merged)); } catch {}
         return merged;
       }
@@ -1712,8 +1769,9 @@ export default function App() {
         }
       }
     } catch (e) {}
-    applySiteAmbianceToDom(DEFAULT_SHOP_SETTINGS.siteTheme || 'noel', null);
-    return DEFAULT_SHOP_SETTINGS;
+    const preservedTheme = getActiveSiteTheme();
+    applySiteAmbianceToDom(preservedTheme, null);
+    return { ...DEFAULT_SHOP_SETTINGS, siteTheme: preservedTheme };
   });
 
   useEffect(() => {
@@ -2250,33 +2308,25 @@ export default function App() {
         const publicTasks: Promise<void>[] = [];
 
         if (shouldLoadPublic) {
-          // 1. Games (Server API + Firestore in parallel)
+          // 1. Games (Server API + Firestore in parallel — union merge, NEVER delete Firestore games absent from /api/games)
           publicTasks.push((async () => {
             if (!isMounted) return;
             const [dataServer, gamesSnap] = await Promise.all([
               fetchApiJson('/api/games'),
               getDocs(collection(db, 'games')).catch(() => null),
             ]);
-            const cloudGamesList: GameItem[] = [];
-            let hasServerGames = false;
+            const existingMap = new Map<string, GameItem>();
             if (dataServer && Array.isArray(dataServer.games)) {
-              hasServerGames = true;
               dataServer.games.forEach((g: GameItem) => {
-                if (g && g.id && !isSampleGame(g)) cloudGamesList.push(g);
+                if (g && g.id && !isSampleGame(g)) {
+                  existingMap.set(g.id, g);
+                }
               });
             }
             if (gamesSnap && !gamesSnap.empty) {
-              const existingMap = new Map<string, GameItem>();
-              cloudGamesList.forEach(g => existingMap.set(g.id, g));
-              const serverIds = hasServerGames ? new Set(cloudGamesList.map(g => g.id)) : null;
-
               gamesSnap.docs.forEach(d => {
                 const gData = deserializeFromFirestore(d.data()) as GameItem;
                 if (gData && gData.id && !isSampleGame(gData)) {
-                  if (serverIds && !serverIds.has(d.id)) {
-                    try { deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
-                    return;
-                  }
                   const existing = existingMap.get(gData.id);
                   if (!existing) {
                     existingMap.set(gData.id, gData);
@@ -2286,7 +2336,7 @@ export default function App() {
                     const isDraftResolved = fsTime > serverTime
                       ? (gData.isDraft !== undefined ? gData.isDraft : existing.isDraft)
                       : (existing.isDraft !== undefined ? existing.isDraft : gData.isDraft);
-                    if (fsTime > serverTime) {
+                    if (fsTime >= serverTime) {
                       existingMap.set(gData.id, { ...existing, ...gData, isDraft: isDraftResolved });
                     } else {
                       existingMap.set(gData.id, { ...gData, ...existing, isDraft: isDraftResolved });
@@ -2294,10 +2344,8 @@ export default function App() {
                   }
                 }
               });
-
-              cloudGamesList.length = 0;
-              cloudGamesList.push(...Array.from(existingMap.values()));
             }
+            const cloudGamesList = Array.from(existingMap.values());
             if (cloudGamesList.length > 0 && isMounted) {
               setGames(prevGames => {
                 const merged = mergeCloudGamesWithLocal(cloudGamesList, prevGames);
@@ -3092,10 +3140,12 @@ export default function App() {
     try {
       const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
       if (isAdmin && isFirebaseAuthed) {
-        // Purge all sample games from Firestore - ADMIN ONLY & AUTHENTICATED
+        // Purge only true legacy sample placeholders from Firestore — NEVER touch adventure_only games
         getDocs(collection(db, 'games')).then(snap => {
           snap.docs.forEach(async (d) => {
-            if (d.id.includes('sample') || isSampleGame(d.data())) {
+            const raw = d.data();
+            if (raw?.visibility === 'adventure_only') return;
+            if (d.id === 'sample' || d.id.startsWith('sample-') || isSampleGame(raw)) {
               try {
                 await deleteDoc(doc(db, 'games', d.id));
                 await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
@@ -3124,12 +3174,14 @@ export default function App() {
     } catch (e) {}
   }, []);
 
-  // One-time automatic migration: ensure all games except Gazette Septembre 2026 are marked as drafts
+  // One-time automatic migration: ensure all standalone games except Gazette Septembre 2026 are marked as drafts
   useEffect(() => {
     const migrationApplied = localStorage.getItem('gazette_draft_migration_sept2026_v4');
     if (!migrationApplied && games.length > 0) {
       localStorage.setItem('gazette_draft_migration_sept2026_v4', 'true');
       const updatedGames = games.map(game => {
+        // Never alter adventure_only games during standalone catalog migration
+        if (game.visibility === 'adventure_only') return game;
         const isGazette = 
           game.id === 'game-178868' || 
           game.shortCode === '178868' || 
@@ -3170,7 +3222,7 @@ export default function App() {
   }, [games.length, isFirebaseAuthed, currentUserEmail]);
 
   const handleResetAllStats = () => {
-    if (window.confirm("Êtes-vous sûr(e) de vouloir réinitialiser toutes les statistiques de jeux, scores et parties jouées à zéro ?")) {
+    if (window.confirm("Es-tu sûr(e) de vouloir réinitialiser toutes les statistiques de jeux, scores et parties jouées à zéro ?")) {
       setScores([]);
       localStorage.setItem('gamecraft_scores', JSON.stringify([]));
       setGames(prev => prev.map(g => ({
@@ -3673,46 +3725,77 @@ export default function App() {
       // 2. Handle Game Direct URL
       const urlCode = resolved.gameCode;
       if (urlCode) {
-        // Optimistic local resolve
-        const found = resolveGameSynchronously(urlCode.code, urlCode.payload, gamesRef.current);
+        // Optimistic local resolve (strict — never fabricate a demo sliding puzzle)
+        const found = resolveGameSynchronously(urlCode.code, urlCode.payload, gamesRef.current, false);
         if (found) {
+          setResolvingGameCode(null);
           if (currentUserEmail) {
             unlockGameForUser(currentUserEmail, found.id);
           }
           setPlayingGame(found);
+        } else {
+          setResolvingGameCode(urlCode.code);
         }
 
-        // ASYNC CLOUD FETCH TO ENSURE WE HAVE THE LATEST VERSION
+        // ASYNC CLOUD & SERVER FETCH TO ENSURE WE HAVE THE REAL, LATEST VERSION
         const code = urlCode.code;
         try {
           let latestGame: GameItem | null = null;
           const directId = code.startsWith('game-') ? code : `game-${code}`;
-          
-          // First try by ID
-          const docSnap = await getDoc(doc(db, 'games', directId));
-          if (docSnap.exists()) {
+
+          // 1. Try Firestore by canonical doc ID
+          const docSnap = await getDoc(doc(db, 'games', directId)).catch(() => null);
+          if (docSnap && docSnap.exists()) {
             latestGame = { id: docSnap.id, ...deserializeFromFirestore(docSnap.data()) } as GameItem;
-          } else {
-            // Then try by shortCode
-            const q = query(collection(db, 'games'), where('shortCode', '==', code));
-            const querySnap = await getDocs(q);
-            if (!querySnap.empty) {
-              const d = querySnap.docs[0];
-              latestGame = { id: d.id, ...deserializeFromFirestore(d.data()) } as GameItem;
+          }
+          // 2. Try Firestore by raw code as doc ID
+          if (!latestGame && directId !== code) {
+            const rawSnap = await getDoc(doc(db, 'games', code)).catch(() => null);
+            if (rawSnap && rawSnap.exists()) {
+              latestGame = { id: rawSnap.id, ...deserializeFromFirestore(rawSnap.data()) } as GameItem;
             }
           }
-          
+          // 3. Try Firestore by shortCode (exact and uppercase)
+          if (!latestGame) {
+            const q = query(collection(db, 'games'), where('shortCode', '==', code));
+            const querySnap = await getDocs(q).catch(() => null);
+            if (querySnap && !querySnap.empty) {
+              const d = querySnap.docs[0];
+              latestGame = { id: d.id, ...deserializeFromFirestore(d.data()) } as GameItem;
+            } else if (code.toUpperCase() !== code) {
+              const qUp = query(collection(db, 'games'), where('shortCode', '==', code.toUpperCase()));
+              const querySnapUp = await getDocs(qUp).catch(() => null);
+              if (querySnapUp && !querySnapUp.empty) {
+                const d = querySnapUp.docs[0];
+                latestGame = { id: d.id, ...deserializeFromFirestore(d.data()) } as GameItem;
+              }
+            }
+          }
+          // 4. Fallback to server API /api/games/:codeOrId
+          if (!latestGame) {
+            try {
+              const res = await fetch(`/api/games/${encodeURIComponent(code)}`);
+              if (res.ok) {
+                const json = await res.json();
+                if (json?.success && json.game) {
+                  latestGame = json.game as GameItem;
+                }
+              }
+            } catch {}
+          }
+
           if (latestGame) {
-            // Check if latest game is newer or if we didn't have a found local version
+            unmarkDeletedGameId(latestGame.id, latestGame.shortCode);
             const localTime = found ? (found.updatedAt || found.createdAt || 0) : 0;
             const cloudTime = latestGame.updatedAt || latestGame.createdAt || 0;
-            
-            if (!found || cloudTime > localTime) {
+            const localHasEmptyData = !found?.data || Object.keys(found.data).length === 0;
+
+            if (!found || localHasEmptyData || cloudTime >= localTime) {
               if (currentUserEmail) {
                 unlockGameForUser(currentUserEmail, latestGame.id);
               }
               setPlayingGame(latestGame);
-              
+
               // Also update the local games array silently so it persists
               setGames(prev => {
                 const updated = [...prev];
@@ -3726,8 +3809,7 @@ export default function App() {
               });
             }
           } else if (!found) {
-            // Wait, we shouldn't reset if it's the 178868 fallback
-            if (code !== '178868' && !code.includes('178868')) {
+            if (code !== '178868' && code !== 'game-178868') {
               setPlayingGame(null);
             }
           }
@@ -3737,8 +3819,11 @@ export default function App() {
           } else {
             console.error("Error fetching latest game from cloud:", err);
           }
+        } finally {
+          setResolvingGameCode((curr) => (curr === code ? null : curr));
         }
       } else {
+        setResolvingGameCode(null);
         setPlayingGame(null);
       }
     };
@@ -3810,6 +3895,7 @@ export default function App() {
   };
 
   const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
+    unmarkDeletedGameId(savedGame.id, savedGame.shortCode);
     const gameWithTimestamp: GameItem = {
       ...savedGame,
       createdAt: savedGame.createdAt || Date.now(),
@@ -3865,11 +3951,61 @@ export default function App() {
   // ADVENTURES HANDLERS (CRUD, IMPORT, PLAYER PROGRESS)
   // ==========================================
   const handleSaveAdventure = async (savedAdventure: AdventureItem) => {
+    const now = Date.now();
     const withTimestamps: AdventureItem = {
       ...savedAdventure,
-      createdAt: savedAdventure.createdAt || Date.now(),
-      updatedAt: Date.now(),
+      createdAt: savedAdventure.createdAt || now,
+      updatedAt: now,
     };
+
+    // Ensure every game referenced in this adventure is strictly marked 'adventure_only'
+    // so adventure games only appear inside the adventure and never in "Tous les jeux".
+    const stepGameIds = collectAdventureGameIdSet([withTimestamps]);
+    const gamesToUpdate: GameItem[] = [];
+    if (stepGameIds.size > 0) {
+      const nextGames = gamesRef.current.map((g) => {
+        if (isGameInAdventureSet(g, stepGameIds) && g.visibility !== 'adventure_only') {
+          const updatedGame: GameItem = {
+            ...g,
+            visibility: 'adventure_only',
+            updatedAt: now,
+          };
+          gamesToUpdate.push(updatedGame);
+          return updatedGame;
+        }
+        return g;
+      });
+      if (gamesToUpdate.length > 0) {
+        setGames(nextGames);
+        try {
+          localStorage.setItem('gamecraft_games', JSON.stringify(nextGames));
+        } catch (e) {}
+        if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+          await Promise.allSettled(
+            gamesToUpdate.map(async (g) => {
+              try {
+                await setDoc(doc(db, 'games', g.id), g);
+              } catch (e) {
+                console.warn('Could not update adventure_only visibility in Firestore:', g.id, e);
+              }
+            })
+          );
+        }
+        await Promise.allSettled(
+          gamesToUpdate.map(async (g) => {
+            try {
+              await fetch('/api/games', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(g),
+              });
+            } catch {}
+          })
+        );
+        triggerImmediateCloudSync(nextGames);
+      }
+    }
+
     setAdventures((prev) => {
       const exists = prev.some((a) => a.id === withTimestamps.id);
       const next = exists
@@ -3918,48 +4054,63 @@ export default function App() {
     embeddedGames: GameItem[]
   ) => {
     const now = Date.now();
-    const stampedGames = embeddedGames.map((g, idx) => ({
-      ...g,
-      createdAt: g.createdAt || now - idx,
-      updatedAt: now,
-    }));
-
-    let updatedGamesList: GameItem[] = [];
-    setGames((prev) => {
-      const map = new Map<string, GameItem>();
-      prev.forEach((g) => map.set(g.id, g));
-      stampedGames.forEach((g) => map.set(g.id, g));
-      const sorted = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      updatedGamesList = sorted;
-      try {
-        localStorage.setItem('gamecraft_games', JSON.stringify(sorted));
-      } catch (e) {}
-      return sorted;
+    const stampedGames = embeddedGames.map((g, idx) => {
+      // Explicitly unmark any previously-deleted ID/shortCode so re-imports are NEVER filtered out
+      unmarkDeletedGameId(g.id, g.shortCode);
+      return {
+        ...g,
+        isDraft: g.isDraft ?? false,
+        visibility: 'adventure_only',
+        createdAt: g.createdAt || now - idx,
+        updatedAt: now,
+      } as GameItem;
     });
 
-    // Save embedded games to Firestore & local server
+    // Also unmark every step.gameId referenced by the adventure
+    (importedAdventure.steps || []).forEach((s) => {
+      if (s.gameId) unmarkDeletedGameId(s.gameId);
+    });
+
+    // Compute deterministic merged games list synchronously from gamesRef so immediate cloud sync has all games
+    const mergedMap = new Map<string, GameItem>();
+    gamesRef.current.forEach((g) => mergedMap.set(g.id, g));
+    stampedGames.forEach((g) => mergedMap.set(g.id, g));
+    const nextGamesList = Array.from(mergedMap.values()).sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
+
+    setGames(nextGamesList);
+    try {
+      localStorage.setItem('gamecraft_games', JSON.stringify(nextGamesList));
+    } catch (e) {}
+
+    // Save every embedded game (including adventure_only) to Firestore & local server
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
-      for (const g of stampedGames) {
+      await Promise.allSettled(
+        stampedGames.map(async (g) => {
+          try {
+            await setDoc(doc(db, 'games', g.id), g);
+          } catch (e) {
+            console.warn('Could not save imported adventure game to Firestore:', g.id, e);
+          }
+        })
+      );
+    }
+    await Promise.allSettled(
+      stampedGames.map(async (g) => {
         try {
-          await setDoc(doc(db, 'games', g.id), g);
-        } catch (e) {
-          console.warn('Could not save imported adventure game to Firestore:', e);
-        }
-      }
-    }
-    for (const g of stampedGames) {
-      try {
-        await fetch('/api/games', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(g),
-        });
-      } catch (e) {}
-    }
+          await fetch('/api/games', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(g),
+          });
+        } catch (e) {}
+      })
+    );
 
     await handleSaveAdventure(importedAdventure);
-    if (updatedGamesList.length > 0) {
-      triggerImmediateCloudSync(updatedGamesList);
+    if (nextGamesList.length > 0) {
+      triggerImmediateCloudSync(nextGamesList);
     }
   };
 
@@ -3969,6 +4120,11 @@ export default function App() {
     setActiveAdventureId(id);
     setActiveAdventureStepId(null);
     setViewingAdventurePortalId(id);
+    try {
+      sessionStorage.setItem('sticky_viewing_adventure_id', id);
+      sessionStorage.removeItem('sticky_active_adventure_ctx');
+    } catch {}
+    navigateToPath(getGamesSalonPath(), { silent: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -3981,7 +4137,14 @@ export default function App() {
     setActiveAdventureId(adventure.id);
     setActiveAdventureStepId(step.id);
     setPlayingGame(game);
-    navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, {
+    try {
+      sessionStorage.setItem(
+        'sticky_active_adventure_ctx',
+        JSON.stringify({ adventureId: adventure.id, stepId: step.id, gameId: game.id })
+      );
+      sessionStorage.setItem('sticky_viewing_adventure_id', adventure.id);
+    } catch {}
+    navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace(/^game-/, ''))}`, {
       silent: true,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3994,14 +4157,27 @@ export default function App() {
     if (adventureCtx) {
       setActiveAdventureId(adventureCtx.adventureId);
       setActiveAdventureStepId(adventureCtx.stepId || null);
+      try {
+        sessionStorage.setItem(
+          'sticky_active_adventure_ctx',
+          JSON.stringify({
+            adventureId: adventureCtx.adventureId,
+            stepId: adventureCtx.stepId || null,
+            gameId: targetGame.id,
+          })
+        );
+      } catch {}
     } else {
       setActiveAdventureId(null);
       setActiveAdventureStepId(null);
+      try {
+        sessionStorage.removeItem('sticky_active_adventure_ctx');
+      } catch {}
     }
     setViewingAdventurePortalId(null);
     setPlayingGame(targetGame);
     navigateToPath(
-      `/jeu/${encodeURIComponent(targetGame.shortCode || targetGame.id.replace('game-', ''))}`,
+      `/jeu/${encodeURIComponent(targetGame.shortCode || targetGame.id.replace(/^game-/, ''))}`,
       { silent: true }
     );
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4252,7 +4428,7 @@ export default function App() {
   };
 
   const handleBulkDraft = async () => {
-    if (!confirm("Voulez-vous vraiment passer tous les jeux actuels en BROUILLON (sauf 'Gazette Septembre 2026') ?")) return;
+    if (!confirm("Veux-tu vraiment passer tous les jeux actuels en BROUILLON (sauf 'Gazette Septembre 2026') ?")) return;
     
     try {
       const updatedGames = games.map(game => {
@@ -6157,6 +6333,8 @@ export default function App() {
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
           initialArticleSlug={activeBlogSlug}
+          settings={shopSettings}
+          onSaveSettings={handleSaveShopSettings}
           onSwitchToHome={handleOpenHome}
           onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
           onSwitchToMailClub={handleOpenMailClub}
@@ -6177,6 +6355,7 @@ export default function App() {
           settings={shopSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveShopSettings}
           onSwitchToHome={handleOpenHome}
           onSwitchToShop={(tab) => handleOpenShop(tab || 'all')}
           onSwitchToMailClub={handleOpenMailClub}
@@ -6226,6 +6405,7 @@ export default function App() {
           settings={shopSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveShopSettings}
           onCreateReturnCase={handleSaveShopReturnCase}
           onUpdateOrder={handleUpdateShopOrder}
           onSwitchToHome={handleOpenHome}
@@ -6249,6 +6429,7 @@ export default function App() {
           settings={shopSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveShopSettings}
           onRequestCancellation={handleRequestOrderCancellation}
           onOpenRetraction={handleOpenRetraction}
           onSwitchToHome={handleOpenHome}
@@ -6269,8 +6450,10 @@ export default function App() {
       <>
         <NewsletterPageView
           subscribers={shopNewsletter}
+          settings={shopSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
+          onSaveSettings={handleSaveShopSettings}
           onSaveSubscriber={handleSaveShopNewsletter}
           onSwitchToHome={handleOpenHome}
           onSwitchToMailClub={handleOpenMailClub}
@@ -6385,6 +6568,13 @@ export default function App() {
         onDeleteSupportTicket={handleDeleteShopTicket}
         onSaveReturnCase={handleSaveShopReturnCase}
         onRestoreFromCloudBackup={handleRestoreFromCloudBackup}
+        lastSyncTime={lastSyncTime}
+        isSyncingCloud={isSyncingCloud}
+        isRestoringCloud={isRestoringCloud}
+        onManualCloudSync={handleManualCloudSync}
+        onManualCloudRestore={handleManualCloudRestore}
+        onExportGamesJson={handleExportJson}
+        onImportGamesJson={handleImportJson}
         onOpenAccount={handleOpenAccount}
         onOpenTracking={handleOpenTracking}
         onOpenRetraction={handleOpenRetraction}
@@ -6464,12 +6654,53 @@ export default function App() {
   // ==========================================
   // VIEW 1: DIRECT SINGLE GAME PORTAL (FOR GUEST OR MEMBER WITH DIRECT LINK)
   // ==========================================
+  if (!playingGame && resolvingGameCode) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+        <div className="bg-white/95 px-8 py-7 rounded-3xl border border-[#EFE2D5] shadow-md max-w-sm w-full">
+          <div className="w-10 h-10 mx-auto mb-3 rounded-full border-3 border-[#E6B84D]/30 border-t-[#1D5E46] animate-spin" />
+          <h2 className="text-base font-black text-[#173E34] mb-1">Chargement de ton étape…</h2>
+          <p className="text-xs text-[#6B5A4D] font-medium">
+            Récupération du véritable jeu en cours.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (playingGame) {
     const isReleased = isGameReleased(playingGame);
     const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
 
-    // If game is in draft, only admins can view and play it
-    if (playingGame.isDraft && !isAdmin) {
+    // Resolve active adventure context even after a full browser refresh on /jeu/:code
+    const matchesStepGame = (stepGameId: string, g: GameItem) => {
+      if (!stepGameId || !g) return false;
+      const a = stepGameId.trim().toLowerCase();
+      const b = String(g.id || '').trim().toLowerCase();
+      const s = String(g.shortCode || '').trim().toLowerCase();
+      return a === b || a === s || a.replace(/^game-/, '') === b.replace(/^game-/, '');
+    };
+    const explicitActiveAdventure = activeAdventureId
+      ? adventures.find(
+          (a) =>
+            a.id === activeAdventureId &&
+            a.steps.some((s) => matchesStepGame(s.gameId, playingGame))
+        ) || null
+      : null;
+    const inferredActiveAdventure =
+      explicitActiveAdventure ||
+      adventures.find((a) => a.steps.some((s) => matchesStepGame(s.gameId, playingGame))) ||
+      null;
+    const currentActiveAdventure = inferredActiveAdventure;
+    const resolvedActiveStepId =
+      currentActiveAdventure && activeAdventureStepId && currentActiveAdventure.steps.some((s) => s.id === activeAdventureStepId && matchesStepGame(s.gameId, playingGame))
+        ? activeAdventureStepId
+        : currentActiveAdventure?.steps.find((s) => matchesStepGame(s.gameId, playingGame))?.id || null;
+
+    const isInsidePublishedAdventure = Boolean(currentActiveAdventure && !currentActiveAdventure.isDraft);
+
+    // If game is in draft (and not part of a published adventure), only admins can view and play it
+    if (playingGame.isDraft && !isAdmin && !isInsidePublishedAdventure) {
       return (
         <div className="min-h-screen bg-gradient-to-b from-[#EDF4F8] via-[#FAF6F4] to-[#F6EFE9] flex flex-col items-center justify-center p-6 text-center select-none font-sans">
           <div className="bg-white p-8 rounded-3xl border border-[#FFE3E8] shadow-md max-w-sm w-full">
@@ -6492,7 +6723,7 @@ export default function App() {
       );
     }
 
-    if (!isReleased && !isAdmin) {
+    if (!isReleased && !isAdmin && !isInsidePublishedAdventure) {
       return (
         <div className="min-h-screen bg-stone-50 flex flex-col items-center justify-center p-6 text-center">
           <div className="bg-white p-8 rounded-3xl border border-stone-200 shadow-xs max-w-sm w-full">
@@ -6516,9 +6747,6 @@ export default function App() {
     }
 
     const isUnlocked = unlockedGameIds.includes(playingGame.id);
-    const currentActiveAdventure = activeAdventureId
-      ? adventures.find((a) => a.id === activeAdventureId) || null
-      : null;
     return (
       <>
         <SingleGamePortal
@@ -6531,7 +6759,7 @@ export default function App() {
         adventures={adventures}
         allAdventureProgress={adventureProgressMap}
         activeAdventure={currentActiveAdventure}
-        activeAdventureStepId={activeAdventureStepId}
+        activeAdventureStepId={resolvedActiveStepId}
         onLoginOrRegister={(email, isNewAccount, firstName) => {
           const cleanEmail = email.trim().toLowerCase();
           setCurrentUserEmail(cleanEmail);
@@ -6635,11 +6863,35 @@ export default function App() {
             completedGameIds={playerCompletedGameIds}
             onBack={() => {
               setViewingAdventurePortalId(null);
+              try {
+                sessionStorage.removeItem('sticky_viewing_adventure_id');
+                sessionStorage.removeItem('sticky_active_adventure_ctx');
+              } catch {}
               navigateToPath(getGamesSalonPath(), { silent: true });
             }}
             onPlayStep={handlePlayAdventureStep}
             onUnlockStepPassword={handleUnlockAdventureStepPassword}
             onResetAdventure={handleResetAdventureProgress}
+            onRecoveredGames={(recovered) => {
+              if (!recovered || recovered.length === 0) return;
+              recovered.forEach((g) => unmarkDeletedGameId(g.id, g.shortCode));
+              setGames((prev) => {
+                const map = new Map<string, GameItem>();
+                prev.forEach((g) => map.set(g.id, g));
+                let changed = false;
+                recovered.forEach((g) => {
+                  const existing = map.get(g.id);
+                  if (!existing || (g.updatedAt || g.createdAt || 0) > (existing.updatedAt || existing.createdAt || 0)) {
+                    map.set(g.id, g);
+                    changed = true;
+                  }
+                });
+                if (!changed) return prev;
+                const next = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                try { localStorage.setItem('gamecraft_games', JSON.stringify(next)); } catch {}
+                return next;
+              });
+            }}
           />
           {renderGlobalCartDrawer()}
         </>
@@ -6809,7 +7061,7 @@ export default function App() {
   };
 
   const handleDeleteSubscriber = async (memberEmail: string) => {
-    if (!window.confirm(`Voulez-vous vraiment supprimer définitivement le compte de ${memberEmail} et toutes ses données d'inscription ? Cette action est irréversible.`)) {
+    if (!window.confirm(`Veux-tu vraiment supprimer définitivement le compte de ${memberEmail} et toutes ses données d'inscription ? Cette action est irréversible.`)) {
       return;
     }
     try {
@@ -6912,15 +7164,17 @@ export default function App() {
       role: isSub ? 'subscriber' : 'guest'
     };
 
+    const allAdvIds = collectAdventureGameIdSet(adventures);
+    const catalogReleasedGames = releasedGames.filter((g) => isGameVisibleInCatalog(g, allAdvIds));
     return (
       <>
         <MemberDashboardView
         currentUserEmail={currentUserEmail}
         subscriber={currentSubscriber}
-        allGames={releasedGames}
+        allGames={catalogReleasedGames}
         adventures={adventures.filter((a) => !a.isDraft)}
         adventureProgressMap={adventureProgressMap}
-        unlockedGames={unlockedGames}
+        unlockedGames={unlockedGames.filter((g) => isGameVisibleInCatalog(g, allAdvIds))}
         scores={scores}
         favorites={favorites}
         onToggleFavorite={toggleFavorite}
@@ -6957,7 +7211,8 @@ export default function App() {
   // VIEW 4: UNAUTHENTICATED VISITOR PORTAL (ROOT URL)
   // ==========================================
   if (!currentUserEmail) {
-    const releasedGames = games.filter(isGameReleased);
+    const allAdvIds = collectAdventureGameIdSet(adventures);
+    const releasedGames = games.filter((g) => isGameReleased(g) && isGameVisibleInCatalog(g, allAdvIds));
     return (
       <>
         <VisitorPortalView
@@ -7035,7 +7290,7 @@ export default function App() {
         isSyncingCloud={isSyncingCloud}
         isRestoringCloud={isRestoringCloud}
         lastSyncTime={lastSyncTime}
-        gamesCount={games.length}
+        gamesCount={releasedGames.length}
       />
       {renderGlobalCartDrawer()}
     </>
@@ -7045,13 +7300,118 @@ export default function App() {
   // ==========================================
   // VIEW 5: ADMIN CREATOR STUDIO (STICKY & KAWAII / KARINECREA ONLY)
   // ==========================================
+  const allAdventureGameIds = collectAdventureGameIdSet(adventures);
+  const standaloneCatalogGames = games.filter((g) => isGameVisibleInCatalog(g, allAdventureGameIds));
+
+  if (previewVisitorGames) {
+    const releasedForVisitorPreview = games.filter(
+      (g) => isGameReleased(g) && isGameVisibleInCatalog(g, allAdventureGameIds)
+    );
+    return (
+      <>
+        <VisitorPortalView
+          games={releasedForVisitorPreview}
+          adventures={adventures.filter((a) => !a.isDraft)}
+          adventureProgressMap={adventureProgressMap}
+          scores={scores}
+          currentUserEmail={currentUserEmail}
+          settings={shopSettings}
+          onSaveSettings={handleSaveShopSettings}
+          initialDirectEditing={true}
+          onExitPreview={() => setPreviewVisitorGames(false)}
+          onLogin={() => {}}
+          onPlayGame={(game) => {
+            setActiveAdventureId(null);
+            setActiveAdventureStepId(null);
+            setPlayingGame(game);
+            navigateToPath(`/jeu/${encodeURIComponent(game.shortCode || game.id.replace('game-', ''))}`, { silent: true });
+          }}
+          onOpenAdventure={handleOpenAdventure}
+          onPlayCode={async (code) => {
+            const res = await handleUnlockWithCode(code);
+            if (res.success && res.game) {
+              setActiveAdventureId(null);
+              setActiveAdventureStepId(null);
+              setPlayingGame(res.game);
+              navigateToPath(`/jeu/${encodeURIComponent(res.game.shortCode || res.game.id.replace('game-', ''))}`, { silent: true });
+              return { success: true };
+            }
+            return {
+              success: false,
+              error: res.error || "Code non reconnu. Vérifie les caractères inscrits sur ton courrier."
+            };
+          }}
+          onOpenHome={handleOpenHome}
+          onOpenMailClub={handleOpenMailClub}
+          onOpenPostOffice={handleOpenPostOffice}
+          onOpenAdvent={handleOpenAdvent}
+          onOpenAccount={handleOpenAccount}
+          gamesCount={releasedForVisitorPreview.length}
+        />
+        {renderGlobalCartDrawer()}
+      </>
+    );
+  }
+
+  const studioTokens = getThemeUiTokens(shopSettings.siteTheme || getActiveSiteTheme());
+  const studioStatCard1Grad =
+    studioTokens.theme === 'hiver'
+      ? 'from-[#F0F7FC] via-[#FAFDFE] to-[#E6F1F9]'
+      : studioTokens.theme === 'classique'
+      ? 'from-[#F7F2FC] via-[#FDFBFE] to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3]';
+  const studioStatCard2Grad =
+    studioTokens.theme === 'hiver'
+      ? 'from-[#EBF4FA] via-[#F5FAFD] to-[#F0F7FC]'
+      : studioTokens.theme === 'classique'
+      ? 'from-[#EFE7F8] via-[#F9F5FD] to-[#F7F2FC]'
+      : 'from-[#EEF6F3] via-[#F7FBF9] to-[#FAF6EE]';
+  const studioStatCard3Grad =
+    studioTokens.theme === 'hiver'
+      ? 'from-[#F4F9FD] via-[#FFFFFF] to-[#E9F2F8]'
+      : studioTokens.theme === 'classique'
+      ? 'from-[#F9F5FD] via-[#FFFFFF] to-[#EFE7F8]'
+      : 'from-[#FDF8F4] via-[#FFF9F6] to-[#FAF0EC]';
+  const studioHeaderGrad =
+    studioTokens.theme === 'hiver'
+      ? 'from-[#F0F7FC] via-[#F8FCFF] to-[#E6F1F9]'
+      : studioTokens.theme === 'classique'
+      ? 'from-[#F7F2FC] via-[#FCF9FF] to-[#EFE7F8]'
+      : 'from-[#FAF6EE] via-[#FDFBF6] to-[#F5EFE2]';
+
+  const savedAdminGamesCopy = {
+    adminTitle: shopSettings.gamesPageCopy?.adminTitle || 'Studio Créateur · Salon des Jeux',
+    adminSubtitle:
+      shopSettings.gamesPageCopy?.adminSubtitle ||
+      'Gère tes jeux illustrés, modifie les paramètres ou copie les liens publics pour tes publications et courriers du Mail Club Sticky.',
+  };
+
+  const activeAdminGamesCopy = isAdminDirectEditingGames ? adminGamesCopyDraft : savedAdminGamesCopy;
+
+  const handleSaveAdminGamesCopy = async () => {
+    setIsSavingGamesCopy(true);
+    try {
+      await handleSaveShopSettings({
+        ...shopSettings,
+        gamesPageCopy: {
+          ...(shopSettings.gamesPageCopy || {}),
+          ...adminGamesCopyDraft,
+        },
+        updatedAt: Date.now(),
+      });
+      setIsAdminDirectEditingGames(false);
+    } finally {
+      setIsSavingGamesCopy(false);
+    }
+  };
+
   return (
     <>
       <div className={`min-h-screen w-full ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col select-none`}>
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        gamesCount={games.length}
+        gamesCount={standaloneCatalogGames.length}
         adventuresCount={adventures.length}
         currentUserEmail={currentUserEmail}
         setCurrentUserEmail={setCurrentUserEmail}
@@ -7065,7 +7425,48 @@ export default function App() {
         isSyncingCloud={isSyncingCloud}
         isRestoringCloud={isRestoringCloud}
         lastSyncTime={lastSyncTime}
+        extraAdminButton={
+          <DirectEditToggleButton
+            editing={isAdminDirectEditingGames}
+            onClick={() => {
+              if (activeTab !== 'games') {
+                setActiveTab('games');
+              }
+              if (isAdminDirectEditingGames) {
+                setAdminGamesCopyDraft(savedAdminGamesCopy);
+                setIsAdminDirectEditingGames(false);
+              } else {
+                setAdminGamesCopyDraft(savedAdminGamesCopy);
+                setIsAdminDirectEditingGames(true);
+              }
+            }}
+          />
+        }
       />
+
+      {isAdminDirectEditingGames && (
+        <DirectPageToolbar
+          pageLabel="Salon des Jeux (Studio Admin)"
+          isSaving={isSavingGamesCopy}
+          onSave={handleSaveAdminGamesCopy}
+          onCancel={() => {
+            setAdminGamesCopyDraft(savedAdminGamesCopy);
+            setIsAdminDirectEditingGames(false);
+          }}
+          extraActions={
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdminDirectEditingGames(false);
+                setPreviewVisitorGames(true);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3D27A] border border-white/20 text-xs font-semibold cursor-pointer"
+            >
+              Éditer la vue visiteur
+            </button>
+          }
+        />
+      )}
 
       <main className={`flex-1 w-full py-6 md:py-8 space-y-8 transition-all ${
         activeTab === 'create' || activeTab === 'adventures'
@@ -7113,7 +7514,7 @@ export default function App() {
                   Salon des Jeux · Studio Admin
                 </p>
                 <h2 className="font-editorial text-2xl font-bold text-[#1D3B31]">Statistiques Globales • Studio Admin</h2>
-                <p className="text-[#5C534A] text-sm mt-1 font-medium">Suivez l'engagement et les scores de vos abonnés sur l'ensemble de vos jeux.</p>
+                <p className="text-[#5C534A] text-sm mt-1 font-medium">Suis l'engagement et les scores de tes abonnés sur l'ensemble de tes jeux.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -7144,7 +7545,7 @@ export default function App() {
                       <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">Jeux Actifs</p>
                       <div className="flex items-baseline gap-2">
                         <span className="text-3xl font-extrabold text-[#1D3B31]">{games.length}</span>
-                        <span className="text-xs text-[#21463A] font-bold">Jeux 🎄</span>
+                        <span className="text-xs text-[#21463A] font-bold">Jeux {studioTokens.themeEmoji}</span>
                       </div>
                     </div>
                     <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
@@ -7180,7 +7581,7 @@ export default function App() {
                         <h3 className="font-editorial font-bold text-[#1D3B31] text-lg flex items-center gap-2">
                           <span>Membres Mail Club, Comptes gratuits &amp; Voyageurs</span>
                         </h3>
-                        <p className="text-xs text-[#5C534A] font-medium mt-1">Consultez les détails des parties jouées par vos abonnés ainsi que par les voyageurs non membres.</p>
+                        <p className="text-xs text-[#5C534A] font-medium mt-1">Consulte les détails des parties jouées par tes abonnés ainsi que par les voyageurs non membres.</p>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -7417,32 +7818,61 @@ export default function App() {
         ) : (
           <div className="space-y-6 max-w-7xl mx-auto">
             {/* TOP SUMMARY STATS */}
-            <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-6">
-              <div className="relative bg-gradient-to-br from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden">
-                <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-                <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
-                  Jeux Actifs ({games.length})
-                </p>
-                <div className="flex items-baseline gap-1.5 sm:gap-2">
-                  <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#1D3B31]">{games.length}</span>
-                  <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">Prêts à jouer</span>
+            {(() => {
+              const publishedAdventuresCount = adventures.filter((a) => !a.isDraft).length;
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5">
+                  <div className={`relative bg-gradient-to-br ${studioStatCard1Grad} p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden`}>
+                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
+                    <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
+                      Jeux Actifs ({standaloneCatalogGames.length})
+                    </p>
+                    <div className="flex items-baseline gap-1.5 sm:gap-2">
+                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#1D3B31] tabular-nums">
+                        {standaloneCatalogGames.length}
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">Prêts à jouer</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('adventures')}
+                    className={`relative bg-gradient-to-br ${studioStatCard2Grad} hover:border-[#21463A] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#21463A]/35 shadow-sm overflow-hidden text-left transition-colors cursor-pointer`}
+                  >
+                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
+                    <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
+                      Aventures Disponibles ({publishedAdventuresCount})
+                    </p>
+                    <div className="flex items-baseline gap-1.5 sm:gap-2">
+                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#21463A] tabular-nums">
+                        {publishedAdventuresCount}
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">
+                        {adventures.length > publishedAdventuresCount
+                          ? `En ligne (${adventures.length} au total)`
+                          : 'Parcours & enquêtes'}
+                      </span>
+                    </div>
+                  </button>
+                  <div className={`relative bg-gradient-to-br ${studioStatCard3Grad} p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden`}>
+                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
+                    <p className="text-[10px] sm:text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">
+                      Parties Totales
+                    </p>
+                    <div className="flex items-baseline gap-1.5 sm:gap-2">
+                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#B82E3D] tabular-nums">
+                        {scores.length}
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-[#8E202C] font-bold">Jouées</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="relative bg-gradient-to-br from-[#FDF8F4] via-[#FFF9F6] to-[#FAF0EC] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden">
-                <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-                <p className="text-[10px] sm:text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">
-                  Parties Totales
-                </p>
-                <div className="flex items-baseline gap-1.5 sm:gap-2">
-                  <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#B82E3D]">{scores.length}</span>
-                  <span className="text-[11px] sm:text-xs text-[#8E202C] font-bold">Jouées ✨</span>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* MAIN GAMES LIST CARD */}
             <div className="relative bg-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
-              <div className="relative bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-[#F5EFE2] border-b border-[#C99A3B]/35">
+              <div className={`relative bg-gradient-to-b ${studioHeaderGrad} border-b border-[#C99A3B]/35`}>
                 <ChaletAwningStrip />
 
                 <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-90" />
@@ -7455,15 +7885,28 @@ export default function App() {
                       <span>Mode Administrateur</span>
                       <span aria-hidden="true" className="text-[#C99A3B]">·</span>
                       <span className="text-[#B82E3D] font-extrabold">
-                        {games.length} jeu{games.length > 1 ? 'x' : ''} au catalogue
+                        {standaloneCatalogGames.length} jeu{standaloneCatalogGames.length > 1 ? 'x' : ''}
+                        {adventures.length > 0
+                          ? ` · ${adventures.length} aventure${adventures.length > 1 ? 's' : ''}`
+                          : ''}{' '}
+                        au catalogue
                       </span>
                     </div>
-                    <h2 className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl leading-tight">
-                      Studio Créateur · Salon des Jeux
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed max-w-3xl">
-                      Gérez vos jeux illustrés, modifiez les paramètres ou copiez les liens publics pour vos publications et courriers du Mail Club Sticky.
-                    </p>
+                    <DirectText
+                      as="h2"
+                      editing={isAdminDirectEditingGames}
+                      value={activeAdminGamesCopy.adminTitle}
+                      onChange={(val) => setAdminGamesCopyDraft((d) => ({ ...d, adminTitle: val }))}
+                      className="font-editorial font-bold text-[#1D3B31] text-xl sm:text-2xl leading-tight"
+                    />
+                    <DirectText
+                      as="p"
+                      multiline
+                      editing={isAdminDirectEditingGames}
+                      value={activeAdminGamesCopy.adminSubtitle}
+                      onChange={(val) => setAdminGamesCopyDraft((d) => ({ ...d, adminSubtitle: val }))}
+                      className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed max-w-3xl"
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#C99A3B]/25">
@@ -7560,11 +8003,15 @@ export default function App() {
                         association: { label: 'Association', icon: '🔗' },
                         true_false: { label: 'Vrai ou Faux', icon: '✅' },
                         who_am_i: { label: 'Qui suis-je ?', icon: '🎭' },
-                        logical_sequence: { label: 'Suite Logique', icon: '➡️' }
+                        logical_sequence: { label: 'Suite Logique', icon: '➡️' },
+                        adventure: { label: 'Aventure interactive', icon: '🧭' }
                       };
 
                       const typeCounts: Record<string, number> = {};
-                      games.forEach(g => {
+                      if (adventures.length > 0) {
+                        typeCounts['adventure'] = adventures.length;
+                      }
+                      standaloneCatalogGames.forEach(g => {
                         const t = (g.gameType === 'phrase') ? 'coded_phrase' : g.gameType;
                         typeCounts[t] = (typeCounts[t] || 0) + 1;
                       });
@@ -7588,7 +8035,9 @@ export default function App() {
                                 : 'bg-white hover:bg-[#FAF6EE] text-[#1D3B31] border-[#C99A3B]/45'
                             }`}
                           >
-                            <option value="all">🎄 Tous les types ({games.length})</option>
+                            <option value="all">
+                              {studioTokens.themeEmoji} Tous les types ({standaloneCatalogGames.length + adventures.length})
+                            </option>
                             {existingTypes.map((gt) => (
                               <option key={gt.type} value={gt.type}>
                                 {gt.icon} {gt.label} ({gt.count})
@@ -7634,9 +8083,40 @@ export default function App() {
                 </div>
               </div>
 
-              {/* GAME CARDS GRID */}
+              {/* GAME & ADVENTURE CARDS GRID */}
               {(() => {
-                const displayGames = games.filter(game => {
+                const qLower = searchQuery.trim().toLowerCase();
+
+                const displayAdventures = adventures
+                  .filter((adv) => {
+                    if (selectedGameTypeFilter && selectedGameTypeFilter !== 'all' && selectedGameTypeFilter !== 'adventure') {
+                      return false;
+                    }
+                    if (
+                      selectedCategoryFilters &&
+                      selectedCategoryFilters.length > 0 &&
+                      !selectedCategoryFilters.includes('Toutes')
+                    ) {
+                      const matchesCat = selectedCategoryFilters.some((filterId) => {
+                        if (filterId === 'Club') return adv.accessType === 'members';
+                        if (filterId === 'Gratuit') return !adv.accessType || adv.accessType === 'public';
+                        if (filterId === 'Abonnés') return adv.accessType === 'subscribers';
+                        if (filterId === 'Aventures') return true;
+                        return false;
+                      });
+                      if (!matchesCat) return false;
+                    }
+                    if (qLower) {
+                      const matchesTitle = adv.title.toLowerCase().includes(qLower);
+                      const matchesDesc = (adv.description || '').toLowerCase().includes(qLower);
+                      const matchesTag = 'aventure'.includes(qLower) || 'enquête'.includes(qLower);
+                      if (!matchesTitle && !matchesDesc && !matchesTag) return false;
+                    }
+                    return true;
+                  })
+                  .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                const displayGames = standaloneCatalogGames.filter(game => {
                   const matchesCategory = (() => {
                     if (!selectedCategoryFilters || selectedCategoryFilters.length === 0 || selectedCategoryFilters.includes('Toutes')) {
                       return true;
@@ -7652,28 +8132,29 @@ export default function App() {
 
                   const matchesGameType = (() => {
                     if (!selectedGameTypeFilter || selectedGameTypeFilter === 'all') return true;
+                    if (selectedGameTypeFilter === 'adventure') return false;
                     if (selectedGameTypeFilter === 'coded_phrase') return game.gameType === 'coded_phrase' || game.gameType === 'phrase';
                     if (selectedGameTypeFilter === 'phrase') return game.gameType === 'coded_phrase' || game.gameType === 'phrase';
                     return game.gameType === selectedGameTypeFilter;
                   })();
 
-                  const matchesSearch = !searchQuery || 
-                    game.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                    game.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    (game.shortCode && game.shortCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                    (game.data?.text && String(game.data.text).toLowerCase().includes(searchQuery.toLowerCase()));
+                  const matchesSearch = !qLower || 
+                    game.title.toLowerCase().includes(qLower) || 
+                    game.description.toLowerCase().includes(qLower) ||
+                    (game.shortCode && game.shortCode.toLowerCase().includes(qLower)) ||
+                    (game.data?.text && String(game.data.text).toLowerCase().includes(qLower));
 
                   return matchesCategory && matchesGameType && matchesSearch;
                 }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-                if (displayGames.length === 0) {
+                if (displayGames.length === 0 && displayAdventures.length === 0) {
                   return (
                     <div className="p-12 text-center max-w-md mx-auto">
                       <p className="font-editorial text-base font-bold text-[#1D3B31] mb-2">
                         Aucun jeu trouvé
                       </p>
                       <p className="text-xs text-[#5C534A] mb-4">
-                        Modifiez ou réinitialisez vos critères de filtrage pour afficher vos jeux.
+                        Modifie ou réinitialise tes critères de filtrage pour afficher tes jeux.
                       </p>
                       <button
                         onClick={() => {
@@ -7691,6 +8172,16 @@ export default function App() {
 
                 return (
                   <div className="p-6 sm:p-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 bg-gradient-to-b from-white to-[#FAF6EE]/40">
+                    {displayAdventures.map((adv) => (
+                      <AdventureCatalogCard
+                        key={`adv-${adv.id}`}
+                        adventure={adv}
+                        progress={adventureProgressMap[adv.id]}
+                        canEdit={true}
+                        onOpenAdventure={(a) => handleOpenAdventure(a)}
+                        onManageAdventure={() => setActiveTab('adventures')}
+                      />
+                    ))}
                     {displayGames.map(game => (
                       <GameCard
                         key={game.id}
@@ -7744,20 +8235,6 @@ export default function App() {
             </p>
           </div>
         </div>
-      )}
-
-      {/* BANDEAU DE SAUVEGARDE & RESTAURATION CLOUD FIRESTORE (ADMIN UNIQUEMENT - EN DESSOUS DU FOOTER) */}
-      {isAdminEmail(currentUserEmail) && (
-        <CloudSyncBar
-          lastSyncTime={lastSyncTime}
-          isSyncing={isSyncingCloud}
-          isRestoring={isRestoringCloud}
-          onBackup={handleManualCloudSync}
-          onRestore={handleManualCloudRestore}
-          onExportJson={handleExportJson}
-          onImportJson={handleImportJson}
-          onOpenChangelog={() => setShowChangelogModal(true)}
-        />
       )}
 
       {showChangelogModal && isAdminEmail(currentUserEmail) && (

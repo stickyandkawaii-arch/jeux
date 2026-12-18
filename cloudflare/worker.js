@@ -10,13 +10,21 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
+function cleanSumupSecret(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .replace(/^Bearer\s+/i, '')
+    .trim();
+}
+
 function resolveSumupMode(env) {
   const rawTestMode = String(env.SUMUP_TEST_MODE ?? '').trim().toLowerCase();
-  const prodKey = (env.SUMUP_API_KEY || '').trim();
-  const prodMerchant = (env.SUMUP_MERCHANT_CODE || '').trim();
-  const sandboxKey = (env.SUMUP_SANDBOX_API_KEY || '').trim();
-  const sandboxMerchant = (env.SUMUP_SANDBOX_MERCHANT_CODE || '').trim();
-  const currency = (env.SUMUP_CURRENCY || 'EUR').trim().toUpperCase();
+  const prodKey = cleanSumupSecret(env.SUMUP_API_KEY);
+  const prodMerchant = cleanSumupSecret(env.SUMUP_MERCHANT_CODE).toUpperCase();
+  const sandboxKey = cleanSumupSecret(env.SUMUP_SANDBOX_API_KEY);
+  const sandboxMerchant = cleanSumupSecret(env.SUMUP_SANDBOX_MERCHANT_CODE).toUpperCase();
+  const currency = cleanSumupSecret(env.SUMUP_CURRENCY || 'EUR').toUpperCase() || 'EUR';
 
   // Strict mode resolution: never fall back silently to live payments when test mode is enabled or ambiguous
   if (rawTestMode === 'true') {

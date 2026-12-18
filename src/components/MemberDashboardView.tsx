@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { AdventureItem, AdventureProgressEntry, GameItem, PlayerScore } from '../types';
-import { isGameVisibleInCatalog } from '../utils/adventureEngine';
+import { collectAdventureGameIdSet, isGameVisibleInCatalog } from '../utils/adventureEngine';
 import { AdventuresShowcaseSection } from './common/AdventuresShowcaseSection';
+import { AdventureCatalogCard } from './common/AdventureCatalogCard';
 import { InProgressAdventuresSection } from './SaveStatusAndResumeModals';
 import {
   Play,
@@ -33,6 +34,8 @@ import {
   HollySprigCorner,
 } from './common/ChristmasThemeDecor';
 import { getGameCategory, isAdminEmail } from '../utils/categoriesAndUrls';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
+import { AdminBvButton } from './common/DirectEditPrimitives';
 
 interface MemberDashboardViewProps {
   currentUserEmail: string;
@@ -79,6 +82,14 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   onOpenAdvent,
   isSubscriber = false,
 }) => {
+  const siteTheme = useSiteTheme();
+  const tokens = getThemeUiTokens(siteTheme);
+  const memberHeroGrad =
+    siteTheme === 'hiver'
+      ? 'from-[#F0F7FC] via-[#F7FBFF] to-white'
+      : siteTheme === 'classique'
+      ? 'from-[#F7F2FC] via-[#FBF8FF] to-white'
+      : 'from-[#FAF6EE] via-[#FDFBF6] to-white';
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'history'>('all');
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
@@ -172,19 +183,76 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     }
   };
 
+  const publishedAdventures = useMemo(
+    () =>
+      (adventures || [])
+        .filter((a) => a && !a.isDraft)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+    [adventures]
+  );
+
+  const adventureGameIds = useMemo(
+    () => collectAdventureGameIdSet(adventures),
+    [adventures]
+  );
+
   const catalogBase = useMemo(
     () =>
       (allGames.length > 0 ? allGames : unlockedGames).filter(
-        (g) => g && !g.isDraft && isGameVisibleInCatalog(g)
+        (g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds)
       ),
-    [allGames, unlockedGames]
+    [allGames, unlockedGames, adventureGameIds]
   );
 
   const availableCategories = useMemo(() => {
     const cats = new Set<string>();
+    if (publishedAdventures.length > 0) cats.add('Aventures');
     catalogBase.forEach((g) => cats.add(getGameCategory(g)));
     return ['Toutes', ...Array.from(cats)];
-  }, [catalogBase]);
+  }, [catalogBase, publishedAdventures]);
+
+  const adventuresListToDisplay = useMemo(() => {
+    if (!onOpenAdventure) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return publishedAdventures.filter((adv) => {
+      if (activeTab === 'favorites') return false;
+      if (activeTab === 'history') {
+        const prog = adventureProgressMap[adv.id];
+        const played = Boolean(
+          prog && ((prog.completedStepIds || []).length > 0 || prog.completedAt)
+        );
+        if (!played) return false;
+      }
+
+      if (!isSubscriber) {
+        const isSubOnly = adv.accessType === 'subscribers';
+        if (accessFilter === 'free' && isSubOnly) return false;
+        if (accessFilter === 'club' && !isSubOnly) return false;
+      }
+
+      if (selectedCategory !== 'Toutes' && selectedCategory !== 'Aventures') {
+        return false;
+      }
+
+      if (q) {
+        const matchesTitle = adv.title.toLowerCase().includes(q);
+        const matchesDesc = (adv.description || '').toLowerCase().includes(q);
+        const matchesTag = 'aventure'.includes(q) || 'enquête'.includes(q);
+        if (!matchesTitle && !matchesDesc && !matchesTag) return false;
+      }
+
+      return true;
+    });
+  }, [
+    publishedAdventures,
+    onOpenAdventure,
+    activeTab,
+    adventureProgressMap,
+    isSubscriber,
+    accessFilter,
+    selectedCategory,
+    searchQuery,
+  ]);
 
   const gamesListToDisplay = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -216,6 +284,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       })
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [catalogBase, activeTab, favorites, bestScoresMap, isSubscriber, accessFilter, unlockedGames, selectedCategory, searchQuery]);
+
+  const totalCatalogItemsToDisplay = adventuresListToDisplay.length + gamesListToDisplay.length;
 
   const formatDuration = (sec?: number) => {
     if (!sec || sec <= 0) return '0s';
@@ -258,26 +328,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
-            {isAdminEmail(currentUserEmail) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
-            )}
+            {isAdminEmail(currentUserEmail) && <AdminBvButton />}
             <button
               type="button"
               onClick={() => {
@@ -334,18 +385,18 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10 space-y-8">
-        {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY — CHALET DE NOËL */}
-        <section className="relative bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF6] to-white border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden">
+        {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY */}
+        <section className={`relative bg-gradient-to-b ${memberHeroGrad} border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden`}>
           <ChaletAwningStrip />
           <HollySprigCorner className="top-12 sm:top-14 right-4 opacity-85" />
           <div className="p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2 flex-1 min-w-0 pr-8 sm:pr-12">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#FAF6EE] border border-[#C99A3B]/50 text-[11px] sm:text-xs font-bold shadow-2xs max-w-full">
-                <span className="shrink-0">🎄</span>
+                <span className="shrink-0">{tokens.themeEmoji}</span>
                 <span className="truncate">
                   {isSubscriber
                     ? 'Membre Mail Club Sticky · Accès intégral actif'
-                    : 'Chalet de Noël · Jeux publics & codes courrier'}
+                    : `${tokens.chaletLabel} · Jeux publics & codes courrier`}
                 </span>
               </span>
               <h1 className="font-editorial text-[clamp(1.2rem,5.2vw,1.875rem)] font-semibold text-[#1D3B31] whitespace-nowrap truncate">
@@ -382,13 +433,29 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           </div>
 
           {/* COMPTEURS COMPACTS (TABULAR NUMS) */}
-          <div className="grid grid-cols-3 gap-3 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3 text-center">
               <div className="text-lg sm:text-xl font-semibold text-[#1E1B18] tabular-nums">
                 {unlockedGames.length}
               </div>
-              <div className="text-[11px] text-[#5C534A] font-medium">Accessibles</div>
+              <div className="text-[11px] text-[#5C534A] font-medium">Jeux actifs</div>
             </div>
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('catalogue-aventures')
+                  ?.scrollIntoView({ behavior: 'smooth' })
+              }
+              className="bg-[#EEF6F3] hover:bg-[#E2EFEA] border border-[#21463A]/25 rounded-xl px-4 py-3 text-center transition-colors cursor-pointer"
+            >
+              <div className="text-lg sm:text-xl font-semibold text-[#21463A] tabular-nums">
+                {publishedAdventures.length}
+              </div>
+              <div className="text-[11px] text-[#21463A] font-semibold">
+                Aventure{publishedAdventures.length > 1 ? 's' : ''}
+              </div>
+            </button>
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-4 py-3 text-center">
               <div className="text-lg sm:text-xl font-semibold text-[#1E1B18] tabular-nums">
                 {memberScores.length}
@@ -515,7 +582,9 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     }`}
                   >
                     <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Tous ({catalogBase.length})</span>
+                    <span className="truncate">
+                      Tous ({catalogBase.length + publishedAdventures.length})
+                    </span>
                   </button>
 
                   <button
@@ -614,9 +683,9 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
             </div>
           </div>
 
-          {/* GRILLE DE JEUX */}
+          {/* GRILLE DE JEUX & AVENTURES */}
           <div className="p-5 sm:p-7">
-            {gamesListToDisplay.length === 0 ? (
+            {totalCatalogItemsToDisplay === 0 ? (
               <div className="py-12 text-center max-w-md mx-auto space-y-3">
                 <Gamepad2 className="w-10 h-10 text-[#C9BCAF] mx-auto" />
                 <h3 className="font-editorial text-lg font-semibold text-[#1E1B18]">
@@ -647,40 +716,61 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   </button>
                 )}
               </div>
-            ) : gamesListToDisplay.length === 1 ? (
-              <GameCard
-                key={gamesListToDisplay[0].id}
-                game={gamesListToDisplay[0]}
-                layout="horizontal"
-                isLocked={!isSubscriber && !isPublicGame(gamesListToDisplay[0]) && !unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id)}
-                isUnlockedByCode={!isPublicGame(gamesListToDisplay[0]) && unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id) && !isSubscriber}
-                isFavorite={favorites.includes(gamesListToDisplay[0].id)}
-                onToggleFavorite={onToggleFavorite}
-                onPlay={(g) => {
-                  const locked = !isSubscriber && !isPublicGame(g) && !unlockedGames.some((ug) => ug.id === g.id);
-                  if (!locked) {
-                    onPlayGame(g);
-                  } else {
-                    handleLockedCardAction(g);
-                  }
-                }}
-                onLockedClick={() => handleLockedCardAction(gamesListToDisplay[0])}
-                onOpenMailClub={onOpenMailClub}
-                patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
-                isMemberSpace={true}
-                scores={scores}
-                bestScore={bestScoresMap.get(gamesListToDisplay[0].id)}
-              />
+            ) : totalCatalogItemsToDisplay === 1 ? (
+              adventuresListToDisplay.length === 1 && onOpenAdventure ? (
+                <AdventureCatalogCard
+                  key={`adv-${adventuresListToDisplay[0].id}`}
+                  adventure={adventuresListToDisplay[0]}
+                  progress={adventureProgressMap[adventuresListToDisplay[0].id]}
+                  layout="horizontal"
+                  isLocked={!isSubscriber && adventuresListToDisplay[0].accessType === 'subscribers'}
+                  onOpenAdventure={onOpenAdventure}
+                />
+              ) : (
+                <GameCard
+                  key={gamesListToDisplay[0].id}
+                  game={gamesListToDisplay[0]}
+                  layout="horizontal"
+                  isLocked={!isSubscriber && !isPublicGame(gamesListToDisplay[0]) && !unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id)}
+                  isUnlockedByCode={!isPublicGame(gamesListToDisplay[0]) && unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id) && !isSubscriber}
+                  isFavorite={favorites.includes(gamesListToDisplay[0].id)}
+                  onToggleFavorite={onToggleFavorite}
+                  onPlay={(g) => {
+                    const locked = !isSubscriber && !isPublicGame(g) && !unlockedGames.some((ug) => ug.id === g.id);
+                    if (!locked) {
+                      onPlayGame(g);
+                    } else {
+                      handleLockedCardAction(g);
+                    }
+                  }}
+                  onLockedClick={() => handleLockedCardAction(gamesListToDisplay[0])}
+                  onOpenMailClub={onOpenMailClub}
+                  patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
+                  isMemberSpace={true}
+                  scores={scores}
+                  bestScore={bestScoresMap.get(gamesListToDisplay[0].id)}
+                />
+              )
             ) : (
               <div
                 className={`grid gap-5 ${
-                  gamesListToDisplay.length === 2
+                  totalCatalogItemsToDisplay === 2
                     ? 'grid-cols-1 md:grid-cols-2'
-                    : gamesListToDisplay.length === 3
+                    : totalCatalogItemsToDisplay === 3
                     ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
                     : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                 }`}
               >
+                {onOpenAdventure &&
+                  adventuresListToDisplay.map((adv) => (
+                    <AdventureCatalogCard
+                      key={`adv-${adv.id}`}
+                      adventure={adv}
+                      progress={adventureProgressMap[adv.id]}
+                      isLocked={!isSubscriber && adv.accessType === 'subscribers'}
+                      onOpenAdventure={onOpenAdventure}
+                    />
+                  ))}
                 {gamesListToDisplay.map((game) => {
                   const isPublic = isPublicGame(game);
                   const isUnlocked = unlockedGames.some((ug) => ug.id === game.id);

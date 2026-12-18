@@ -44,6 +44,13 @@ import {
 import { useSiteTheme } from '../utils/siteTheme';
 import { isAdminEmail } from '../utils/categoriesAndUrls';
 import { MAIN_HOME_URL, navigateToPath, ROUTE_CHANGED_EVENT, ShopTabRoute } from '../utils/appRouter';
+import { ShopStoreSettings } from '../types';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectPageToolbar,
+  DirectText,
+} from '../components/common/DirectEditPrimitives';
 
 const STORAGE_KEYS = {
   ARTICLES: 'sticky_kawaii_blog_articles_v2',
@@ -61,6 +68,8 @@ export interface BlogPortalProps {
   currentUserEmail?: string | null;
   isSubscriber?: boolean;
   initialArticleSlug?: string | null;
+  settings?: ShopStoreSettings;
+  onSaveSettings?: (next: ShopStoreSettings) => Promise<void> | void;
   onSwitchToHome?: () => void;
   onSwitchToShop?: (tab?: ShopTabRoute) => void;
   onSwitchToMailClub?: () => void;
@@ -74,6 +83,8 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
   currentUserEmail,
   isSubscriber,
   initialArticleSlug,
+  settings,
+  onSaveSettings,
   onSwitchToHome,
   onSwitchToShop,
   onSwitchToMailClub,
@@ -86,6 +97,49 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
   const isNoel = siteTheme === 'noel';
   const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(true);
   const isSiteAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
+
+  const defaultBlogCopy = useMemo(
+    () => ({
+      barTitle: settings?.blogPageCopy?.barTitle || 'Le Blog & Coulisses de l’Atelier',
+      featuredEyebrow: settings?.blogPageCopy?.featuredEyebrow || 'À la une',
+      allArticlesTitle: settings?.blogPageCopy?.allArticlesTitle || 'Derniers Articles & Actualités',
+      emptyTitle: settings?.blogPageCopy?.emptyTitle || 'Aucun article publié pour le moment',
+      emptySubtitle:
+        settings?.blogPageCopy?.emptySubtitle ||
+        "Aucun article n'est actuellement en ligne sur le blog. Reviens très vite pour découvrir mon actualité !",
+    }),
+    [settings?.blogPageCopy]
+  );
+
+  const [isDirectEditing, setIsDirectEditing] = useState(false);
+  const [isSavingCopy, setIsSavingCopy] = useState(false);
+  const [blogDraft, setBlogDraft] = useState(defaultBlogCopy);
+
+  useEffect(() => {
+    if (!isDirectEditing) {
+      setBlogDraft(defaultBlogCopy);
+    }
+  }, [defaultBlogCopy, isDirectEditing]);
+
+  const activeBlogCopy = isDirectEditing ? blogDraft : defaultBlogCopy;
+
+  const handleSaveBlogCopy = async () => {
+    if (!settings || !onSaveSettings) return;
+    setIsSavingCopy(true);
+    try {
+      await onSaveSettings({
+        ...settings,
+        blogPageCopy: {
+          ...(settings.blogPageCopy || {}),
+          ...blogDraft,
+        },
+        updatedAt: Date.now(),
+      });
+      setIsDirectEditing(false);
+    } finally {
+      setIsSavingCopy(false);
+    }
+  };
 
   // Categories state
   const [categories, setCategories] = useState<CategoryItem[]>(() => {
@@ -924,17 +978,35 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                 <span className="truncate">Le Blog de l&apos;Atelier</span>
               </button>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#5C534A]">
-                <Sparkles className="w-3.5 h-3.5 text-[#C99A3B]" />
-                <span>Le Blog &amp; Coulisses de l&apos;Atelier</span>
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#5C534A] min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-[#C99A3B] shrink-0" />
+                <DirectText
+                  as="span"
+                  editing={isDirectEditing}
+                  value={activeBlogCopy.barTitle}
+                  onChange={(val) => setBlogDraft((d) => ({ ...d, barTitle: val }))}
+                />
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isAdminLoggedIn && settings && onSaveSettings && (
+              <DirectEditToggleButton
+                editing={isDirectEditing}
+                onClick={() => {
+                  if (isDirectEditing) {
+                    setBlogDraft(defaultBlogCopy);
+                    setIsDirectEditing(false);
+                  } else {
+                    setBlogDraft(defaultBlogCopy);
+                    setIsDirectEditing(true);
+                  }
+                }}
+              />
+            )}
             {isAdminLoggedIn && (
-              <button
-                type="button"
+              <AdminBvButton
                 onClick={() => {
                   if (onSwitchToShop) {
                     onSwitchToShop('bv');
@@ -945,12 +1017,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              />
             )}
             {isAdminLoggedIn && (
               <button
@@ -965,6 +1032,27 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
           </div>
         </div>
       </div>
+
+      {isAdminLoggedIn && isDirectEditing && (
+        <DirectPageToolbar
+          pageLabel="Le Blog de l'Atelier"
+          isSaving={isSavingCopy}
+          onSave={handleSaveBlogCopy}
+          onCancel={() => {
+            setBlogDraft(defaultBlogCopy);
+            setIsDirectEditing(false);
+          }}
+          extraActions={
+            <button
+              type="button"
+              onClick={() => setIsAdminModalOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3D27A] border border-white/20 text-xs font-semibold cursor-pointer"
+            >
+              Ouvrir Studio Auteur (Articles)
+            </button>
+          }
+        />
+      )}
 
       {/* Sidebar Drawer */}
       <SidebarDrawer
@@ -1019,6 +1107,7 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
               <FeaturedArticleHero
                 article={featuredArticle}
                 onReadArticle={handleOpenArticle}
+                featuredBadgeLabel={activeBlogCopy.featuredEyebrow}
               />
             )}
 
@@ -1042,23 +1131,31 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                   : 'border-[#D4E0DC]'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-1 min-w-0">
                 {isNoel && (
                   <span
                     aria-hidden="true"
                     className="w-2.5 h-7 rounded-full bg-gradient-to-b from-[#C62839] via-[#C99A3B] to-[#21463A] shrink-0"
                   />
                 )}
-                <h3 className="font-editorial text-lg sm:text-2xl font-extrabold text-[#1E3A30]">
-                  {searchQuery ? (
+                {searchQuery ? (
+                  <h3 className="font-editorial text-lg sm:text-2xl font-extrabold text-[#1E3A30]">
                     <span>Résultats pour « {searchQuery} »</span>
-                  ) : selectedCategory === 'all' ? (
-                    <span>Derniers Articles &amp; Actualités</span>
-                  ) : (
+                  </h3>
+                ) : selectedCategory === 'all' ? (
+                  <DirectText
+                    as="h2"
+                    editing={isDirectEditing}
+                    value={activeBlogCopy.allArticlesTitle}
+                    onChange={(val) => setBlogDraft((d) => ({ ...d, allArticlesTitle: val }))}
+                    className="font-editorial text-lg sm:text-2xl font-extrabold text-[#1E3A30]"
+                  />
+                ) : (
+                  <h3 className="font-editorial text-lg sm:text-2xl font-extrabold text-[#1E3A30]">
                     <span>{selectedCategory}</span>
-                  )}
-                </h3>
-                <Sparkles className={`w-4 h-4 ${isNoel ? 'text-[#C62839]' : 'text-[#C99A3B]'}`} />
+                  </h3>
+                )}
+                <Sparkles className={`w-4 h-4 shrink-0 ${isNoel ? 'text-[#C62839]' : 'text-[#C99A3B]'}`} />
               </div>
 
               <span
@@ -1097,14 +1194,34 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
                   >
                     <BookOpen className="w-8 h-8" />
                   </div>
-                  <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
-                    {articles.length === 0 ? 'Aucun article publié pour le moment' : 'Aucun article trouvé'}
-                  </h4>
-                  <p className="text-xs sm:text-sm text-[#5C534A] mb-6 leading-relaxed">
-                    {articles.length === 0
-                      ? "Aucun article n'est actuellement en ligne sur le blog. Revenez très vite pour découvrir mon actualité !"
-                      : "Aucun article ne correspond à votre recherche ou catégorie actuelle. Essayez d'autres mots-clés ou réinitialisez les filtres."}
-                  </p>
+                  {articles.length === 0 ? (
+                    <>
+                      <DirectText
+                        as="h3"
+                        editing={isDirectEditing}
+                        value={activeBlogCopy.emptyTitle}
+                        onChange={(val) => setBlogDraft((d) => ({ ...d, emptyTitle: val }))}
+                        className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2"
+                      />
+                      <DirectText
+                        as="p"
+                        multiline
+                        editing={isDirectEditing}
+                        value={activeBlogCopy.emptySubtitle}
+                        onChange={(val) => setBlogDraft((d) => ({ ...d, emptySubtitle: val }))}
+                        className="text-xs sm:text-sm text-[#5C534A] mb-6 leading-relaxed"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <h4 className="font-editorial text-lg font-extrabold text-[#1E3A30] mb-2">
+                        Aucun article trouvé
+                      </h4>
+                      <p className="text-xs sm:text-sm text-[#5C534A] mb-6 leading-relaxed">
+                        Aucun article ne correspond à ta recherche ou catégorie actuelle. Essaie d'autres mots-clés ou réinitialise les filtres.
+                      </p>
+                    </>
+                  )}
                   {articles.length > 0 && (
                     <button
                       onClick={() => {

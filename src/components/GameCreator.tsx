@@ -730,7 +730,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
       id: initialGame ? initialGame.id : ('game-' + cleanCode),
       shortCode: cleanCode,
       title,
-      description: description || "Jeu interactif en ligne pour nos abonnés.",
+      description: description || "Jeu interactif en ligne pour mes abonnés.",
       gameType: finalGameType,
       category: finalCategory,
       creatorName: initialGame?.creatorName || "Créateur",

@@ -9,7 +9,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import App from './App.tsx';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { consumeEarlyBootData } from './utils/fastBootstrapAndPreload';
-import { isDynamicImportError, trySingleChunkRecoveryReload } from './utils/lazyWithRetry';
+import { isRecoverableRuntimeMismatchError, trySingleChunkRecoveryReload } from './utils/lazyWithRetry';
 import './index.css';
 
 interface ErrorBoundaryProps {
@@ -41,7 +41,7 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[AppErrorBoundary]', error, info.componentStack);
-    if (isDynamicImportError(error)) {
+    if (isRecoverableRuntimeMismatchError(error)) {
       trySingleChunkRecoveryReload();
     }
   }
@@ -66,10 +66,28 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
       return this.props.children;
     }
 
+    const activeTheme =
+      typeof document !== 'undefined' ? document.documentElement.dataset.skTheme : undefined;
+    const isHiver = activeTheme === 'hiver';
+    const isClassique = activeTheme === 'classique';
+    const pageBg = isHiver ? 'bg-[#EDF5FA]' : isClassique ? 'bg-[#F6F2FB]' : 'bg-[#FAF6EE]';
+    const borderCol = isHiver ? 'border-[#BDD5E6]' : isClassique ? 'border-[#D8C5ED]' : 'border-[#E5DDD0]';
+    const brandCol = isHiver ? 'text-[#2B5B7A]' : isClassique ? 'text-[#5D3B82]' : 'text-[#C83E4D]';
+    const btnPrimary = isHiver
+      ? 'bg-[#2B5B7A] hover:bg-[#1F4A66]'
+      : isClassique
+      ? 'bg-[#5D3B82] hover:bg-[#492C68]'
+      : 'bg-[#C83E4D] hover:bg-[#AD303E]';
+    const btnSec = isHiver
+      ? 'bg-[#E6F1F9] hover:bg-[#DCEAF5] border-[#BDD5E6]'
+      : isClassique
+      ? 'bg-[#EFE7F8] hover:bg-[#E5D9F3] border-[#D8C5ED]'
+      : 'bg-[#F5EFE6] hover:bg-[#EBE2D5] border-[#DDD3C4]';
+
     return (
-      <div className="min-h-screen bg-[#FAF6EE] text-[#1E1B18] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-white border border-[#E5DDD0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-4 text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#C83E4D]">
+      <div className={`min-h-screen ${pageBg} text-[#1E1B18] flex items-center justify-center p-6`}>
+        <div className={`max-w-lg w-full bg-white border ${borderCol} rounded-2xl p-6 sm:p-8 shadow-sm space-y-4 text-center`}>
+          <p className={`text-xs font-bold uppercase tracking-widest ${brandCol}`}>
             Sticky &amp; Kawaii
           </p>
           <h1 className="text-xl sm:text-2xl font-bold text-[#1E1B18]">
@@ -87,14 +105,14 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
             <button
               type="button"
               onClick={this.handleReload}
-              className="px-5 py-2.5 rounded-xl bg-[#C83E4D] hover:bg-[#AD303E] text-white text-sm font-bold transition-colors cursor-pointer"
+              className={`px-5 py-2.5 rounded-xl ${btnPrimary} text-white text-sm font-bold transition-colors cursor-pointer`}
             >
               Recharger la page
             </button>
             <button
               type="button"
               onClick={this.handleGoHome}
-              className="px-5 py-2.5 rounded-xl bg-[#F5EFE6] hover:bg-[#EBE2D5] text-[#1E1B18] text-sm font-semibold border border-[#DDD3C4] transition-colors cursor-pointer"
+              className={`px-5 py-2.5 rounded-xl ${btnSec} text-[#1E1B18] text-sm font-semibold border transition-colors cursor-pointer`}
             >
               Retour à l’accueil
             </button>
@@ -144,11 +162,27 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
 } else {
   const rootEl = document.getElementById('root');
   if (rootEl) {
+    const earlyTheme = document.documentElement.dataset.skTheme;
+    const isHiverBoot = earlyTheme === 'hiver';
+    const isClassiqueBoot = earlyTheme === 'classique';
+    const bootBgClass = isHiverBoot
+      ? 'bg-[#EDF5FA]'
+      : isClassiqueBoot
+      ? 'bg-[#F6F2FB]'
+      : earlyTheme === 'noel'
+      ? 'bg-[#FAF6EE]'
+      : 'bg-white';
+    const bootRingClass = isHiverBoot
+      ? 'border-[#C4D9E8] border-t-[#2B5B7A]'
+      : isClassiqueBoot
+      ? 'border-[#D8C8EC] border-t-[#5D3B82]'
+      : 'border-slate-200 border-t-slate-600';
+
     const bootFallbackNode = (
-      <div className="min-h-screen bg-[#FAF6EE] flex items-center justify-center p-6">
+      <div className={`min-h-screen ${bootBgClass} flex items-center justify-center p-6`}>
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="w-9 h-9 rounded-full border-3 border-[#E5DDD0] border-t-[#B82E3D] animate-spin" />
-          <p className="text-xs font-semibold text-[#5C534A] tracking-wide">
+          <div className={`w-9 h-9 rounded-full border-3 ${bootRingClass} animate-spin`} />
+          <p className="text-xs font-semibold text-slate-600 tracking-wide">
             Chargement de Sticky &amp; Kawaii...
           </p>
         </div>
@@ -157,14 +191,18 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
 
     const renderBootErrorFallback = (err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err || 'Erreur de chargement');
+      const curTheme = document.documentElement.dataset.skTheme;
+      const bgHex = curTheme === 'hiver' ? '#EDF5FA' : curTheme === 'classique' ? '#F6F2FB' : '#FAF6EE';
+      const accentHex = curTheme === 'hiver' ? '#2B5B7A' : curTheme === 'classique' ? '#5D3B82' : '#C83E4D';
+      const borderHex = curTheme === 'hiver' ? '#BDD5E6' : curTheme === 'classique' ? '#D8C5ED' : '#E5DDD0';
       rootEl.innerHTML = `
-        <div style="min-height:100vh;background:#FAF6EE;color:#1E1B18;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;">
-          <div style="max-width:460px;width:100%;background:#fff;border:1px solid #E5DDD0;border-radius:18px;padding:24px;text-align:center;">
-            <p style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#C83E4D;margin:0 0 8px;">Sticky &amp; Kawaii</p>
+        <div style="min-height:100vh;background:${bgHex};color:#1E1B18;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;">
+          <div style="max-width:460px;width:100%;background:#fff;border:1px solid ${borderHex};border-radius:18px;padding:24px;text-align:center;">
+            <p style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${accentHex};margin:0 0 8px;">Sticky &amp; Kawaii</p>
             <h1 style="font-size:20px;font-weight:700;margin:0 0 8px;">Impossible d’afficher la page</h1>
             <p style="font-size:13px;color:#5C534A;margin:0 0 14px;line-height:1.5;">Recharge la page pour relancer l’application.</p>
             <p style="font-size:11px;font-family:monospace;color:#7A353D;background:#FFF5F5;border:1px solid #F3D2D5;border-radius:10px;padding:10px;text-align:left;word-break:break-word;margin:0 0 16px;">${msg.replace(/[<>&]/g, '')}</p>
-            <button onclick="window.location.reload()" style="padding:10px 18px;border-radius:12px;border:none;background:#C83E4D;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">Recharger la page</button>
+            <button onclick="window.location.reload()" style="padding:10px 18px;border-radius:12px;border:none;background:${accentHex};color:#fff;font-weight:700;font-size:13px;cursor:pointer;">Recharger la page</button>
           </div>
         </div>
       `;
@@ -188,37 +226,35 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
       }
     };
 
-    let hasWarmLocalCache = false;
+    let hasMatchingWarmTheme = false;
     try {
-      const rawHome = localStorage.getItem('mailclub_home_settings');
+      const savedTheme = localStorage.getItem('sk_site_theme');
       const rawShop = localStorage.getItem('sticky_shop_settings');
+      const parsedShop = rawShop ? JSON.parse(rawShop) : null;
+      const rawHome = localStorage.getItem('mailclub_home_settings');
+      const parsedHome = rawHome ? JSON.parse(rawHome) : null;
       const rawProds = localStorage.getItem('sticky_shop_products');
-      if (rawHome && rawShop && rawProds) {
-        const parsedHome = JSON.parse(rawHome);
-        const parsedProds = JSON.parse(rawProds);
-        hasWarmLocalCache = Boolean(
-          parsedHome &&
-            typeof parsedHome === 'object' &&
-            Number(parsedHome.updatedAt) > 0 &&
-            Array.isArray(parsedProds) &&
-            parsedProds.length > 0
-        );
+      const parsedProds = rawProds ? JSON.parse(rawProds) : null;
+      if (
+        savedTheme &&
+        parsedShop?.siteTheme === savedTheme &&
+        parsedHome &&
+        Number(parsedHome.updatedAt) > 0 &&
+        Array.isArray(parsedProds) &&
+        parsedProds.length > 0
+      ) {
+        hasMatchingWarmTheme = true;
       }
     } catch {
-      hasWarmLocalCache = false;
+      hasMatchingWarmTheme = false;
     }
 
-    if (hasWarmLocalCache) {
-      // Returning visitor: 0 ms synchronous mount, parallel <head> fetches still refresh silently
-      consumeEarlyBootData().catch(() => null);
-      mountApp();
-    } else {
-      // Brand-new visitor: parallel <head> fetches started before JS even downloaded;
-      // wait at most 750ms for them to finish so Frame 1 already has live theme, blocks & products
-      Promise.race([
-        consumeEarlyBootData().catch(() => null),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 750)),
-      ]).finally(mountApp);
-    }
+    // Even with a warm cache, resolve live /api + Firestore theme before first React mount (capped at 550ms/850ms)
+    // so changing theme from another session NEVER flashes the previous theme on Frame 1.
+    const maxBootWaitMs = hasMatchingWarmTheme ? 350 : 850;
+    Promise.race([
+      consumeEarlyBootData().catch(() => null),
+      new Promise<void>((resolve) => window.setTimeout(resolve, maxBootWaitMs)),
+    ]).finally(mountApp);
   }
 }

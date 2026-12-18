@@ -421,10 +421,10 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               </div>
               <div>
                 <h4 className="font-editorial text-sm sm:text-base font-extrabold text-[#21463A]">
-                  Craquez pour mes créations sur la boutique !
+                  Craque pour mes créations sur la boutique !
                 </h4>
                 <p className="text-xs text-[#5C534A] mt-0.5">
-                  Retrouvez toutes les planches de stickers, carnets et papeterie illustrée de l&apos;atelier.
+                  Retrouve toutes les planches de stickers, carnets et papeterie illustrée de l&apos;atelier.
                 </p>
               </div>
             </div>

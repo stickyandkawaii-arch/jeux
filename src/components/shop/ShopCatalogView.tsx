@@ -77,6 +77,7 @@ import {
   FestivePineGarland,
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
+import { DirectText } from '../common/DirectEditPrimitives';
 
 export type ShopCatalogFilter = 'all' | ShopCollectionCategory | string;
 
@@ -93,6 +94,19 @@ interface ShopCatalogViewProps {
   currency: string;
   isAdmin: boolean;
   isWinterTheme?: boolean;
+  directEditMode?: boolean;
+  catalogCopy?: {
+    eyebrow?: string;
+    heroTitle?: string;
+    heroDescription?: string;
+    giftCardButtonLabel?: string;
+  };
+  onUpdateCatalogCopy?: (patch: Partial<{
+    eyebrow: string;
+    heroTitle: string;
+    heroDescription: string;
+    giftCardButtonLabel: string;
+  }>) => void;
   onChangeFilter: (filter: ShopCatalogFilter) => void;
   onSelectProduct: (product: ShopProduct | null) => void;
   onAddToCart: (productId: string, variantId?: string, quantity?: number) => void;
@@ -128,6 +142,9 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   currency,
   isAdmin,
   isWinterTheme = true,
+  directEditMode = false,
+  catalogCopy,
+  onUpdateCatalogCopy,
   onChangeFilter,
   onSelectProduct,
   onAddToCart,
@@ -1662,8 +1679,17 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         <div className="relative px-4 sm:px-7 pt-2 sm:pt-3 pb-4 sm:pb-5 space-y-3.5">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pr-10 sm:pr-12">
             <div className="space-y-1 flex-1 min-w-0">
-              <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
-                {isNoelTheme ? (
+              <div className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
+                {directEditMode && onUpdateCatalogCopy ? (
+                  <DirectText
+                    editing
+                    value={catalogCopy?.eyebrow || ''}
+                    placeholder={isNoelTheme ? 'Chalet de Noël · Sticky & Kawaii · Idées cadeaux' : 'Sticky & Kawaii · Boutique officielle'}
+                    onChange={(val) => onUpdateCatalogCopy({ eyebrow: val })}
+                  />
+                ) : catalogCopy?.eyebrow ? (
+                  <span>{catalogCopy.eyebrow}</span>
+                ) : isNoelTheme ? (
                   <>
                     <span>Chalet de Noël</span>
                     <span className="mx-1.5 text-[#C99A3B]" aria-hidden="true">·</span>
@@ -1679,30 +1705,76 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     <span className="text-[#21463A]">Boutique officielle</span>
                   </>
                 )}
-              </p>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight">
-                {heroTitle}
-              </h1>
-              <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">{heroDescription}</p>
+              </div>
+              {directEditMode && onUpdateCatalogCopy ? (
+                <DirectText
+                  as="h1"
+                  editing
+                  value={catalogCopy?.heroTitle ?? heroTitle}
+                  placeholder={heroTitle}
+                  onChange={(val) => onUpdateCatalogCopy({ heroTitle: val })}
+                  className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight"
+                />
+              ) : (
+                <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3B31] leading-tight">
+                  {activeFilter === 'all' && catalogCopy?.heroTitle ? catalogCopy.heroTitle : heroTitle}
+                </h1>
+              )}
+              {directEditMode && onUpdateCatalogCopy ? (
+                <DirectText
+                  as="p"
+                  multiline
+                  editing
+                  value={catalogCopy?.heroDescription ?? heroDescription}
+                  placeholder={heroDescription}
+                  onChange={(val) => onUpdateCatalogCopy({ heroDescription: val })}
+                  className="text-xs sm:text-sm text-[#5C534A] leading-relaxed"
+                />
+              ) : (
+                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed">
+                  {activeFilter === 'all' && catalogCopy?.heroDescription ? catalogCopy.heroDescription : heroDescription}
+                </p>
+              )}
             </div>
 
             {onOpenGiftCard && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={onOpenGiftCard}
-                  className={`px-4 py-2.5 text-white text-xs sm:text-[13px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-all shadow-sm hover:shadow whitespace-nowrap border ${
-                    isNoelTheme
-                      ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/80'
-                      : siteTheme === 'hiver'
-                        ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] hover:from-[#174C75] hover:to-[#113958] border-[#9CC5E3]/70'
-                        : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] hover:from-[#5D368C] hover:to-[#48276E] border-[#C9AEE6]/70'
-                  }`}
-                  title="Offrir une carte cadeau Sticky & Kawaii (10 €, 15 €, 20 €, 30 € ou 50 €)"
-                >
-                  <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
-                  <span>Commander une carte cadeau</span>
-                </button>
+                {directEditMode && onUpdateCatalogCopy ? (
+                  <div
+                    className={`px-4 py-2 text-white text-xs sm:text-[13px] font-bold rounded-xl inline-flex items-center gap-2 border ${
+                      isNoelTheme
+                        ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] border-[#E6C26E]/80'
+                        : siteTheme === 'hiver'
+                          ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] border-[#9CC5E3]/70'
+                          : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] border-[#C9AEE6]/70'
+                    }`}
+                  >
+                    <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
+                    <DirectText
+                      editing
+                      value={catalogCopy?.giftCardButtonLabel ?? 'Commander une carte cadeau'}
+                      placeholder="Commander une carte cadeau"
+                      onChange={(val) => onUpdateCatalogCopy({ giftCardButtonLabel: val })}
+                      inputClassName="!text-[#1E1B18] min-w-[190px]"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenGiftCard}
+                    className={`px-4 py-2.5 text-white text-xs sm:text-[13px] font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-all shadow-sm hover:shadow whitespace-nowrap border ${
+                      isNoelTheme
+                        ? 'bg-gradient-to-r from-[#B82E3D] to-[#981F2D] hover:from-[#9F2433] hover:to-[#7E1824] border-[#E6C26E]/80'
+                        : siteTheme === 'hiver'
+                          ? 'bg-gradient-to-r from-[#1D5B8A] to-[#16466B] hover:from-[#174C75] hover:to-[#113958] border-[#9CC5E3]/70'
+                          : 'bg-gradient-to-r from-[#6B3FA0] to-[#563082] hover:from-[#5D368C] hover:to-[#48276E] border-[#C9AEE6]/70'
+                    }`}
+                    title="Offrir une carte cadeau Sticky & Kawaii (10 €, 15 €, 20 €, 30 € ou 50 €)"
+                  >
+                    <Gift className="w-4 h-4 text-[#FBE192] shrink-0" />
+                    <span>{catalogCopy?.giftCardButtonLabel || 'Commander une carte cadeau'}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2048,7 +2120,13 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   )}
 
                   {isAdmin && onSaveProduct && (product.imageUrl || !product.isGiftCard) && (
-                    <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1 opacity-0 group-hover/img:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                    <div
+                      className={`absolute bottom-2 right-2 z-20 flex items-center gap-1 transition-opacity duration-150 ${
+                        directEditMode
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover/img:opacity-100 focus-within:opacity-100'
+                      }`}
+                    >
                       {!product.isGiftCard && (
                         <button
                           type="button"

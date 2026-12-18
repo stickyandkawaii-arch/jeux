@@ -42,6 +42,13 @@ import { useSiteTheme } from '../../utils/siteTheme';
 import { getPublicBaseUrl, isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import postCounterImg from '../../assets/images/post_office_counter_1795943877340.jpg';
+import {
+  AdminBvButton,
+  DirectEditToggleButton,
+  DirectImageControls,
+  DirectPageToolbar,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 
 interface PostOfficePortalProps {
   interactions: PostInteraction[];
@@ -92,11 +99,19 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
 
-  // Hero customization modal state (Admin)
+  // Direct inline & hero customization state (Admin)
+  const [directEditMode, setDirectEditMode] = useState(false);
   const [showHeroEditor, setShowHeroEditor] = useState(false);
   const [draftSettings, setDraftSettings] = useState<PostOfficeSettings>(settings);
   const [heroUploadError, setHeroUploadError] = useState<string | null>(null);
   const [interactionToDelete, setInteractionToDelete] = useState<PostInteraction | null>(null);
+
+  const startDirectEdit = () => {
+    setDraftSettings(settings);
+    setHeroUploadError(null);
+    setAdminView('list');
+    setDirectEditMode(true);
+  };
 
   const openHeroEditor = () => {
     setDraftSettings(settings);
@@ -457,29 +472,26 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
           <div className="shrink-0 order-2 lg:order-3 flex items-center gap-2">
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof (window as any).__onOpenShopBV === 'function') {
-                    (window as any).__onOpenShopBV();
-                  } else if (typeof (window as any).__onOpenShop === 'function') {
-                    (window as any).__onOpenShop('bv');
-                  } else {
-                    navigateToPath('/bv');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#532989] hover:bg-[#411E6E] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs"
-                title="Bureau Admin (BV)"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
-                <span>Bureau Admin (BV)</span>
-              </button>
+              <>
+                <DirectEditToggleButton
+                  editing={directEditMode}
+                  onClick={() => {
+                    if (directEditMode) {
+                      setDirectEditMode(false);
+                      setHeroUploadError(null);
+                    } else {
+                      startDirectEdit();
+                    }
+                  }}
+                />
+                <AdminBvButton />
+              </>
             )}
             {isAdmin ? (
               <button
                 type="button"
                 onClick={() => {
+                  setDirectEditMode(false);
                   setEditingInteraction(null);
                   setAdminView('create');
                 }}
@@ -576,6 +588,24 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
       <FestivePineGarland />
 
+      {isAdmin && directEditMode && adminView === 'list' && (
+        <DirectPageToolbar
+          pageLabel="Bureau de Poste"
+          saveLabel="Enregistrer"
+          onSave={() => {
+            onSaveSettings({
+              ...draftSettings,
+              updatedAt: Date.now(),
+            });
+            setDirectEditMode(false);
+          }}
+          onCancel={() => {
+            setDirectEditMode(false);
+            setHeroUploadError(null);
+          }}
+        />
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-10">
         {isAdmin && adminView === 'stats' ? (
           <section className="bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden">
@@ -585,7 +615,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   Registre des ouvertures du Bureau de Poste
                 </h2>
                 <p className="text-xs text-[#6E655B] mt-0.5">
-                  Historique des coffres déverrouillés et enveloppes ouvertes par vos membres.
+                  Historique des coffres déverrouillés et enveloppes ouvertes par tes membres.
                 </p>
               </div>
               <div className="font-postal-mono text-sm font-semibold text-[#1E1B18]">
@@ -642,181 +672,280 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
           </section>
         ) : (
           <div className="flex flex-col gap-10">
-            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — MOVES BELOW INTERACTIONS ON SMARTPHONE) */}
-            <section
-              className={`relative order-2 sm:order-1 rounded-[26px] overflow-hidden ${
-                isNoel
-                  ? 'bg-gradient-to-b from-[#FCF6EC] via-[#FFFDF9] to-[#F4EFE5] border-2 border-[#C99A3B]/60 shadow-[0_14px_34px_rgba(33,70,58,0.10)]'
-                  : siteTheme === 'hiver'
-                  ? 'bg-gradient-to-b from-[#F4FAFD] via-[#FFFFFF] to-[#EDF5FA] border border-[#BFD6E8] shadow-sm'
-                  : 'bg-white border border-[#E5DDD0] shadow-xs'
-              }`}
-            >
-              <ChaletAwningStrip />
-              <HollySprigCorner className="top-12 sm:top-14 right-3 sm:right-4 opacity-90 z-10" />
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
-                {settings.hideHeroImage ? (
-                  <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
-                    <div className="space-y-3 max-w-2xl flex-1">
-                      <p className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]">
-                        {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
-                      </p>
-                      <h1
-                        className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight text-balance ${
-                          isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
-                        }`}
-                      >
-                        {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
-                      </h1>
-                      <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                        {(settings.heroSubtitle ===
-                          'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
-                          ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
-                          : settings.heroSubtitle) ||
-                          'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
-                      </p>
-                    </div>
-
-                    <div className="w-full lg:w-[440px] shrink-0 space-y-3">
-                      {/* Direct Postal Code Lookup */}
-                      <form
-                        onSubmit={handleLookupSubmit}
-                        className={`rounded-2xl p-4 space-y-2.5 border ${
-                          isNoel
-                            ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
-                            : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                        }`}
-                      >
-                        <label
-                          className={`block text-xs font-bold ${
-                            isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
-                          }`}
-                        >
-                          Tu as un code inscrit sur ton courrier ?
-                        </label>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            value={codeLookup}
-                            onChange={(e) => {
-                              setCodeLookup(e.target.value);
-                              if (lookupError) setLookupError(null);
-                            }}
-                            placeholder="Ex : JANVIER"
-                            className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
-                          />
-                          <button
-                            type="submit"
-                            className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
-                          >
-                            Ouvrir ce pli
-                          </button>
-                        </div>
-                        {lookupError && (
-                          <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                        )}
-                      </form>
-
-                      {isAdmin && (
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={openHeroEditor}
-                            className="px-3.5 py-2 bg-white/90 hover:bg-[#FAF6EE] border border-[#D9C7A7] text-[#1D3B31] text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                          >
-                            <ImagePlus className="w-3.5 h-3.5 text-[#B82E3D]" />
-                            <span>Personnaliser / Ajouter une image</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
-                      <div className="space-y-3 max-w-xl">
-                        <p className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]">
-                          {settings.eyebrow || 'Mail Club · Sticky & Kawaii'}
-                        </p>
-                        <h1
-                          className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight text-balance ${
-                            isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
-                          }`}
-                        >
-                          {settings.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
-                        </h1>
-                        <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                          {(settings.heroSubtitle ===
-                            'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
-                            ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
-                            : settings.heroSubtitle) ||
-                            'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'}
-                        </p>
-                      </div>
-
-                      {/* Direct Postal Code Lookup */}
-                      <form
-                        onSubmit={handleLookupSubmit}
-                        className={`rounded-2xl p-4 space-y-2.5 max-w-lg border ${
-                          isNoel
-                            ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
-                            : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                        }`}
-                      >
-                        <label
-                          className={`block text-xs font-bold ${
-                            isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
-                          }`}
-                        >
-                          Tu as un code inscrit sur ton courrier ?
-                        </label>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            value={codeLookup}
-                            onChange={(e) => {
-                              setCodeLookup(e.target.value);
-                              if (lookupError) setLookupError(null);
-                            }}
-                            placeholder="Ex : JANVIER"
-                            className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
-                          />
-                          <button
-                            type="submit"
-                            className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
-                          >
-                            Ouvrir ce pli
-                          </button>
-                        </div>
-                        {lookupError && (
-                          <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                        )}
-                      </form>
-                    </div>
-
-                    <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFC07A]/50">
-                      <img
-                        src={settings.heroImageUrl || postCounterImg}
-                        alt="Comptoir illustré du Bureau de Poste Mail Club"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={openHeroEditor}
-                          className="absolute bottom-3 right-3 px-3.5 py-2 bg-[#1E1B18]/90 hover:bg-[#B82E3D] text-white text-xs font-semibold rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-1.5 backdrop-blur-xs"
-                        >
-                          <ImagePlus className="w-3.5 h-3.5" />
-                          <span>Changer / Supprimer l’image</span>
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
+            {heroUploadError && directEditMode && (
+              <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
+                {heroUploadError}
               </div>
-            </section>
+            )}
+            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — MOVES BELOW INTERACTIONS ON SMARTPHONE) */}
+            {(() => {
+              const isEditingHero = isAdmin && directEditMode;
+              const activeHero = isEditingHero ? draftSettings : settings;
+              const resolvedSubtitle =
+                (activeHero.heroSubtitle ===
+                'Prolongez l’expérience de votre courrier papier : ouvrez les coffres à code du mois, décachetez vos plis secrets et accédez aux résultats réservés aux abonnés.'
+                  ? 'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.'
+                  : activeHero.heroSubtitle) ||
+                'Prolonge l’expérience de ton courrier papier : ouvre les coffres à code du mois, décachette tes plis secrets et accède aux résultats réservés aux abonnés.';
+
+              const handleDirectCounterFile = async (file: File) => {
+                setHeroUploadError(null);
+                try {
+                  const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.86);
+                  setDraftSettings((prev) => ({
+                    ...prev,
+                    heroImageUrl: dataUrl,
+                    hideHeroImage: false,
+                  }));
+                } catch (err: any) {
+                  setHeroUploadError(err?.message || 'Impossible de charger cette image.');
+                }
+              };
+
+              return (
+                <section
+                  className={`relative order-2 sm:order-1 rounded-[26px] overflow-hidden ${
+                    isNoel
+                      ? 'bg-gradient-to-b from-[#FCF6EC] via-[#FFFDF9] to-[#F4EFE5] border-2 border-[#C99A3B]/60 shadow-[0_14px_34px_rgba(33,70,58,0.10)]'
+                      : siteTheme === 'hiver'
+                      ? 'bg-gradient-to-b from-[#F4FAFD] via-[#FFFFFF] to-[#EDF5FA] border border-[#BFD6E8] shadow-sm'
+                      : 'bg-white border border-[#E5DDD0] shadow-xs'
+                  }`}
+                >
+                  <ChaletAwningStrip />
+                  <HollySprigCorner className="top-12 sm:top-14 right-3 sm:right-4 opacity-90 z-10" />
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
+                    {activeHero.hideHeroImage ? (
+                      <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
+                        <div className="space-y-3 max-w-2xl flex-1">
+                          <DirectText
+                            editing={isEditingHero}
+                            value={activeHero.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                            onChange={(v) => setDraftSettings((p) => ({ ...p, eyebrow: v }))}
+                            as="p"
+                            placeholder="Sur-titre"
+                            className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]"
+                          />
+                          <DirectText
+                            editing={isEditingHero}
+                            value={activeHero.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                            onChange={(v) => setDraftSettings((p) => ({ ...p, heroTitle: v }))}
+                            as="h1"
+                            multiline
+                            placeholder="Titre du Bureau de Poste"
+                            className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight ${
+                              isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                            } ${isEditingHero ? '' : 'text-balance'}`}
+                          />
+                          <DirectText
+                            editing={isEditingHero}
+                            value={resolvedSubtitle}
+                            onChange={(v) => setDraftSettings((p) => ({ ...p, heroSubtitle: v }))}
+                            as="p"
+                            multiline
+                            placeholder="Présentation..."
+                            className="text-sm sm:text-base text-[#5C534A] leading-relaxed"
+                          />
+                          {isEditingHero && (
+                            <div className="pt-2">
+                              <DirectImageControls
+                                imageUrl={draftSettings.heroImageUrl || ''}
+                                hideImage={Boolean(draftSettings.hideHeroImage)}
+                                onUploadFile={handleDirectCounterFile}
+                                onChangeUrl={(val) =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    heroImageUrl: val,
+                                    hideHeroImage: val.trim() ? false : prev.hideHeroImage,
+                                  }))
+                                }
+                                onResetDefault={() =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    heroImageUrl: '',
+                                    hideHeroImage: false,
+                                  }))
+                                }
+                                onToggleHide={(hide) =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    hideHeroImage: hide,
+                                  }))
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="w-full lg:w-[440px] shrink-0 space-y-3">
+                          {/* Direct Postal Code Lookup */}
+                          <form
+                            onSubmit={handleLookupSubmit}
+                            className={`rounded-2xl p-4 space-y-2.5 border ${
+                              isNoel
+                                ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
+                                : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                            }`}
+                          >
+                            <label
+                              className={`block text-xs font-bold ${
+                                isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
+                              }`}
+                            >
+                              Tu as un code inscrit sur ton courrier ?
+                            </label>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={codeLookup}
+                                onChange={(e) => {
+                                  setCodeLookup(e.target.value);
+                                  if (lookupError) setLookupError(null);
+                                }}
+                                placeholder="Ex : JANVIER"
+                                className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
+                              />
+                              <button
+                                type="submit"
+                                className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+                              >
+                                Ouvrir ce pli
+                              </button>
+                            </div>
+                            {lookupError && (
+                              <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                            )}
+                          </form>
+
+                          {isAdmin && !isEditingHero && (
+                            <div className="flex justify-end">
+                              <DirectEditToggleButton editing={false} onClick={startDirectEdit} />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
+                          <div className="space-y-3 max-w-xl">
+                            <DirectText
+                              editing={isEditingHero}
+                              value={activeHero.eyebrow || 'Mail Club · Sticky & Kawaii'}
+                              onChange={(v) => setDraftSettings((p) => ({ ...p, eyebrow: v }))}
+                              as="p"
+                              placeholder="Sur-titre"
+                              className="text-xs font-extrabold uppercase tracking-[0.07em] text-[#B82E3D]"
+                            />
+                            <DirectText
+                              editing={isEditingHero}
+                              value={activeHero.heroTitle || 'Le Bureau de Poste Virtuel du Mail Club'}
+                              onChange={(v) => setDraftSettings((p) => ({ ...p, heroTitle: v }))}
+                              as="h1"
+                              multiline
+                              placeholder="Titre du Bureau de Poste"
+                              className={`font-editorial text-3xl sm:text-4xl font-semibold leading-tight ${
+                                isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                              } ${isEditingHero ? '' : 'text-balance'}`}
+                            />
+                            <DirectText
+                              editing={isEditingHero}
+                              value={resolvedSubtitle}
+                              onChange={(v) => setDraftSettings((p) => ({ ...p, heroSubtitle: v }))}
+                              as="p"
+                              multiline
+                              placeholder="Présentation..."
+                              className="text-sm sm:text-base text-[#5C534A] leading-relaxed"
+                            />
+                          </div>
+
+                          {/* Direct Postal Code Lookup */}
+                          <form
+                            onSubmit={handleLookupSubmit}
+                            className={`rounded-2xl p-4 space-y-2.5 max-w-lg border ${
+                              isNoel
+                                ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
+                                : 'bg-[#FAF7F2] border-[#E5DDD0]'
+                            }`}
+                          >
+                            <label
+                              className={`block text-xs font-bold ${
+                                isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
+                              }`}
+                            >
+                              Tu as un code inscrit sur ton courrier ?
+                            </label>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={codeLookup}
+                                onChange={(e) => {
+                                  setCodeLookup(e.target.value);
+                                  if (lookupError) setLookupError(null);
+                                }}
+                                placeholder="Ex : JANVIER"
+                                className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
+                              />
+                              <button
+                                type="submit"
+                                className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+                              >
+                                Ouvrir ce pli
+                              </button>
+                            </div>
+                            {lookupError && (
+                              <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
+                            )}
+                          </form>
+                        </div>
+
+                        <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFC07A]/50">
+                          <img
+                            src={activeHero.heroImageUrl || postCounterImg}
+                            alt="Comptoir illustré du Bureau de Poste Mail Club"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          {isEditingHero ? (
+                            <div className="absolute inset-x-3 bottom-3 z-20">
+                              <DirectImageControls
+                                imageUrl={draftSettings.heroImageUrl || ''}
+                                hideImage={Boolean(draftSettings.hideHeroImage)}
+                                onUploadFile={handleDirectCounterFile}
+                                onChangeUrl={(val) =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    heroImageUrl: val,
+                                    hideHeroImage: val.trim() ? false : prev.hideHeroImage,
+                                  }))
+                                }
+                                onResetDefault={() =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    heroImageUrl: '',
+                                    hideHeroImage: false,
+                                  }))
+                                }
+                                onToggleHide={(hide) =>
+                                  setDraftSettings((prev) => ({
+                                    ...prev,
+                                    hideHeroImage: hide,
+                                  }))
+                                }
+                              />
+                            </div>
+                          ) : isAdmin ? (
+                            <div className="absolute bottom-3 right-3">
+                              <DirectEditToggleButton editing={false} onClick={startDirectEdit} />
+                            </div>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* INTERACTIONS CATALOGUE */}
             <section className="order-1 sm:order-2 space-y-5">
@@ -1055,7 +1184,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   Personnaliser le comptoir du Bureau de Poste
                 </h2>
                 <p className="text-xs text-[#6E655B] mt-0.5">
-                  Modifiez l’illustration d’accueil et les textes affichés aux visiteurs.
+                  Modifie l’illustration d’accueil et les textes affichés aux visiteurs.
                 </p>
               </div>
               <button
@@ -1280,7 +1409,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             </div>
 
             <p className="text-sm text-[#5C534A] leading-relaxed">
-              Voulez-vous vraiment supprimer définitivement{' '}
+              Veux-tu vraiment supprimer définitivement{' '}
               <strong className="text-[#1E1B18]">« {interactionToDelete.title} »</strong> du Bureau de Poste Virtuel ?
             </p>
 
