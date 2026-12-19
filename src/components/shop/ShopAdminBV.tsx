@@ -145,6 +145,7 @@ import { BVFaqTab } from './BVFaqTab';
 import { ShopBulkDatesModal } from './ShopBulkDatesModal';
 import { ShopCategoryOrganizerModal } from './ShopCategoryOrganizerModal';
 import { ShopBVCloudBackupTab } from './bv/ShopBVCloudBackupTab';
+import { ShopBVPaymentTestsPanel } from './bv/ShopBVPaymentTestsPanel';
 import { BVCloudBackupSnapshotData } from '../../utils/bvCloudBackupService';
 import { DEFAULT_HOME_SETTINGS } from '../../data/defaultHomeSettings';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from '../../data/defaultMailClubSettings';
@@ -375,8 +376,15 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const [sumupStatus, setSumupStatus] = useState<{
     checked: boolean;
     configured: boolean;
+    mode?: string;
     currency: string;
     testMode?: boolean;
+    blocked?: boolean;
+    isOfficialApi?: boolean;
+    hasRealCredentials?: boolean;
+    hasSandboxCredentials?: boolean;
+    apiKeyFormat?: string;
+    merchantCodeSet?: boolean;
   }>({ checked: false, configured: false, currency: 'EUR', testMode: false });
 
   const [paypalStatus, setPaypalStatus] = useState<{
@@ -385,6 +393,10 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     mode: string;
     currency: string;
     testMode?: boolean;
+    clientId?: string;
+    isOfficialApi?: boolean;
+    hasRealCredentials?: boolean;
+    hasSandboxCredentials?: boolean;
   }>({ checked: false, configured: false, mode: 'sandbox_simulator', currency: 'EUR', testMode: true });
 
   const [activeInvoice, setActiveInvoice] = useState<ShopInvoiceData | null>(null);
@@ -497,8 +509,15 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
         setSumupStatus({
           checked: true,
           configured: Boolean(data?.configured),
+          mode: data?.mode,
           currency: data?.currency || 'EUR',
           testMode: Boolean(data?.testMode),
+          blocked: Boolean(data?.blocked),
+          isOfficialApi: data?.isOfficialApi,
+          hasRealCredentials: Boolean(data?.hasRealCredentials),
+          hasSandboxCredentials: Boolean(data?.hasSandboxCredentials),
+          apiKeyFormat: data?.apiKeyFormat,
+          merchantCodeSet: Boolean(data?.merchantCodeSet),
         })
       )
       .catch(() => setSumupStatus({ checked: true, configured: false, currency: 'EUR', testMode: false }));
@@ -512,6 +531,10 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
           mode: data?.mode || 'sandbox_simulator',
           currency: data?.currency || 'EUR',
           testMode: Boolean(data?.testMode),
+          clientId: data?.clientId || '',
+          isOfficialApi: Boolean(data?.isOfficialApi),
+          hasRealCredentials: Boolean(data?.hasRealCredentials),
+          hasSandboxCredentials: Boolean(data?.hasSandboxCredentials),
         })
       )
       .catch(() =>
@@ -2075,28 +2098,41 @@ L'Atelier Sticky & Kawaii`;
             <div className="col-span-2 sm:col-span-1 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-2.5 py-2 min-w-0">
               <div className="flex items-center justify-between gap-1.5">
                 <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
-                  Paiement SumUp
+                  Paiements
                 </span>
-                <button
-                  type="button"
-                  title="Basculer entre production réelle et sandbox test"
-                  onClick={async () => {
-                    const nextMode = !sumupStatus.testMode;
-                    await onSaveSettings({ ...settings, sumupTestMode: nextMode });
-                    setSumupStatus((prev) => ({ ...prev, testMode: nextMode }));
-                    showToast(
-                      nextMode
-                        ? '🧪 Mode Test (Sandbox) activé !'
-                        : '🟢 Mode Production réel (CB en direct) activé !'
-                    );
-                  }}
-                  className="text-[10px] text-[#21463A] hover:text-[#B82E3D] hover:underline font-bold cursor-pointer whitespace-nowrap"
-                >
-                  {sumupStatus.testMode ? 'Prod' : 'Test'}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    title="Ouvrir le centre de tests des 4 modes de paiement"
+                    onClick={() => setActiveTab('import')}
+                    className="text-[10px] text-[#B82E3D] hover:underline font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    Tester
+                  </button>
+                  <span className="text-[#D6CEC2] text-[10px]">·</span>
+                  <button
+                    type="button"
+                    title="Basculer entre production réelle et sandbox test"
+                    onClick={async () => {
+                      const nextMode = !sumupStatus.testMode;
+                      await onSaveSettings({ ...settings, sumupTestMode: nextMode });
+                      setSumupStatus((prev) => ({ ...prev, testMode: nextMode }));
+                      showToast(
+                        nextMode
+                          ? '🧪 Mode Test (Sandbox) activé !'
+                          : '🟢 Mode Production réel (CB en direct) activé !'
+                      );
+                    }}
+                    className="text-[10px] text-[#21463A] hover:text-[#B82E3D] hover:underline font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    {sumupStatus.testMode ? 'Prod' : 'Test'}
+                  </button>
+                </div>
               </div>
-              <span
-                className={`text-[11px] font-bold inline-flex items-center gap-1 mt-0.5 whitespace-nowrap ${
+              <button
+                type="button"
+                onClick={() => setActiveTab('import')}
+                className={`text-[11px] font-bold inline-flex items-center gap-1 mt-0.5 whitespace-nowrap cursor-pointer hover:underline ${
                   sumupStatus.testMode
                     ? 'text-amber-800'
                     : sumupStatus.configured
@@ -2120,7 +2156,7 @@ L'Atelier Sticky & Kawaii`;
                     <span>À configurer</span>
                   </>
                 )}
-              </span>
+              </button>
             </div>
           </div>
         </div>
@@ -5169,7 +5205,7 @@ L'Atelier Sticky & Kawaii`;
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            <span>SumUp · PayPal · JSON</span>
+            <span>Tests Paiements · Config</span>
           </button>
 
           <button
@@ -5203,6 +5239,18 @@ L'Atelier Sticky & Kawaii`;
       {/* =================================================================== */}
       {activeTab === 'import' && (
         <div className="space-y-6">
+          <ShopBVPaymentTestsPanel
+            settings={settings}
+            sumupStatus={sumupStatus}
+            paypalStatus={paypalStatus}
+            onOpenEmailTemplate={(key) => {
+              setInitialEmailTemplateKey(key);
+              setActiveTab('legal_emails');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            showToast={showToast}
+          />
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* URL Importer */}
             <form

@@ -7971,6 +7971,33 @@ Sticky & Kawaii`;
         });
       }
     }
+    if (templateKey === "subscription_payment_failed") {
+      const adminEmail = String(company.adminNotificationEmail || "stickyandkawaii@gmail.com").trim();
+      if (adminEmail) {
+        const adminFailTpl = company.emailTemplates?.payment_failed_admin;
+        const failVars: Record<string, string> = {
+          moyen_paiement: sub?.paymentProvider === "paypal" ? "PayPal (Abonnement)" : "SumUp CB (Renouvellement)",
+          contexte: `Renouvellement mensuel Mail Club (${vars.formule})`,
+          reference: vars.numero_abonnement,
+          montant: vars.montant_mensuel,
+          nom_client: fullName,
+          email_client: vars.email_client || "non renseigné",
+          motif_echec: vars.motif_echec,
+          date_heure: new Date().toLocaleString("fr-FR"),
+        };
+        const replaceFailVars = (str: string) => str.replace(/\{([a-z0-9_]+)\}/gi, (_m, k) => failVars[k] ?? "");
+        const defaultSubj = "⚠️ Échec de paiement ({moyen_paiement}) · {reference}";
+        const defaultBody =
+          "Alerte Sticky & Kawaii : un prélèvement de renouvellement Mail Club vient d'échouer.\n\nMoyen : {moyen_paiement}\nAbonnement : {reference}\nFormule : " +
+          vars.formule +
+          "\nMontant : {montant}\nClient : {nom_client} ({email_client})\nMotif : {motif_echec}\nDate : {date_heure}";
+        await dispatchShopEmail({
+          to: adminEmail,
+          subject: `${prefix}${replaceFailVars(adminFailTpl?.subject || defaultSubj)}`,
+          text: replaceFailVars(adminFailTpl?.body || defaultBody),
+        });
+      }
+    }
   }
 
   async function processSingleSubscriptionRenewal(sub: any, simulatedOutcome?: string): Promise<{

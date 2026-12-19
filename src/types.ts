@@ -1291,6 +1291,7 @@ export type ShopEmailTemplateKey =
   | 'subscription_confirmed'
   | 'subscription_renewed'
   | 'subscription_payment_failed'
+  | 'payment_failed_admin'
   | 'subscription_cancelled'
   | 'subscription_continue_adventure'
   | 'review_request_7d'

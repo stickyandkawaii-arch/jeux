@@ -390,6 +390,71 @@ export async function sendShopTemplateEmail(params: {
   }
 }
 
+const recentFailureAlertCache = new Map<string, number>();
+
+export async function notifyAdminPaymentFailed(params: {
+  settings?: ShopStoreSettings;
+  paymentMethod: string;
+  contextLabel: string;
+  reference?: string;
+  amountCents?: number;
+  currency?: string;
+  customerName?: string;
+  customerEmail?: string;
+  reason: string;
+  isTest?: boolean;
+  dedupeKey?: string;
+  dedupeWindowMs?: number;
+}): Promise<{ sent: boolean; provider?: string; error?: string; skippedDedupe?: boolean }> {
+  if (params.dedupeKey) {
+    const windowMs = params.dedupeWindowMs ?? 60_000;
+    const prevTs = recentFailureAlertCache.get(params.dedupeKey) || 0;
+    if (Date.now() - prevTs < windowMs) {
+      return { sent: false, skippedDedupe: true };
+    }
+    recentFailureAlertCache.set(params.dedupeKey, Date.now());
+  }
+
+  const company = getEffectiveCompanySettings(params.settings);
+  const adminEmail = (company.adminNotificationEmail || 'stickyandkawaii@gmail.com').trim();
+  if (!adminEmail) {
+    return { sent: false, error: 'Aucune adresse e-mail administrateur configurée.' };
+  }
+
+  const currencyLabel = (params.currency || 'EUR').toUpperCase() === 'EUR' ? '€' : params.currency || 'EUR';
+  const amountFormatted =
+    typeof params.amountCents === 'number' && Number.isFinite(params.amountCents)
+      ? `${(params.amountCents / 100).toFixed(2).replace('.', ',')} ${currencyLabel}`
+      : 'Non précisé';
+
+  const dateFormatted = new Date().toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+  return sendShopTemplateEmail({
+    settings: params.settings,
+    templateKey: 'payment_failed_admin',
+    to: adminEmail,
+    isTest: Boolean(params.isTest),
+    replyTo: params.customerEmail?.trim() || undefined,
+    variables: {
+      moyen_paiement: params.paymentMethod || 'Paiement en ligne',
+      contexte: params.contextLabel || 'Boutique',
+      reference: params.reference || `FAIL-${Date.now()}`,
+      montant: amountFormatted,
+      nom_client: params.customerName?.trim() || 'Client non renseigné',
+      email_client: params.customerEmail?.trim() || 'non renseigné',
+      motif_echec: params.reason || 'Paiement refusé ou erreur technique',
+      date_heure: dateFormatted,
+    },
+  });
+}
+
 export function buildOrderEmailVariables(order: ShopOrder, extra?: Record<string, string>): Record<string, string> {
   const fmt = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
   const itemsList = (order.items || [])

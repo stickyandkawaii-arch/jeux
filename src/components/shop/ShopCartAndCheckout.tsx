@@ -70,6 +70,7 @@ import {
   buildOrderEmailVariables,
   getEffectiveCompanySettings,
   loadShopCustomerForUser,
+  notifyAdminPaymentFailed,
   saveShopCart,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
@@ -1240,14 +1241,27 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         }),
       });
       let data = await res.json().catch(() => ({}));
-      if (!res.ok || res.status === 429) {
-        // Fallback gracefully on rate limit / HTTP 429
-        if (simulatedOutcome !== 'PAID') {
-          setCheckoutError(data?.error || 'Impossible de vérifier le paiement (SumUp · HTTP 429).');
+      if (!res.ok) {
+        if (res.status === 429 && simulatedOutcome === 'PAID' && sumupStatus.testMode) {
+          data = { paid: true, testMode: true, transactionId: `txn_429_${Date.now()}`, transactionCode: `CODE-${Math.random().toString(36).slice(2, 8).toUpperCase()}` };
+        } else {
+          const reason = data?.error || `Erreur lors de la vérification du paiement SumUp (HTTP ${res.status}).`;
+          setCheckoutError(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'SumUp Carte bancaire',
+            contextLabel: 'Boutique — Vérification paiement',
+            reference: orderDraft.orderNumber || checkoutId,
+            amountCents: orderDraft.totalCents,
+            currency: orderDraft.currency,
+            customerName: orderDraft.customer?.fullName,
+            customerEmail: orderDraft.customer?.email,
+            reason,
+            isTest: Boolean(sumupStatus.testMode || checkoutId.startsWith('chk_test_')),
+          });
           setVerifyingPayment(false);
           return;
         }
-        data = { paid: true, testMode: true, transactionId: `txn_429_${Date.now()}`, transactionCode: `CODE-${Math.random().toString(36).slice(2, 8).toUpperCase()}` };
       }
 
       if (data?.paid) {
@@ -1306,10 +1320,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           }
         }
       } else if (data?.status === 'FAILED') {
-        setCheckoutError(
+        const reason =
           data?.message ||
-            'Paiement refusé (test simulé). Aucune commande n’a été enregistrée et aucun débit n’a été effectué.'
-        );
+          'Paiement refusé (test simulé). Aucune commande n’a été enregistrée et aucun débit n’a été effectué.';
+        setCheckoutError(reason);
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod: 'SumUp Carte bancaire',
+          contextLabel: 'Boutique — Paiement refusé',
+          reference: orderDraft.orderNumber || checkoutId,
+          amountCents: orderDraft.totalCents,
+          currency: orderDraft.currency,
+          customerName: orderDraft.customer?.fullName,
+          customerEmail: orderDraft.customer?.email,
+          reason,
+          isTest: Boolean(sumupStatus.testMode || checkoutId.startsWith('chk_test_')),
+        });
       } else if (data?.status === 'CANCELLED') {
         setCheckoutError(
           data?.message || 'Paiement annulé (test simulé). Tu peux modifier ta commande ou réessayer.'
@@ -1322,7 +1348,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         );
       }
     } catch (err: any) {
-      setCheckoutError(err?.message || 'Erreur réseau lors de la vérification du paiement.');
+      const reason = err?.message || 'Erreur réseau lors de la vérification du paiement.';
+      setCheckoutError(reason);
+      void notifyAdminPaymentFailed({
+        settings,
+        paymentMethod: 'SumUp Carte bancaire',
+        contextLabel: 'Boutique — Erreur vérification SumUp',
+        reference: orderDraft.orderNumber || checkoutId,
+        amountCents: orderDraft.totalCents,
+        currency: orderDraft.currency,
+        customerName: orderDraft.customer?.fullName,
+        customerEmail: orderDraft.customer?.email,
+        reason,
+        isTest: Boolean(sumupStatus.testMode || checkoutId.startsWith('chk_test_')),
+      });
     } finally {
       setVerifyingPayment(false);
     }
@@ -1347,7 +1386,25 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setCheckoutError(data?.error || 'Impossible de capturer le paiement PayPal.');
+        const reason = data?.error || 'Impossible de capturer le paiement PayPal.';
+        setCheckoutError(reason);
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod:
+            paymentMethod === 'googlepay'
+              ? 'Google Pay (via PayPal)'
+              : paymentMethod === 'applepay'
+              ? 'Apple Pay (via PayPal)'
+              : 'PayPal',
+          contextLabel: 'Boutique — Capture paiement',
+          reference: orderDraft.orderNumber || paypalOrderId,
+          amountCents: orderDraft.totalCents,
+          currency: orderDraft.currency,
+          customerName: orderDraft.customer?.fullName,
+          customerEmail: orderDraft.customer?.email,
+          reason,
+          isTest: Boolean(paypalStatus.testMode || paypalOrderId.startsWith('pp_ord_test_')),
+        });
         setVerifyingPayment(false);
         return;
       }
@@ -1408,7 +1465,25 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           }
         }
       } else if (data?.status === 'FAILED') {
-        setCheckoutError(data?.message || 'Paiement PayPal refusé (test simulé).');
+        const reason = data?.message || 'Paiement PayPal refusé (test simulé).';
+        setCheckoutError(reason);
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod:
+            paymentMethod === 'googlepay'
+              ? 'Google Pay (via PayPal)'
+              : paymentMethod === 'applepay'
+              ? 'Apple Pay (via PayPal)'
+              : 'PayPal',
+          contextLabel: 'Boutique — Paiement refusé',
+          reference: orderDraft.orderNumber || paypalOrderId,
+          amountCents: orderDraft.totalCents,
+          currency: orderDraft.currency,
+          customerName: orderDraft.customer?.fullName,
+          customerEmail: orderDraft.customer?.email,
+          reason,
+          isTest: Boolean(paypalStatus.testMode || paypalOrderId.startsWith('pp_ord_test_')),
+        });
       } else if (data?.status === 'CANCELLED') {
         setCheckoutError(data?.message || 'Paiement PayPal annulé.');
         setActivePayPalOrderId(null);
@@ -1417,7 +1492,25 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         setCheckoutError(`Statut PayPal : ${data?.status || 'EN ATTENTE'}. Réessaye dans un instant.`);
       }
     } catch (err: any) {
-      setCheckoutError(err?.message || 'Erreur réseau lors de la capture PayPal.');
+      const reason = err?.message || 'Erreur réseau lors de la capture PayPal.';
+      setCheckoutError(reason);
+      void notifyAdminPaymentFailed({
+        settings,
+        paymentMethod:
+          paymentMethod === 'googlepay'
+            ? 'Google Pay (via PayPal)'
+            : paymentMethod === 'applepay'
+            ? 'Apple Pay (via PayPal)'
+            : 'PayPal',
+        contextLabel: 'Boutique — Erreur réseau capture PayPal',
+        reference: orderDraft.orderNumber || paypalOrderId,
+        amountCents: orderDraft.totalCents,
+        currency: orderDraft.currency,
+        customerName: orderDraft.customer?.fullName,
+        customerEmail: orderDraft.customer?.email,
+        reason,
+        isTest: Boolean(paypalStatus.testMode || paypalOrderId.startsWith('pp_ord_test_')),
+      });
     } finally {
       setVerifyingPayment(false);
     }
@@ -1444,12 +1537,42 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             if (!cancelled) setCheckoutError('Paiement PayPal annulé.');
           },
           onError: (err: any) => {
-            if (!cancelled) setCheckoutError(err?.message || 'Erreur lors du règlement PayPal.');
+            if (!cancelled) {
+              const reason = err?.message || 'Erreur lors du règlement PayPal.';
+              setCheckoutError(reason);
+              void notifyAdminPaymentFailed({
+                settings,
+                paymentMethod: 'PayPal',
+                contextLabel: 'Boutique — Fenêtre PayPal',
+                reference: pendingOrderDraft.orderNumber || activePayPalOrderId,
+                amountCents: pendingOrderDraft.totalCents,
+                currency: pendingOrderDraft.currency,
+                customerName: pendingOrderDraft.customer?.fullName,
+                customerEmail: pendingOrderDraft.customer?.email,
+                reason,
+                isTest: Boolean(paypalStatus.testMode),
+              });
+            }
           },
         });
         await btn.render(paypalMountRef.current);
       } catch (err: any) {
-        if (!cancelled) setCheckoutError(err?.message || 'Erreur au chargement du module PayPal.');
+        if (!cancelled) {
+          const reason = err?.message || 'Erreur au chargement du module PayPal.';
+          setCheckoutError(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'PayPal',
+            contextLabel: 'Boutique — Chargement SDK PayPal',
+            reference: pendingOrderDraft.orderNumber || activePayPalOrderId,
+            amountCents: pendingOrderDraft.totalCents,
+            currency: pendingOrderDraft.currency,
+            customerName: pendingOrderDraft.customer?.fullName,
+            customerEmail: pendingOrderDraft.customer?.email,
+            reason,
+            isTest: Boolean(paypalStatus.testMode),
+          });
+        }
       }
     })();
     return () => {
@@ -1504,12 +1627,26 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         if (cancelled) return;
 
         if (!res.ok || !data?.checkoutId || String(data.checkoutId).startsWith('chk_test_')) {
+          const reason =
+            data?.error ||
+            'Impossible d’initialiser le formulaire carte SumUp. Vérifie la configuration SUMUP_API_KEY / SUMUP_MERCHANT_CODE.';
           setInlineSumupCheckoutId(null);
           setInlineSumupReference('');
-          setInlineSumupError(
-            data?.error ||
-              'Impossible d’initialiser le formulaire carte SumUp. Vérifie la configuration SUMUP_API_KEY / SUMUP_MERCHANT_CODE.'
-          );
+          setInlineSumupError(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'SumUp Carte bancaire',
+            contextLabel: 'Boutique — Initialisation terminal SumUp',
+            reference: refCode,
+            amountCents: totalCents,
+            currency: currency || 'EUR',
+            customerName: customer.fullName,
+            customerEmail: customer.email,
+            reason,
+            isTest: Boolean(sumupStatus.testMode),
+            dedupeKey: `inline_sumup_init:${reason}`,
+            dedupeWindowMs: 120_000,
+          });
           setInlineSumupLoading(false);
           return;
         }
@@ -1555,13 +1692,40 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
               }
             } else if (type === 'error' || type === 'invalid') {
               setCreatingCheckout(false);
-              setCheckoutError(
+              const reason =
                 body?.message ||
-                  'Vérifie les informations de ta carte bancaire (numéro, date d’expiration, CVV).'
-              );
+                'Vérifie les informations de ta carte bancaire (numéro, date d’expiration, CVV).';
+              setCheckoutError(reason);
+              const draft = pendingOrderDraftRef.current;
+              void notifyAdminPaymentFailed({
+                settings,
+                paymentMethod: 'SumUp Carte bancaire',
+                contextLabel: 'Boutique — Saisie / validation carte SumUp',
+                reference: draft?.orderNumber || chkId,
+                amountCents: draft?.totalCents ?? totalCents,
+                currency: draft?.currency || currency || 'EUR',
+                customerName: draft?.customer?.fullName || customer.fullName,
+                customerEmail: draft?.customer?.email || customer.email,
+                reason,
+                isTest: Boolean(sumupStatus.testMode),
+              });
             } else if (type === 'fail') {
               setCreatingCheckout(false);
-              setCheckoutError('La transaction a été refusée ou annulée.');
+              const reason = body?.message || 'La transaction par carte a été refusée ou annulée par la banque.';
+              setCheckoutError(reason);
+              const draft = pendingOrderDraftRef.current;
+              void notifyAdminPaymentFailed({
+                settings,
+                paymentMethod: 'SumUp Carte bancaire',
+                contextLabel: 'Boutique — Refus carte SumUp',
+                reference: draft?.orderNumber || chkId,
+                amountCents: draft?.totalCents ?? totalCents,
+                currency: draft?.currency || currency || 'EUR',
+                customerName: draft?.customer?.fullName || customer.fullName,
+                customerEmail: draft?.customer?.email || customer.email,
+                reason,
+                isTest: Boolean(sumupStatus.testMode),
+              });
             } else if (type === 'sent') {
               setVerifyingPayment(true);
             }
@@ -1883,7 +2047,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.paypalOrderId) {
-          setCheckoutError(data?.error || 'Impossible d’ouvrir la session de paiement PayPal.');
+          const reason = data?.error || 'Impossible d’ouvrir la session de paiement PayPal.';
+          setCheckoutError(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'PayPal',
+            contextLabel: 'Boutique — Ouverture session PayPal',
+            reference: orderNumber,
+            amountCents: totalCents,
+            currency: currency || 'EUR',
+            customerName: customer.fullName,
+            customerEmail: resolvedCustomerEmail,
+            reason,
+            isTest: Boolean(paypalStatus.testMode),
+          });
           setCreatingCheckout(false);
           return;
         }
@@ -1980,11 +2157,23 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           if (gpErr?.statusCode === 'CANCELED') {
             setCheckoutError('Paiement Google Pay annulé.');
           } else {
-            setCheckoutError(
+            const reason =
               gpErr?.statusMessage ||
-                gpErr?.message ||
-                'Impossible de finaliser le paiement avec Google Pay. Vérifie l’activation de Google Pay sur le compte PayPal ou utilise PayPal / Carte bancaire.'
-            );
+              gpErr?.message ||
+              'Impossible de finaliser le paiement avec Google Pay. Vérifie l’activation de Google Pay sur le compte PayPal ou utilise PayPal / Carte bancaire.';
+            setCheckoutError(reason);
+            void notifyAdminPaymentFailed({
+              settings,
+              paymentMethod: 'Google Pay',
+              contextLabel: 'Boutique — Fenêtre Google Pay',
+              reference: orderNumber,
+              amountCents: totalCents,
+              currency: currency || 'EUR',
+              customerName: customer.fullName,
+              customerEmail: resolvedCustomerEmail,
+              reason,
+              isTest: Boolean(paypalStatus.testMode),
+            });
           }
           return;
         }
@@ -1994,7 +2183,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           paymentMethodData: paymentData.paymentMethodData,
         });
         if (confirmRes?.status !== 'APPROVED' && confirmRes?.status !== 'PAYER_ACTION_REQUIRED') {
-          setCheckoutError('Le paiement Google Pay n’a pas été approuvé.');
+          const reason = `Le paiement Google Pay n’a pas été approuvé (statut : ${confirmRes?.status || 'inconnu'}).`;
+          setCheckoutError(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'Google Pay',
+            contextLabel: 'Boutique — Confirmation Google Pay',
+            reference: orderNumber,
+            amountCents: totalCents,
+            currency: currency || 'EUR',
+            customerName: customer.fullName,
+            customerEmail: resolvedCustomerEmail,
+            reason,
+            isTest: Boolean(paypalStatus.testMode),
+          });
           return;
         }
 
@@ -2072,10 +2274,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             try {
               session.abort();
             } catch {}
-            setCheckoutError(
+            const reason =
               err?.message ||
-                'Validation commerçant Apple Pay impossible (vérifie la certification du domaine dans PayPal Business).'
-            );
+              'Validation commerçant Apple Pay impossible (vérifie la certification du domaine dans PayPal Business).';
+            setCheckoutError(reason);
+            void notifyAdminPaymentFailed({
+              settings,
+              paymentMethod: 'Apple Pay',
+              contextLabel: 'Boutique — Validation commerçant Apple Pay',
+              reference: orderNumber,
+              amountCents: totalCents,
+              currency: currency || 'EUR',
+              customerName: customer.fullName,
+              customerEmail: resolvedCustomerEmail,
+              reason,
+              isTest: Boolean(paypalStatus.testMode),
+            });
             setCreatingCheckout(false);
           }
         };
@@ -2112,7 +2326,20 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             try {
               session.completePayment(ApplePaySessionCtor.STATUS_FAILURE);
             } catch {}
-            setCheckoutError(err?.message || 'Le paiement Apple Pay a échoué ou a été refusé.');
+            const reason = err?.message || 'Le paiement Apple Pay a échoué ou a été refusé.';
+            setCheckoutError(reason);
+            void notifyAdminPaymentFailed({
+              settings,
+              paymentMethod: 'Apple Pay',
+              contextLabel: 'Boutique — Autorisation Apple Pay',
+              reference: orderNumber,
+              amountCents: totalCents,
+              currency: currency || 'EUR',
+              customerName: customer.fullName,
+              customerEmail: resolvedCustomerEmail,
+              reason,
+              isTest: Boolean(paypalStatus.testMode),
+            });
           } finally {
             setCreatingCheckout(false);
           }
@@ -2162,10 +2389,22 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.checkoutId) {
-        setCheckoutError(
+        const reason =
           data?.error ||
-            'Impossible de créer la session de paiement SumUp en production. Vérifie tes clés SumUp côté serveur.'
-        );
+          'Impossible de créer la session de paiement SumUp en production. Vérifie tes clés SumUp côté serveur.';
+        setCheckoutError(reason);
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod: 'SumUp Carte bancaire',
+          contextLabel: 'Boutique — Création session SumUp',
+          reference: orderNumber,
+          amountCents: totalCents,
+          currency: currency || 'EUR',
+          customerName: customer.fullName,
+          customerEmail: resolvedCustomerEmail,
+          reason,
+          isTest: Boolean(sumupStatus.testMode),
+        });
         return;
       }
       const checkoutId = String(data.checkoutId);

@@ -123,6 +123,7 @@ const TEMPLATE_VARIABLES_HINT: Record<ShopEmailTemplateKey, string[]> = {
   subscription_confirmed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{prochain_prelevement}', '{adresse}'],
   subscription_renewed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{prochain_prelevement}', '{adresse}'],
   subscription_payment_failed: ['{prenom}', '{numero_abonnement}', '{formule}', '{montant_mensuel}', '{motif_echec}'],
+  payment_failed_admin: ['{moyen_paiement}', '{contexte}', '{reference}', '{montant}', '{nom_client}', '{email_client}', '{motif_echec}', '{date_heure}'],
   subscription_cancelled: ['{prenom}', '{numero_abonnement}', '{formule}'],
   subscription_continue_adventure: ['{prenom}', '{numero_abonnement}', '{formule}', '{date_fin}', '{lien_prolongation}'],
   review_request_7d: ['{prenom}', '{numero_commande}', '{liste_articles}', '{lien_avis}'],

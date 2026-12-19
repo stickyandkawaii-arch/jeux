@@ -54,6 +54,24 @@ Articles commandés :
 Connecte-toi au Bureau de Vente (BV) pour préparer et expédier ce pli :
 https://stickyandkawaii.eu/bv`,
   },
+  payment_failed_admin: {
+    key: 'payment_failed_admin',
+    label: 'Alerte échec de paiement (admin)',
+    enabled: true,
+    subject: '⚠️ Échec de paiement ({moyen_paiement}) · {reference}',
+    body: `Alerte Sticky & Kawaii : une tentative de paiement vient d'échouer.
+
+Moyen de paiement : {moyen_paiement}
+Contexte : {contexte}
+Référence : {reference}
+Montant : {montant}
+Client : {nom_client} ({email_client})
+Motif / erreur technique : {motif_echec}
+Date : {date_heure}
+
+Tu peux tester les moyens de paiement ou vérifier tes paramètres dans le Bureau Admin (BV) :
+https://stickyandkawaii.eu/bv`,
+  },
   order_shipped_customer: {
     key: 'order_shipped_customer',
     label: 'Notification d’expédition avec suivi (client)',
@@ -628,6 +646,12 @@ const EMAIL_TEMPLATE_THEME_META: Record<
     title: 'Ton prélèvement mensuel n’a pas pu aboutir',
     ctaLabel: '🔧 Vérifier mon abonnement',
     ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
+  },
+  payment_failed_admin: {
+    badge: '⚠️ Alerte paiement · Admin',
+    title: 'Un paiement vient d’échouer sur la boutique',
+    ctaLabel: '🔎 Ouvrir le Bureau Admin (BV)',
+    ctaUrl: 'https://stickyandkawaii.eu/bv',
   },
   subscription_cancelled: {
     badge: '🕊️ Résiliation Mail Club',

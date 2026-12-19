@@ -33,6 +33,7 @@ import { triggerAdventSnowBurst } from '../../utils/confetti';
 import { formatPriceCents } from '../../data/defaultShopSettings';
 import {
   buildSubscriptionEmailVariables,
+  notifyAdminPaymentFailed,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
 import {
@@ -388,13 +389,39 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
               setErrorMsg('Paiement PayPal annulé. Tu peux réessayer quand tu veux.');
             },
             onError: (err: any) => {
-              setErrorMsg(err?.message || 'Erreur lors du règlement PayPal.');
+              const reason = err?.message || 'Erreur lors du règlement PayPal.';
+              setErrorMsg(reason);
+              void notifyAdminPaymentFailed({
+                settings,
+                paymentMethod: 'PayPal (Abonnement Mail Club)',
+                contextLabel: `Mail Club — ${formula.name}`,
+                reference: setupInfo.subscriptionNumber,
+                amountCents,
+                currency,
+                customerName: customer.fullName,
+                customerEmail: customer.email,
+                reason,
+                isTest: Boolean(setupInfo.testMode),
+              });
             },
           });
           await btn.render(paypalContainerRef.current);
         } catch (err: any) {
           if (!cancelled) {
-            setErrorMsg(err?.message || 'Erreur chargement du bouton PayPal.');
+            const reason = err?.message || 'Erreur chargement du bouton PayPal.';
+            setErrorMsg(reason);
+            void notifyAdminPaymentFailed({
+              settings,
+              paymentMethod: 'PayPal (Abonnement Mail Club)',
+              contextLabel: `Mail Club — ${formula.name}`,
+              reference: setupInfo.subscriptionNumber,
+              amountCents,
+              currency,
+              customerName: customer.fullName,
+              customerEmail: customer.email,
+              reason,
+              isTest: Boolean(setupInfo.testMode),
+            });
           }
         }
       })();
@@ -422,16 +449,41 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
             if (norm === 'success' || norm === 'sent') {
               await handleVerifyPayment('PAID');
             } else if (norm === 'error' || norm === 'fail' || norm === 'invalid') {
-              setErrorMsg(
+              const reason =
                 body?.message ||
-                  'Le paiement par carte n’a pas pu être validé par SumUp. Vérifie tes informations et réessaie.'
-              );
+                'Le paiement par carte n’a pas pu être validé par SumUp. Vérifie tes informations et réessaie.';
+              setErrorMsg(reason);
+              void notifyAdminPaymentFailed({
+                settings,
+                paymentMethod: 'SumUp CB (Abonnement Mail Club)',
+                contextLabel: `Mail Club — ${formula.name}`,
+                reference: setupInfo.subscriptionNumber,
+                amountCents,
+                currency,
+                customerName: customer.fullName,
+                customerEmail: customer.email,
+                reason,
+                isTest: Boolean(setupInfo.testMode),
+              });
             }
           },
         });
       } catch (err: any) {
         if (!cancelled) {
-          setErrorMsg(err?.message || 'Erreur chargement du formulaire bancaire SumUp.');
+          const reason = err?.message || 'Erreur chargement du formulaire bancaire SumUp.';
+          setErrorMsg(reason);
+          void notifyAdminPaymentFailed({
+            settings,
+            paymentMethod: 'SumUp CB (Abonnement Mail Club)',
+            contextLabel: `Mail Club — ${formula.name}`,
+            reference: setupInfo.subscriptionNumber,
+            amountCents,
+            currency,
+            customerName: customer.fullName,
+            customerEmail: customer.email,
+            reason,
+            isTest: Boolean(setupInfo.testMode),
+          });
         }
       }
     })();
@@ -557,16 +609,25 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
       const returnedId =
         paymentMethod === 'paypal' ? data?.paypalOrderId : data?.checkoutId;
       if (!res.ok || !data?.success || !returnedId) {
-        if (data?.staticHost || res.status === 404) {
-          return setErrorMsg(
-            `Service de paiement indisponible sur cet hébergement (HTTP ${res.status}). Redéploie le Worker Cloudflare ou teste sur l’aperçu dev.`
-          );
-        }
-        return setErrorMsg(
-          data?.error ||
-            data?.message ||
-            `Impossible d’initialiser le paiement (${paymentMethod === 'paypal' ? 'PayPal' : 'SumUp'} · HTTP ${res.status}).`
-        );
+        const reason =
+          data?.staticHost || res.status === 404
+            ? `Service de paiement indisponible sur cet hébergement (HTTP ${res.status}). Redéploie le Worker Cloudflare ou teste sur l’aperçu dev.`
+            : data?.error ||
+              data?.message ||
+              `Impossible d’initialiser le paiement (${paymentMethod === 'paypal' ? 'PayPal' : 'SumUp'} · HTTP ${res.status}).`;
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod: paymentMethod === 'paypal' ? 'PayPal (Mail Club)' : 'SumUp CB (Mail Club)',
+          contextLabel: `Mail Club — Initialisation (${formula.name})`,
+          reference: subscriptionNumber,
+          amountCents,
+          currency,
+          customerName: customer.fullName,
+          customerEmail: resolvedEmail,
+          reason,
+          isTest: Boolean(data?.testMode),
+        });
+        return setErrorMsg(reason);
       }
 
       const endMs = addMonthsPreservingDay(now, durationMonths || 1);
@@ -674,22 +735,43 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
         data = {};
       }
       if (!res.ok || !data?.success) {
-        if (data?.staticHost || res.status === 404) {
-          return setErrorMsg(
-            `Route de vérification introuvable (HTTP ${res.status}). Rafraîchis la page ou redéploie le Worker Cloudflare.`
-          );
-        }
-        return setErrorMsg(
-          data?.error ||
-            data?.message ||
-            `Impossible de vérifier le paiement (${setupInfo.provider === 'paypal' ? 'PayPal' : 'SumUp'} · HTTP ${res.status}).`
-        );
+        const reason =
+          data?.staticHost || res.status === 404
+            ? `Route de vérification introuvable (HTTP ${res.status}). Rafraîchis la page ou redéploie le Worker Cloudflare.`
+            : data?.error ||
+              data?.message ||
+              `Impossible de vérifier le paiement (${setupInfo.provider === 'paypal' ? 'PayPal' : 'SumUp'} · HTTP ${res.status}).`;
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod: setupInfo.provider === 'paypal' ? 'PayPal (Mail Club)' : 'SumUp CB (Mail Club)',
+          contextLabel: `Mail Club — Vérification (${formula.name})`,
+          reference: setupInfo.subscriptionNumber,
+          amountCents,
+          currency,
+          customerName: customer.fullName,
+          customerEmail: customer.email,
+          reason,
+          isTest: Boolean(setupInfo.testMode),
+        });
+        return setErrorMsg(reason);
       }
       if (!data.paid) {
-        return setErrorMsg(
+        const reason =
           data.message ||
-            'Le paiement n’a pas été accepté. Tu peux réessayer avec un autre moyen de paiement.'
-        );
+          'Le paiement n’a pas été accepté. Tu peux réessayer avec un autre moyen de paiement.';
+        void notifyAdminPaymentFailed({
+          settings,
+          paymentMethod: setupInfo.provider === 'paypal' ? 'PayPal (Mail Club)' : 'SumUp CB (Mail Club)',
+          contextLabel: `Mail Club — Refus (${formula.name})`,
+          reference: setupInfo.subscriptionNumber,
+          amountCents,
+          currency,
+          customerName: customer.fullName,
+          customerEmail: customer.email,
+          reason,
+          isTest: Boolean(setupInfo.testMode),
+        });
+        return setErrorMsg(reason);
       }
 
       const now = Date.now();
