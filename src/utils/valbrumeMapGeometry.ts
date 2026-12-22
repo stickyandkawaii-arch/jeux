@@ -2,6 +2,7 @@ import {
   ValbrumeAnnouncement,
   ValbrumeBuilding,
   ValbrumeDecoration,
+  ValbrumeIntroBanner,
   ValbrumeMapData,
   ValbrumeMapLabel,
   ValbrumePoint,
@@ -9,6 +10,15 @@ import {
   ValbrumeZone,
 } from '../types/valbrumeMap';
 import { DEFAULT_VALBRUME_MAP, VALBRUME_PALETTE } from '../data/defaultValbrumeMap';
+
+export const DEFAULT_VALBRUME_INTRO_BANNER: ValbrumeIntroBanner = {
+  enabled: true,
+  kicker: 'Club Sticky · Le village vivant du Mail Club',
+  title: 'Et si tu venais habiter virtuellement à Valbrume ?',
+  body: 'Valbrume est le village imaginaire de Sticky & Kawaii, blotti entre montagne et forêt, qui s’anime et s’enrichit de nouveaux commerces au fil des éditions du Mail Club. En t’abonnant, tu reçois chaque mois ton courrier illustré et ses créations papeterie dans ta boîte aux lettres — et tu peux prendre place parmi les habitants de Valbrume pour suivre ses histoires et contribuer à son évolution.',
+  ctaLabel: 'Découvrir le Mail Club et s’abonner',
+  ctaUrl: '/mailclub',
+};
 
 export function isSafeImageUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -116,6 +126,20 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
     };
   }
 
+  let introBanner: ValbrumeIntroBanner | undefined;
+  if (rawMeta.introBanner && typeof rawMeta.introBanner === 'object') {
+    const ib = rawMeta.introBanner as Record<string, unknown>;
+    const rawCtaUrl = cleanStr(ib.ctaUrl, 500, DEFAULT_VALBRUME_INTRO_BANNER.ctaUrl);
+    introBanner = {
+      enabled: typeof ib.enabled === 'boolean' ? ib.enabled : true,
+      kicker: cleanStr(ib.kicker, 140, DEFAULT_VALBRUME_INTRO_BANNER.kicker),
+      title: cleanStr(ib.title, 200, DEFAULT_VALBRUME_INTRO_BANNER.title),
+      body: cleanStr(ib.body, 1200, DEFAULT_VALBRUME_INTRO_BANNER.body),
+      ctaLabel: cleanStr(ib.ctaLabel, 80, DEFAULT_VALBRUME_INTRO_BANNER.ctaLabel),
+      ctaUrl: isSafeLinkUrl(rawCtaUrl) ? rawCtaUrl : DEFAULT_VALBRUME_INTRO_BANNER.ctaUrl,
+    };
+  }
+
   const meta = {
     title: cleanStr(rawMeta.title, 80, base.meta.title) || base.meta.title,
     subtitle: cleanStr(rawMeta.subtitle, 140, base.meta.subtitle),
@@ -131,6 +155,7 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
     showLegend: typeof rawMeta.showLegend === 'boolean' ? rawMeta.showLegend : true,
     showCoatOfArms: typeof rawMeta.showCoatOfArms === 'boolean' ? rawMeta.showCoatOfArms : true,
     ...(announcement ? { announcement } : {}),
+    ...(introBanner ? { introBanner } : {}),
   };
 
   const validZoneKinds = new Set([
@@ -403,12 +428,10 @@ export function stripHiddenValbrumeEntities(mapData: ValbrumeMapData): ValbrumeM
   let publicAnnouncement: ValbrumeAnnouncement | undefined;
   const rawAnn = mapData.meta.announcement;
   if (rawAnn && rawAnn.enabled && (rawAnn.title.trim() || rawAnn.message?.trim())) {
-    publicAnnouncement = {
-      ...rawAnn,
-      ...(rawAnn.buildingId && !publicClickableBuildingIds.has(rawAnn.buildingId)
-        ? { buildingId: undefined }
-        : {}),
-    };
+    publicAnnouncement = { ...rawAnn };
+    if (publicAnnouncement.buildingId && !publicClickableBuildingIds.has(publicAnnouncement.buildingId)) {
+      delete publicAnnouncement.buildingId;
+    }
   }
 
   const nextMeta = { ...mapData.meta };

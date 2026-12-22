@@ -3,9 +3,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Helper function to check if the user is an admin
     function isAdmin() {
-      return request.auth != null && 
-        (request.auth.token.email == 'stickyandkawaii@gmail.com' || 
-         request.auth.token.email == 'gruyere59@gmail.com');
+      return request.auth != null &&
+        ('email' in request.auth.token) &&
+        (request.auth.token.email.lower() == 'stickyandkawaii@gmail.com' ||
+         request.auth.token.email.lower() == 'gruyere59@gmail.com');
     }
 
     // Helper function to check if the user is the owner of the document

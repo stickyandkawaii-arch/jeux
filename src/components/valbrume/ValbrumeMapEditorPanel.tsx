@@ -57,6 +57,10 @@ export interface ValbrumeMapEditorPanelProps {
   isSaving: boolean;
   isPublishing: boolean;
   statusMessage: string | null;
+  statusTone?: 'success' | 'warning' | 'error';
+  firebaseAdminEmail?: string | null;
+  isSigningInGoogle?: boolean;
+  onConnectGoogleAdmin?: () => void;
   auditIssues: ValbrumeAuditIssue[];
   onChangeTool: (tool: ValbrumeCanvasTool) => void;
   onFinishDrawing: () => void;
@@ -156,6 +160,10 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
   isSaving,
   isPublishing,
   statusMessage,
+  statusTone = 'success',
+  firebaseAdminEmail,
+  isSigningInGoogle,
+  onConnectGoogleAdmin,
   auditIssues,
   onChangeTool,
   onFinishDrawing,
@@ -249,10 +257,16 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
 
   const fillAnnouncementFromBuilding = (b: ValbrumeBuilding, openSettingsTab = false) => {
     const addr = b.details.address || (b.residentialAddresses && b.residentialAddresses[0]) || '';
+    const todayFr = new Date().toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
     updateAnnouncement({
       enabled: true,
       badgeLabel: currentAnnouncement.badgeLabel || 'Nouveau à Valbrume',
       title: `Arrivée de : ${b.name}`,
+      dateLabel: currentAnnouncement.dateLabel || b.details.editionNote || todayFr,
       mapNumber: b.mapNumber || '',
       address: addr,
       buildingId: b.id,
@@ -340,8 +354,38 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
           </button>
         </div>
 
+        {(!firebaseAdminEmail ||
+          (firebaseAdminEmail.toLowerCase().trim() !== 'stickyandkawaii@gmail.com' &&
+            firebaseAdminEmail.toLowerCase().trim() !== 'gruyere59@gmail.com')) &&
+          onConnectGoogleAdmin && (
+            <div className="rounded-xl border border-[#E5C691] bg-[#FFF8EB] p-2.5 text-[11px] text-[#7A4B16] space-y-2">
+              <div className="leading-snug">
+                <strong className="font-bold">Connexion Google requise pour publier :</strong>{' '}
+                {firebaseAdminEmail
+                  ? `compte actuel (${firebaseAdminEmail}) non autorisé.`
+                  : 'connecte ton compte Google Admin pour enregistrer sur Firestore.'}
+              </div>
+              <button
+                type="button"
+                onClick={onConnectGoogleAdmin}
+                disabled={isSigningInGoogle}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-[#7A2334] hover:bg-[#611B29] text-[#FFFDF8] font-bold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isSigningInGoogle ? 'Connexion Google…' : 'Connecter Google Admin (Firebase)'}
+              </button>
+            </div>
+          )}
+
         {statusMessage && (
-          <div className="text-[11px] font-medium text-[#36543A] bg-[#E3EFE1] border border-[#BDD3B9] rounded-lg px-2.5 py-1.5">
+          <div
+            className={`text-[11px] font-medium rounded-lg px-2.5 py-1.5 border leading-snug ${
+              statusTone === 'error'
+                ? 'text-[#991B1B] bg-[#FEF2F2] border-[#F3BFC2]'
+                : statusTone === 'warning'
+                  ? 'text-[#854D0E] bg-[#FEF9C3] border-[#EAB308]/50'
+                  : 'text-[#36543A] bg-[#E3EFE1] border-[#BDD3B9]'
+            }`}
+          >
             {statusMessage}
           </div>
         )}
@@ -1649,9 +1693,15 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                         found.details.address ||
                         (found.residentialAddresses && found.residentialAddresses[0]) ||
                         '';
+                      const todayFr = new Date().toLocaleDateString('fr-FR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      });
                       updateAnnouncement({
                         buildingId: found.id,
                         title: currentAnnouncement.title || `Arrivée de : ${found.name}`,
+                        dateLabel: currentAnnouncement.dateLabel || found.details.editionNote || todayFr,
                         mapNumber: found.mapNumber || currentAnnouncement.mapNumber || '',
                         address: addr || currentAnnouncement.address || '',
                       });

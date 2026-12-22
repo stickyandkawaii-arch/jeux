@@ -1,20 +1,55 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import {
+  auth,
+  db,
+  doc,
+  getDoc,
+  setDoc,
+  deserializeFromFirestore,
+} from '../firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { DEFAULT_VALBRUME_MAP } from '../data/defaultValbrumeMap';
 import type { ValbrumeMapAdminPayload, ValbrumeMapData } from '../types/valbrumeMap';
 import { sanitizeValbrumeMapData, stripHiddenValbrumeEntities } from './valbrumeMapGeometry';
+import { isAdminEmail } from './categoriesAndUrls';
 
 const COLLECTION = 'valbrume_map';
-const LOCAL_CACHE_KEY = 'sk_valbrume_map_live_cache_v3';
+const LOCAL_CACHE_KEY = 'sk_valbrume_map_live_cache_v4';
+const FIRESTORE_DB_ID =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)';
+
+export interface ValbrumeSyncResult extends ValbrumeMapAdminPayload {
+  cloudSynced: boolean;
+  cloudWarning?: string;
+}
 
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Connexion administrateur requise.');
+  if (!user) throw new Error('Connexion administrateur Google requise.');
   const token = await user.getIdToken();
   return {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   };
+}
+
+function formatFirestorePermissionError(err: unknown): string {
+  const user = auth.currentUser;
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const lower = rawMsg.toLowerCase();
+
+  if (!user) {
+    return 'Session Google Admin non active : clique sur « Connecter Google Admin » ci-dessus pour enregistrer sur le site (le mot de passe seul ne connecte pas Firebase).';
+  }
+
+  const email = (user.email || '').trim();
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    if (!isAdminEmail(email)) {
+      return `Compte Google connecté (${email || 'inconnu'}) non autorisé pour Firestore. Connecte-toi avec stickyandkawaii@gmail.com ou gruyere59@gmail.com.`;
+    }
+    return `Accès refusé par Firestore (compte ${email}). Vérifie dans la console Firebase que tes règles sont bien publiées sur la base « ${FIRESTORE_DB_ID} » (et non sur « (default) »).`;
+  }
+
+  return rawMsg || 'Erreur lors de la synchronisation Firestore.';
 }
 
 function readLocalCache(): ValbrumeMapData | null {
@@ -35,64 +70,88 @@ function writeLocalCache(map: ValbrumeMapData): void {
   }
 }
 
+function pickNewestMap(...candidates: Array<ValbrumeMapData | null | undefined>): ValbrumeMapData | null {
+  let best: ValbrumeMapData | null = null;
+  for (const c of candidates) {
+    if (!c) continue;
+    if (!best || (c.updatedAt || 0) > (best.updatedAt || 0)) {
+      best = c;
+    }
+  }
+  return best;
+}
+
 export async function fetchPublicValbrumeMap(): Promise<ValbrumeMapData> {
-  // 1. Try Firestore live document first (fast global source of truth when deployed)
+  const bundledPublic = stripHiddenValbrumeEntities(sanitizeValbrumeMapData(DEFAULT_VALBRUME_MAP));
+
+  // 1. Try Firestore live document (global cloud source of truth across deployments)
   let firestoreMap: ValbrumeMapData | null = null;
   try {
     const snap = await getDoc(doc(db, COLLECTION, 'live'));
     if (snap.exists()) {
-      const data = snap.data() as { payload?: unknown; updatedAt?: number };
+      const data = deserializeFromFirestore(snap.data()) as { payload?: unknown; updatedAt?: number };
       if (data?.payload) {
         firestoreMap = stripHiddenValbrumeEntities(sanitizeValbrumeMapData(data.payload));
       }
     }
   } catch {
-    // Fall back to server API silently
+    // Fall back to server API or bundled snapshot silently
   }
 
-  // 2. Also query Express API (which serves shared_valbrume_map.json in Node/dev environments)
+  // 2. Also query Express API (serves shared_valbrume_map.json in Node/dev environments)
   let serverMap: ValbrumeMapData | null = null;
   try {
     const res = await fetch('/api/valbrume-map', { cache: 'no-store' });
     if (res.ok) {
-      const json = (await res.json()) as { success?: boolean; map?: unknown };
-      if (json?.success && json.map) {
-        serverMap = stripHiddenValbrumeEntities(sanitizeValbrumeMapData(json.map));
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = (await res.json()) as { success?: boolean; map?: unknown };
+        if (json?.success && json.map) {
+          serverMap = stripHiddenValbrumeEntities(sanitizeValbrumeMapData(json.map));
+        }
       }
     }
   } catch {
-    // ignore network errors
+    // ignore network errors (e.g. static Cloudflare hosting without /api/valbrume-map)
   }
 
+  // Always pick the newest timestamp among Firestore, local Express server, and the bundled saved baseline
+  const cached = readLocalCache();
   const chosen =
-    firestoreMap && serverMap
-      ? firestoreMap.updatedAt >= serverMap.updatedAt
-        ? firestoreMap
-        : serverMap
-      : firestoreMap || serverMap || readLocalCache() || stripHiddenValbrumeEntities(DEFAULT_VALBRUME_MAP);
+    pickNewestMap(
+      firestoreMap,
+      serverMap,
+      bundledPublic,
+      cached && cached.updatedAt >= bundledPublic.updatedAt ? cached : null
+    ) || bundledPublic;
 
   writeLocalCache(chosen);
   return chosen;
 }
 
 export async function fetchAdminValbrumeMap(): Promise<ValbrumeMapAdminPayload> {
+  const bundledBaseline = sanitizeValbrumeMapData(DEFAULT_VALBRUME_MAP);
+
   let serverPayload: ValbrumeMapAdminPayload | null = null;
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/valbrume-map/admin', { headers, cache: 'no-store' });
     if (res.ok) {
-      const json = (await res.json()) as {
-        success?: boolean;
-        live?: unknown;
-        draft?: unknown;
-        hasUnpublishedChanges?: boolean;
-      };
-      if (json?.success && json.live) {
-        serverPayload = {
-          live: sanitizeValbrumeMapData(json.live),
-          draft: sanitizeValbrumeMapData(json.draft || json.live),
-          hasUnpublishedChanges: Boolean(json.hasUnpublishedChanges),
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = (await res.json()) as {
+          success?: boolean;
+          live?: unknown;
+          draft?: unknown;
+          hasUnpublishedChanges?: boolean;
         };
+        if (json?.success && json.live) {
+          serverPayload = {
+            live: sanitizeValbrumeMapData(json.live),
+            draft: sanitizeValbrumeMapData(json.draft || json.live),
+            hasUnpublishedChanges: Boolean(json.hasUnpublishedChanges),
+          };
+        }
       }
     }
   } catch {
@@ -108,52 +167,75 @@ export async function fetchAdminValbrumeMap(): Promise<ValbrumeMapAdminPayload> 
       getDoc(doc(db, COLLECTION, 'live')),
     ]);
     if (draftSnap.exists()) {
-      const d = draftSnap.data() as { payload?: unknown; hasUnpublishedChanges?: boolean };
+      const d = deserializeFromFirestore(draftSnap.data()) as {
+        payload?: unknown;
+        hasUnpublishedChanges?: boolean;
+      };
       if (d?.payload) {
         fsDraft = sanitizeValbrumeMapData(d.payload);
         fsHasUnpublished = Boolean(d.hasUnpublishedChanges);
       }
     }
     if (liveSnap.exists()) {
-      const l = liveSnap.data() as { payload?: unknown };
+      const l = deserializeFromFirestore(liveSnap.data()) as { payload?: unknown };
       if (l?.payload) {
         fsLive = sanitizeValbrumeMapData(l.payload);
       }
     }
   } catch {
-    // ignore if rules not yet deployed or offline
+    // ignore if rules not yet deployed or not signed in to Firebase Auth
   }
 
-  if (serverPayload && fsDraft) {
-    if (fsDraft.updatedAt > serverPayload.draft.updatedAt) {
-      return {
-        live: fsLive && fsLive.updatedAt >= serverPayload.live.updatedAt ? fsLive : serverPayload.live,
-        draft: fsDraft,
-        hasUnpublishedChanges: fsHasUnpublished,
-      };
-    }
-    return serverPayload;
+  // Pick the newest live & draft across Express server, Firestore, and bundled saved snapshot
+  const live = pickNewestMap(serverPayload?.live, fsLive, bundledBaseline) || bundledBaseline;
+  const draft = pickNewestMap(serverPayload?.draft, fsDraft, live) || structuredClone(live);
+
+  let hasUnpublishedChanges = false;
+  if (fsDraft && draft.updatedAt === fsDraft.updatedAt && fsHasUnpublished) {
+    hasUnpublishedChanges = true;
+  } else if (
+    serverPayload &&
+    draft.updatedAt === serverPayload.draft.updatedAt &&
+    serverPayload.hasUnpublishedChanges
+  ) {
+    hasUnpublishedChanges = true;
   }
 
-  if (serverPayload) return serverPayload;
-  if (fsDraft || fsLive) {
-    const live = fsLive || sanitizeValbrumeMapData(DEFAULT_VALBRUME_MAP);
-    return {
-      live,
-      draft: fsDraft || structuredClone(live),
-      hasUnpublishedChanges: fsHasUnpublished,
-    };
+  // If the admin is signed in to Google Auth and our local/bundled snapshot is newer than Firestore,
+  // automatically seed Firestore in the background so the live site stays 100% synchronized.
+  const currentEmail = auth.currentUser?.email;
+  if (currentEmail && isAdminEmail(currentEmail) && (!fsLive || live.updatedAt > fsLive.updatedAt)) {
+    const publicLive = stripHiddenValbrumeEntities(live);
+    const pubAt = live.publishedAt && live.publishedAt > 0 ? live.publishedAt : live.updatedAt;
+    void Promise.all([
+      setDoc(doc(db, COLLECTION, 'live'), {
+        id: 'live',
+        schemaVersion: publicLive.schemaVersion,
+        updatedAt: live.updatedAt,
+        publishedAt: pubAt,
+        payload: publicLive,
+      }),
+      setDoc(doc(db, COLLECTION, 'draft'), {
+        id: 'draft',
+        schemaVersion: draft.schemaVersion,
+        updatedAt: draft.updatedAt,
+        publishedAt: pubAt,
+        hasUnpublishedChanges,
+        payload: draft,
+      }),
+    ]).catch(() => {
+      // Non-blocking background seed
+    });
   }
 
-  const fallback = sanitizeValbrumeMapData(DEFAULT_VALBRUME_MAP);
   return {
-    live: fallback,
-    draft: structuredClone(fallback),
-    hasUnpublishedChanges: false,
+    live,
+    draft,
+    hasUnpublishedChanges,
   };
 }
 
-export async function saveValbrumeDraft(draftMap: ValbrumeMapData): Promise<ValbrumeMapAdminPayload> {
+export async function saveValbrumeDraft(draftMap: ValbrumeMapData): Promise<ValbrumeSyncResult> {
   const sanitized = sanitizeValbrumeMapData({ ...draftMap, updatedAt: Date.now() });
   let serverResult: ValbrumeMapAdminPayload | null = null;
 
@@ -165,25 +247,33 @@ export async function saveValbrumeDraft(draftMap: ValbrumeMapData): Promise<Valb
       body: JSON.stringify({ map: sanitized }),
     });
     if (res.ok) {
-      const json = (await res.json()) as {
-        success?: boolean;
-        live?: unknown;
-        draft?: unknown;
-        hasUnpublishedChanges?: boolean;
-      };
-      if (json?.success && json.draft) {
-        serverResult = {
-          live: sanitizeValbrumeMapData(json.live || DEFAULT_VALBRUME_MAP),
-          draft: sanitizeValbrumeMapData(json.draft),
-          hasUnpublishedChanges: Boolean(json.hasUnpublishedChanges),
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = (await res.json()) as {
+          success?: boolean;
+          live?: unknown;
+          draft?: unknown;
+          hasUnpublishedChanges?: boolean;
         };
+        if (json?.success && json.draft) {
+          serverResult = {
+            live: sanitizeValbrumeMapData(json.live || DEFAULT_VALBRUME_MAP),
+            draft: sanitizeValbrumeMapData(json.draft),
+            hasUnpublishedChanges: Boolean(json.hasUnpublishedChanges),
+          };
+        }
       }
     }
   } catch {
     // continue to Firestore sync
   }
 
+  let cloudSynced = false;
+  let cloudWarning: string | undefined;
   try {
+    if (!auth.currentUser) {
+      throw new Error('auth/not-signed-in');
+    }
     await setDoc(doc(db, COLLECTION, 'draft'), {
       id: 'draft',
       schemaVersion: sanitized.schemaVersion,
@@ -191,20 +281,26 @@ export async function saveValbrumeDraft(draftMap: ValbrumeMapData): Promise<Valb
       hasUnpublishedChanges: true,
       payload: sanitized,
     });
+    cloudSynced = true;
   } catch (err) {
-    if (!serverResult) throw err;
+    cloudWarning = formatFirestorePermissionError(err);
+    if (!serverResult) {
+      throw new Error(cloudWarning);
+    }
   }
 
-  return (
-    serverResult || {
+  return {
+    ...(serverResult || {
       live: sanitized,
       draft: sanitized,
       hasUnpublishedChanges: true,
-    }
-  );
+    }),
+    cloudSynced,
+    ...(cloudWarning ? { cloudWarning } : {}),
+  };
 }
 
-export async function publishValbrumeMap(mapToPublish: ValbrumeMapData): Promise<ValbrumeMapAdminPayload> {
+export async function publishValbrumeMap(mapToPublish: ValbrumeMapData): Promise<ValbrumeSyncResult> {
   const now = Date.now();
   const fullSanitized = sanitizeValbrumeMapData({
     ...mapToPublish,
@@ -222,26 +318,34 @@ export async function publishValbrumeMap(mapToPublish: ValbrumeMapData): Promise
       body: JSON.stringify({ map: fullSanitized }),
     });
     if (res.ok) {
-      const json = (await res.json()) as {
-        success?: boolean;
-        live?: unknown;
-        draft?: unknown;
-        hasUnpublishedChanges?: boolean;
-      };
-      if (json?.success && json.live) {
-        serverResult = {
-          live: sanitizeValbrumeMapData(json.live),
-          draft: sanitizeValbrumeMapData(json.draft || json.live),
-          hasUnpublishedChanges: false,
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = (await res.json()) as {
+          success?: boolean;
+          live?: unknown;
+          draft?: unknown;
+          hasUnpublishedChanges?: boolean;
         };
+        if (json?.success && json.live) {
+          serverResult = {
+            live: sanitizeValbrumeMapData(json.live),
+            draft: sanitizeValbrumeMapData(json.draft || json.live),
+            hasUnpublishedChanges: false,
+          };
+        }
       }
     }
   } catch {
     // continue to Firestore sync
   }
 
+  let cloudSynced = false;
+  let cloudWarning: string | undefined;
   try {
-    // Public doc strictly receives stripped public data (no hidden places leaked to Firestore public read)
+    if (!auth.currentUser) {
+      throw new Error('auth/not-signed-in');
+    }
+    // Public doc strictly receives stripped public data (no hidden/provisional places leaked to Firestore public read)
     await Promise.all([
       setDoc(doc(db, COLLECTION, 'live'), {
         id: 'live',
@@ -259,53 +363,88 @@ export async function publishValbrumeMap(mapToPublish: ValbrumeMapData): Promise
         payload: fullSanitized,
       }),
     ]);
+    cloudSynced = true;
   } catch (err) {
-    if (!serverResult) throw err;
+    cloudWarning = formatFirestorePermissionError(err);
+    if (!serverResult) {
+      throw new Error(cloudWarning);
+    }
   }
 
   writeLocalCache(publicSanitized);
 
-  return (
-    serverResult || {
+  return {
+    ...(serverResult || {
       live: fullSanitized,
       draft: fullSanitized,
       hasUnpublishedChanges: false,
-    }
-  );
+    }),
+    cloudSynced,
+    ...(cloudWarning ? { cloudWarning } : {}),
+  };
 }
 
 export async function revertValbrumeDraft(): Promise<ValbrumeMapAdminPayload> {
-  const headers = await getAdminAuthHeaders();
-  const res = await fetch('/api/valbrume-map/revert-draft', {
-    method: 'POST',
-    headers,
-  });
-  if (!res.ok) {
-    throw new Error('Impossible d’annuler le brouillon.');
-  }
-  const json = (await res.json()) as {
-    live?: unknown;
-    draft?: unknown;
-    hasUnpublishedChanges?: boolean;
-  };
-  const live = sanitizeValbrumeMapData(json.live || DEFAULT_VALBRUME_MAP);
-  const draft = sanitizeValbrumeMapData(json.draft || live);
+  let live: ValbrumeMapData | null = null;
+  let draft: ValbrumeMapData | null = null;
 
   try {
-    await setDoc(doc(db, COLLECTION, 'draft'), {
-      id: 'draft',
-      schemaVersion: draft.schemaVersion,
-      updatedAt: draft.updatedAt,
-      hasUnpublishedChanges: false,
-      payload: draft,
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/valbrume-map/revert-draft', {
+      method: 'POST',
+      headers,
     });
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = (await res.json()) as {
+          live?: unknown;
+          draft?: unknown;
+        };
+        if (json.live) {
+          live = sanitizeValbrumeMapData(json.live);
+          draft = sanitizeValbrumeMapData(json.draft || json.live);
+        }
+      }
+    }
+  } catch {
+    // Fall back to Firestore live document (production / Cloudflare)
+  }
+
+  if (!live) {
+    try {
+      const liveSnap = await getDoc(doc(db, COLLECTION, 'live'));
+      if (liveSnap.exists()) {
+        const l = deserializeFromFirestore(liveSnap.data()) as { payload?: unknown };
+        if (l?.payload) {
+          live = sanitizeValbrumeMapData(l.payload);
+        }
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  const finalLive = live || sanitizeValbrumeMapData(DEFAULT_VALBRUME_MAP);
+  const finalDraft = draft || structuredClone(finalLive);
+
+  try {
+    if (auth.currentUser) {
+      await setDoc(doc(db, COLLECTION, 'draft'), {
+        id: 'draft',
+        schemaVersion: finalDraft.schemaVersion,
+        updatedAt: finalDraft.updatedAt,
+        hasUnpublishedChanges: false,
+        payload: finalDraft,
+      });
+    }
   } catch {
     // ignore secondary Firestore error
   }
 
   return {
-    live,
-    draft,
+    live: finalLive,
+    draft: finalDraft,
     hasUnpublishedChanges: false,
   };
 }

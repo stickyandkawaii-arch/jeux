@@ -157,6 +157,15 @@ export interface ValbrumeAnnouncement {
   buildingId?: string;
 }
 
+export interface ValbrumeIntroBanner {
+  enabled?: boolean;
+  kicker: string;
+  title: string;
+  body: string;
+  ctaLabel: string;
+  ctaUrl: string;
+}
+
 export interface ValbrumeMapMeta {
   title: string;
   subtitle: string;
@@ -172,6 +181,7 @@ export interface ValbrumeMapMeta {
   showLegend: boolean;
   showCoatOfArms: boolean;
   announcement?: ValbrumeAnnouncement;
+  introBanner?: ValbrumeIntroBanner;
 }
 
 export interface ValbrumeMapData {

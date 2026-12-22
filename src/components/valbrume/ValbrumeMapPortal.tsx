@@ -17,6 +17,7 @@ import {
   ChevronDown,
   Calendar,
   Megaphone,
+  ArrowRight,
 } from 'lucide-react';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { DEFAULT_VALBRUME_MAP, VALBRUME_PALETTE } from '../../data/defaultValbrumeMap';
@@ -41,10 +42,22 @@ import {
   revertValbrumeDraft,
   saveValbrumeDraft,
 } from '../../utils/valbrumeMapService';
-import { getPolygonCentroid, stripHiddenValbrumeEntities } from '../../utils/valbrumeMapGeometry';
+import {
+  DEFAULT_VALBRUME_INTRO_BANNER,
+  getPolygonCentroid,
+  stripHiddenValbrumeEntities,
+} from '../../utils/valbrumeMapGeometry';
 import { auditValbrumeMap } from '../../utils/valbrumeMapAudit';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
+import { auth, onAuthStateChanged } from '../../firebase';
+import { loginAdminWithGoogle } from '../../utils/adminAuth';
 import { ShopTabRoute, navigateToPath } from '../../utils/appRouter';
+import {
+  DirectLinkPopoverButton,
+  DirectPageToolbar,
+  DirectSectionFrame,
+  DirectText,
+} from '../common/DirectEditPrimitives';
 import { ValbrumeCanvasTool, ValbrumeMapSvg } from './ValbrumeMapSvg';
 import { ValbrumePlaceDrawer } from './ValbrumePlaceDrawer';
 import { ValbrumeMapEditorPanel } from './ValbrumeMapEditorPanel';
@@ -112,6 +125,26 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<'success' | 'warning' | 'error'>('success');
+  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(
+    () => auth.currentUser?.email || null
+  );
+  const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+
+  // Direct "Modifier la page" editing state for editorial banners (intro & announcement)
+  const [pageDirectEdit, setPageDirectEdit] = useState(false);
+  const [isSavingDirectPage, setIsSavingDirectPage] = useState(false);
+  const [directPageFeedback, setDirectPageFeedback] = useState<{
+    tone: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
+  const directEditBackupRef = useRef<ValbrumeMapData | null>(null);
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (u) => {
+      setFirebaseAdminEmail(u?.email || null);
+    });
+  }, []);
 
   // Public viewing state
   const [activeBuilding, setActiveBuilding] = useState<ValbrumeBuilding | null>(null);
@@ -193,8 +226,11 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (isAdmin && editMode) {
       return previewAsVisitor ? stripHiddenValbrumeEntities(draftMap) : draftMap;
     }
+    if (isAdmin && pageDirectEdit) {
+      return stripHiddenValbrumeEntities(draftMap);
+    }
     return liveMap;
-  }, [isAdmin, editMode, previewAsVisitor, draftMap, liveMap]);
+  }, [isAdmin, editMode, pageDirectEdit, previewAsVisitor, draftMap, liveMap]);
 
   // Live collision & overlap quality audit for admin editor (evaluates visible public map layout)
   const auditIssues = useMemo(
@@ -558,6 +594,27 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     setActiveTool('select');
   };
 
+  const handleConnectGoogleAdmin = async () => {
+    setIsSigningInGoogle(true);
+    setStatusMessage(null);
+    try {
+      const res = await loginAdminWithGoogle();
+      if (res.success && res.email) {
+        setFirebaseAdminEmail(res.email);
+        setStatusTone('success');
+        setStatusMessage(`Connectée à Firebase avec ${res.email}. Tu peux enregistrer et publier sur le site.`);
+      } else if (res.error) {
+        setStatusTone('error');
+        setStatusMessage(res.error);
+      }
+    } catch (err: any) {
+      setStatusTone('error');
+      setStatusMessage(err?.message || 'Impossible de connecter le compte Google Admin.');
+    } finally {
+      setIsSigningInGoogle(false);
+    }
+  };
+
   const handleSaveDraftAction = async () => {
     setIsSaving(true);
     setStatusMessage(null);
@@ -565,12 +622,101 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       const res = await saveValbrumeDraft(draftMap);
       setDraftMap(res.draft);
       setHasUnpublishedChanges(res.hasUnpublishedChanges);
-      setStatusMessage('Brouillon enregistré en sécurité.');
+      if (res.cloudWarning) {
+        setStatusTone('warning');
+        setStatusMessage(`Enregistré en local uniquement. ${res.cloudWarning}`);
+      } else {
+        setStatusTone('success');
+        setStatusMessage('Brouillon enregistré en sécurité sur Firestore.');
+      }
     } catch (err: any) {
+      setStatusTone('error');
       setStatusMessage(err?.message || 'Erreur lors de la sauvegarde du brouillon.');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const startPageDirectEdit = () => {
+    directEditBackupRef.current = structuredClone(draftMap);
+    setEditMode(false);
+    setPreviewAsVisitor(false);
+    setDirectPageFeedback(null);
+    setPageDirectEdit(true);
+  };
+
+  const cancelPageDirectEdit = () => {
+    if (directEditBackupRef.current) {
+      setDraftMap(directEditBackupRef.current);
+      directEditBackupRef.current = null;
+    }
+    setDirectPageFeedback(null);
+    setPageDirectEdit(false);
+  };
+
+  const savePageDirectEdit = async () => {
+    setIsSavingDirectPage(true);
+    setDirectPageFeedback(null);
+    try {
+      const res = await publishValbrumeMap(draftMap);
+      setLiveMap(stripHiddenValbrumeEntities(res.live));
+      setDraftMap(res.draft);
+      setHasUnpublishedChanges(false);
+      directEditBackupRef.current = null;
+      if (res.cloudWarning) {
+        setDirectPageFeedback({
+          tone: 'warning',
+          text: `Modifié en local uniquement. ${res.cloudWarning}`,
+        });
+      } else {
+        setPageDirectEdit(false);
+      }
+    } catch (err: any) {
+      setDirectPageFeedback({
+        tone: 'error',
+        text: err?.message || 'Erreur lors de l’enregistrement de la page.',
+      });
+    } finally {
+      setIsSavingDirectPage(false);
+    }
+  };
+
+  const updateIntroBanner = (patch: Partial<NonNullable<ValbrumeMapData['meta']['introBanner']>>) => {
+    mutateDraft((prev) => {
+      const current = prev.meta.introBanner || DEFAULT_VALBRUME_INTRO_BANNER;
+      return {
+        ...prev,
+        meta: {
+          ...prev.meta,
+          introBanner: {
+            ...current,
+            ...patch,
+          },
+        },
+      };
+    });
+  };
+
+  const updateDirectAnnouncement = (
+    patch: Partial<NonNullable<ValbrumeMapData['meta']['announcement']>>
+  ) => {
+    mutateDraft((prev) => {
+      const current = prev.meta.announcement || {
+        enabled: true,
+        badgeLabel: 'Nouveau à Valbrume',
+        title: '',
+      };
+      return {
+        ...prev,
+        meta: {
+          ...prev.meta,
+          announcement: {
+            ...current,
+            ...patch,
+          },
+        },
+      };
+    });
   };
 
   const handlePublishAction = async () => {
@@ -581,8 +727,15 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       setLiveMap(stripHiddenValbrumeEntities(res.live));
       setDraftMap(res.draft);
       setHasUnpublishedChanges(false);
-      setStatusMessage('Plan publié et visible par les visiteurs.');
+      if (res.cloudWarning) {
+        setStatusTone('warning');
+        setStatusMessage(`Publié en local uniquement. ${res.cloudWarning}`);
+      } else {
+        setStatusTone('success');
+        setStatusMessage('Plan publié sur Firestore et visible par les visiteurs.');
+      }
     } catch (err: any) {
+      setStatusTone('error');
       setStatusMessage(err?.message || 'Erreur lors de la publication.');
     } finally {
       setIsPublishing(false);
@@ -597,8 +750,10 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       setDraftMap(res.draft);
       setHasUnpublishedChanges(false);
       setSelectedEntity(null);
+      setStatusTone('success');
       setStatusMessage('Brouillon réinitialisé sur la version publiée.');
     } catch (err: any) {
+      setStatusTone('error');
       setStatusMessage(err?.message || 'Erreur lors de la réinitialisation.');
     } finally {
       setIsSaving(false);
@@ -612,10 +767,12 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       setDraftMap(imported);
       setHasUnpublishedChanges(true);
       setSelectedEntity(null);
+      setStatusTone('success');
       setStatusMessage(
-        `JSON importé dans le brouillon (${imported.buildings.length} bâtiments, ${imported.streets.length} rues).`
+        `JSON importé dans le brouillon (${imported.buildings.length} bâtiments, ${imported.streets.length} rues). Clique sur « Publier » pour le mettre en ligne.`
       );
     } catch (err: any) {
+      setStatusTone('error');
       setStatusMessage(err?.message || 'Impossible d’importer ce fichier JSON.');
     }
   };
@@ -677,6 +834,43 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         onOpenFaq={onOpenFaq}
         onOpenAccount={onOpenAccount}
       />
+
+      {isAdmin && pageDirectEdit && (
+        <DirectPageToolbar
+          pageLabel="Page Plan de Valbrume"
+          isSaving={isSavingDirectPage}
+          saveLabel="Enregistrer & publier"
+          hasUnsavedHint="Clique directement sur le texte, le bouton ou la date d’arrivée pour les modifier"
+          onSave={savePageDirectEdit}
+          onCancel={cancelPageDirectEdit}
+        />
+      )}
+
+      {isAdmin && directPageFeedback && (
+        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3">
+          <div
+            className={`rounded-xl px-4 py-2.5 text-xs font-medium border flex flex-wrap items-center justify-between gap-2 ${
+              directPageFeedback.tone === 'error'
+                ? 'bg-[#FEF2F2] border-[#F3BFC2] text-[#991B1B]'
+                : directPageFeedback.tone === 'warning'
+                  ? 'bg-[#FEF9C3] border-[#EAB308]/50 text-[#854D0E]'
+                  : 'bg-[#E3EFE1] border-[#BDD3B9] text-[#36543A]'
+            }`}
+          >
+            <span>{directPageFeedback.text}</span>
+            {(!firebaseAdminEmail || !isAdminEmail(firebaseAdminEmail)) && (
+              <button
+                type="button"
+                onClick={handleConnectGoogleAdmin}
+                disabled={isSigningInGoogle}
+                className="px-3 py-1 rounded-lg bg-[#7A2334] hover:bg-[#611B29] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+              >
+                {isSigningInGoogle ? 'Connexion Google…' : 'Connecter Google Admin'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Municipal Editorial Subheader & Controls */}
       <div className="border-b border-[#DACBB0] bg-[#FAF6EC]/95 backdrop-blur-xs sticky top-0 z-30">
@@ -823,32 +1017,181 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               )}
             </div>
 
-            {/* Admin Visual Editor Toggle (Existing site admin auth only) */}
+            {/* Admin Direct Page Edit ("Modifier la page") & Map Visual Editor Toggle */}
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !editMode;
-                  setEditMode(next);
-                  setPreviewAsVisitor(false);
-                  setActiveTool('select');
-                  setDrawingPoints([]);
-                  setActiveBuilding(null);
-                  setActiveZone(null);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  editMode
-                    ? 'bg-[#2E2620] text-[#FFFDF8] hover:bg-[#443931]'
-                    : 'bg-[#7A2334] text-[#FFFDF8] hover:bg-[#611B29]'
-                }`}
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>{editMode ? 'Fermer l’éditeur' : 'Éditer le plan'}</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pageDirectEdit) {
+                      cancelPageDirectEdit();
+                    } else {
+                      startPageDirectEdit();
+                    }
+                  }}
+                  title={pageDirectEdit ? 'Quitter l’édition' : 'Modifier la page'}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    pageDirectEdit
+                      ? 'bg-[#2E2620] text-[#FFFDF8] border-[#2E2620] hover:bg-[#443931]'
+                      : 'bg-[#FFFDF8] text-[#2E2620] border-[#CBBBA0] hover:bg-[#EFE6D5]'
+                  }`}
+                >
+                  {pageDirectEdit ? <X className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5 text-[#7A2334]" />}
+                  <span>{pageDirectEdit ? 'Quitter l’édition' : 'Modifier la page'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !editMode;
+                    if (next && pageDirectEdit) cancelPageDirectEdit();
+                    setEditMode(next);
+                    setPreviewAsVisitor(false);
+                    setActiveTool('select');
+                    setDrawingPoints([]);
+                    setActiveBuilding(null);
+                    setActiveZone(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    editMode
+                      ? 'bg-[#2E2620] text-[#FFFDF8] hover:bg-[#443931]'
+                      : 'bg-[#7A2334] text-[#FFFDF8] hover:bg-[#611B29]'
+                  }`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{editMode ? 'Fermer l’éditeur' : 'Éditer le plan'}</span>
+                </button>
+              </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Editorial Introduction & Mail Club Subscription Callout (above the map) */}
+      {!isEditingCanvas &&
+        (() => {
+          const intro = {
+            ...DEFAULT_VALBRUME_INTRO_BANNER,
+            ...(renderedMap.meta.introBanner || {}),
+          };
+          const isVisible = intro.enabled !== false;
+          if (!isVisible && !pageDirectEdit) return null;
+
+          const effectiveCtaLabel =
+            renderedMap.meta.introBanner?.ctaLabel?.trim() ||
+            (isSubscriber ? 'Accéder au Mail Club' : DEFAULT_VALBRUME_INTRO_BANNER.ctaLabel);
+          const effectiveCtaUrl = intro.ctaUrl || '/mailclub';
+
+          return (
+            <section
+              aria-labelledby="valbrume-mailclub-heading"
+              className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-5"
+            >
+              <DirectSectionFrame
+                editing={pageDirectEdit}
+                label="Encart présentation de Valbrume & Mail Club"
+                onHide={
+                  isVisible ? () => updateIntroBanner({ enabled: false }) : undefined
+                }
+                extraToolbarControls={
+                  !isVisible ? (
+                    <button
+                      type="button"
+                      onClick={() => updateIntroBanner({ enabled: true })}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-200 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Réafficher ce bloc
+                    </button>
+                  ) : undefined
+                }
+              >
+                <div
+                  className={`bg-[#FFFDF8] border border-[#DACBB0] rounded-2xl px-5 py-4 sm:px-7 sm:py-5 shadow-xs flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6 ${
+                    !isVisible && pageDirectEdit ? 'opacity-50' : ''
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <DirectText
+                      editing={pageDirectEdit}
+                      value={intro.kicker}
+                      onChange={(v) => updateIntroBanner({ kicker: v })}
+                      as="p"
+                      placeholder="Surtitre (ex: Club Sticky · Le village vivant du Mail Club)"
+                      className="text-xs font-semibold tracking-[0.12em] uppercase text-[#7A2334]"
+                    />
+                    <div
+                      id="valbrume-mailclub-heading"
+                      style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                    >
+                      <DirectText
+                        editing={pageDirectEdit}
+                        value={intro.title}
+                        onChange={(v) => updateIntroBanner({ title: v })}
+                        as="h2"
+                        placeholder="Titre de l’encart…"
+                        className="text-lg sm:text-xl font-extrabold text-[#2E2620] leading-snug text-balance"
+                      />
+                    </div>
+                    <DirectText
+                      editing={pageDirectEdit}
+                      value={intro.body}
+                      onChange={(v) => updateIntroBanner({ body: v })}
+                      as="p"
+                      multiline
+                      placeholder="Présentation de Valbrume et du Mail Club…"
+                      className="text-xs sm:text-[13.5px] text-[#55493E] leading-relaxed whitespace-pre-line"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-center">
+                    {pageDirectEdit ? (
+                      <div className="flex flex-col items-start lg:items-end gap-2">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7A2334] text-[#FFFDF8] text-xs sm:text-sm font-bold">
+                          <DirectText
+                            editing
+                            value={intro.ctaLabel}
+                            onChange={(v) => updateIntroBanner({ ctaLabel: v })}
+                            as="span"
+                            placeholder="Texte du bouton…"
+                            inputClassName="!bg-white/15 !text-white !border-white/50 placeholder:!text-white/70 !w-auto min-w-[180px]"
+                          />
+                          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        </div>
+                        <DirectLinkPopoverButton
+                          url={effectiveCtaUrl}
+                          onChangeUrl={(nextUrl) => updateIntroBanner({ ctaUrl: nextUrl })}
+                          presets={[
+                            { label: 'Mail Club', url: '/mailclub' },
+                            { label: 'Boutique', url: '/boutique' },
+                            { label: 'Bureau de Poste', url: '/poste' },
+                            { label: 'Jeux', url: '/jeux' },
+                            { label: 'Blog', url: '/blog' },
+                          ]}
+                          label="Lien du bouton"
+                        />
+                      </div>
+                    ) : (
+                      <a
+                        href={effectiveCtaUrl}
+                        onClick={(e) => {
+                          if (effectiveCtaUrl.startsWith('/')) {
+                            e.preventDefault();
+                            handleNavigateInternal(effectiveCtaUrl);
+                          }
+                        }}
+                        target={effectiveCtaUrl.startsWith('/') ? undefined : '_blank'}
+                        rel={effectiveCtaUrl.startsWith('/') ? undefined : 'noopener noreferrer'}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#7A2334] hover:bg-[#611B29] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A2334] text-[#FFFDF8] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span>{effectiveCtaLabel}</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </DirectSectionFrame>
+            </section>
+          );
+        })()}
 
       {/* Main Workspace: Interactive Map Stage + Place Sheet / Admin Panel */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-5 flex flex-col lg:flex-row gap-4 items-start">
@@ -859,7 +1202,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             const ann = renderedMap.meta.announcement;
             if (!ann || !ann.enabled || (!ann.title?.trim() && !ann.message?.trim())) return null;
             const annKey = `${ann.title}|${ann.dateLabel || ''}|${ann.mapNumber || ''}|${ann.address || ''}|${ann.message || ''}`;
-            if (dismissedAnnouncementKey === annKey && !isEditingCanvas) return null;
+            if (dismissedAnnouncementKey === annKey && !isEditingCanvas && !pageDirectEdit) return null;
 
             const linkedBuilding = ann.buildingId
               ? renderedMap.buildings.find(
@@ -867,13 +1210,39 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 ) || null
               : null;
 
+            const rawDateValue =
+              ann.dateLabel?.trim() ||
+              linkedBuilding?.details.editionNote?.trim() ||
+              (renderedMap.publishedAt || renderedMap.updatedAt
+                ? new Date(renderedMap.publishedAt || renderedMap.updatedAt).toLocaleDateString(
+                    'fr-FR',
+                    { day: 'numeric', month: 'long', year: 'numeric' }
+                  )
+                : '');
+
+            const formattedArrivalDate = rawDateValue
+              ? /^(arriv[ée]|ouvert|depuis|le |en |édition|edition)/i.test(rawDateValue)
+                ? rawDateValue
+                : `Arrivé le ${rawDateValue}`
+              : '';
+
             return (
               <div className="bg-[#FFFDF8] border border-[#D8C5A8] border-l-4 border-l-[#7A2334] rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                     <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-[0.12em] text-[#7A2334]">
                       <Megaphone className="w-3.5 h-3.5 shrink-0" />
-                      {ann.badgeLabel || 'Nouveau à Valbrume'}
+                      {pageDirectEdit ? (
+                        <DirectText
+                          editing
+                          value={ann.badgeLabel || 'Nouveau à Valbrume'}
+                          onChange={(v) => updateDirectAnnouncement({ badgeLabel: v })}
+                          as="span"
+                          inputClassName="!w-auto min-w-[140px]"
+                        />
+                      ) : (
+                        ann.badgeLabel || 'Nouveau à Valbrume'
+                      )}
                     </span>
 
                     {ann.mapNumber && (
@@ -885,39 +1254,71 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       </span>
                     )}
 
-                    {ann.dateLabel && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#5E5043]">
-                        <Calendar className="w-3.5 h-3.5 text-[#8A7662] shrink-0" />
-                        <span>{ann.dateLabel}</span>
+                    {(formattedArrivalDate || pageDirectEdit) && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#4E4136]">
+                        <Calendar className="w-3.5 h-3.5 text-[#7A2334] shrink-0" />
+                        {pageDirectEdit ? (
+                          <DirectText
+                            editing
+                            value={ann.dateLabel || rawDateValue}
+                            onChange={(v) => updateDirectAnnouncement({ dateLabel: v })}
+                            as="span"
+                            placeholder="Date d’arrivée (ex: 15 mars 2026)"
+                            inputClassName="!w-auto min-w-[170px]"
+                          />
+                        ) : (
+                          <span>{formattedArrivalDate}</span>
+                        )}
                       </span>
                     )}
 
-                    {ann.address && (
+                    {(ann.address || pageDirectEdit) && (
                       <span className="inline-flex items-center gap-1 font-semibold text-[#5E5043]">
                         <MapPin className="w-3.5 h-3.5 text-[#8A7662] shrink-0" />
-                        <span>{ann.address}</span>
+                        {pageDirectEdit ? (
+                          <DirectText
+                            editing
+                            value={ann.address || ''}
+                            onChange={(v) => updateDirectAnnouncement({ address: v })}
+                            as="span"
+                            placeholder="Adresse du lieu…"
+                            inputClassName="!w-auto min-w-[160px]"
+                          />
+                        ) : (
+                          <span>{ann.address}</span>
+                        )}
                       </span>
                     )}
                   </div>
 
-                  {ann.title && (
-                    <h2
-                      className="text-sm sm:text-[15px] font-extrabold text-[#2E2620] leading-snug"
-                      style={{ fontFamily: "'Fraunces', Georgia, serif" }}
-                    >
-                      {ann.title}
-                    </h2>
+                  {(ann.title || pageDirectEdit) && (
+                    <div style={{ fontFamily: "'Fraunces', Georgia, serif" }}>
+                      <DirectText
+                        editing={pageDirectEdit}
+                        value={ann.title}
+                        onChange={(v) => updateDirectAnnouncement({ title: v })}
+                        as="h2"
+                        placeholder="Titre de l’annonce…"
+                        className="text-sm sm:text-[15px] font-extrabold text-[#2E2620] leading-snug"
+                      />
+                    </div>
                   )}
 
-                  {ann.message && (
-                    <p className="text-xs text-[#5A4D41] leading-relaxed whitespace-pre-line">
-                      {ann.message}
-                    </p>
+                  {(ann.message || pageDirectEdit) && (
+                    <DirectText
+                      editing={pageDirectEdit}
+                      value={ann.message || ''}
+                      onChange={(v) => updateDirectAnnouncement({ message: v })}
+                      as="p"
+                      multiline
+                      placeholder="Ajouter un petit mot sur ce nouveau lieu (facultatif)…"
+                      className="text-xs text-[#5A4D41] leading-relaxed whitespace-pre-line"
+                    />
                   )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                  {linkedBuilding && (
+                  {linkedBuilding && !pageDirectEdit && (
                     <button
                       type="button"
                       onClick={() => {
@@ -932,7 +1333,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     </button>
                   )}
 
-                  {!isEditingCanvas && (
+                  {!isEditingCanvas && !pageDirectEdit && (
                     <button
                       type="button"
                       onClick={() => setDismissedAnnouncementKey(annKey)}
@@ -1245,6 +1646,10 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             isSaving={isSaving}
             isPublishing={isPublishing}
             statusMessage={statusMessage}
+            statusTone={statusTone}
+            firebaseAdminEmail={firebaseAdminEmail}
+            isSigningInGoogle={isSigningInGoogle}
+            onConnectGoogleAdmin={handleConnectGoogleAdmin}
             auditIssues={auditIssues}
             onChangeTool={(tool) => {
               setActiveTool(tool);

@@ -279,7 +279,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           (b.isLandmark || b.category === 'landmark' || b.category === 'commerce')
       )
       .sort((a, b) => (Number(a.mapNumber) || 999) - (Number(b.mapNumber) || 999))
-      .slice(0, 12);
+      .slice(0, 20);
   }, [mapData.buildings]);
 
   const selectedBuilding =
@@ -1287,13 +1287,13 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       {mapData.meta.showLegend &&
         (() => {
           const legWidth = 276;
-          const rowStep = 16.5;
+          const rowStep = legendLandmarks.length > 13 ? 14.5 : 16.5;
           const headerAndSwatchesHeight = 80;
           const legHeight = Math.max(
             122,
             headerAndSwatchesHeight + legendLandmarks.length * rowStep + 14
           );
-          const legY = vh - 44 - legHeight;
+          const legY = Math.max(166, vh - 44 - legHeight);
 
           return (
             <g transform={`translate(46, ${legY})`} pointerEvents="none">

@@ -1,0 +1,5368 @@
+{
+  "schemaVersion": 2,
+  "updatedAt": 1797943628675,
+  "publishedAt": 1797943628675,
+  "meta": {
+    "title": "VALBRUME",
+    "subtitle": "Plan touristique et communal",
+    "municipalityLabel": "Village entre montagne et forêt",
+    "editionLabel": "Commune de Valbrume",
+    "scaleLabel": "100 m",
+    "coatOfArmsUrl": "",
+    "viewBoxWidth": 1200,
+    "viewBoxHeight": 848,
+    "backgroundColor": "#F6F1E5",
+    "showGrid": true,
+    "showCompass": true,
+    "showLegend": true,
+    "showCoatOfArms": true,
+    "announcement": {
+      "enabled": true,
+      "badgeLabel": "Nouveau à Valbrume",
+      "title": "Arrivée de : Bar-Tabac la havane",
+      "mapNumber": "12",
+      "address": "7, place du Village",
+      "buildingId": "bldg-hab-005"
+    }
+  },
+  "zones": [
+    {
+      "id": "zone-foret-ceinture-ouest",
+      "name": "Ceinture boisée ouest et nord-ouest",
+      "kind": "forest",
+      "points": [
+        {
+          "x": 24,
+          "y": 24
+        },
+        {
+          "x": 520,
+          "y": 24
+        },
+        {
+          "x": 474,
+          "y": 101
+        },
+        {
+          "x": 357,
+          "y": 139
+        },
+        {
+          "x": 327,
+          "y": 210
+        },
+        {
+          "x": 272,
+          "y": 270
+        },
+        {
+          "x": 231,
+          "y": 330
+        },
+        {
+          "x": 164,
+          "y": 382
+        },
+        {
+          "x": 132,
+          "y": 454
+        },
+        {
+          "x": 218,
+          "y": 504
+        },
+        {
+          "x": 274,
+          "y": 576
+        },
+        {
+          "x": 330,
+          "y": 696
+        },
+        {
+          "x": 342,
+          "y": 824
+        },
+        {
+          "x": 24,
+          "y": 824
+        }
+      ],
+      "fillColor": "#BCCCA9",
+      "strokeColor": "#9EB38D",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-foret-ceinture-est",
+      "name": "Ceinture boisée nord-est et est",
+      "kind": "forest",
+      "points": [
+        {
+          "x": 582,
+          "y": 24
+        },
+        {
+          "x": 1176,
+          "y": 24
+        },
+        {
+          "x": 1164,
+          "y": 582
+        },
+        {
+          "x": 1094,
+          "y": 584
+        },
+        {
+          "x": 1066,
+          "y": 505
+        },
+        {
+          "x": 1048,
+          "y": 409
+        },
+        {
+          "x": 1068,
+          "y": 320
+        },
+        {
+          "x": 1110,
+          "y": 262
+        },
+        {
+          "x": 1004,
+          "y": 234
+        },
+        {
+          "x": 874,
+          "y": 225
+        },
+        {
+          "x": 810,
+          "y": 187
+        },
+        {
+          "x": 727,
+          "y": 181
+        },
+        {
+          "x": 558,
+          "y": 147
+        }
+      ],
+      "fillColor": "#BCCCA9",
+      "strokeColor": "#9EB38D",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-foret-sud",
+      "name": "Lisière boisée sud",
+      "kind": "forest",
+      "points": [
+        {
+          "x": 406,
+          "y": 824
+        },
+        {
+          "x": 432,
+          "y": 760
+        },
+        {
+          "x": 544,
+          "y": 738
+        },
+        {
+          "x": 682,
+          "y": 742
+        },
+        {
+          "x": 764,
+          "y": 774
+        },
+        {
+          "x": 792,
+          "y": 824
+        }
+      ],
+      "fillColor": "#BCCCA9",
+      "strokeColor": "#9EB38D",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-beffroi",
+      "name": "Îlot du Beffroi",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 342,
+          "y": 256
+        },
+        {
+          "x": 408,
+          "y": 232
+        },
+        {
+          "x": 482,
+          "y": 224
+        },
+        {
+          "x": 488,
+          "y": 454
+        },
+        {
+          "x": 472,
+          "y": 486
+        },
+        {
+          "x": 344,
+          "y": 426
+        },
+        {
+          "x": 338,
+          "y": 342
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-jardin-beffroi",
+      "name": "Jardin intérieur nord-ouest",
+      "kind": "garden",
+      "points": [
+        {
+          "x": 394,
+          "y": 274
+        },
+        {
+          "x": 448,
+          "y": 268
+        },
+        {
+          "x": 452,
+          "y": 374
+        },
+        {
+          "x": 392,
+          "y": 382
+        }
+      ],
+      "fillColor": "#D5E0CA",
+      "strokeColor": "#B8CAA6",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-ouest-nord",
+      "name": "Îlot ouest nord",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 217,
+          "y": 348
+        },
+        {
+          "x": 326,
+          "y": 288
+        },
+        {
+          "x": 328,
+          "y": 426
+        },
+        {
+          "x": 174,
+          "y": 414
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-sud-ouest",
+      "name": "Îlot sud-ouest",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 346,
+          "y": 444
+        },
+        {
+          "x": 476,
+          "y": 504
+        },
+        {
+          "x": 484,
+          "y": 556
+        },
+        {
+          "x": 424,
+          "y": 662
+        },
+        {
+          "x": 364,
+          "y": 540
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-centre-nord",
+      "name": "Îlot centre-nord",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 500,
+          "y": 204
+        },
+        {
+          "x": 780,
+          "y": 214
+        },
+        {
+          "x": 800,
+          "y": 378
+        },
+        {
+          "x": 626,
+          "y": 468
+        },
+        {
+          "x": 504,
+          "y": 464
+        },
+        {
+          "x": 492,
+          "y": 344
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-jardin-centre-nord",
+      "name": "Jardins arrière centre-nord",
+      "kind": "water",
+      "points": [
+        {
+          "x": 565,
+          "y": 293
+        },
+        {
+          "x": 721,
+          "y": 294
+        },
+        {
+          "x": 697,
+          "y": 373
+        },
+        {
+          "x": 553,
+          "y": 405
+        }
+      ],
+      "fillColor": "#91b2e8",
+      "strokeColor": "#B8CAA6",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-platanes",
+      "name": "Îlot des Platanes",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 632,
+          "y": 486
+        },
+        {
+          "x": 816,
+          "y": 396
+        },
+        {
+          "x": 778,
+          "y": 580
+        },
+        {
+          "x": 628,
+          "y": 548
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-jardin-platanes",
+      "name": "Jardin intérieur des Platanes",
+      "kind": "garden",
+      "points": [
+        {
+          "x": 676,
+          "y": 494
+        },
+        {
+          "x": 758,
+          "y": 462
+        },
+        {
+          "x": 754,
+          "y": 526
+        },
+        {
+          "x": 674,
+          "y": 522
+        }
+      ],
+      "fillColor": "#D5E0CA",
+      "strokeColor": "#B8CAA6",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-sud",
+      "name": "Îlot sud",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 496,
+          "y": 560
+        },
+        {
+          "x": 614,
+          "y": 560
+        },
+        {
+          "x": 794,
+          "y": 604
+        },
+        {
+          "x": 758,
+          "y": 730
+        },
+        {
+          "x": 446,
+          "y": 732
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-jardin-sud",
+      "name": "Jardins arrière sud",
+      "kind": "garden",
+      "points": [
+        {
+          "x": 519,
+          "y": 597
+        },
+        {
+          "x": 712,
+          "y": 630
+        },
+        {
+          "x": 652,
+          "y": 702
+        },
+        {
+          "x": 524,
+          "y": 698
+        }
+      ],
+      "fillColor": "#D5E0CA",
+      "strokeColor": "#B8CAA6",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-ilot-marche-sud",
+      "name": "Îlot sud du Marché",
+      "kind": "parcel",
+      "points": [
+        {
+          "x": 838,
+          "y": 426
+        },
+        {
+          "x": 1019,
+          "y": 421
+        },
+        {
+          "x": 1033,
+          "y": 608
+        },
+        {
+          "x": 923,
+          "y": 602
+        },
+        {
+          "x": 807,
+          "y": 583
+        }
+      ],
+      "fillColor": "#EFE8D7",
+      "strokeColor": "#DFD4BE",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-jardin-marche-sud",
+      "name": "Jardin arrière du Marché",
+      "kind": "garden",
+      "points": [
+        {
+          "x": 868,
+          "y": 496
+        },
+        {
+          "x": 966,
+          "y": 494
+        },
+        {
+          "x": 968,
+          "y": 544
+        },
+        {
+          "x": 866,
+          "y": 542
+        }
+      ],
+      "fillColor": "#D5E0CA",
+      "strokeColor": "#B8CAA6",
+      "showLabel": false,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "zone-place-village",
+      "name": "Place du Village",
+      "kind": "square",
+      "points": [
+        {
+          "x": 492,
+          "y": 466
+        },
+        {
+          "x": 618,
+          "y": 466
+        },
+        {
+          "x": 628,
+          "y": 482
+        },
+        {
+          "x": 626,
+          "y": 540
+        },
+        {
+          "x": 612,
+          "y": 554
+        },
+        {
+          "x": 494,
+          "y": 554
+        },
+        {
+          "x": 482,
+          "y": 538
+        },
+        {
+          "x": 482,
+          "y": 482
+        }
+      ],
+      "fillColor": "#EAE0CC",
+      "strokeColor": "#C8B89A",
+      "showLabel": true,
+      "isClickable": true,
+      "isHidden": false,
+      "isProvisional": false,
+      "labelX": 555,
+      "labelY": 538,
+      "details": {
+        "address": "Place du Village, Valbrume",
+        "summary": "Place centrale au pied de la Mairie de Valbrume.",
+        "description": "Cœur administratif et paisible du village, la Place du Village s’étend devant la Mairie et le Bureau d’information touristique.",
+        "businessType": "Place publique"
+      }
+    },
+    {
+      "id": "zone-place-marche",
+      "name": "Place du Marché",
+      "kind": "square",
+      "points": [
+        {
+          "x": 816,
+          "y": 336
+        },
+        {
+          "x": 938,
+          "y": 336
+        },
+        {
+          "x": 947,
+          "y": 356
+        },
+        {
+          "x": 948,
+          "y": 406
+        },
+        {
+          "x": 934,
+          "y": 420
+        },
+        {
+          "x": 818,
+          "y": 420
+        },
+        {
+          "x": 806,
+          "y": 404
+        },
+        {
+          "x": 806,
+          "y": 352
+        }
+      ],
+      "fillColor": "#EAE0CC",
+      "strokeColor": "#C8B89A",
+      "showLabel": true,
+      "isClickable": true,
+      "isHidden": false,
+      "isProvisional": false,
+      "labelX": 877,
+      "labelY": 382,
+      "details": {
+        "address": "Place du Marché, Valbrume",
+        "summary": "Place commerçante accueillant Le Marché, La Halle, Le Salon des Brumes et Rosalie Fleuriste.",
+        "description": "Reliée au cœur du village par la rue des Platanes, la Place du Marché réunit La Halle, le marché du village, les vitrines du Salon des Brumes et de Rosalie Fleuriste.",
+        "businessName": "Place du Marché & Le Marché",
+        "businessType": "Place publique & marché"
+      }
+    },
+    {
+      "id": "zone-mxymcbx1-dgrt",
+      "name": "Stade Lucien Montclar",
+      "kind": "park",
+      "points": [
+        {
+          "x": 363,
+          "y": 220
+        },
+        {
+          "x": 470,
+          "y": 201
+        },
+        {
+          "x": 504,
+          "y": 119
+        },
+        {
+          "x": 458,
+          "y": 109
+        },
+        {
+          "x": 359,
+          "y": 166
+        },
+        {
+          "x": 335,
+          "y": 208
+        }
+      ],
+      "fillColor": "#C8D6BA",
+      "strokeColor": "#9EB491",
+      "showLabel": true,
+      "isClickable": false,
+      "isHidden": false,
+      "isProvisional": false,
+      "labelX": 415,
+      "labelY": 171
+    }
+  ],
+  "streets": [
+    {
+      "id": "st-avenue-gare-ouest",
+      "name": "Avenue Roger Rougemont",
+      "roadType": "main",
+      "width": 18,
+      "points": [
+        {
+          "x": 374,
+          "y": 816
+        },
+        {
+          "x": 428,
+          "y": 678
+        },
+        {
+          "x": 492,
+          "y": 554
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-avenue-gare",
+      "name": "Avenue de la Gare",
+      "roadType": "main",
+      "width": 18,
+      "points": [
+        {
+          "x": 616,
+          "y": 554
+        },
+        {
+          "x": 752,
+          "y": 584
+        },
+        {
+          "x": 924,
+          "y": 614
+        },
+        {
+          "x": 1168,
+          "y": 624
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 46,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-rue-tilleuls",
+      "name": "Avenue des Tilleuls",
+      "roadType": "main",
+      "width": 17,
+      "points": [
+        {
+          "x": 496,
+          "y": 466
+        },
+        {
+          "x": 484,
+          "y": 344
+        },
+        {
+          "x": 492,
+          "y": 214
+        },
+        {
+          "x": 526,
+          "y": 114
+        },
+        {
+          "x": 554,
+          "y": 32
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 34,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-rue-platanes",
+      "name": "Rue des Platanes",
+      "roadType": "main",
+      "width": 17,
+      "points": [
+        {
+          "x": 626,
+          "y": 478
+        },
+        {
+          "x": 716,
+          "y": 432
+        },
+        {
+          "x": 806,
+          "y": 386
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 48,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-route-nord-est",
+      "name": "Route des chênes",
+      "roadType": "secondary",
+      "width": 15,
+      "points": [
+        {
+          "x": 948,
+          "y": 346
+        },
+        {
+          "x": 1052,
+          "y": 274
+        },
+        {
+          "x": 1168,
+          "y": 230
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-voie-ouest",
+      "name": "Route des pins",
+      "roadType": "secondary",
+      "width": 15,
+      "points": [
+        {
+          "x": 32,
+          "y": 412
+        },
+        {
+          "x": 184,
+          "y": 424
+        },
+        {
+          "x": 338,
+          "y": 434
+        },
+        {
+          "x": 412,
+          "y": 466
+        },
+        {
+          "x": 482,
+          "y": 496
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-liaison-beffroi",
+      "name": "Ruelle de la vallée",
+      "roadType": "alley",
+      "width": 13,
+      "points": [
+        {
+          "x": 338,
+          "y": 434
+        },
+        {
+          "x": 334,
+          "y": 344
+        },
+        {
+          "x": 346,
+          "y": 266
+        },
+        {
+          "x": 414,
+          "y": 224
+        },
+        {
+          "x": 490,
+          "y": 216
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-ruelle-sud-ouest",
+      "name": "Sentier des fleurs",
+      "roadType": "footpath",
+      "width": 13,
+      "points": [
+        {
+          "x": 338,
+          "y": 434
+        },
+        {
+          "x": 358,
+          "y": 536
+        },
+        {
+          "x": 428,
+          "y": 678
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-liaison-marche-gare",
+      "name": "Ruelle sud du Marché",
+      "roadType": "secondary",
+      "width": 14,
+      "points": [
+        {
+          "x": 832,
+          "y": 420
+        },
+        {
+          "x": 810,
+          "y": 504
+        },
+        {
+          "x": 788,
+          "y": 590
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-sentier-foret",
+      "name": "Sentier forestier",
+      "roadType": "footpath",
+      "width": 7,
+      "points": [
+        {
+          "x": 542,
+          "y": 98
+        },
+        {
+          "x": 668,
+          "y": 120
+        },
+        {
+          "x": 833,
+          "y": 151
+        },
+        {
+          "x": 983,
+          "y": 131
+        },
+        {
+          "x": 1086,
+          "y": 249
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-voie-ferree",
+      "name": "Voie ferrée",
+      "roadType": "railway",
+      "width": 6,
+      "points": [
+        {
+          "x": 794,
+          "y": 816
+        },
+        {
+          "x": 848,
+          "y": 718
+        },
+        {
+          "x": 900,
+          "y": 666
+        },
+        {
+          "x": 962,
+          "y": 668
+        },
+        {
+          "x": 1054,
+          "y": 666
+        },
+        {
+          "x": 1168,
+          "y": 664
+        }
+      ],
+      "smooth": true,
+      "showLabel": false,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-mxyl3kw1-q8be",
+      "name": "Rue des marguerites",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 816,
+          "y": 346
+        },
+        {
+          "x": 792,
+          "y": 309
+        },
+        {
+          "x": 798,
+          "y": 235
+        },
+        {
+          "x": 783,
+          "y": 212
+        },
+        {
+          "x": 502,
+          "y": 187
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-mxyl4ttc-9edx",
+      "name": "Impasse du lac",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 790,
+          "y": 272
+        },
+        {
+          "x": 652,
+          "y": 244
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-mxyliw9m-ut8u",
+      "name": "Rue des orangers",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 438,
+          "y": 682
+        },
+        {
+          "x": 497,
+          "y": 696
+        },
+        {
+          "x": 668,
+          "y": 700
+        },
+        {
+          "x": 759,
+          "y": 706
+        },
+        {
+          "x": 792,
+          "y": 605
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-mxylq0xq-6m74",
+      "name": "Rue des tulipes",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 999,
+          "y": 312
+        },
+        {
+          "x": 1023,
+          "y": 353
+        },
+        {
+          "x": 1044,
+          "y": 613
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "st-mxylswac-qmag",
+      "name": "Impasse des cerisiers",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 1025,
+          "y": 480
+        },
+        {
+          "x": 890,
+          "y": 482
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
+    }
+  ],
+  "buildings": [
+    {
+      "id": "bldg-mairie",
+      "name": "Mairie & Bureau d'information touristique",
+      "mapLabel": "Mairie &\nInfo tourisme",
+      "category": "landmark",
+      "shape": "u_shape",
+      "x": 556,
+      "y": 443,
+      "width": 64,
+      "height": 34,
+      "rotation": 0,
+      "wingRatio": 0.42,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "1",
+      "showLabelOnMap": false,
+      "labelOffsetX": 2,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "1, place du Village",
+        "summary": "Mairie de Valbrume et Bureau d’information touristique à la même adresse.",
+        "description": "Située au 1, place du Village, la Mairie abrite également le Bureau d’information touristique. On y retrouve les plans du village, les conseils de promenade et les renseignements utiles aux visiteurs.",
+        "businessName": "Mairie & Bureau d’information touristique",
+        "businessType": "Mairie & accueil touristique"
+      }
+    },
+    {
+      "id": "bldg-beffroi",
+      "name": "Le Beffroi",
+      "mapLabel": "Le Beffroi",
+      "category": "landmark",
+      "shape": "chamfered",
+      "x": 360,
+      "y": 320,
+      "width": 28,
+      "height": 28,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#681C2B",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "2",
+      "showLabelOnMap": false,
+      "labelOffsetX": 36,
+      "labelOffsetY": -4,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "Tour horloge emblématique du village de Valbrume.",
+        "description": "Repère familier visible depuis les ruelles du bourg, le Beffroi veille sur Valbrume entre les maisons anciennes et la rue des Tilleuls.",
+        "businessName": "Le Beffroi",
+        "businessType": "Monument du village"
+      }
+    },
+    {
+      "id": "bldg-mediatheque",
+      "name": "Médiathèque",
+      "mapLabel": "Médiathèque",
+      "category": "landmark",
+      "shape": "l_shape",
+      "x": 529,
+      "y": 228,
+      "width": 46,
+      "height": 32,
+      "rotation": 3,
+      "wingRatio": 0.48,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "3",
+      "showLabelOnMap": false,
+      "labelOffsetX": 30,
+      "labelOffsetY": -24,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "8, rue des Tilleuls",
+        "summary": "Lieu calme dédié aux livres, revues et lectures de saison.",
+        "description": "Installée au 8, rue des Tilleuls, la Médiathèque de Valbrume accueille petits et grands lecteurs dans un cadre chaleureux au bord de la forêt.",
+        "businessName": "Médiathèque de Valbrume",
+        "businessType": "Équipement culturel"
+      }
+    },
+    {
+      "id": "bldg-poste",
+      "name": "La Poste",
+      "mapLabel": "La Poste",
+      "category": "landmark",
+      "shape": "l_shape",
+      "x": 700,
+      "y": 601,
+      "width": 48,
+      "height": 28,
+      "rotation": 12,
+      "wingRatio": 0.48,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "4",
+      "showLabelOnMap": false,
+      "labelOffsetX": -2,
+      "labelOffsetY": 28,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, avenue de la Gare",
+        "summary": "Bureau de poste du village, à quelques pas de la Gare.",
+        "description": "Au 4, avenue de la Gare, La Poste de Valbrume assure le départ des lettres, cartes postales et envois du Club Sticky.",
+        "businessName": "La Poste",
+        "businessType": "Service postal",
+        "linkUrl": "/poste",
+        "linkLabel": "Ouvrir le Bureau de Poste"
+      }
+    },
+    {
+      "id": "bldg-gare",
+      "name": "Gare",
+      "mapLabel": "Gare",
+      "category": "landmark",
+      "shape": "rect",
+      "x": 924,
+      "y": 641,
+      "width": 62,
+      "height": 24,
+      "rotation": 4,
+      "wingRatio": 0.46,
+      "color": "#681C2B",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "5",
+      "showLabelOnMap": false,
+      "labelOffsetX": 2,
+      "labelOffsetY": 40,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "12, avenue de la Gare",
+        "summary": "Petite gare rurale reliée à la vallée, voisine de La Poste.",
+        "description": "Située au 12, avenue de la Gare et directement longée par la voie ferrée, la Gare de Valbrume accueille les voyageurs venus découvrir le village.",
+        "businessName": "Gare de Valbrume",
+        "businessType": "Transport"
+      }
+    },
+    {
+      "id": "bldg-salon-brumes",
+      "name": "Le Salon des Brumes",
+      "mapLabel": "Le Salon\ndes Brumes",
+      "category": "commerce",
+      "shape": "rect",
+      "x": 874,
+      "y": 317,
+      "width": 50,
+      "height": 26,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "6",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -28,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "Place du Marché",
+        "summary": "Adresse conviviale installée sur la place du Marché.",
+        "description": "Donnant directement sur la place du Marché, Le Salon des Brumes est un lieu apprécié des habitants de Valbrume pour faire une pause chaleureuse.",
+        "businessName": "Le Salon des Brumes",
+        "businessType": "Commerce du village"
+      }
+    },
+    {
+      "id": "bldg-rosalie-fleuriste",
+      "name": "Rosalie Fleuriste",
+      "mapLabel": "Rosalie\nFleuriste",
+      "category": "commerce",
+      "shape": "l_shape",
+      "x": 908,
+      "y": 440,
+      "width": 48,
+      "height": 28,
+      "rotation": 0,
+      "wingRatio": 0.48,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "7",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": 30,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "Place du Marché",
+        "summary": "Boutique florale sur la place du Marché.",
+        "description": "Située place du Marché, Rosalie Fleuriste compose bouquets de saison et arrangements inspirés par la montagne et les bois alentour.",
+        "characterName": "Rosalie",
+        "businessName": "Rosalie Fleuriste",
+        "businessType": "Fleuriste"
+      }
+    },
+    {
+      "id": "bldg-papeterie",
+      "name": "Papeterie Les Premières Pages",
+      "mapLabel": "Papeterie\nLes Premières Pages",
+      "category": "commerce",
+      "shape": "rect",
+      "x": 696,
+      "y": 413,
+      "width": 48,
+      "height": 24,
+      "rotation": -27,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "8",
+      "showLabelOnMap": false,
+      "labelOffsetX": -14,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": true,
+      "details": {
+        "address": "Rue des Platanes",
+        "summary": "Papeterie illustrée installée rue des Platanes.",
+        "description": "Installée le long de la rue des Platanes, entre la place du Village et la place du Marché, la Papeterie Les Premières Pages propose carnets, cartes et papeterie délicate.",
+        "businessName": "Papeterie Les Premières Pages",
+        "businessType": "Papeterie",
+        "linkUrl": "/boutique",
+        "linkLabel": "Découvrir la boutique"
+      }
+    },
+    {
+      "id": "bldg-halle",
+      "name": "La Halle",
+      "mapLabel": "La Halle",
+      "category": "landmark",
+      "shape": "rect",
+      "x": 970,
+      "y": 392,
+      "width": 30,
+      "height": 44,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "9",
+      "showLabelOnMap": false,
+      "labelOffsetX": 34,
+      "labelOffsetY": 3,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "Place du Marché",
+        "summary": "Halle couverte du village en bordure de la place du Marché.",
+        "description": "Adossée à la place du Marché, La Halle abrite les étals du marché et les rencontres saisonnières des habitants de Valbrume.",
+        "businessName": "La Halle",
+        "businessType": "Équipement communal & marché"
+      }
+    },
+    {
+      "id": "bldg-salle-communale",
+      "name": "Salle communale",
+      "mapLabel": "Salle\ncommunale",
+      "category": "landmark",
+      "shape": "rect",
+      "x": 416,
+      "y": 496,
+      "width": 46,
+      "height": 26,
+      "rotation": 23,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "10",
+      "showLabelOnMap": false,
+      "labelOffsetX": 10,
+      "labelOffsetY": 30,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "Salle communale de Valbrume, proche de la place du Village.",
+        "description": "Située à deux pas de la place du Village, la Salle communale accueille les assemblées, ateliers et fêtes du village tout au long de l’année.",
+        "businessName": "Salle communale",
+        "businessType": "Équipement communal"
+      }
+    },
+    {
+      "id": "bldg-hab-001",
+      "name": "Maison — 3, place du Village",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 517,
+      "y": 570.9,
+      "width": 14,
+      "height": 22,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "3, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-002",
+      "name": "Maison — 4, place du Village",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 534.5,
+      "y": 570.9,
+      "width": 21,
+      "height": 22,
+      "rotation": 0,
+      "wingRatio": 0.48,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-003",
+      "name": "Maison — 5, place du Village",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 556,
+      "y": 571.5,
+      "width": 22,
+      "height": 22,
+      "rotation": -0.7,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "5, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-004",
+      "name": "Maison — 6, place du Village",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 574.5,
+      "y": 567.5,
+      "width": 15,
+      "height": 14,
+      "rotation": -0.7,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "6, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "6, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-005",
+      "name": "Bar-Tabac la havane",
+      "category": "commerce",
+      "shape": "rect",
+      "x": 591,
+      "y": 569.2,
+      "width": 18,
+      "height": 16,
+      "rotation": 0.7,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "12",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "7, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-006",
+      "name": "Maison — 1, place du Marché",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 821.5,
+      "y": 320.9,
+      "width": 15,
+      "height": 17,
+      "rotation": 0.7,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "1, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-007",
+      "name": "Maison — 2, place du Marché",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 836.5,
+      "y": 318.2,
+      "width": 15,
+      "height": 25,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "2, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-008",
+      "name": "Maison — 4, place du Marché",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 911,
+      "y": 321.7,
+      "width": 22,
+      "height": 18,
+      "rotation": -0.7,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-009",
+      "name": "Boulangerie de la place",
+      "category": "commerce",
+      "shape": "rect",
+      "x": 932,
+      "y": 324,
+      "width": 20,
+      "height": 15,
+      "rotation": -0.7,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "11",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "5, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-010",
+      "name": "Maison — 8, place du Marché",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 867.5,
+      "y": 435.2,
+      "width": 17,
+      "height": 16,
+      "rotation": 0,
+      "wingRatio": 0.44,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "8, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "8, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-011",
+      "name": "Maison — 1, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 628.6,
+      "y": 447.3,
+      "width": 27,
+      "height": 18,
+      "rotation": -26.8,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "1, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-012",
+      "name": "Maison — 3, rue des Platanes",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 652.7,
+      "y": 436.2,
+      "width": 26,
+      "height": 16,
+      "rotation": -26.8,
+      "wingRatio": 0.52,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "3, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-013",
+      "name": "Maison — 13, rue des Platanes",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 737.5,
+      "y": 393.4,
+      "width": 26,
+      "height": 16,
+      "rotation": -26.8,
+      "wingRatio": 0.52,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "13, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-014",
+      "name": "Maison — 15, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 753.5,
+      "y": 380.6,
+      "width": 14,
+      "height": 23,
+      "rotation": -27.5,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "15, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "15, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-016",
+      "name": "Maison — 2, rue des Platanes",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 649.4,
+      "y": 496.8,
+      "width": 16,
+      "height": 22,
+      "rotation": -27.5,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "2, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-017",
+      "name": "Maison — 4, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 662.7,
+      "y": 487.5,
+      "width": 16,
+      "height": 16,
+      "rotation": -26.1,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-018",
+      "name": "Maison — 6, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 680.4,
+      "y": 478.1,
+      "width": 24,
+      "height": 14,
+      "rotation": -26.8,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "6, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "6, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-019",
+      "name": "Maison — 8, rue des Platanes",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 702.2,
+      "y": 468.2,
+      "width": 24,
+      "height": 16,
+      "rotation": -26.8,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "8, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "8, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-020",
+      "name": "Maison — 10, rue des Platanes",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 721.3,
+      "y": 458.2,
+      "width": 19,
+      "height": 18,
+      "rotation": -27.5,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "10, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "10, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-021",
+      "name": "Maison — 12, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 739.9,
+      "y": 450.7,
+      "width": 21,
+      "height": 20,
+      "rotation": -26.1,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "12, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "12, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-022",
+      "name": "Maison — 14, rue des Platanes",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 755.5,
+      "y": 440.5,
+      "width": 16,
+      "height": 16,
+      "rotation": -26.1,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "14, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "14, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-023",
+      "name": "Maison — 16, rue des Platanes",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 770.9,
+      "y": 432.2,
+      "width": 19,
+      "height": 15,
+      "rotation": -26.1,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "16, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "16, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-024",
+      "name": "Maison — 18, rue des Platanes",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 788.8,
+      "y": 428.9,
+      "width": 16,
+      "height": 24,
+      "rotation": -26.8,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "18, rue des Platanes"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "18, rue des Platanes",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-025",
+      "name": "Maison — 1, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 469,
+      "y": 443.8,
+      "width": 22,
+      "height": 19,
+      "rotation": -91.3,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "1, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-026",
+      "name": "Maison — 19, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 460.6,
+      "y": 243.5,
+      "width": 27,
+      "height": 23,
+      "rotation": -92.7,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "19, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "19, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-027",
+      "name": "Maison — 4, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 514.8,
+      "y": 411.2,
+      "width": 28,
+      "height": 16,
+      "rotation": -91.6,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-028",
+      "name": "Maison — 6, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 513.8,
+      "y": 387.2,
+      "width": 20,
+      "height": 16,
+      "rotation": -91.6,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "6, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "6, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-029",
+      "name": "Maison — 10, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 513.1,
+      "y": 366.7,
+      "width": 21,
+      "height": 15,
+      "rotation": -92.3,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "10, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "10, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-030",
+      "name": "Maison — 12, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 511.6,
+      "y": 348.8,
+      "width": 15,
+      "height": 16,
+      "rotation": -93,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "12, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "12, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-031",
+      "name": "Maison — 14, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 514.5,
+      "y": 332.7,
+      "width": 17,
+      "height": 23,
+      "rotation": -93,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "14, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "14, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-032",
+      "name": "Maison — 16, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 510.7,
+      "y": 310.3,
+      "width": 28,
+      "height": 16,
+      "rotation": -91.6,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "16, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "16, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-033",
+      "name": "Maison — 18, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 514.3,
+      "y": 288.6,
+      "width": 15,
+      "height": 25,
+      "rotation": -91.6,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "18, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "18, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-034",
+      "name": "Maison — 20, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 513.1,
+      "y": 267.2,
+      "width": 28,
+      "height": 23,
+      "rotation": -92.3,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "20, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "20, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-035",
+      "name": "Maison — 22, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 535,
+      "y": 168,
+      "width": 24,
+      "height": 22,
+      "rotation": -76,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "22, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "22, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-036",
+      "name": "Maison — 26, rue des Tilleuls",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 541,
+      "y": 143,
+      "width": 17,
+      "height": 14,
+      "rotation": -67.4,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "26, rue des Tilleuls"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "26, rue des Tilleuls",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-037",
+      "name": "Habitation 37",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 408,
+      "y": 437.7,
+      "width": 14,
+      "height": 16,
+      "rotation": 24.1,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-038",
+      "name": "Habitation 38",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 424.8,
+      "y": 445.4,
+      "width": 23,
+      "height": 18,
+      "rotation": 23.4,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-039",
+      "name": "Habitation 39",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 451.1,
+      "y": 510,
+      "width": 26,
+      "height": 18,
+      "rotation": 24.1,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-040",
+      "name": "Habitation 40",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 313,
+      "y": 409,
+      "width": 14,
+      "height": 19,
+      "rotation": -89.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-041",
+      "name": "Habitation 41",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 313.4,
+      "y": 303,
+      "width": 14,
+      "height": 19,
+      "rotation": -89.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-042",
+      "name": "Habitation 42",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 357,
+      "y": 416,
+      "width": 19,
+      "height": 13,
+      "rotation": -90,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-043",
+      "name": "Habitation 43",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 358,
+      "y": 394,
+      "width": 19,
+      "height": 21,
+      "rotation": -90.7,
+      "wingRatio": 0.44,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-044",
+      "name": "Habitation 44",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 355,
+      "y": 375,
+      "width": 14,
+      "height": 18,
+      "rotation": -89.3,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-045",
+      "name": "Habitation 45",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 355,
+      "y": 360,
+      "width": 14,
+      "height": 19,
+      "rotation": -89.3,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-046",
+      "name": "Habitation 46",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 359,
+      "y": 282,
+      "width": 14,
+      "height": 17,
+      "rotation": -75,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-047",
+      "name": "Habitation 47",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 370,
+      "y": 270,
+      "width": 14,
+      "height": 23,
+      "rotation": -35,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-048",
+      "name": "Habitation 48",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 390,
+      "y": 255,
+      "width": 23,
+      "height": 21,
+      "rotation": -26,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-049",
+      "name": "Habitation 49",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 415,
+      "y": 246,
+      "width": 24,
+      "height": 21,
+      "rotation": -20.8,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-050",
+      "name": "Habitation 50",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 436,
+      "y": 238,
+      "width": 17,
+      "height": 13,
+      "rotation": -16,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-051",
+      "name": "Habitation 51",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 291,
+      "y": 404,
+      "width": 20,
+      "height": 22,
+      "rotation": 1,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-052",
+      "name": "Habitation 52",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 366.4,
+      "y": 479.5,
+      "width": 24,
+      "height": 18,
+      "rotation": 78.2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-053",
+      "name": "Habitation 53",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 369.5,
+      "y": 499.8,
+      "width": 17,
+      "height": 15,
+      "rotation": 79.6,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-054",
+      "name": "Habitation 54",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 387.4,
+      "y": 543.4,
+      "width": 21,
+      "height": 23,
+      "rotation": 64.9,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-055",
+      "name": "Habitation 55",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 394,
+      "y": 564.6,
+      "width": 21,
+      "height": 19,
+      "rotation": 64.2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-056",
+      "name": "Habitation 56",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 405.1,
+      "y": 587.6,
+      "width": 28,
+      "height": 19,
+      "rotation": 64.2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-057",
+      "name": "Habitation 57",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 414.8,
+      "y": 607.3,
+      "width": 14,
+      "height": 18,
+      "rotation": 63.5,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-058",
+      "name": "Pharmacie centrale",
+      "category": "landmark",
+      "shape": "rect",
+      "x": 638.3,
+      "y": 533.5,
+      "width": 17,
+      "height": 20,
+      "rotation": 10.2,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "13",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "1, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-059",
+      "name": "Maison — 3, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 654.7,
+      "y": 538.3,
+      "width": 17,
+      "height": 15,
+      "rotation": 9.5,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "3, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-060",
+      "name": "Maison — 5, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 674.9,
+      "y": 542,
+      "width": 24,
+      "height": 15,
+      "rotation": 9.5,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "5, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-061",
+      "name": "Maison — 7, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 699.1,
+      "y": 545.6,
+      "width": 25,
+      "height": 15,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "7, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-062",
+      "name": "Maison — 9, avenue de la Gare",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 721.1,
+      "y": 550.4,
+      "width": 20,
+      "height": 16,
+      "rotation": 10.2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "9, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-063",
+      "name": "Maison — 11, avenue de la Gare",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 741.8,
+      "y": 551.1,
+      "width": 21,
+      "height": 22,
+      "rotation": 10.2,
+      "wingRatio": 0.48,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "11, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-064",
+      "name": "Maison — 13, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 760,
+      "y": 557.3,
+      "width": 17,
+      "height": 15,
+      "rotation": 9.5,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "13, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-065",
+      "name": "Maison — 21, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 832.6,
+      "y": 569.1,
+      "width": 18,
+      "height": 16,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "21, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "21, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-066",
+      "name": "Maison — 23, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 853.9,
+      "y": 569.4,
+      "width": 24,
+      "height": 23,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "23, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "23, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-067",
+      "name": "Maison — 25, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 876.2,
+      "y": 575.4,
+      "width": 22,
+      "height": 19,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "25, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "25, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-068",
+      "name": "Maison — 27, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 893.6,
+      "y": 580.1,
+      "width": 14,
+      "height": 16,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "27, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "27, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-069",
+      "name": "Maison — 29, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 907.4,
+      "y": 582.6,
+      "width": 14,
+      "height": 16,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "29, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "29, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-070",
+      "name": "Maison — 31, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 925.4,
+      "y": 584.3,
+      "width": 22,
+      "height": 19,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "31, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "31, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-071",
+      "name": "Maison — 33, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 948.4,
+      "y": 586.4,
+      "width": 24,
+      "height": 23,
+      "rotation": 10.9,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "33, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "33, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-072",
+      "name": "Maison — 2, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 628.6,
+      "y": 582.6,
+      "width": 22,
+      "height": 20,
+      "rotation": 11.3,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "2, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-073",
+      "name": "Maison — 6, avenue de la Gare",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 649.8,
+      "y": 586.1,
+      "width": 21,
+      "height": 19,
+      "rotation": 11.3,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "6, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "6, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-074",
+      "name": "Maison — 8, avenue de la Gare",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 667.2,
+      "y": 588.5,
+      "width": 14,
+      "height": 16,
+      "rotation": 10.6,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "8, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "8, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-075",
+      "name": "Maison — 35, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 979.3,
+      "y": 592.5,
+      "width": 29,
+      "height": 22,
+      "rotation": -0.4,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "35, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "35, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-076",
+      "name": "Maison — 37, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1014.6,
+      "y": 593.7,
+      "width": 29,
+      "height": 18,
+      "rotation": 0.8,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "37, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "37, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-078",
+      "name": "Maison — 41, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1076.9,
+      "y": 599.3,
+      "width": 22,
+      "height": 17,
+      "rotation": 2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "41, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "41, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-079",
+      "name": "Maison — 43, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1101,
+      "y": 599.7,
+      "width": 16,
+      "height": 18,
+      "rotation": 2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "43, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "43, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-080",
+      "name": "Maison — 45, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1122.6,
+      "y": 601.9,
+      "width": 17,
+      "height": 13,
+      "rotation": -0.4,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "45, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "45, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-081",
+      "name": "Maison — 51, avenue de la Gare",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 488.4,
+      "y": 610.7,
+      "width": 23,
+      "height": 19,
+      "rotation": 115.5,
+      "wingRatio": 0.5,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "51, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "51, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-082",
+      "name": "Maison — 53, avenue de la Gare",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 478.7,
+      "y": 632.1,
+      "width": 24,
+      "height": 19,
+      "rotation": 116.9,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "53, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "53, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-083",
+      "name": "Maison — 55, avenue de la Gare",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 470.2,
+      "y": 651.9,
+      "width": 19,
+      "height": 20,
+      "rotation": 116.2,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "55, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "55, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-084",
+      "name": "Maison — 57, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 458.9,
+      "y": 668,
+      "width": 20,
+      "height": 14,
+      "rotation": 116.2,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "57, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "57, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-085",
+      "name": "Habitation 85",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 437.1,
+      "y": 715.9,
+      "width": 30,
+      "height": 14,
+      "rotation": 109.8,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-086",
+      "name": "Habitation 86",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 429.3,
+      "y": 753.1,
+      "width": 30,
+      "height": 22,
+      "rotation": 111,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-087",
+      "name": "Habitation 87",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 413,
+      "y": 785.8,
+      "width": 23,
+      "height": 19,
+      "rotation": 109.8,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-088",
+      "name": "Habitation 88",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 846.7,
+      "y": 453.8,
+      "width": 14,
+      "height": 22,
+      "rotation": 103.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-089",
+      "name": "Habitation 89",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 841.4,
+      "y": 471.6,
+      "width": 23,
+      "height": 19,
+      "rotation": 104.7,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-090",
+      "name": "Habitation 90",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 837.3,
+      "y": 494.2,
+      "width": 23,
+      "height": 22,
+      "rotation": 104.7,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-091",
+      "name": "Habitation 91",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 831.7,
+      "y": 513.5,
+      "width": 17,
+      "height": 23,
+      "rotation": 104,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-092",
+      "name": "Habitation 92",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 824.4,
+      "y": 530.2,
+      "width": 19,
+      "height": 17,
+      "rotation": 104,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-093",
+      "name": "Habitation 93",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 823.5,
+      "y": 547,
+      "width": 14,
+      "height": 22,
+      "rotation": 103.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-094",
+      "name": "Habitation 94",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 567.1,
+      "y": 215.5,
+      "width": 16,
+      "height": 22,
+      "rotation": 5.2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-095",
+      "name": "Habitation 95",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 585.5,
+      "y": 216.8,
+      "width": 16,
+      "height": 18,
+      "rotation": 6.4,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-096",
+      "name": "Habitation 96",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 610,
+      "y": 216.6,
+      "width": 23,
+      "height": 18,
+      "rotation": 5.2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-097",
+      "name": "Habitation 97",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 636.5,
+      "y": 216.9,
+      "width": 25,
+      "height": 17,
+      "rotation": 1.6,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-098",
+      "name": "Habitation 98",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 659.7,
+      "y": 219.1,
+      "width": 19,
+      "height": 18,
+      "rotation": 1.6,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-099",
+      "name": "Habitation 99",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 681.1,
+      "y": 219.1,
+      "width": 21,
+      "height": 13,
+      "rotation": 5.2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-100",
+      "name": "Habitation 100",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 701.7,
+      "y": 225.1,
+      "width": 16,
+      "height": 18,
+      "rotation": 6.4,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-101",
+      "name": "Habitation 101",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 724.3,
+      "y": 223.1,
+      "width": 19,
+      "height": 15,
+      "rotation": 5.2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-102",
+      "name": "Habitation 102",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 743.8,
+      "y": 223.5,
+      "width": 15,
+      "height": 15,
+      "rotation": 1.6,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-103",
+      "name": "Habitation 103",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 656.6,
+      "y": 266.6,
+      "width": 21,
+      "height": 14,
+      "rotation": 9.3,
+      "wingRatio": 0.52,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-104",
+      "name": "Habitation 104",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 679.2,
+      "y": 270.8,
+      "width": 21,
+      "height": 21,
+      "rotation": 10.5,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-105",
+      "name": "Habitation 105",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 705.6,
+      "y": 276.6,
+      "width": 29,
+      "height": 18,
+      "rotation": 9.3,
+      "wingRatio": 0.52,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-106",
+      "name": "Habitation 106",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 729.4,
+      "y": 279.5,
+      "width": 15,
+      "height": 18,
+      "rotation": 11.7,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-107",
+      "name": "Habitation 107",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 749.8,
+      "y": 284.9,
+      "width": 23,
+      "height": 22,
+      "rotation": 11.7,
+      "wingRatio": 0.5,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-108",
+      "name": "Habitation 108",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 775,
+      "y": 312,
+      "width": 26,
+      "height": 13,
+      "rotation": 77,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-109",
+      "name": "Habitation 109",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 505.3,
+      "y": 714.3,
+      "width": 27,
+      "height": 14,
+      "rotation": -1.3,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-110",
+      "name": "Habitation 110",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 534.5,
+      "y": 720.3,
+      "width": 27,
+      "height": 21,
+      "rotation": -0.1,
+      "wingRatio": 0.5,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-111",
+      "name": "Habitation 111",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 562.8,
+      "y": 717.3,
+      "width": 20,
+      "height": 18,
+      "rotation": -1.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-112",
+      "name": "Habitation 112",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 585.1,
+      "y": 718.3,
+      "width": 20,
+      "height": 21,
+      "rotation": 1.1,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-113",
+      "name": "Habitation 113",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 611.2,
+      "y": 719.3,
+      "width": 30,
+      "height": 22,
+      "rotation": 1.1,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-114",
+      "name": "Habitation 114",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 635.3,
+      "y": 717.2,
+      "width": 16,
+      "height": 15,
+      "rotation": -1.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-115",
+      "name": "Habitation 115",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 659,
+      "y": 722.7,
+      "width": 27,
+      "height": 21,
+      "rotation": -0.1,
+      "wingRatio": 0.5,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-122",
+      "name": "Habitation 122",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 994,
+      "y": 346,
+      "width": 22,
+      "height": 23,
+      "rotation": -32.7,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-123",
+      "name": "Habitation 123",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1040,
+      "y": 310,
+      "width": 30,
+      "height": 21,
+      "rotation": -27.9,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-124",
+      "name": "Habitation 124",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 1070,
+      "y": 294,
+      "width": 30,
+      "height": 23,
+      "rotation": -31.5,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-125",
+      "name": "Habitation 125",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 965,
+      "y": 307,
+      "width": 24,
+      "height": 13,
+      "rotation": -31.5,
+      "wingRatio": 0.48,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-atelier-reliure",
+      "name": "Atelier de reliure d'Élise Morille",
+      "mapLabel": "Atelier de reliure\nd'Élise Morille",
+      "category": "commerce",
+      "shape": "rect",
+      "x": 776,
+      "y": 374,
+      "width": 22,
+      "height": 20,
+      "rotation": -25,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "showLabelOnMap": true,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": true,
+      "isProvisional": true,
+      "revealEditionLabel": "Ouverture prochaine — adresse à définir",
+      "details": {
+        "summary": "Atelier de reliure artisanale (ouverture prochaine — emplacement à définir).",
+        "description": "Masqué du plan public et de la version A5 tant que son ouverture n’est pas annoncée dans le Club Sticky.",
+        "characterName": "Élise Morille",
+        "businessName": "Atelier de reliure d'Élise Morille",
+        "businessType": "Reliure artisanale"
+      }
+    },
+    {
+      "id": "bldg-mxykfe3n-nwqd",
+      "name": "Maison — 5, place du Marché (copie)",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 990,
+      "y": 286,
+      "width": 28,
+      "height": 17,
+      "rotation": -34,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "5, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxykfyo2-7uyw",
+      "name": "Maison — 5, place du Marché (copie) (copie)",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1016,
+      "y": 268,
+      "width": 20,
+      "height": 16,
+      "rotation": -27,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, place du Marché"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "5, place du Marché",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxykvld3-nuo9",
+      "name": "Habitation 40 (copie)",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 267,
+      "y": 409,
+      "width": 14,
+      "height": 19,
+      "rotation": -89.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxykvq12-t4cp",
+      "name": "Habitation 40 (copie) (copie)",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 245,
+      "y": 409,
+      "width": 14,
+      "height": 19,
+      "rotation": -89.3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxykw6gm-mu5f",
+      "name": "Habitation 39 (copie)",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 462,
+      "y": 556,
+      "width": 26,
+      "height": 18,
+      "rotation": -59,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxyltr2k-0q8q",
+      "name": "Habitation",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1007,
+      "y": 461,
+      "width": 22,
+      "height": 18,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxyltxp8-wr3n",
+      "name": "Habitation",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 979,
+      "y": 461,
+      "width": 22,
+      "height": 18,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxylu5tw-748c",
+      "name": "Habitation",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 953,
+      "y": 462,
+      "width": 22,
+      "height": 18,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-mxylubpo-i0hx",
+      "name": "Habitation",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 927,
+      "y": 463,
+      "width": 22,
+      "height": 18,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": ""
+      }
+    }
+  ],
+  "decorations": [
+    {
+      "id": "deco-fontaine-village",
+      "kind": "fountain",
+      "x": 555,
+      "y": 498,
+      "scale": 0.88,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-nw1",
+      "kind": "pine_cluster",
+      "x": 84,
+      "y": 208,
+      "scale": 1.1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-nw2",
+      "kind": "pine_cluster",
+      "x": 164,
+      "y": 224,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-nw3",
+      "kind": "pine",
+      "x": 242,
+      "y": 196,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-nw4",
+      "kind": "tree_cluster",
+      "x": 96,
+      "y": 296,
+      "scale": 1.05,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-nw5",
+      "kind": "pine_cluster",
+      "x": 150,
+      "y": 316,
+      "scale": 0.95,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-n1",
+      "kind": "pine_cluster",
+      "x": 344,
+      "y": 78,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-n2",
+      "kind": "pine_cluster",
+      "x": 432,
+      "y": 82,
+      "scale": 1.1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-n3",
+      "kind": "pine",
+      "x": 372,
+      "y": 116,
+      "scale": 0.95,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-n4",
+      "kind": "tree_cluster",
+      "x": 306,
+      "y": 128,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne1",
+      "kind": "pine_cluster",
+      "x": 664,
+      "y": 76,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne2",
+      "kind": "pine_cluster",
+      "x": 770,
+      "y": 84,
+      "scale": 1.2,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne3",
+      "kind": "pine_cluster",
+      "x": 882,
+      "y": 88,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne4",
+      "kind": "pine_cluster",
+      "x": 996,
+      "y": 80,
+      "scale": 1.2,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne5",
+      "kind": "pine_cluster",
+      "x": 1083,
+      "y": 113,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne6",
+      "kind": "tree_cluster",
+      "x": 944,
+      "y": 154,
+      "scale": 1.05,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne7",
+      "kind": "pine",
+      "x": 1054,
+      "y": 168,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-ne8",
+      "kind": "pine_cluster",
+      "x": 1126,
+      "y": 184,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-e1",
+      "kind": "pine_cluster",
+      "x": 1109,
+      "y": 343,
+      "scale": 1.15,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-e2",
+      "kind": "tree_cluster",
+      "x": 1090,
+      "y": 426,
+      "scale": 1.05,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-e3",
+      "kind": "pine_cluster",
+      "x": 1122,
+      "y": 504,
+      "scale": 1.1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-w1",
+      "kind": "pine_cluster",
+      "x": 78,
+      "y": 492,
+      "scale": 1.1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-w2",
+      "kind": "tree_cluster",
+      "x": 162,
+      "y": 512,
+      "scale": 1.05,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-w3",
+      "kind": "pine",
+      "x": 238,
+      "y": 534,
+      "scale": 0.95,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-s1",
+      "kind": "tree_cluster",
+      "x": 544,
+      "y": 780,
+      "scale": 1.05,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-s2",
+      "kind": "pine_cluster",
+      "x": 662,
+      "y": 778,
+      "scale": 1.1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-pine-s3",
+      "kind": "pine",
+      "x": 472,
+      "y": 784,
+      "scale": 0.95,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g1",
+      "kind": "tree",
+      "x": 422,
+      "y": 346,
+      "scale": 0.68,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g2",
+      "kind": "tree",
+      "x": 575,
+      "y": 291,
+      "scale": 0.72,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g3",
+      "kind": "tree",
+      "x": 763,
+      "y": 243,
+      "scale": 0.68,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g4",
+      "kind": "tree",
+      "x": 716,
+      "y": 498,
+      "scale": 0.7,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g5",
+      "kind": "tree",
+      "x": 582,
+      "y": 676,
+      "scale": 0.72,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g6",
+      "kind": "tree",
+      "x": 916,
+      "y": 518,
+      "scale": 0.7,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-g7",
+      "kind": "tree",
+      "x": 258,
+      "y": 358,
+      "scale": 0.65,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-v1",
+      "kind": "tree",
+      "x": 500,
+      "y": 482,
+      "scale": 0.65,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-v2",
+      "kind": "tree",
+      "x": 610,
+      "y": 482,
+      "scale": 0.65,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-tree-v4",
+      "kind": "tree",
+      "x": 932,
+      "y": 352,
+      "scale": 0.65,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxykzr4m-kp2e",
+      "kind": "bench",
+      "x": 587,
+      "y": 478,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyl0pd7-6qdh",
+      "kind": "tree_cluster",
+      "x": 737,
+      "y": 324,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyl12ic-0q53",
+      "kind": "tree_cluster",
+      "x": 595,
+      "y": 261,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyl65an-7nem",
+      "kind": "tree_cluster",
+      "x": 641,
+      "y": 410,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyl6aag-aony",
+      "kind": "tree_cluster",
+      "x": 546,
+      "y": 400,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyp7heu-xgr1",
+      "kind": "tree_cluster",
+      "x": 644,
+      "y": 645,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-mxyp7mv3-9807",
+      "kind": "tree_cluster",
+      "x": 550,
+      "y": 624,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    }
+  ],
+  "labels": []
+}

@@ -11193,16 +11193,31 @@ Sticky & Kawaii`;
     console.log(`Serveur GameCraft Studio en écoute sur http://localhost:${PORT}`);
   });
 
+  httpServer.on("error", (err) => {
+    console.error("[Server] HTTP server error:", err);
+  });
+
+  let shuttingDown = false;
   const gracefulShutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExitTimer = setTimeout(() => process.exit(0), 1000);
+    forceExitTimer.unref();
     try {
-      if (viteServer && typeof viteServer.close === "function") {
-        await viteServer.close();
+      httpServer.close(() => {});
+      if (typeof (httpServer as any).closeAllConnections === "function") {
+        (httpServer as any).closeAllConnections();
       }
     } catch {}
-    httpServer.close(() => {
-      process.exit(0);
-    });
-    setTimeout(() => process.exit(0), 2000).unref();
+    try {
+      if (viteServer && typeof viteServer.close === "function") {
+        await Promise.race([
+          viteServer.close(),
+          new Promise((resolve) => setTimeout(resolve, 600)),
+        ]);
+      }
+    } catch {}
+    process.exit(0);
   };
 
   process.once("SIGTERM", () => {
