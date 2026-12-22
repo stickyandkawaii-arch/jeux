@@ -231,14 +231,30 @@ export function doesFlashSaleTargetProduct(
   if (sale.targetType === 'variant_match') {
     const keywords = Array.isArray(sale.variantKeywords) ? sale.variantKeywords : [];
     if (keywords.length === 0) return false;
+    const isIllustrationMode =
+      product.variantMode === 'illustration' ||
+      Boolean((product.formatSingular || '').trim() || (product.formatPlural || '').trim());
+    const productFormatLabel = [
+      product.formatSingular || '',
+      product.formatPlural || '',
+      isIllustrationMode ? product.name || '' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     if (variant) {
-      return doesVariantMatchKeywords(variant.label, keywords);
+      return (
+        doesVariantMatchKeywords(variant.label, keywords) ||
+        (Boolean(productFormatLabel) && doesVariantMatchKeywords(productFormatLabel, keywords))
+      );
     }
     if (!Array.isArray(product.variants) || product.variants.length === 0) {
       return false;
     }
     return product.variants.some(
-      (v) => !isVariantOutOfStock(v) && doesVariantMatchKeywords(v.label, keywords)
+      (v) =>
+        !isVariantOutOfStock(v) &&
+        (doesVariantMatchKeywords(v.label, keywords) ||
+          (Boolean(productFormatLabel) && doesVariantMatchKeywords(productFormatLabel, keywords)))
     );
   }
 
@@ -621,9 +637,52 @@ export function doesPromoCodeTargetProduct(
   return baseMatch || customMatch || subMatch;
 }
 
+function isProductExcludedByPromo(product: ShopProduct, promo: ShopPromoCode): boolean {
+  const scopes = Array.isArray(promo.excludedScopes)
+    ? promo.excludedScopes.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (scopes.length === 0) return false;
+
+  const prodId = String(product.id || '').toLowerCase();
+  const prodSlug = String(product.slug || '').toLowerCase();
+  const prodName = String(product.name || '').toLowerCase();
+  const prodCat = String(product.category || '').toLowerCase();
+  const prodSub = String(product.subCategory || product.collectionName || '').toLowerCase();
+
+  return scopes.some((scope) => {
+    if (scope.includes('abonnement') || scope.includes('mail club') || scope.includes('mail_club')) {
+      if (
+        prodCat.includes('mail_club') ||
+        prodCat.includes('abonnement') ||
+        prodId.includes('mailclub') ||
+        prodId.includes('abonnement') ||
+        prodSlug.includes('abonnement') ||
+        prodName.includes('abonnement') ||
+        prodName.includes('mail club')
+      ) {
+        return true;
+      }
+    }
+    if (scope.includes('coffret') || scope.includes('personnalis') || scope.includes('box')) {
+      if (
+        Boolean(product.isCustomizableBox) ||
+        prodId.startsWith('home_adv_') ||
+        prodName.includes('coffret personnalis')
+      ) {
+        return true;
+      }
+    }
+    return (
+      prodCat === scope ||
+      prodSub === scope ||
+      prodName.includes(scope)
+    );
+  });
+}
+
 /**
  * Enhanced promo code evaluation with start date, expiry date, max uses,
- * min subtotal, optional customer-email restriction, and optional category/subcategory targeting.
+ * min subtotal, optional customer-email restriction, exclusions, and optional category/subcategory targeting.
  */
 export function evaluatePromoCodeAdvanced(
   rawCode: string,
@@ -654,7 +713,12 @@ export function evaluatePromoCodeAdvanced(
       error: 'Ce code promo n’est pas encore actif.',
     };
   }
-  if (found.expiresAt && now > found.expiresAt) {
+  const isExpired = found.expiresAt
+    ? found.treasureHuntId
+      ? now >= found.expiresAt
+      : now > found.expiresAt
+    : false;
+  if (isExpired) {
     return {
       valid: false,
       discountCents: 0,
@@ -671,7 +735,7 @@ export function evaluatePromoCodeAdvanced(
       discountCents: 0,
       error: found.isGiftCard
         ? 'Cette carte cadeau a déjà été utilisée.'
-        : 'Ce code promo a atteint sa limite d’utilisations.',
+        : 'Ce code promo a déjà été utilisé ou a atteint sa limite d’utilisations.',
     };
   }
   if (found.assignedCustomerEmail && found.assignedCustomerEmail.trim()) {
@@ -696,37 +760,49 @@ export function evaluatePromoCodeAdvanced(
       };
     }
   }
-  if (
-    typeof found.minSubtotalCents === 'number' &&
-    found.minSubtotalCents > 0 &&
-    subtotalCents < found.minSubtotalCents
-  ) {
-    return {
-      valid: false,
-      discountCents: 0,
-      error: `Ce code nécessite un panier d’au moins ${formatPriceCents(found.minSubtotalCents)}.`,
-    };
-  }
 
+  const hasExclusions = Array.isArray(found.excludedScopes) && found.excludedScopes.length > 0;
   const hasTargeting =
     (found.targetCategories?.length || 0) > 0 ||
     (found.targetCustomCategories?.length || 0) > 0 ||
     (found.targetSubCategories?.length || 0) > 0;
 
   let applicableSubtotalCents = subtotalCents;
-  if (hasTargeting && Array.isArray(cartItems)) {
-    const eligibleSum = cartItems
-      .filter((item) => item?.product && doesPromoCodeTargetProduct(item.product, found))
-      .reduce((sum, item) => sum + Math.max(0, Math.round(item.lineSubtotalCents || 0)), 0);
+  if ((hasExclusions || hasTargeting) && Array.isArray(cartItems)) {
+    const eligibleItems = cartItems.filter((item) => {
+      if (!item?.product) return false;
+      if (hasExclusions && isProductExcludedByPromo(item.product, found)) return false;
+      if (hasTargeting && !doesPromoCodeTargetProduct(item.product, found)) return false;
+      return true;
+    });
+    const eligibleSum = eligibleItems.reduce(
+      (sum, item) => sum + Math.max(0, Math.round(item.lineSubtotalCents || 0)),
+      0
+    );
     if (eligibleSum <= 0) {
       return {
         valid: false,
         discountCents: 0,
-        error:
-          'Ce code promo ne s’applique à aucun article de ton panier (catégorie ou collection non éligible).',
+        error: hasExclusions
+          ? `Ce code promo ne s’applique pas aux articles de ton panier (hors ${found.excludedScopes!.join(' et ')}).`
+          : 'Ce code promo ne s’applique à aucun article de ton panier (catégorie ou collection non éligible).',
       };
     }
     applicableSubtotalCents = eligibleSum;
+  }
+
+  if (
+    typeof found.minSubtotalCents === 'number' &&
+    found.minSubtotalCents > 0 &&
+    applicableSubtotalCents < found.minSubtotalCents
+  ) {
+    return {
+      valid: false,
+      discountCents: 0,
+      error: hasExclusions
+        ? `Ce code nécessite au moins ${formatPriceCents(found.minSubtotalCents)} d’articles éligibles (hors ${found.excludedScopes!.join(' et ')}).`
+        : `Ce code nécessite un panier d’au moins ${formatPriceCents(found.minSubtotalCents)}.`,
+    };
   }
 
   const rawDiscount =

@@ -658,6 +658,7 @@ export function exportProductsToJson(products: ShopProduct[]): string {
       ? p.variants.map((v) => ({
           id: v.id,
           label: v.label,
+          linkedProductId: v.linkedProductId || null,
           priceCents: typeof v.priceCents === 'number' ? v.priceCents : p.priceCents,
           stock: typeof v.stock === 'number' ? v.stock : 0,
           sku: v.sku || '',
@@ -734,6 +735,12 @@ export function exportProductsToJson(products: ShopProduct[]): string {
         typeof p.promoStartsAt === 'number' && p.promoStartsAt > 0 ? p.promoStartsAt : null,
       promoEndsAt:
         typeof p.promoEndsAt === 'number' && p.promoEndsAt > 0 ? p.promoEndsAt : null,
+      variantMode: p.variantMode === 'illustration' ? 'illustration' : 'format',
+      ...(p.formatSingular ? { formatSingular: p.formatSingular } : {}),
+      ...(p.formatPlural ? { formatPlural: p.formatPlural } : {}),
+      ...(p.formatSkuPrefix ? { formatSkuPrefix: p.formatSkuPrefix } : {}),
+      ...(p.isCustomizableBox ? { isCustomizableBox: true } : {}),
+      ...(p.isCustomizableBox && p.boxConfig ? { boxConfig: p.boxConfig } : {}),
       variants: cleanVariants,
       seo: cleanSeo,
       retractionException: cleanRetraction,
@@ -924,13 +931,23 @@ export function parseAndMergeProductsJson(
         const vObj = rawVar as Record<string, any>;
         const rawVarId = typeof vObj.id === 'string' ? vObj.id.trim() : '';
         const rawVarLabel = typeof vObj.label === 'string' ? vObj.label.trim() : '';
+        const rawLinkedId =
+          typeof vObj.linkedProductId === 'string' ? vObj.linkedProductId.trim() : '';
         const existingVar =
           (rawVarId ? existingVars.find((ev) => ev.id === rawVarId) : undefined) ||
+          (rawLinkedId
+            ? existingVars.find((ev) => ev.linkedProductId === rawLinkedId)
+            : undefined) ||
           (rawVarLabel
             ? existingVars.find(
                 (ev) => ev.label.trim().toLowerCase() === rawVarLabel.toLowerCase()
               )
             : undefined);
+
+        const resolvedLinkedProductId =
+          'linkedProductId' in vObj
+            ? rawLinkedId || undefined
+            : existingVar?.linkedProductId;
 
         const label = rawVarLabel || existingVar?.label || `Format ${vIdx + 1}`;
         const varId =
@@ -982,6 +999,7 @@ export function parseAndMergeProductsJson(
         const mergedVar: ShopProductVariant = {
           id: varId,
           label,
+          ...(resolvedLinkedProductId ? { linkedProductId: resolvedLinkedProductId } : {}),
           stock: varStock,
           ...(typeof varPriceCents === 'number' ? { priceCents: varPriceCents } : {}),
           ...(varSku !== undefined ? { sku: varSku } : {}),
@@ -1152,6 +1170,49 @@ export function parseAndMergeProductsJson(
         ? { priceHistory: item.priceHistory }
         : existing?.priceHistory
         ? { priceHistory: existing.priceHistory }
+        : {}),
+      ...('variantMode' in item &&
+      (item.variantMode === 'illustration' || item.variantMode === 'format')
+        ? { variantMode: item.variantMode }
+        : existing?.variantMode
+        ? { variantMode: existing.variantMode }
+        : {}),
+      ...('formatSingular' in item
+        ? { formatSingular: String(item.formatSingular ?? '').trim() || undefined }
+        : existing?.formatSingular
+        ? { formatSingular: existing.formatSingular }
+        : {}),
+      ...('formatPlural' in item
+        ? { formatPlural: String(item.formatPlural ?? '').trim() || undefined }
+        : existing?.formatPlural
+        ? { formatPlural: existing.formatPlural }
+        : {}),
+      ...('formatSkuPrefix' in item
+        ? {
+            formatSkuPrefix:
+              String(item.formatSkuPrefix ?? '').trim().toUpperCase() || undefined,
+          }
+        : existing?.formatSkuPrefix
+        ? { formatSkuPrefix: existing.formatSkuPrefix }
+        : {}),
+      ...('isCustomizableBox' in item
+        ? { isCustomizableBox: Boolean(item.isCustomizableBox) }
+        : existing?.isCustomizableBox
+        ? { isCustomizableBox: existing.isCustomizableBox }
+        : {}),
+      ...('boxConfig' in item && item.boxConfig && typeof item.boxConfig === 'object'
+        ? {
+            boxConfig: (() => {
+              const {
+                minContentValueCents: _a,
+                maxContentValueCents: _b,
+                ...safeBox
+              } = item.boxConfig;
+              return safeBox;
+            })(),
+          }
+        : existing?.boxConfig
+        ? { boxConfig: existing.boxConfig }
         : {}),
       variants: resolvedVariants,
       ...(resolvedSeo ? { seo: resolvedSeo } : {}),

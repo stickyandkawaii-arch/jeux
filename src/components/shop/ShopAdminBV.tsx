@@ -15,6 +15,7 @@ import {
   CreditCard,
   Download,
   Edit3,
+  Eye,
   FileText,
   Flame,
   FolderOpen,
@@ -118,6 +119,15 @@ import {
 import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
 import firestoreRulesRaw from '../../../firestore.rules?raw';
 import { ShopProductEditorPage } from './ShopProductEditorPage';
+import {
+  buildCentralizedFormatCatalog,
+  getEffectiveVariantMode,
+  getIllustrationProductFormatMeta,
+} from '../../utils/illustrationVariants';
+import {
+  loadAdminOrderSecretsMap,
+  restockOrderViaServer,
+} from '../../utils/adminBoxService';
 import { ShopAdminSubscriptionsTab } from './ShopAdminSubscriptionsTab';
 import { ShopInvoiceModal } from './ShopInvoiceModal';
 import { ShopBVAnalyticsTab } from './bv/ShopBVAnalyticsTab';
@@ -224,6 +234,8 @@ interface ShopAdminBVProps {
   onManualCloudRestore?: () => Promise<void>;
   onExportGamesJson?: () => void;
   onImportGamesJson?: (file: File) => Promise<void>;
+  onSyncServerProducts?: (nextProducts: ShopProduct[]) => Promise<void> | void;
+  onPreviewProduct?: (product: ShopProduct) => void;
   onBackToShop: () => void;
 }
 
@@ -283,6 +295,8 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   onManualCloudRestore,
   onExportGamesJson,
   onImportGamesJson,
+  onSyncServerProducts,
+  onPreviewProduct,
   onBackToShop,
 }) => {
   const currency = settings.currency || 'EUR';
@@ -741,6 +755,8 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     [orders, selectedOrderId]
   );
 
+  const [adminOrderSecretsMap, setAdminOrderSecretsMap] = useState<Record<string, any>>({});
+
   useEffect(() => {
     if (selectedOrder) {
       setOrderFulfillmentDraft(selectedOrder.fulfillmentStatus);
@@ -749,6 +765,19 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
       setOrderTrackingUrlDraft(selectedOrder.trackingUrl || '');
       setOrderAdminNotesDraft(selectedOrder.adminNotes || '');
       setConfirmDeleteOrderId(null);
+
+      const hasBox = (selectedOrder.items || []).some(
+        (it) => it.boxMode === 'surprise' || it.boxMode === 'custom'
+      );
+      if (hasBox) {
+        loadAdminOrderSecretsMap([selectedOrder.id])
+          .then((map) => {
+            if (map && Object.keys(map).length > 0) {
+              setAdminOrderSecretsMap((prev) => ({ ...prev, ...map }));
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [selectedOrder?.id]);
 
@@ -1027,34 +1056,97 @@ L'Atelier Sticky & Kawaii`;
 
       // 3. Restock inventory if requested
       if (cancelRestock && cancelledItemsList.length > 0) {
-        for (let idx = 0; idx < (refundModalOrder.items || []).length; idx++) {
-          const it = refundModalOrder.items[idx];
-          const qtyToRestock =
-            cancellationType === 'full'
-              ? it.quantity
-              : cancellationType === 'partial'
-              ? selectedCancelItems[idx] || 0
-              : 0;
-          if (qtyToRestock > 0) {
-            const product = products.find((p) => p.id === it.productId);
-            if (product) {
-              if (it.variantId && Array.isArray(product.variants)) {
-                const nextVariants = product.variants.map((v) =>
-                  v.id === it.variantId ? { ...v, stock: (v.stock || 0) + qtyToRestock } : v
+        const hasBoxInOrder = (refundModalOrder.items || []).some(
+          (it) => it.boxMode === 'surprise' || it.boxMode === 'custom'
+        );
+        if (cancellationType === 'full' && (hasBoxInOrder || refundModalOrder.boxStockDeducted)) {
+          try {
+            const restockRes = await restockOrderViaServer(refundModalOrder.id);
+            if (Array.isArray(restockRes.products) && onSyncServerProducts) {
+              await onSyncServerProducts(restockRes.products);
+            }
+          } catch (restockErr) {
+            console.warn('Server box restock fallback:', restockErr);
+          }
+        } else {
+          for (let idx = 0; idx < (refundModalOrder.items || []).length; idx++) {
+            const it = refundModalOrder.items[idx];
+            const qtyToRestock =
+              cancellationType === 'full'
+                ? it.quantity
+                : cancellationType === 'partial'
+                ? selectedCancelItems[idx] || 0
+                : 0;
+            if (qtyToRestock > 0) {
+              if (it.boxMode === 'surprise' || it.boxMode === 'custom') {
+                const secretBoxes = adminOrderSecretsMap[refundModalOrder.id]?.secretBoxes || [];
+                const secretForIdx = secretBoxes.find((b: any) => b.boxIndex === idx);
+                const compItems = secretForIdx?.items || it.boxItems || [];
+                const curMap = new Map<string, ShopProduct>(
+                  products.map((p) => [p.id, { ...p }] as [string, ShopProduct])
                 );
-                const sumStock = nextVariants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
-                await onSaveProduct({
-                  ...product,
-                  variants: nextVariants,
-                  stock: sumStock,
-                  updatedAt: Date.now(),
-                });
+                for (const comp of compItems) {
+                  if (!comp?.productId) continue;
+                  const targetProd = curMap.get(comp.productId);
+                  if (!targetProd) continue;
+                  if (comp.variantId && Array.isArray(targetProd.variants)) {
+                    targetProd.variants = targetProd.variants.map((v) =>
+                      v.id === comp.variantId
+                        ? { ...v, stock: (v.stock || 0) + qtyToRestock }
+                        : v
+                    );
+                    targetProd.stock = targetProd.variants.reduce(
+                      (s, v) => s + Math.max(0, v.stock),
+                      0
+                    );
+                  } else {
+                    targetProd.stock = (targetProd.stock || 0) + qtyToRestock;
+                  }
+                  targetProd.updatedAt = Date.now();
+                  curMap.set(targetProd.id, targetProd);
+                }
+                for (const compProd of curMap.values()) {
+                  if (compProd.updatedAt && compProd.updatedAt >= Date.now() - 5000) {
+                    await onSaveProduct(compProd);
+                  }
+                }
+                const boxProd = products.find((p) => p.id === it.productId);
+                if (
+                  boxProd?.isCustomizableBox &&
+                  boxProd.boxConfig &&
+                  typeof boxProd.boxConfig.maxBoxStock === 'number'
+                ) {
+                  await onSaveProduct({
+                    ...boxProd,
+                    boxConfig: {
+                      ...boxProd.boxConfig,
+                      maxBoxStock: boxProd.boxConfig.maxBoxStock + qtyToRestock,
+                    },
+                    updatedAt: Date.now(),
+                  });
+                }
               } else {
-                await onSaveProduct({
-                  ...product,
-                  stock: (product.stock || 0) + qtyToRestock,
-                  updatedAt: Date.now(),
-                });
+                const product = products.find((p) => p.id === it.productId);
+                if (product) {
+                  if (it.variantId && Array.isArray(product.variants)) {
+                    const nextVariants = product.variants.map((v) =>
+                      v.id === it.variantId ? { ...v, stock: (v.stock || 0) + qtyToRestock } : v
+                    );
+                    const sumStock = nextVariants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
+                    await onSaveProduct({
+                      ...product,
+                      variants: nextVariants,
+                      stock: sumStock,
+                      updatedAt: Date.now(),
+                    });
+                  } else {
+                    await onSaveProduct({
+                      ...product,
+                      stock: (product.stock || 0) + qtyToRestock,
+                      updatedAt: Date.now(),
+                    });
+                  }
+                }
               }
             }
           }
@@ -3288,26 +3380,122 @@ L'Atelier Sticky & Kawaii`;
                     )}
                   </div>
 
-                  {/* Items */}
+                  {/* Items & Admin Box Picking Details */}
                   <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden">
-                    {(selectedOrder.items || []).map((it, i) => (
-                      <div key={i} className="p-3 bg-white flex items-center justify-between gap-3 text-xs">
-                        <div>
-                          <span className="font-semibold text-[#1E1B18]">
-                            {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''}
-                          </span>
-                          <span className="text-[#5C534A] ml-2 tabular-nums">× {it.quantity}</span>
-                          {it.cancelledQuantity && it.cancelledQuantity > 0 ? (
-                            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#B82E3D] border border-rose-200">
-                              ⚠️ {it.cancelledQuantity} unité(s) annulée(s) & remboursée(s)
+                    {(selectedOrder.items || []).map((it, i) => {
+                      const isBox = it.boxMode === 'surprise' || it.boxMode === 'custom';
+                      const secretBoxRec = adminOrderSecretsMap[selectedOrder.id]?.secretBoxes?.find(
+                        (b: any) => b.boxIndex === i
+                      );
+                      const boxPickingItems =
+                        it.boxMode === 'surprise'
+                          ? secretBoxRec?.items || []
+                          : (Array.isArray(it.boxItems) && it.boxItems.length > 0
+                              ? it.boxItems
+                              : secretBoxRec?.items) || [];
+                      const boxInternalValueCents =
+                        typeof secretBoxRec?.internalValueCents === 'number'
+                          ? secretBoxRec.internalValueCents
+                          : boxPickingItems.reduce(
+                              (sum: number, c: any) => sum + Math.max(0, Number(c?.unitPriceCents || 0)),
+                              0
+                            );
+
+                      return (
+                        <div key={i} className="p-3.5 bg-white space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-[#1E1B18]">
+                                  {it.name} {it.variantLabel ? `— ${it.variantLabel}` : ''}
+                                </span>
+                                {it.sku && (
+                                  <span className="text-[10.5px] font-postal-mono text-[#5C534A] bg-[#FAF7F2] px-1.5 py-0.5 rounded">
+                                    Réf. {it.sku}
+                                  </span>
+                                )}
+                                {it.boxMode === 'surprise' && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#F4ECF6] text-[#6E3B63] text-[10px] font-bold">
+                                    🎲 Coffret Surprends-moi ! (secret client)
+                                  </span>
+                                )}
+                                {it.boxMode === 'custom' && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#EEF6F3] text-[#21463A] text-[10px] font-bold">
+                                    💙 Coffret composé par le client
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[#5C534A] tabular-nums">
+                                Quantité : × {it.quantity}
+                              </span>
+                              {it.cancelledQuantity && it.cancelledQuantity > 0 ? (
+                                <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#B82E3D] border border-rose-200">
+                                  ⚠️ {it.cancelledQuantity} unité(s) annulée(s) & remboursée(s)
+                                </span>
+                              ) : null}
+                            </div>
+                            <span className="font-bold text-[#1E1B18] tabular-nums shrink-0">
+                              {formatPriceCents(it.lineTotalCents, selectedOrder.currency)}
                             </span>
-                          ) : null}
+                          </div>
+
+                          {isBox && (
+                            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-[#6E3B63]">
+                                  Contenu réel à préparer ({boxPickingItems.length} créations)
+                                </span>
+                                {boxPickingItems.length > 0 && (
+                                  <span className="font-bold text-[#21463A] tabular-nums">
+                                    Valeur totale interne :{' '}
+                                    {formatPriceCents(boxInternalValueCents, selectedOrder.currency)}
+                                  </span>
+                                )}
+                              </div>
+                              {boxPickingItems.length === 0 ? (
+                                <p className="text-[11px] text-[#7D746A]">
+                                  Détail secret en cours de chargement…
+                                </p>
+                              ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {boxPickingItems.map((comp: any, cIdx: number) => (
+                                    <div
+                                      key={`${comp.productId}_${comp.variantId || cIdx}_${cIdx}`}
+                                      className="p-2 rounded-lg bg-white border border-[#E5DDD0] flex items-center gap-2 min-w-0"
+                                    >
+                                      {comp.imageUrl ? (
+                                        <img
+                                          src={comp.imageUrl}
+                                          alt={comp.illustrationName || comp.variantLabel}
+                                          className="w-8 h-8 rounded object-cover border border-[#E5DDD0] shrink-0"
+                                        />
+                                      ) : (
+                                        <div className="w-8 h-8 rounded bg-[#FAF7F2] border border-[#E5DDD0] shrink-0" />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-[11px] font-bold text-[#1E1B18] truncate">
+                                          {comp.illustrationName || comp.variantLabel}
+                                        </p>
+                                        <p className="text-[10px] text-[#5C534A] truncate">
+                                          {comp.formatLabel}
+                                          {comp.sku ? ` · Réf. ${comp.sku}` : ''}
+                                          {typeof comp.unitPriceCents === 'number'
+                                            ? ` · ${formatPriceCents(
+                                                comp.unitPriceCents,
+                                                selectedOrder.currency
+                                              )}`
+                                            : ''}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <span className="font-bold text-[#1E1B18] tabular-nums">
-                          {formatPriceCents(it.lineTotalCents, selectedOrder.currency)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {/* Fulfillment & Carrier Tracking + Customer Notification */}
@@ -3470,12 +3658,18 @@ L'Atelier Sticky & Kawaii`;
               initialProduct={productEditorMode === 'edit' ? editingProduct : null}
               allProducts={products}
               customCategoryNames={customCategoryNames}
+              settings={settings}
               currency={currency}
               onSave={async (saved) => {
                 await onSaveProduct(saved);
                 setEditingProductId(saved.id);
                 setProductEditorMode('edit');
               }}
+              onOpenLinkedProduct={(pid) => {
+                setEditingProductId(pid);
+                setProductEditorMode('edit');
+              }}
+              onPreview={onPreviewProduct}
               onBack={() => {
                 const targetScrollY = catalogListScrollYRef.current;
                 setProductEditorMode('list');
@@ -4084,6 +4278,16 @@ L'Atelier Sticky & Kawaii`;
                                   </option>
                                 ))}
                               </select>
+                              {prod.isCustomizableBox && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#FFF0F2] text-[#992230] border border-[#F5C2C7]">
+                                  🎁 Coffret personnalisable
+                                </span>
+                              )}
+                              {getEffectiveVariantMode(prod) === 'illustration' && !prod.isCustomizableBox && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#F4ECF6] text-[#6E3B63] border border-[#E4D8E8]">
+                                  Format : {getIllustrationProductFormatMeta(prod, settings?.productFormats).plural}
+                                </span>
+                              )}
                               {prod.promotion?.active && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-[#B82E3D] border border-rose-200">
                                   Promo
@@ -4111,7 +4315,9 @@ L'Atelier Sticky & Kawaii`;
                             <span>
                               Stock : <strong className="text-[#1E1B18]">{stock}</strong>
                               {Array.isArray(prod.variants) && prod.variants.length > 0
-                                ? ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
+                                ? getEffectiveVariantMode(prod) === 'illustration'
+                                  ? ` (${prod.variants.length} illustration${prod.variants.length > 1 ? 's' : ''})`
+                                  : ` (${prod.variants.length} format${prod.variants.length > 1 ? 's' : ''})`
                                 : ''}
                             </span>
                             {prod.createdAt && (
@@ -4182,6 +4388,21 @@ L'Atelier Sticky & Kawaii`;
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Photo OK</span>
+                              </button>
+                            )}
+                            {onPreviewProduct && (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewProduct(prod)}
+                                className="px-2.5 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                                title={
+                                  prod.status === 'active'
+                                    ? 'Voir la fiche produit sur la boutique'
+                                    : 'Prévisualiser cette fiche (même en brouillon)'
+                                }
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#21463A]" />
+                                <span>Prévisualiser</span>
                               </button>
                             )}
                             <button
@@ -4470,6 +4691,40 @@ L'Atelier Sticky & Kawaii`;
                 <Plus className="w-3.5 h-3.5" />
                 <span>Ajouter un format de poids</span>
               </button>
+
+              {(() => {
+                const knownFormats = buildCentralizedFormatCatalog(products, settingsDraft, {
+                  includeEmptyRegistered: true,
+                }).filter(
+                  (fmt) =>
+                    !Object.keys(settingsDraft.formatWeights || {}).some(
+                      (k) => k.trim().toLowerCase() === fmt.singular.toLowerCase()
+                    )
+                );
+                if (knownFormats.length === 0) return null;
+                return (
+                  <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[#5C534A]">
+                      Formats du catalogue non configurés :
+                    </span>
+                    {knownFormats.map((fmt) => (
+                      <button
+                        key={fmt.key}
+                        type="button"
+                        onClick={() =>
+                          setSettingsDraft((p) => ({
+                            ...p,
+                            formatWeights: { ...(p.formatWeights || {}), [fmt.singular]: 35 },
+                          }))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[#F4F9F6] hover:bg-[#E1F3EB] border border-[#CFE2D9] text-[11px] font-bold text-[#21463A] cursor-pointer"
+                      >
+                        + {fmt.singular}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </section>
 

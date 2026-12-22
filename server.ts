@@ -5,6 +5,23 @@ import https from "https";
 import crypto from "crypto";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import {
+  canCompleteBox,
+  diagnoseBoxAvailability,
+  filterCompatibleCandidates,
+  flattenEligibleBoxCandidates,
+  generateSurpriseBoxComposition,
+  makeBoxVariantKey,
+  toPublicCandidate,
+  toSelectedBoxItem,
+} from "./src/utils/customBoxEngine";
+import { syncProductFormatsRegistry } from "./src/utils/illustrationVariants";
+import {
+  consumePersonalTreasurePromoCode,
+  registerTreasureHuntRoutes,
+  resolvePersonalTreasurePromoCode,
+} from "./src/server/treasureHuntServer";
+import { registerValbrumeMapRoutes } from "./src/server/valbrumeMapServer";
 
 dotenv.config();
 if (fs.existsSync(path.join(process.cwd(), ".env.local"))) {
@@ -37,6 +54,11 @@ const CONTACT_SETTINGS_FILE = path.join(process.cwd(), "shared_contact_settings.
 const SHOP_PRODUCTS_FILE = path.join(process.cwd(), "shared_shop_products.json");
 const SHOP_SETTINGS_FILE = path.join(process.cwd(), "shared_shop_settings.json");
 const SHOP_ORDERS_FILE = path.join(process.cwd(), "shared_shop_orders.json");
+const SHOP_BOX_PRIVATE_FILE = path.join(process.cwd(), "shared_shop_box_private.json");
+const SHOP_BOX_SURPRISE_SECRETS_FILE = path.join(process.cwd(), "shared_shop_box_surprise_secrets.json");
+const SHOP_BOX_RESERVATIONS_FILE = path.join(process.cwd(), "shared_shop_box_reservations.json");
+const SHOP_ORDER_SECRETS_FILE = path.join(process.cwd(), "shared_shop_order_secrets.json");
+const SHOP_SEEDS_FILE = path.join(process.cwd(), "shared_shop_seeds.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -1254,6 +1276,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Paramètres d'accueil invalides." });
       }
       const saved = saveSharedHomeSettings(incoming);
+      FIRESTORE_HOME_CACHE.clear();
       res.json({ success: true, settings: saved });
     } catch (err: any) {
       console.error("Error in POST /api/home-settings:", err);
@@ -1280,6 +1303,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Paramètres d'accueil brouillon invalides." });
       }
       const saved = saveSharedHomeDraftSettings(incoming);
+      FIRESTORE_HOME_CACHE.clear();
       res.json({ success: true, settings: saved });
     } catch (err: any) {
       console.error("Error in POST /api/home-draft-settings:", err);
@@ -2389,11 +2413,22 @@ async function startServer() {
   // =========================================================================
   // BOUTIQUE, BUREAU ADMIN (BV) & PAIEMENTS OFFICIELS SUMUP
   // =========================================================================
+  function sanitizePublicProductForStorefront(prod: any): any {
+    if (!prod || typeof prod !== "object") return prod;
+    if (!prod.boxConfig || typeof prod.boxConfig !== "object") return prod;
+    const {
+      minContentValueCents: _omitMin,
+      maxContentValueCents: _omitMax,
+      ...safeBoxConfig
+    } = prod.boxConfig;
+    return { ...prod, boxConfig: safeBoxConfig };
+  }
+
   function loadSharedShopProducts(): any[] {
     try {
       if (fs.existsSync(SHOP_PRODUCTS_FILE)) {
         const parsed = JSON.parse(fs.readFileSync(SHOP_PRODUCTS_FILE, "utf-8"));
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) return parsed.map(sanitizePublicProductForStorefront);
       }
     } catch (e) {}
     return [];
@@ -2401,7 +2436,7 @@ async function startServer() {
 
   function saveSharedShopProducts(list: any[]) {
     try {
-      const clean = Array.isArray(list) ? list : [];
+      const clean = Array.isArray(list) ? list.map(sanitizePublicProductForStorefront) : [];
       fs.writeFileSync(SHOP_PRODUCTS_FILE, JSON.stringify(clean, null, 2), "utf-8");
     } catch (e) {
       console.error("Error writing shared_shop_products.json:", e);
@@ -2429,6 +2464,224 @@ async function startServer() {
     }
   }
 
+  function syncFormatsFromCatalogToSettings(products: any[]) {
+    try {
+      const currentSettings = loadSharedShopSettings() || {};
+      const existingFormats = Array.isArray(currentSettings.productFormats)
+        ? currentSettings.productFormats
+        : [];
+      const syncedFormats = syncProductFormatsRegistry(products, existingFormats, Date.now());
+      const changed =
+        JSON.stringify(syncedFormats) !== JSON.stringify(existingFormats);
+      if (changed) {
+        saveSharedShopSettings({ ...currentSettings, productFormats: syncedFormats });
+      }
+    } catch (e) {
+      console.error("Error syncing dynamic product formats:", e);
+    }
+  }
+
+  function loadSharedBoxPrivateMap(): Record<string, { productId: string; minContentValueCents: number; maxContentValueCents: number; updatedAt: number }> {
+    try {
+      if (fs.existsSync(SHOP_BOX_PRIVATE_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_BOX_PRIVATE_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveSharedBoxPrivateMap(map: Record<string, any>) {
+    try {
+      fs.writeFileSync(SHOP_BOX_PRIVATE_FILE, JSON.stringify(map || {}, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_box_private.json:", e);
+    }
+  }
+
+  function loadSharedSurpriseSecretsMap(): Record<string, any> {
+    try {
+      if (fs.existsSync(SHOP_BOX_SURPRISE_SECRETS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_BOX_SURPRISE_SECRETS_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveSharedSurpriseSecretsMap(map: Record<string, any>) {
+    try {
+      const now = Date.now();
+      const pruned: Record<string, any> = {};
+      for (const [k, v] of Object.entries(map || {})) {
+        if (!v || (typeof v.expiresAt === "number" && v.expiresAt < now)) continue;
+        pruned[k] = v;
+      }
+      fs.writeFileSync(SHOP_BOX_SURPRISE_SECRETS_FILE, JSON.stringify(pruned, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_box_surprise_secrets.json:", e);
+    }
+  }
+
+  function loadSharedBoxReservationsMap(): Record<string, any> {
+    try {
+      if (fs.existsSync(SHOP_BOX_RESERVATIONS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_BOX_RESERVATIONS_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const now = Date.now();
+          const active: Record<string, any> = {};
+          let mutated = false;
+          for (const [k, v] of Object.entries(parsed)) {
+            if (!v || typeof (v as any).expiresAt !== "number" || (v as any).expiresAt < now) {
+              mutated = true;
+              continue;
+            }
+            active[k] = v;
+          }
+          if (mutated) {
+            try {
+              fs.writeFileSync(SHOP_BOX_RESERVATIONS_FILE, JSON.stringify(active, null, 2), "utf-8");
+            } catch {}
+          }
+          return active;
+        }
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveSharedBoxReservationsMap(map: Record<string, any>) {
+    try {
+      const now = Date.now();
+      const active: Record<string, any> = {};
+      for (const [k, v] of Object.entries(map || {})) {
+        if (!v || typeof v.expiresAt !== "number" || v.expiresAt < now) continue;
+        active[k] = v;
+      }
+      fs.writeFileSync(SHOP_BOX_RESERVATIONS_FILE, JSON.stringify(active, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_box_reservations.json:", e);
+    }
+  }
+
+  function getActiveReservedMaps(excludeReservationToken?: string): {
+    reservedCountsByVariantKey: Map<string, number>;
+    reservedBoxCountByProductId: Map<string, number>;
+  } {
+    const reservations = loadSharedBoxReservationsMap();
+    const reservedCountsByVariantKey = new Map<string, number>();
+    const reservedBoxCountByProductId = new Map<string, number>();
+    for (const [token, rec] of Object.entries(reservations)) {
+      if (excludeReservationToken && token === excludeReservationToken) continue;
+      if (!rec || !rec.boxProductId) continue;
+      const boxQty = Math.max(1, Number(rec.quantity || 1));
+      reservedBoxCountByProductId.set(
+        rec.boxProductId,
+        (reservedBoxCountByProductId.get(rec.boxProductId) || 0) + boxQty
+      );
+      for (const it of Array.isArray(rec.items) ? rec.items : []) {
+        const vk = makeBoxVariantKey(it.productId, it.variantId);
+        reservedCountsByVariantKey.set(vk, (reservedCountsByVariantKey.get(vk) || 0) + boxQty);
+      }
+    }
+    return { reservedCountsByVariantKey, reservedBoxCountByProductId };
+  }
+
+  function loadSharedOrderSecretsMap(): Record<string, any> {
+    try {
+      if (fs.existsSync(SHOP_ORDER_SECRETS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_ORDER_SECRETS_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveSharedOrderSecretsMap(map: Record<string, any>) {
+    try {
+      fs.writeFileSync(SHOP_ORDER_SECRETS_FILE, JSON.stringify(map || {}, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error writing shared_shop_order_secrets.json:", e);
+    }
+  }
+
+  function seedAfterChristmasBoxIfNeeded() {
+    try {
+      let seeds: Record<string, boolean> = {};
+      if (fs.existsSync(SHOP_SEEDS_FILE)) {
+        try {
+          seeds = JSON.parse(fs.readFileSync(SHOP_SEEDS_FILE, "utf-8")) || {};
+        } catch {}
+      }
+      if (seeds.calendrier_apres_noel_v1) return;
+
+      const products = loadSharedShopProducts();
+      const boxId = "coffret_calendrier_apres_noel";
+      const boxSlug = "le-calendrier-de-l-apres-noel";
+      const exists = products.some((p) => p && (p.id === boxId || p.slug === boxSlug));
+      const now = Date.now();
+
+      if (!exists) {
+        const draftBox = {
+          id: boxId,
+          slug: boxSlug,
+          name: "Le calendrier de l'après-Noël",
+          collectionName: "Noël",
+          shortDescription:
+            "7 créations illustrées à composer toi-même ou en mode Surprends-moi pour prolonger la magie des fêtes !",
+          description:
+            "<p>Prolonge la magie des fêtes avec <strong>Le calendrier de l’après-Noël</strong> ! Choisis 7 créations de l’atelier (stickers, marque-pages, porte-clés, pin’s ou tatouages temporaires) en composant ton assortiment idéal ou en laissant le hasard préparer une surprise secrète.</p>",
+          category: "collections_actuelles",
+          status: "draft",
+          priceCents: 1990,
+          imageUrl: "",
+          stock: 50,
+          weightGrams: 35,
+          isCustomizableBox: true,
+          boxConfig: {
+            requiredCount: 7,
+            minDistinctFormats: 3,
+            allowDuplicateDesigns: false,
+            allowedFormats: [
+              "Autocollants",
+              "Marque-pages",
+              "Porte-clés",
+              "Pin's",
+              "Tatouages temporaires",
+            ],
+            allowedCollections: [],
+            excludedProductIds: [],
+            excludedVariantKeys: [],
+            packagingWeightGrams: 35,
+            allowSurpriseMode: true,
+            allowCustomMode: true,
+          },
+          createdAt: now,
+          updatedAt: now,
+        };
+        saveSharedShopProducts([...products, draftBox]);
+      }
+
+      const privMap = loadSharedBoxPrivateMap();
+      if (!privMap[boxId]) {
+        privMap[boxId] = {
+          productId: boxId,
+          minContentValueCents: 1900,
+          maxContentValueCents: 2500,
+          updatedAt: now,
+        };
+        saveSharedBoxPrivateMap(privMap);
+      }
+
+      seeds.calendrier_apres_noel_v1 = true;
+      fs.writeFileSync(SHOP_SEEDS_FILE, JSON.stringify(seeds, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error seeding after-Christmas box draft:", e);
+    }
+  }
+
+  seedAfterChristmasBoxIfNeeded();
+
   function loadSharedShopOrders(): any[] {
     try {
       if (fs.existsSync(SHOP_ORDERS_FILE)) {
@@ -2448,9 +2701,231 @@ async function startServer() {
     }
   }
 
+  function processOrderBoxesAndDeductStock(confirmedOrder: any, isTestOrder: boolean) {
+    const now = Date.now();
+    const products = loadSharedShopProducts();
+    const surpriseSecrets = loadSharedSurpriseSecretsMap();
+    const reservations = loadSharedBoxReservationsMap();
+    const orderSecrets = loadSharedOrderSecretsMap();
+    const secretBoxes: any[] = [];
+
+    const sanitizedItems = (Array.isArray(confirmedOrder.items) ? confirmedOrder.items : []).map(
+      (it: any, boxIndex: number) => {
+        if (!it) return it;
+        const nextItem = { ...it };
+        const qty = Math.max(1, Number(nextItem.quantity || 1));
+
+        if (nextItem.boxMode === "surprise") {
+          const secretRec = nextItem.surpriseToken ? surpriseSecrets[nextItem.surpriseToken] : null;
+          if (secretRec && Array.isArray(secretRec.items)) {
+            secretBoxes.push({
+              boxIndex,
+              productId: nextItem.productId,
+              productName: nextItem.name,
+              mode: "surprise",
+              quantity: qty,
+              itemCount: secretRec.items.length,
+              totalWeightGrams: secretRec.totalWeightGrams || nextItem.boxWeightGrams || 0,
+              internalValueCents: secretRec.internalValueCents || 0,
+              items: secretRec.items,
+            });
+            nextItem.boxItemCount = secretRec.items.length;
+            nextItem.boxWeightGrams = secretRec.totalWeightGrams || nextItem.boxWeightGrams || 0;
+          } else {
+            secretBoxes.push({
+              boxIndex,
+              productId: nextItem.productId,
+              productName: nextItem.name,
+              mode: "surprise",
+              quantity: qty,
+              itemCount: nextItem.boxItemCount || 0,
+              totalWeightGrams: nextItem.boxWeightGrams || 0,
+              internalValueCents: 0,
+              items: [],
+            });
+          }
+          // NEVER leak surprise items or internal values onto customer-facing order items
+          delete nextItem.boxItems;
+          delete nextItem.boxInternalValueCents;
+          return nextItem;
+        }
+
+        if (nextItem.boxMode === "custom" && Array.isArray(nextItem.boxItems)) {
+          // Strip unitPriceCents from public order item, compute internal total solely for admin secrets
+          let internalVal = 0;
+          const cleanPublicBoxItems = nextItem.boxItems.map((bi: any) => {
+            const unitP = Number(bi?.unitPriceCents || 0);
+            internalVal += unitP;
+            const { unitPriceCents: _omit, ...rest } = bi || {};
+            return rest;
+          });
+          secretBoxes.push({
+            boxIndex,
+            productId: nextItem.productId,
+            productName: nextItem.name,
+            mode: "custom",
+            quantity: qty,
+            itemCount: cleanPublicBoxItems.length,
+            totalWeightGrams: nextItem.boxWeightGrams || 0,
+            internalValueCents: internalVal,
+            items: nextItem.boxItems,
+          });
+          nextItem.boxItems = cleanPublicBoxItems;
+          delete nextItem.boxInternalValueCents;
+          return nextItem;
+        }
+
+        return nextItem;
+      }
+    );
+
+    if (secretBoxes.length > 0 && !isTestOrder) {
+      orderSecrets[confirmedOrder.id] = {
+        id: confirmedOrder.id,
+        orderId: confirmedOrder.id,
+        orderNumber: confirmedOrder.orderNumber,
+        secretBoxes,
+        updatedAt: now,
+      };
+      saveSharedOrderSecretsMap(orderSecrets);
+    } else if (secretBoxes.length > 0 && isTestOrder) {
+      orderSecrets[confirmedOrder.id] = {
+        id: confirmedOrder.id,
+        orderId: confirmedOrder.id,
+        orderNumber: confirmedOrder.orderNumber,
+        secretBoxes,
+        updatedAt: now,
+      };
+      saveSharedOrderSecretsMap(orderSecrets);
+    }
+
+    let updatedProducts = products;
+    if (!isTestOrder && products.length > 0) {
+      // Accumulate deductions by (productId, variantId) across regular items AND box component items
+      const variantDeductions = new Map<string, number>();
+      const simpleProductDeductions = new Map<string, number>();
+      const maxBoxStockDeductions = new Map<string, number>();
+
+      sanitizedItems.forEach((it: any, idx: number) => {
+        if (!it) return;
+        const qty = Math.max(1, Number(it.quantity || 1));
+
+        if (it.boxMode === "surprise" || it.boxMode === "custom") {
+          maxBoxStockDeductions.set(
+            it.productId,
+            (maxBoxStockDeductions.get(it.productId) || 0) + qty
+          );
+          const secretEntry = secretBoxes.find((b) => b.boxIndex === idx);
+          const componentItems = secretEntry?.items || [];
+          for (const comp of componentItems) {
+            if (!comp?.productId) continue;
+            if (comp.variantId) {
+              const vk = `${comp.productId}::${comp.variantId}`;
+              variantDeductions.set(vk, (variantDeductions.get(vk) || 0) + qty);
+            } else {
+              simpleProductDeductions.set(
+                comp.productId,
+                (simpleProductDeductions.get(comp.productId) || 0) + qty
+              );
+            }
+          }
+          if (it.reservationToken && reservations[it.reservationToken]) {
+            delete reservations[it.reservationToken];
+          }
+        } else {
+          if (it.variantId) {
+            const vk = `${it.productId}::${it.variantId}`;
+            variantDeductions.set(vk, (variantDeductions.get(vk) || 0) + qty);
+          } else {
+            simpleProductDeductions.set(
+              it.productId,
+              (simpleProductDeductions.get(it.productId) || 0) + qty
+            );
+          }
+        }
+      });
+
+      updatedProducts = products.map((prod) => {
+        let changed = false;
+        let nextProd = { ...prod };
+
+        if (Array.isArray(nextProd.variants) && nextProd.variants.length > 0) {
+          const nextVars = nextProd.variants.map((v: any) => {
+            const dec = variantDeductions.get(`${prod.id}::${v.id}`) || 0;
+            if (dec > 0) {
+              changed = true;
+              return { ...v, stock: Math.max(0, Number(v.stock || 0) - dec) };
+            }
+            return v;
+          });
+          if (changed) {
+            nextProd.variants = nextVars;
+            nextProd.stock = nextVars.reduce(
+              (acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)),
+              0
+            );
+          }
+        } else {
+          const dec = simpleProductDeductions.get(prod.id) || 0;
+          if (dec > 0) {
+            changed = true;
+            nextProd.stock = Math.max(0, Number(nextProd.stock || 0) - dec);
+          }
+        }
+
+        const boxDec = maxBoxStockDeductions.get(prod.id) || 0;
+        if (boxDec > 0 && nextProd.isCustomizableBox && nextProd.boxConfig) {
+          changed = true;
+          if (typeof nextProd.boxConfig.maxBoxStock === "number") {
+            nextProd.boxConfig = {
+              ...nextProd.boxConfig,
+              maxBoxStock: Math.max(0, nextProd.boxConfig.maxBoxStock - boxDec),
+            };
+          }
+        }
+
+        if (changed) {
+          nextProd.updatedAt = now;
+        }
+        return nextProd;
+      });
+
+      saveSharedShopProducts(updatedProducts);
+      saveSharedBoxReservationsMap(reservations);
+    }
+
+    const sanitizedOrder = {
+      ...confirmedOrder,
+      items: sanitizedItems,
+      boxStockDeducted: !isTestOrder,
+    };
+
+    return {
+      sanitizedOrder,
+      updatedProducts,
+      secretBoxes,
+    };
+  }
+
+  function formatOrderItemsEmailSummary(order: any): string {
+    return (order.items || [])
+      .map((it: any) => {
+        const linePrice = `${((it.lineTotalCents || 0) / 100).toFixed(2).replace(".", ",")} €`;
+        if (it.boxMode === "surprise") {
+          return `- ${it.name} (Mode : Surprends-moi ! · ${it.boxItemCount || "?"} créations secrètes) × ${it.quantity} — ${linePrice}`;
+        }
+        if (it.boxMode === "custom" && Array.isArray(it.boxItems)) {
+          const inner = it.boxItems.map((bi: any) => `   • ${bi.variantLabel || bi.illustrationName}`).join("\n");
+          return `- ${it.name} (Coffret personnalisé · ${it.boxItems.length} créations) × ${it.quantity} — ${linePrice}${inner ? `\n${inner}` : ""}`;
+        }
+        return `- ${it.name}${it.variantLabel ? ` — ${it.variantLabel}` : ""}${it.sku ? ` (Réf. ${it.sku})` : ""} × ${it.quantity} — ${linePrice}`;
+      })
+      .join("\n");
+  }
+
   app.get("/api/shop/products", (_req, res) => {
     try {
-      res.json({ success: true, products: loadSharedShopProducts() });
+      res.json({ success: true, products: loadSharedShopProducts().map(sanitizePublicProductForStorefront) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -2460,19 +2935,23 @@ async function startServer() {
     try {
       const incoming = req.body?.products;
       if (Array.isArray(incoming)) {
-        saveSharedShopProducts(incoming);
-        return res.json({ success: true, products: incoming });
+        const clean = incoming.map(sanitizePublicProductForStorefront);
+        saveSharedShopProducts(clean);
+        syncFormatsFromCatalogToSettings(clean);
+        return res.json({ success: true, products: clean });
       }
       const single = req.body?.product;
       if (!single || !single.id) {
         return res.status(400).json({ success: false, error: "Produit invalide." });
       }
+      const cleanSingle = sanitizePublicProductForStorefront(single);
       const list = loadSharedShopProducts();
-      const idx = list.findIndex((p) => p.id === single.id);
-      if (idx >= 0) list[idx] = single;
-      else list.unshift(single);
+      const idx = list.findIndex((p) => p.id === cleanSingle.id);
+      if (idx >= 0) list[idx] = cleanSingle;
+      else list.unshift(cleanSingle);
       saveSharedShopProducts(list);
-      res.json({ success: true, product: single });
+      syncFormatsFromCatalogToSettings(list);
+      res.json({ success: true, product: cleanSingle });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -2483,6 +2962,12 @@ async function startServer() {
       const cleanId = decodeURIComponent(req.params.id).trim();
       const next = loadSharedShopProducts().filter((p) => p.id !== cleanId);
       saveSharedShopProducts(next);
+      syncFormatsFromCatalogToSettings(next);
+      const privMap = loadSharedBoxPrivateMap();
+      if (privMap[cleanId]) {
+        delete privMap[cleanId];
+        saveSharedBoxPrivateMap(privMap);
+      }
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -2540,6 +3025,923 @@ async function startServer() {
       const next = list.filter((o) => o.id !== cleanId);
       saveSharedShopOrders(next);
       res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // COFFRETS PERSONNALISABLES (PUBLIC CONFIGURATOR & STRICT PRIVATE ADMIN API)
+  // =========================================================================
+  app.get("/api/shop/admin/box-private", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({ success: false, error: "Accès réservé à l'administration." });
+      }
+      res.json({ success: true, boxPrivateMap: loadSharedBoxPrivateMap() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/admin/box-private", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({ success: false, error: "Accès réservé à l'administration." });
+      }
+      const productId = String(req.body?.productId || "").trim();
+      const minContentValueCents = Math.max(0, Math.round(Number(req.body?.minContentValueCents || 0)));
+      const maxContentValueCents = Math.max(0, Math.round(Number(req.body?.maxContentValueCents || 0)));
+      if (!productId) {
+        return res.status(400).json({ success: false, error: "productId manquant." });
+      }
+      if (minContentValueCents > maxContentValueCents) {
+        return res.status(400).json({
+          success: false,
+          error: "La valeur minimale interne ne peut pas dépasser la valeur maximale interne.",
+        });
+      }
+      const map = loadSharedBoxPrivateMap();
+      const record = {
+        productId,
+        minContentValueCents,
+        maxContentValueCents,
+        updatedAt: Date.now(),
+      };
+      map[productId] = record;
+      saveSharedBoxPrivateMap(map);
+      res.json({ success: true, privateConfig: record });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/admin/box-test", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({ success: false, error: "Accès réservé à l'administration." });
+      }
+      const boxProduct = req.body?.boxProduct;
+      const privateConfig = req.body?.privateConfig;
+      if (!boxProduct || !boxProduct.boxConfig || !privateConfig) {
+        return res.status(400).json({ success: false, error: "Configuration de coffret incomplète." });
+      }
+      const allProducts = loadSharedShopProducts();
+      const settings = loadSharedShopSettings();
+      const { reservedCountsByVariantKey } = getActiveReservedMaps();
+      const diag = diagnoseBoxAvailability(allProducts, boxProduct, boxProduct.boxConfig, privateConfig, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+
+      const sampleCompositions: Array<{ items: string[]; internalValueCents: number; totalWeightGrams: number }> = [];
+      if (diag.available) {
+        const candidates = flattenEligibleBoxCandidates(allProducts, boxProduct, boxProduct.boxConfig, {
+          reservedCountsByVariantKey,
+          flashSales: settings?.flashSales || [],
+        });
+        for (let i = 0; i < 3; i++) {
+          const gen = generateSurpriseBoxComposition(candidates, boxProduct.boxConfig, privateConfig);
+          if (gen.success) {
+            sampleCompositions.push({
+              items: gen.items.map((x) => `${x.variantLabel} (${(x.unitPriceCents / 100).toFixed(2).replace(".", ",")} €)`),
+              internalValueCents: gen.internalValueCents,
+              totalWeightGrams: gen.totalWeightGrams,
+            });
+          }
+        }
+      }
+
+      res.json({ success: true, diagnostic: diag, sampleCompositions });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/admin/box-orders-secrets", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({ success: false, error: "Accès réservé à l'administration." });
+      }
+      const secretsMap = loadSharedOrderSecretsMap();
+      const orderIds: string[] = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
+      if (orderIds.length > 0) {
+        const subset: Record<string, any> = {};
+        for (const id of orderIds) {
+          if (secretsMap[id]) subset[id] = secretsMap[id];
+        }
+        return res.json({ success: true, orderSecrets: subset });
+      }
+      res.json({ success: true, orderSecrets: secretsMap });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/orders/:id/restock", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({ success: false, error: "Accès réservé à l'administration." });
+      }
+      const cleanId = decodeURIComponent(req.params.id).trim();
+      const orders = loadSharedShopOrders();
+      const order = orders.find((o) => o.id === cleanId);
+      if (!order) {
+        return res.status(404).json({ success: false, error: "Commande introuvable." });
+      }
+      if (order.isTestOrder || order.boxStockRestockedAt) {
+        return res.json({ success: true, products: loadSharedShopProducts(), alreadyRestocked: true });
+      }
+
+      const secretsMap = loadSharedOrderSecretsMap();
+      const secretOrder = secretsMap[cleanId];
+      const products = loadSharedShopProducts();
+      const now = Date.now();
+
+      const variantAdds = new Map<string, number>();
+      const simpleAdds = new Map<string, number>();
+      const maxBoxAdds = new Map<string, number>();
+
+      (order.items || []).forEach((it: any, idx: number) => {
+        if (!it) return;
+        const qty = Math.max(1, Number(it.quantity || 1));
+        if (it.boxMode === "surprise" || it.boxMode === "custom") {
+          maxBoxAdds.set(it.productId, (maxBoxAdds.get(it.productId) || 0) + qty);
+          const secretBox = secretOrder?.secretBoxes?.find((b: any) => b.boxIndex === idx);
+          const compItems = secretBox?.items || it.boxItems || [];
+          for (const comp of compItems) {
+            if (!comp?.productId) continue;
+            if (comp.variantId) {
+              const vk = `${comp.productId}::${comp.variantId}`;
+              variantAdds.set(vk, (variantAdds.get(vk) || 0) + qty);
+            } else {
+              simpleAdds.set(comp.productId, (simpleAdds.get(comp.productId) || 0) + qty);
+            }
+          }
+        } else if (it.variantId) {
+          const vk = `${it.productId}::${it.variantId}`;
+          variantAdds.set(vk, (variantAdds.get(vk) || 0) + qty);
+        } else {
+          simpleAdds.set(it.productId, (simpleAdds.get(it.productId) || 0) + qty);
+        }
+      });
+
+      const updatedProducts = products.map((prod) => {
+        let changed = false;
+        let nextProd = { ...prod };
+        if (Array.isArray(nextProd.variants) && nextProd.variants.length > 0) {
+          const nextVars = nextProd.variants.map((v: any) => {
+            const add = variantAdds.get(`${prod.id}::${v.id}`) || 0;
+            if (add > 0) {
+              changed = true;
+              return { ...v, stock: Math.max(0, Number(v.stock || 0) + add) };
+            }
+            return v;
+          });
+          if (changed) {
+            nextProd.variants = nextVars;
+            nextProd.stock = nextVars.reduce(
+              (acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)),
+              0
+            );
+          }
+        } else {
+          const add = simpleAdds.get(prod.id) || 0;
+          if (add > 0) {
+            changed = true;
+            nextProd.stock = Math.max(0, Number(nextProd.stock || 0) + add);
+          }
+        }
+        const boxAdd = maxBoxAdds.get(prod.id) || 0;
+        if (boxAdd > 0 && nextProd.isCustomizableBox && nextProd.boxConfig) {
+          if (typeof nextProd.boxConfig.maxBoxStock === "number") {
+            changed = true;
+            nextProd.boxConfig = {
+              ...nextProd.boxConfig,
+              maxBoxStock: nextProd.boxConfig.maxBoxStock + boxAdd,
+            };
+          }
+        }
+        if (changed) nextProd.updatedAt = now;
+        return nextProd;
+      });
+
+      saveSharedShopProducts(updatedProducts);
+      const nextOrders = orders.map((o) =>
+        o.id === cleanId ? { ...o, boxStockRestockedAt: now, updatedAt: now } : o
+      );
+      saveSharedShopOrders(nextOrders);
+      res.json({ success: true, products: updatedProducts });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  function buildVirtualProductFromHomeAdventure(
+    block: any,
+    ignoreVisibilityDates: boolean
+  ): { virtualProduct: any; maxRerolls: number } | null {
+    const cfg =
+      block?.interactiveAdventureConfig && typeof block.interactiveAdventureConfig === "object"
+        ? block.interactiveAdventureConfig
+        : {};
+    const adventureId = String(cfg.adventureId || `home_adv_${block?.id || "main"}`).trim();
+    if (!adventureId) return null;
+    const requiredCount = Math.max(1, Math.min(50, Math.round(Number(cfg.requiredCount || 5))));
+    const minDistinctFormats = Math.max(
+      1,
+      Math.min(requiredCount, Math.round(Number(cfg.minDistinctFormats || 1)))
+    );
+    const maxPerFormat =
+      typeof cfg.maxPerFormat === "number" && cfg.maxPerFormat > 0
+        ? Math.round(cfg.maxPerFormat)
+        : undefined;
+    const priceCents = Math.max(0, Math.round(Number(cfg.priceCents ?? 1990)));
+    const packagingWeightGrams = Math.max(0, Math.round(Number(cfg.packagingWeightGrams ?? 40)));
+    const maxRerolls = Math.max(0, Math.min(20, Math.round(Number(cfg.maxRerolls ?? 3))));
+
+    const boxConfig = {
+      requiredCount,
+      minDistinctFormats,
+      ...(maxPerFormat ? { maxPerFormat } : {}),
+      allowDuplicateDesigns: Boolean(cfg.allowDuplicateDesigns),
+      allowedFormats: Array.isArray(cfg.allowedFormats)
+        ? cfg.allowedFormats.map((s: any) => String(s || "").trim()).filter(Boolean)
+        : [],
+      allowedCollections: Array.isArray(cfg.allowedCollections)
+        ? cfg.allowedCollections.map((s: any) => String(s || "").trim()).filter(Boolean)
+        : [],
+      excludedProductIds: [],
+      excludedVariantKeys: [],
+      ...(!ignoreVisibilityDates && typeof cfg.startsAt === "number" && cfg.startsAt > 0
+        ? { saleStartsAt: cfg.startsAt }
+        : {}),
+      ...(!ignoreVisibilityDates && typeof cfg.endsAt === "number" && cfg.endsAt > 0
+        ? { saleEndsAt: cfg.endsAt }
+        : {}),
+      packagingWeightGrams,
+      allowSurpriseMode: cfg.allowSurpriseMode !== false,
+      allowCustomMode: cfg.allowCustomMode !== false,
+    };
+
+    const virtualProduct = {
+      id: adventureId,
+      slug: adventureId,
+      name: String(cfg.title || "Aventure interactive").trim() || "Aventure interactive",
+      shortDescription: String(cfg.shortDescription || "").trim(),
+      description: String(cfg.shortDescription || "").trim(),
+      category: "hors_collections",
+      status: "active",
+      priceCents,
+      imageUrl: String(cfg.imageUrl || "").trim(),
+      weightGrams: packagingWeightGrams,
+      stock: 999,
+      isCustomizableBox: true,
+      boxConfig,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    return { virtualProduct, maxRerolls };
+  }
+
+  const FIRESTORE_HOME_CACHE = new Map<string, { data: any; expiresAt: number }>();
+
+  function getFirebaseProjectConfig(): {
+    projectId: string;
+    databaseId: string;
+    apiKey: string;
+  } | null {
+    try {
+      const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (!fs.existsSync(cfgPath)) return null;
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+      if (!cfg?.projectId) return null;
+      return {
+        projectId: String(cfg.projectId).trim(),
+        databaseId: String(cfg.firestoreDatabaseId || "(default)").trim(),
+        apiKey: String(cfg.apiKey || "").trim(),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function decodeFirestoreRestValueServer(val: any): any {
+    if (!val || typeof val !== "object") return null;
+    if ("stringValue" in val) return String(val.stringValue);
+    if ("booleanValue" in val) return Boolean(val.booleanValue);
+    if ("integerValue" in val) return Number(val.integerValue);
+    if ("doubleValue" in val) return Number(val.doubleValue);
+    if ("nullValue" in val) return null;
+    if ("timestampValue" in val) return String(val.timestampValue);
+    if ("arrayValue" in val) {
+      const items = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+      return items.map((item: any) => decodeFirestoreRestValueServer(item));
+    }
+    if ("mapValue" in val) {
+      const fields = val.mapValue?.fields || {};
+      const obj: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        obj[k] = decodeFirestoreRestValueServer(v);
+      }
+      return obj;
+    }
+    return null;
+  }
+
+  async function fetchFirestoreDocServer(
+    collectionName: string,
+    docId: string,
+    bearerToken?: string,
+    cacheTtlMs: number = 12_000
+  ): Promise<Record<string, any> | null> {
+    const cacheKey = `${collectionName}/${docId}:${bearerToken ? "auth" : "pub"}`;
+    const cached = FIRESTORE_HOME_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    const fbCfg = getFirebaseProjectConfig();
+    if (!fbCfg) return null;
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      fbCfg.projectId
+    )}/databases/${encodeURIComponent(fbCfg.databaseId)}/documents/${encodeURIComponent(
+      collectionName
+    )}/${encodeURIComponent(docId)}${
+      fbCfg.apiKey ? `?key=${encodeURIComponent(fbCfg.apiKey)}` : ""
+    }`;
+    const headers: Record<string, string> = {};
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    try {
+      const resp = await fetch(url, { headers });
+      if (!resp.ok) return null;
+      const json: any = await resp.json().catch(() => null);
+      if (!json || typeof json !== "object" || !json.fields) return null;
+      const decoded: Record<string, any> = {};
+      for (const [k, v] of Object.entries(json.fields)) {
+        decoded[k] = decodeFirestoreRestValueServer(v);
+      }
+      FIRESTORE_HOME_CACHE.set(cacheKey, { data: decoded, expiresAt: Date.now() + cacheTtlMs });
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractBearerTokenFromReq(req: express.Request): string | undefined {
+    const authHeader = String(req.headers.authorization || "");
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    return match?.[1]?.trim() || undefined;
+  }
+
+  function findAdventureInHomeSettingsDoc(
+    src: any,
+    boxProductId: string,
+    ignoreVisibilityDates: boolean
+  ): { boxProduct: any; isStandaloneAdventure: boolean; maxRerolls: number } | null {
+    const blocks = Array.isArray(src?.customBlocks) ? src.customBlocks : [];
+    for (const blk of blocks) {
+      if (!blk) continue;
+      const isAdv =
+        blk.type === "interactive_adventure" ||
+        blk.id === "interactive_adventure" ||
+        Boolean(blk.interactiveAdventureConfig);
+      if (!isAdv) continue;
+      const cfg = blk.interactiveAdventureConfig;
+      const rawBlkId = String(blk.id || "interactive_adventure");
+      const safeBlkId = rawBlkId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+      const candidateIds = new Set(
+        [
+          String(cfg?.adventureId || "").trim(),
+          `home_adv_${rawBlkId}`,
+          `home_adv_${safeBlkId}`,
+        ].filter(Boolean)
+      );
+      if (candidateIds.has(boxProductId)) {
+        const built = buildVirtualProductFromHomeAdventure(blk, ignoreVisibilityDates);
+        if (built) {
+          return {
+            boxProduct: built.virtualProduct,
+            isStandaloneAdventure: true,
+            maxRerolls: built.maxRerolls,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function resolveBoxOrAdventureTarget(
+    boxProductId: string,
+    allProducts: any[],
+    isAdminCaller: boolean,
+    req: express.Request,
+    clientAdventureConfig?: any,
+    isDraftWorkspace: boolean = false
+  ): Promise<{ boxProduct: any; isStandaloneAdventure: boolean; maxRerolls: number } | null> {
+    const isStandaloneId = boxProductId.startsWith("home_adv_");
+    const ignoreDates = isAdminCaller || isDraftWorkspace;
+
+    // 1. Classic catalog customizable box
+    const prodMatch = allProducts.find(
+      (p) => p.id === boxProductId && p.isCustomizableBox && p.boxConfig
+    );
+    if (prodMatch) {
+      return { boxProduct: prodMatch, isStandaloneAdventure: false, maxRerolls: 3 };
+    }
+
+    // 2. Local server home settings (prioritize draft when in draft workspace or admin; always allow standalone lookup)
+    const localSources: Array<{ doc: any; ignoreVisibility: boolean }> = ignoreDates
+      ? [
+          { doc: loadSharedHomeDraftSettings(), ignoreVisibility: true },
+          { doc: loadSharedHomeSettings(), ignoreVisibility: true },
+        ]
+      : isStandaloneId
+      ? [
+          { doc: loadSharedHomeSettings(), ignoreVisibility: false },
+          { doc: loadSharedHomeDraftSettings(), ignoreVisibility: true },
+        ]
+      : [{ doc: loadSharedHomeSettings(), ignoreVisibility: false }];
+
+    for (const src of localSources) {
+      const found = findAdventureInHomeSettingsDoc(src.doc, boxProductId, src.ignoreVisibility);
+      if (found) return found;
+    }
+
+    // 3. Authoritative Firestore REST fallback (handles Cloud Run cold starts & cloud-only saves)
+    const bearerToken = extractBearerTokenFromReq(req);
+    if (isDraftWorkspace && bearerToken) {
+      const fsDraftFirst = await fetchFirestoreDocServer("home_settings", "draft_v2", bearerToken);
+      const foundDraftFirst = findAdventureInHomeSettingsDoc(fsDraftFirst, boxProductId, true);
+      if (foundDraftFirst) return foundDraftFirst;
+    }
+    const fsLive = await fetchFirestoreDocServer("home_settings", "default");
+    const foundLive = findAdventureInHomeSettingsDoc(fsLive, boxProductId, ignoreDates);
+    if (foundLive) return foundLive;
+
+    if (!isDraftWorkspace && bearerToken) {
+      const fsDraft = await fetchFirestoreDocServer("home_settings", "draft_v2", bearerToken);
+      const foundDraft = findAdventureInHomeSettingsDoc(fsDraft, boxProductId, true);
+      if (foundDraft) return foundDraft;
+    }
+
+    // 4. Standalone autonomous adventure config fallback (handles freshly created / unsaved / draft preview adventures without requiring any catalog product fiche)
+    if (
+      (isStandaloneId || isAdminCaller || isDraftWorkspace) &&
+      clientAdventureConfig &&
+      typeof clientAdventureConfig === "object"
+    ) {
+      const built = buildVirtualProductFromHomeAdventure(
+        {
+          id: boxProductId,
+          type: "interactive_adventure",
+          interactiveAdventureConfig: {
+            ...clientAdventureConfig,
+            adventureId: boxProductId,
+          },
+        },
+        ignoreDates
+      );
+      if (built) {
+        return {
+          boxProduct: built.virtualProduct,
+          isStandaloneAdventure: true,
+          maxRerolls: built.maxRerolls,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  async function resolveBoxPrivateConfig(
+    boxProductId: string,
+    boxProduct: any,
+    isStandaloneAdventure: boolean,
+    isAdminCaller: boolean,
+    req: express.Request
+  ): Promise<{
+    productId: string;
+    minContentValueCents: number;
+    maxContentValueCents: number;
+    updatedAt: number;
+  } | null> {
+    const privMap = loadSharedBoxPrivateMap();
+    if (privMap[boxProductId]) {
+      return privMap[boxProductId];
+    }
+
+    // Check Firestore shop_box_private when auth token is available and mirror locally
+    const bearerToken = extractBearerTokenFromReq(req);
+    if ((isAdminCaller || isStandaloneAdventure) && bearerToken) {
+      const fsPriv = await fetchFirestoreDocServer("shop_box_private", boxProductId, bearerToken);
+      if (
+        fsPriv &&
+        typeof fsPriv.minContentValueCents === "number" &&
+        typeof fsPriv.maxContentValueCents === "number"
+      ) {
+        const synced = {
+          productId: boxProductId,
+          minContentValueCents: Math.max(0, Math.round(fsPriv.minContentValueCents)),
+          maxContentValueCents: Math.max(0, Math.round(fsPriv.maxContentValueCents)),
+          updatedAt: Number(fsPriv.updatedAt || Date.now()),
+        };
+        privMap[boxProductId] = synced;
+        saveSharedBoxPrivateMap(privMap);
+        return synced;
+      }
+    }
+
+    // For autonomous homepage adventures whose custom min/max bounds haven't been saved yet,
+    // derive safe server-side proportional bounds from authoritative adventure price.
+    if (isStandaloneAdventure) {
+      const basePrice = Math.max(0, Math.round(Number(boxProduct?.priceCents ?? 1990)));
+      const minVal = Math.max(0, Math.round(basePrice * 0.85));
+      const maxVal = Math.max(minVal + 400, Math.round(basePrice * 1.25));
+      return {
+        productId: boxProductId,
+        minContentValueCents: minVal,
+        maxContentValueCents: maxVal,
+        updatedAt: Date.now(),
+      };
+    }
+
+    return null;
+  }
+
+  app.post("/api/shop/box/configurator-state", async (req, res) => {
+    try {
+      const boxProductId = String(req.body?.boxProductId || "").trim();
+      const selectedItemsRaw: Array<{ productId: string; variantId?: string }> = Array.isArray(
+        req.body?.selectedItems
+      )
+        ? req.body.selectedItems
+        : [];
+      const reservationToken = String(req.body?.reservationToken || "").trim() || undefined;
+      const clientAdventureConfig = req.body?.adventureConfig;
+      const isDraftWorkspace = Boolean(req.body?.isDraftWorkspace);
+      const authUser = await verifyFirebaseAuthRequest(req).catch(() => null);
+      const isAdminCaller = Boolean(authUser?.isAdmin);
+
+      const allProducts = loadSharedShopProducts();
+      const settings = loadSharedShopSettings();
+      const resolvedTarget = await resolveBoxOrAdventureTarget(
+        boxProductId,
+        allProducts,
+        isAdminCaller,
+        req,
+        clientAdventureConfig,
+        isDraftWorkspace
+      );
+      const boxProduct = resolvedTarget?.boxProduct;
+      if (!boxProduct || !boxProduct.boxConfig) {
+        return res.status(404).json({ success: false, error: "Coffret ou aventure introuvable." });
+      }
+      const priv = await resolveBoxPrivateConfig(
+        boxProductId,
+        boxProduct,
+        Boolean(resolvedTarget?.isStandaloneAdventure),
+        isAdminCaller,
+        req
+      );
+      if (!priv) {
+        return res.json({
+          success: true,
+          available: false,
+          publicReason: "Ce coffret est momentanément indisponible.",
+          candidates: [],
+          compatibleVariantKeys: [],
+          isSelectionCompleteAndValid: false,
+          canContinueSelection: false,
+          selectedItemsValidated: [],
+          totalWeightGrams: Math.max(0, Number(boxProduct.boxConfig.packagingWeightGrams || 0)),
+        });
+      }
+
+      const { reservedCountsByVariantKey, reservedBoxCountByProductId } =
+        getActiveReservedMaps(reservationToken);
+
+      const effectiveConfig = { ...boxProduct.boxConfig };
+      if (typeof effectiveConfig.maxBoxStock === "number") {
+        const resBoxQty = reservedBoxCountByProductId.get(boxProductId) || 0;
+        effectiveConfig.maxBoxStock = Math.max(0, effectiveConfig.maxBoxStock - resBoxQty);
+      }
+
+      const diag = diagnoseBoxAvailability(allProducts, boxProduct, effectiveConfig, priv, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+
+      const candidates = flattenEligibleBoxCandidates(allProducts, boxProduct, effectiveConfig, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+
+      const selectedKeys = selectedItemsRaw.map((s) => makeBoxVariantKey(s.productId, s.variantId));
+      const candidateByKey = new Map(candidates.map((c) => [c.variantKey, c]));
+      const selectedItemsValidated = selectedKeys
+        .map((k) => candidateByKey.get(k))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((c) => ({
+          variantKey: c.variantKey,
+          productId: c.productId,
+          variantId: c.variantId,
+          variantLabel: c.variantLabel,
+          illustrationName: c.illustrationName,
+          artworkKey: c.artworkKey,
+          formatLabel: c.formatLabel,
+          formatKey: c.formatKey,
+          imageUrl: c.imageUrl,
+          weightGrams: c.weightGrams,
+          collectionName: c.collectionName,
+        }));
+
+      const validKeys = selectedItemsValidated.map((s) => s.variantKey);
+      const isComplete = validKeys.length === effectiveConfig.requiredCount;
+      const canFinish =
+        diag.available && canCompleteBox(candidates, validKeys, effectiveConfig, priv);
+      const compatible =
+        diag.available && !isComplete
+          ? filterCompatibleCandidates(candidates, validKeys, effectiveConfig, priv)
+          : [];
+
+      const packagingWeightGrams = Math.max(0, Math.round(effectiveConfig.packagingWeightGrams || 0));
+      const itemsWeightGrams = selectedItemsValidated.reduce(
+        (sum, it) => sum + Math.max(0, Number(it.weightGrams || 0)),
+        0
+      );
+
+      res.json({
+        success: true,
+        available: diag.available,
+        publicReason: diag.publicReason,
+        requiredCount: effectiveConfig.requiredCount,
+        minDistinctFormats: effectiveConfig.minDistinctFormats,
+        maxPerFormat: effectiveConfig.maxPerFormat,
+        allowDuplicateDesigns: effectiveConfig.allowDuplicateDesigns,
+        allowSurpriseMode: effectiveConfig.allowSurpriseMode,
+        allowCustomMode: effectiveConfig.allowCustomMode,
+        maxRerolls: resolvedTarget?.maxRerolls ?? 3,
+        authoritativePriceCents: boxProduct.priceCents,
+        packagingWeightGrams,
+        totalWeightGrams: itemsWeightGrams + packagingWeightGrams,
+        candidates: candidates.map(toPublicCandidate),
+        compatibleVariantKeys: compatible.map((c) => c.variantKey),
+        isSelectionCompleteAndValid: isComplete && canFinish,
+        canContinueSelection: canFinish,
+        selectedItemsValidated,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/box/surprise-compose", async (req, res) => {
+    try {
+      const boxProductId = String(req.body?.boxProductId || "").trim();
+      const previousReservationToken = String(req.body?.reservationToken || "").trim() || undefined;
+      const quantity = Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+      const isDraftWorkspace = Boolean(req.body?.isDraftWorkspace);
+      const authUser = await verifyFirebaseAuthRequest(req).catch(() => null);
+      const isAdminCaller = Boolean(authUser?.isAdmin);
+
+      const allProducts = loadSharedShopProducts();
+      const settings = loadSharedShopSettings();
+      const resolvedTarget = await resolveBoxOrAdventureTarget(
+        boxProductId,
+        allProducts,
+        isAdminCaller,
+        req,
+        req.body?.adventureConfig,
+        isDraftWorkspace
+      );
+      const boxProduct = resolvedTarget?.boxProduct;
+      if (!boxProduct || !boxProduct.boxConfig || !boxProduct.boxConfig.allowSurpriseMode) {
+        return res.status(400).json({ success: false, error: "Le mode Surprends-moi n'est pas actif pour cette composition." });
+      }
+      const priv = await resolveBoxPrivateConfig(
+        boxProductId,
+        boxProduct,
+        Boolean(resolvedTarget?.isStandaloneAdventure),
+        isAdminCaller,
+        req
+      );
+      if (!priv) {
+        return res.status(503).json({ success: false, error: "Ce coffret est momentanément indisponible." });
+      }
+
+      const { reservedCountsByVariantKey, reservedBoxCountByProductId } =
+        getActiveReservedMaps(previousReservationToken);
+      const effectiveConfig = { ...boxProduct.boxConfig };
+      if (typeof effectiveConfig.maxBoxStock === "number") {
+        const resBoxQty = reservedBoxCountByProductId.get(boxProductId) || 0;
+        effectiveConfig.maxBoxStock = Math.max(0, effectiveConfig.maxBoxStock - resBoxQty);
+        if (effectiveConfig.maxBoxStock < quantity) {
+          return res.status(409).json({ success: false, error: "Stock insuffisant pour ce coffret." });
+        }
+      }
+
+      const diag = diagnoseBoxAvailability(allProducts, boxProduct, effectiveConfig, priv, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+      if (!diag.available) {
+        return res.status(409).json({
+          success: false,
+          error: diag.publicReason || "Ce coffret est momentanément indisponible.",
+        });
+      }
+
+      const candidates = flattenEligibleBoxCandidates(allProducts, boxProduct, effectiveConfig, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+      const generated = generateSurpriseBoxComposition(candidates, effectiveConfig, priv);
+      if (!generated.success) {
+        return res.status(409).json({ success: false, error: generated.error || "Composition impossible." });
+      }
+
+      const now = Date.now();
+      const surpriseToken = `sbox_${crypto.randomBytes(16).toString("hex")}`;
+      const reservationToken = `bres_${crypto.randomBytes(12).toString("hex")}`;
+      const secretItems = generated.items.map((c) => toSelectedBoxItem(c, true));
+
+      const secretsMap = loadSharedSurpriseSecretsMap();
+      secretsMap[surpriseToken] = {
+        token: surpriseToken,
+        productId: boxProductId,
+        items: secretItems,
+        internalValueCents: generated.internalValueCents,
+        totalWeightGrams: generated.totalWeightGrams,
+        createdAt: now,
+        expiresAt: now + 7 * 24 * 3600 * 1000,
+      };
+      saveSharedSurpriseSecretsMap(secretsMap);
+
+      const resMap = loadSharedBoxReservationsMap();
+      if (previousReservationToken && resMap[previousReservationToken]) {
+        delete resMap[previousReservationToken];
+      }
+      resMap[reservationToken] = {
+        token: reservationToken,
+        boxProductId,
+        quantity,
+        items: secretItems.map((it) => ({ productId: it.productId, variantId: it.variantId })),
+        createdAt: now,
+        expiresAt: now + 15 * 60 * 1000,
+      };
+      saveSharedBoxReservationsMap(resMap);
+
+      // Strictly return ONLY opaque tokens & packaging weight — NEVER leak surprise items or retail prices!
+      res.json({
+        success: true,
+        surpriseToken,
+        reservationToken,
+        itemCount: secretItems.length,
+        totalWeightGrams: generated.totalWeightGrams,
+        packagingWeightGrams: Math.max(0, Math.round(effectiveConfig.packagingWeightGrams || 0)),
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/shop/box/reserve", async (req, res) => {
+    try {
+      const boxProductId = String(req.body?.boxProductId || "").trim();
+      const mode = req.body?.mode === "surprise" ? "surprise" : "custom";
+      const surpriseToken = String(req.body?.surpriseToken || "").trim() || undefined;
+      const previousReservationToken = String(req.body?.previousReservationToken || "").trim() || undefined;
+      const quantity = Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+      const rawItems: Array<{ productId: string; variantId?: string }> = Array.isArray(req.body?.items)
+        ? req.body.items
+        : [];
+      const isDraftWorkspace = Boolean(req.body?.isDraftWorkspace);
+      const authUser = await verifyFirebaseAuthRequest(req).catch(() => null);
+      const isAdminCaller = Boolean(authUser?.isAdmin);
+
+      const allProducts = loadSharedShopProducts();
+      const settings = loadSharedShopSettings();
+      const resolvedTarget = await resolveBoxOrAdventureTarget(
+        boxProductId,
+        allProducts,
+        isAdminCaller,
+        req,
+        req.body?.adventureConfig,
+        isDraftWorkspace
+      );
+      const boxProduct = resolvedTarget?.boxProduct;
+      if (!boxProduct || !boxProduct.boxConfig) {
+        return res.status(404).json({ success: false, error: "Coffret ou aventure introuvable." });
+      }
+      const priv = await resolveBoxPrivateConfig(
+        boxProductId,
+        boxProduct,
+        Boolean(resolvedTarget?.isStandaloneAdventure),
+        isAdminCaller,
+        req
+      );
+      if (!priv) {
+        return res.status(503).json({ success: false, error: "Ce coffret est momentanément indisponible." });
+      }
+
+      const { reservedCountsByVariantKey, reservedBoxCountByProductId } =
+        getActiveReservedMaps(previousReservationToken);
+
+      const effectiveConfig = { ...boxProduct.boxConfig };
+      if (typeof effectiveConfig.maxBoxStock === "number") {
+        const resBoxQty = reservedBoxCountByProductId.get(boxProductId) || 0;
+        if (effectiveConfig.maxBoxStock - resBoxQty < quantity) {
+          return res.status(409).json({ success: false, error: "Stock maximum atteint pour ce coffret." });
+        }
+      }
+
+      const candidates = flattenEligibleBoxCandidates(allProducts, boxProduct, effectiveConfig, {
+        reservedCountsByVariantKey,
+        flashSales: settings?.flashSales || [],
+      });
+
+      let targetRefs: Array<{ productId: string; variantId?: string }> = rawItems;
+      if (mode === "surprise") {
+        if (!surpriseToken) {
+          return res.status(400).json({ success: false, error: "Jeton surprise manquant." });
+        }
+        const secret = loadSharedSurpriseSecretsMap()[surpriseToken];
+        if (!secret || secret.productId !== boxProductId) {
+          return res.status(409).json({
+            success: false,
+            error: "Ce tirage surprise a expiré. Relance « Surprends-moi ! ».",
+          });
+        }
+        targetRefs = secret.items;
+      }
+
+      const targetKeys = targetRefs.map((s) => makeBoxVariantKey(s.productId, s.variantId));
+      if (targetKeys.length !== effectiveConfig.requiredCount) {
+        return res.status(400).json({
+          success: false,
+          error: `Le coffret doit contenir exactement ${effectiveConfig.requiredCount} créations.`,
+        });
+      }
+      // Verify stock covers `quantity` copies of each chosen item!
+      const candidateByKey = new Map(candidates.map((c) => [c.variantKey, c]));
+      const neededCountPerKey = new Map<string, number>();
+      for (const k of targetKeys) {
+        neededCountPerKey.set(k, (neededCountPerKey.get(k) || 0) + quantity);
+      }
+      for (const [k, neededQty] of neededCountPerKey.entries()) {
+        const c = candidateByKey.get(k);
+        if (!c || c.availableStock < neededQty) {
+          return res.status(409).json({
+            success: false,
+            error: "Une ou plusieurs créations choisies ne sont plus disponibles en stock suffisant.",
+          });
+        }
+      }
+
+      if (!canCompleteBox(candidates, targetKeys, effectiveConfig, priv)) {
+        return res.status(400).json({
+          success: false,
+          error: "Cette composition ne respecte plus les conditions du coffret (diversité ou disponibilité).",
+        });
+      }
+
+      const now = Date.now();
+      const reservationToken = `bres_${crypto.randomBytes(12).toString("hex")}`;
+      const resMap = loadSharedBoxReservationsMap();
+      if (previousReservationToken && resMap[previousReservationToken]) {
+        delete resMap[previousReservationToken];
+      }
+      resMap[reservationToken] = {
+        token: reservationToken,
+        boxProductId,
+        quantity,
+        items: targetRefs.map((it) => ({ productId: it.productId, variantId: it.variantId })),
+        createdAt: now,
+        expiresAt: now + 15 * 60 * 1000,
+      };
+      saveSharedBoxReservationsMap(resMap);
+
+      const packagingWeightGrams = Math.max(0, Math.round(effectiveConfig.packagingWeightGrams || 0));
+      const itemsWeightGrams = targetKeys.reduce(
+        (sum, k) => sum + Math.max(0, candidateByKey.get(k)?.weightGrams || 0),
+        0
+      );
+
+      res.json({
+        success: true,
+        reservationToken,
+        expiresAt: resMap[reservationToken].expiresAt,
+        totalWeightGrams: itemsWeightGrams + packagingWeightGrams,
+        packagingWeightGrams,
+        itemCount: targetKeys.length,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -5604,6 +7006,34 @@ Sticky & Kawaii`;
     }
   });
 
+  app.get("/api/shop/promo-codes/resolve", (req, res) => {
+    try {
+      const code = String(req.query?.code || "").trim().toUpperCase().slice(0, 64);
+      res.setHeader("Cache-Control", "no-store");
+      if (!code) {
+        return res.json({ success: true, found: false });
+      }
+      const personalPromo = resolvePersonalTreasurePromoCode(code);
+      if (personalPromo) {
+        return res.json({ success: true, found: true, promo: personalPromo });
+      }
+      const savedSettings = loadSharedShopSettings() || {};
+      const promos = Array.isArray(savedSettings.promoCodes) ? savedSettings.promoCodes : [];
+      const standardPromo = promos.find(
+        (p: any) => String(p?.code || "").trim().toUpperCase() === code
+      );
+      if (standardPromo) {
+        return res.json({ success: true, found: true, promo: standardPromo });
+      }
+      return res.json({ success: true, found: false });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Erreur lors de la vérification du code promo.",
+      });
+    }
+  });
+
   app.post("/api/shop/promo-codes/consume", (req, res) => {
     try {
       const code = String(req.body?.code || "").trim().toUpperCase().slice(0, 64);
@@ -5615,9 +7045,15 @@ Sticky & Kawaii`;
       if (!code) {
         return res.status(400).json({ success: false, error: "Code manquant." });
       }
+      const consumedPersonal = consumePersonalTreasurePromoCode(code, {
+        orderId,
+        orderNumber,
+        customerEmail,
+        discountCents,
+      });
       const savedSettings = loadSharedShopSettings() || {};
       const promos = Array.isArray(savedSettings.promoCodes) ? [...savedSettings.promoCodes] : [];
-      let updated = false;
+      let updated = consumedPersonal;
       const nextPromos = promos.map((p: any) => {
         if (String(p?.code || "").trim().toUpperCase() !== code) return p;
         if (
@@ -5645,7 +7081,7 @@ Sticky & Kawaii`;
         };
       });
 
-      if (updated) {
+      if (updated && !consumedPersonal) {
         saveSharedShopSettings({
           ...savedSettings,
           promoCodes: nextPromos,
@@ -7621,13 +9057,15 @@ Sticky & Kawaii`;
       }
 
       const orderPayload = req.body?.order;
+      let finalConfirmedOrder: any = null;
+      let finalUpdatedProducts: any[] | undefined = undefined;
       if (orderPayload && typeof orderPayload === "object" && orderPayload.id) {
         const expectedAmountCents = Number(orderPayload.totalCents || 0);
         const sumupAmountCents = Math.round(Number(checkoutData.amount || 0) * 100);
         const isTestOrder = m.testMode || isSimulatedCheckout;
 
         if (isSimulatedCheckout || Math.abs(expectedAmountCents - sumupAmountCents) <= 2) {
-          const confirmedOrder = {
+          const baseConfirmedOrder = {
             ...orderPayload,
             paymentProvider: "sumup",
             invoiceNumber: orderPayload.invoiceNumber || `FAC-${orderPayload.orderNumber || orderPayload.id}`,
@@ -7642,71 +9080,40 @@ Sticky & Kawaii`;
           };
 
           const existingOrders = loadSharedShopOrders();
-          if (!existingOrders.some((o) => o.id === confirmedOrder.id || o.sumupCheckoutId === checkoutId)) {
-            existingOrders.unshift(confirmedOrder);
+          const alreadyStored = existingOrders.find(
+            (o) => o.id === baseConfirmedOrder.id || o.sumupCheckoutId === checkoutId
+          );
+          if (!alreadyStored) {
+            const processed = processOrderBoxesAndDeductStock(baseConfirmedOrder, isTestOrder);
+            finalConfirmedOrder = processed.sanitizedOrder;
+            finalUpdatedProducts = processed.updatedProducts;
+
+            existingOrders.unshift(finalConfirmedOrder);
             saveSharedShopOrders(existingOrders);
 
-            // NEVER decrement physical inventory for test orders
-            if (!isTestOrder) {
-              const products = loadSharedShopProducts();
-              if (products.length > 0 && Array.isArray(confirmedOrder.items)) {
-                const updatedProducts = products.map((prod) => {
-                  const orderedForProd = confirmedOrder.items.filter(
-                    (it: any) => it.productId === prod.id
-                  );
-                  if (orderedForProd.length === 0) return prod;
-                  let nextProd = { ...prod };
-                  orderedForProd.forEach((it: any) => {
-                    const qty = Math.max(1, Number(it.quantity || 1));
-                    if (it.variantId && Array.isArray(nextProd.variants)) {
-                      nextProd.variants = nextProd.variants.map((v: any) =>
-                        v.id === it.variantId
-                          ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) }
-                          : v
-                      );
-                      nextProd.stock = nextProd.variants.reduce(
-                        (acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)),
-                        0
-                      );
-                    } else {
-                      nextProd.stock = Math.max(0, Number(nextProd.stock || 0) - qty);
-                    }
-                  });
-                  nextProd.updatedAt = Date.now();
-                  return nextProd;
-                });
-                saveSharedShopProducts(updatedProducts);
-              }
-            }
-
-            // Send confirmation email to customer & new-order alert to admin
+            // Send confirmation email to customer & new-order alert to admin (surprise contents stay secret!)
             const savedSettings = loadSharedShopSettings();
             const company = savedSettings?.companySettings || {};
             const adminEmail = String(company.adminNotificationEmail || "stickyandkawaii@gmail.com").trim();
             const prefix = isTestOrder ? "[TEST] " : "";
-            const totalFormatted = `${(confirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
-            const itemsListText = (confirmedOrder.items || [])
-              .map(
-                (it: any) =>
-                  `- ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity} — ${(it.lineTotalCents / 100).toFixed(2).replace(".", ",")} €`
-              )
-              .join("\n");
+            const totalFormatted = `${(finalConfirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
+            const itemsListText = formatOrderItemsEmailSummary(finalConfirmedOrder);
 
             const replaceVars = (tpl: string) =>
               tpl
-                .replace(/\{nom_client\}/g, confirmedOrder.customer?.fullName || "Client")
-                .replace(/\{email_client\}/g, confirmedOrder.customer?.email || "")
-                .replace(/\{numero_commande\}/g, confirmedOrder.orderNumber || confirmedOrder.id)
+                .replace(/\{nom_client\}/g, finalConfirmedOrder.customer?.fullName || "Client")
+                .replace(/\{email_client\}/g, finalConfirmedOrder.customer?.email || "")
+                .replace(/\{numero_commande\}/g, finalConfirmedOrder.orderNumber || finalConfirmedOrder.id)
                 .replace(/\{montant_total\}/g, totalFormatted)
                 .replace(/\{liste_articles\}/g, itemsListText)
-                .replace(/\{mode_livraison\}/g, confirmedOrder.shippingLabel || "")
+                .replace(/\{mode_livraison\}/g, finalConfirmedOrder.shippingLabel || "")
                 .replace(
                   /\{adresse_livraison\}/g,
-                  `${confirmedOrder.customer?.addressLine1 || ""}, ${confirmedOrder.customer?.postalCode || ""} ${confirmedOrder.customer?.city || ""}`
+                  `${finalConfirmedOrder.customer?.addressLine1 || ""}, ${finalConfirmedOrder.customer?.postalCode || ""} ${finalConfirmedOrder.customer?.city || ""}`
                 );
 
             const customerTpl = company.emailTemplates?.order_confirmation_customer;
-            if (confirmedOrder.customer?.email && customerTpl?.enabled !== false) {
+            if (finalConfirmedOrder.customer?.email && customerTpl?.enabled !== false) {
               const subj = `${prefix}${replaceVars(
                 customerTpl?.subject || "Confirmation de ta commande {numero_commande} · Sticky & Kawaii"
               )}`;
@@ -7715,7 +9122,7 @@ Sticky & Kawaii`;
                   `Coucou {nom_client} !\n\nMerci pour ta commande {numero_commande} d'un montant de {montant_total}.\nChaque pli est préparé à la main par mes soins.\n\nArticles :\n{liste_articles}\n\nLivraison : {mode_livraison}\n{adresse_livraison}`
               );
               await dispatchShopEmail({
-                to: confirmedOrder.customer.email,
+                to: finalConfirmedOrder.customer.email,
                 subject: subj,
                 text: bodyText,
               });
@@ -7736,6 +9143,8 @@ Sticky & Kawaii`;
                 text: adminText,
               });
             }
+          } else {
+            finalConfirmedOrder = alreadyStored;
           }
         }
       }
@@ -7750,6 +9159,8 @@ Sticky & Kawaii`;
         transactionCode: firstTx?.transaction_code || checkoutData.transaction_code || null,
         amount: checkoutData.amount,
         currency: checkoutData.currency,
+        confirmedOrder: finalConfirmedOrder,
+        updatedProducts: finalUpdatedProducts,
       });
     } catch (err: any) {
       console.error("Error in POST /api/sumup/verify:", err);
@@ -8894,9 +10305,10 @@ Sticky & Kawaii`;
       const orderPayload = req.body?.order;
       const now = Date.now();
       let confirmedOrder: any = null;
+      let updatedProducts: any[] | undefined = undefined;
       if (orderPayload && typeof orderPayload === "object" && orderPayload.id) {
         const isTestOrder = m.testMode || isSimulated;
-        confirmedOrder = {
+        const baseConfirmedOrder = {
           ...orderPayload,
           paymentProvider: "paypal",
           paypalOrderId,
@@ -8912,43 +10324,23 @@ Sticky & Kawaii`;
         };
 
         const existingOrders = loadSharedShopOrders();
-        if (!existingOrders.some((o) => o.id === confirmedOrder.id || o.paypalOrderId === paypalOrderId)) {
+        const alreadyStored = existingOrders.find(
+          (o) => o.id === baseConfirmedOrder.id || o.paypalOrderId === paypalOrderId
+        );
+        if (!alreadyStored) {
+          const processed = processOrderBoxesAndDeductStock(baseConfirmedOrder, isTestOrder);
+          confirmedOrder = processed.sanitizedOrder;
+          updatedProducts = processed.updatedProducts;
+
           existingOrders.unshift(confirmedOrder);
           saveSharedShopOrders(existingOrders);
-
-          if (!isTestOrder) {
-            const products = loadSharedShopProducts();
-            if (products.length > 0 && Array.isArray(confirmedOrder.items)) {
-              const updatedProducts = products.map((prod) => {
-                const orderedForProd = confirmedOrder.items.filter((it: any) => it.productId === prod.id);
-                if (orderedForProd.length === 0) return prod;
-                let nextProd = { ...prod };
-                orderedForProd.forEach((it: any) => {
-                  const qty = Math.max(1, Number(it.quantity || 1));
-                  if (it.variantId && Array.isArray(nextProd.variants)) {
-                    nextProd.variants = nextProd.variants.map((v: any) =>
-                      v.id === it.variantId ? { ...v, stock: Math.max(0, Number(v.stock || 0) - qty) } : v
-                    );
-                    nextProd.stock = nextProd.variants.reduce((acc: number, v: any) => acc + Math.max(0, Number(v.stock || 0)), 0);
-                  } else {
-                    nextProd.stock = Math.max(0, Number(nextProd.stock || 0) - qty);
-                  }
-                });
-                nextProd.updatedAt = Date.now();
-                return nextProd;
-              });
-              saveSharedShopProducts(updatedProducts);
-            }
-          }
 
           const savedSettings = loadSharedShopSettings();
           const company = savedSettings?.companySettings || {};
           const adminEmail = String(company.adminNotificationEmail || "stickyandkawaii@gmail.com").trim();
           const prefix = isTestOrder ? "[TEST PAYPAL] " : "";
           const totalFormatted = `${(confirmedOrder.totalCents / 100).toFixed(2).replace(".", ",")} €`;
-          const itemsListText = (confirmedOrder.items || [])
-            .map((it: any) => `- ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity} — ${(it.lineTotalCents / 100).toFixed(2).replace(".", ",")} €`)
-            .join("\n");
+          const itemsListText = formatOrderItemsEmailSummary(confirmedOrder);
           const replaceVars = (tpl: string) =>
             tpl
               .replace(/\{nom_client\}/g, confirmedOrder.customer?.fullName || "Client")
@@ -8975,6 +10367,8 @@ Sticky & Kawaii`;
               text: replaceVars(adminTpl?.body || `Nouvelle commande PayPal reçue !\nNuméro : {numero_commande}\nClient : {nom_client} ({email_client})\nTotal : {montant_total}\n\nArticles :\n{liste_articles}`),
             }).catch(() => {});
           }
+        } else {
+          confirmedOrder = alreadyStored;
         }
       }
 
@@ -8987,6 +10381,7 @@ Sticky & Kawaii`;
         paypalCaptureId: captureId,
         paypalPayerEmail: payerEmail,
         confirmedOrder,
+        updatedProducts,
       });
     } catch (err: any) {
       console.error("Error in POST /api/paypal/capture-order:", err);
@@ -9739,6 +11134,15 @@ Sticky & Kawaii`;
         error: err?.message || "Erreur lors de la lecture du rapport Google Analytics.",
       });
     }
+  });
+
+  registerTreasureHuntRoutes(app, {
+    verifyFirebaseAuthRequest,
+    loadSharedShopProducts,
+  });
+
+  registerValbrumeMapRoutes(app, {
+    verifyFirebaseAuthRequest,
   });
 
   let viteServer: any = null;

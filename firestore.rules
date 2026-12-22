@@ -645,8 +645,8 @@ service cloud.firestore {
           'compareAtPriceCents', 'promotion', 'promoMode', 'promoPercent', 'promoPriceCents',
           'promoStartsAt', 'promoEndsAt', 'promoActive', 'priceHistory', 'tagColor', 'badgeLabel',
           'imageUrl', 'imageAlt', 'mainImageAlt', 'galleryUrls', 'galleryAlts', 'galleryItems',
-          'weightGrams', 'stock', 'lowStockThreshold', 'variants', 'seo', 'retractionException',
-          'sumupSourceUrl', 'previousSlugs', 'isGiftCard', 'createdAt', 'updatedAt'
+          'weightGrams', 'stock', 'lowStockThreshold', 'variantMode', 'formatSingular', 'formatPlural', 'formatSkuPrefix', 'variants', 'seo', 'retractionException',
+          'sumupSourceUrl', 'previousSlugs', 'isGiftCard', 'isCustomizableBox', 'boxConfig', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.slug is string && data.slug.size() > 0 && data.slug.size() <= 160 &&
@@ -686,12 +686,22 @@ service cloud.firestore {
         (!('galleryItems' in data) || (data.galleryItems is list && data.galleryItems.size() <= 15)) &&
         (!('weightGrams' in data) || (data.weightGrams is number && data.weightGrams >= 0 && data.weightGrams <= 100000)) &&
         (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0)) &&
-        (!('variants' in data) || (data.variants is list && data.variants.size() <= 40)) &&
+        (!('variantMode' in data) || data.variantMode in ['format', 'illustration']) &&
+        (!('formatSingular' in data) || (data.formatSingular is string && data.formatSingular.size() <= 120)) &&
+        (!('formatPlural' in data) || (data.formatPlural is string && data.formatPlural.size() <= 120)) &&
+        (!('formatSkuPrefix' in data) || (data.formatSkuPrefix is string && data.formatSkuPrefix.size() <= 32)) &&
+        (!('variants' in data) || (data.variants is list && data.variants.size() <= 250)) &&
         (!('seo' in data) || data.seo is map) &&
         (!('retractionException' in data) || data.retractionException is map) &&
         (!('sumupSourceUrl' in data) || (data.sumupSourceUrl is string && data.sumupSourceUrl.size() <= 600)) &&
         (!('previousSlugs' in data) || (data.previousSlugs is list && data.previousSlugs.size() <= 30)) &&
-        (!('isGiftCard' in data) || data.isGiftCard is bool);
+        (!('isGiftCard' in data) || data.isGiftCard is bool) &&
+        (!('isCustomizableBox' in data) || data.isCustomizableBox is bool) &&
+        (!('boxConfig' in data) || (
+          data.boxConfig is map &&
+          !('minContentValueCents' in data.boxConfig) &&
+          !('maxContentValueCents' in data.boxConfig)
+        ));
     }
 
     match /shop_products/{productId} {
@@ -707,6 +717,47 @@ service cloud.firestore {
       allow delete: if isAdmin() && true;
     }
 
+    function isValidShopBoxPrivate(data) {
+      return data.keys().hasAll(['productId', 'minContentValueCents', 'maxContentValueCents', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'minContentValueCents', 'maxContentValueCents', 'updatedAt']) &&
+        data.productId is string && data.productId.size() > 0 && data.productId.size() <= 128 &&
+        data.minContentValueCents is number && data.minContentValueCents >= 0 && data.minContentValueCents <= 10000000 &&
+        data.maxContentValueCents is number && data.maxContentValueCents >= data.minContentValueCents && data.maxContentValueCents <= 10000000 &&
+        data.updatedAt is number;
+    }
+
+    match /shop_box_private/{productId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() &&
+        productId is string &&
+        productId.size() > 0 &&
+        productId.size() <= 128 &&
+        productId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopBoxPrivate(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidShopOrderSecrets(data) {
+      return data.keys().hasAll(['id', 'orderId', 'secretBoxes', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orderId', 'orderNumber', 'secretBoxes', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.orderId is string && data.orderId.size() > 0 && data.orderId.size() <= 128 &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 80)) &&
+        data.secretBoxes is list && data.secretBoxes.size() <= 40 &&
+        data.updatedAt is number;
+    }
+
+    match /shop_order_secrets/{secretId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() &&
+        secretId is string &&
+        secretId.size() > 0 &&
+        secretId.size() <= 128 &&
+        secretId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidShopOrderSecrets(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // E-Commerce Store Settings (shipping rules, promos, flash sales, legal pages, email templates)
     function isValidShopSettings(data) {
       return data.keys().hasAll([
@@ -716,7 +767,7 @@ service cloud.firestore {
           'storeName', 'currency', 'siteTheme', 'lowStockDefaultThreshold',
           'freeShippingGlobalThresholdCents', 'orderConfirmationNote',
           'sumupStatementDescriptor', 'sumupTestMode', 'paypalEnabled', 'paypalMode',
-          'shippingRules', 'packagingWeightGrams', 'formatWeights', 'mailClubFormula1WeightGrams',
+          'shippingRules', 'packagingWeightGrams', 'formatWeights', 'productFormats', 'mailClubFormula1WeightGrams',
           'mailClubFormula2WeightGrams', 'mailClubMonthlyWeights',
           'mailClubThreeMonthsShippingMultiplier', 'promoCodes', 'flashSales',
           'customCategories', 'customSubCategories', 'subCategoriesMigratedToCollectionsAt',
@@ -732,6 +783,7 @@ service cloud.firestore {
         data.promoCodes is list && data.promoCodes.size() <= 100 &&
         (!('packagingWeightGrams' in data) || (data.packagingWeightGrams is number && data.packagingWeightGrams >= 0 && data.packagingWeightGrams <= 100000)) &&
         (!('formatWeights' in data) || data.formatWeights is map) &&
+        (!('productFormats' in data) || (data.productFormats is list && data.productFormats.size() <= 100)) &&
         (!('mailClubFormula1WeightGrams' in data) || (data.mailClubFormula1WeightGrams is number && data.mailClubFormula1WeightGrams >= 0 && data.mailClubFormula1WeightGrams <= 100000)) &&
         (!('mailClubFormula2WeightGrams' in data) || (data.mailClubFormula2WeightGrams is number && data.mailClubFormula2WeightGrams >= 0 && data.mailClubFormula2WeightGrams <= 100000)) &&
         (!('mailClubMonthlyWeights' in data) || data.mailClubMonthlyWeights is map) &&
@@ -790,7 +842,7 @@ service cloud.firestore {
           'isTestOrder', 'testModeType', 'cgvAcceptedAt', 'cgvVersion',
           'cancellationRequestedAt', 'cancellationReason', 'cancellationMessage', 'cancelledAt',
           'refundStatus', 'refundedCents', 'refunds',
-          'giftCards', 'createdAt', 'updatedAt', 'paidAt'
+          'giftCards', 'boxStockDeducted', 'createdAt', 'updatedAt', 'paidAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.orderNumber is string && data.orderNumber.size() > 0 && data.orderNumber.size() <= 64 &&
@@ -849,6 +901,7 @@ service cloud.firestore {
         (!('refundedCents' in data) || (data.refundedCents is number && data.refundedCents >= 0)) &&
         (!('refunds' in data) || (data.refunds is list && data.refunds.size() <= 20)) &&
         (!('giftCards' in data) || (data.giftCards is list && data.giftCards.size() <= 20)) &&
+        (!('boxStockDeducted' in data) || data.boxStockDeducted is bool) &&
         (!('paidAt' in data) || data.paidAt is number);
     }
 
@@ -1562,6 +1615,31 @@ service cloud.firestore {
           isValidBVCloudBackupChunk(request.resource.data);
         allow delete: if isAdmin();
       }
+    }
+
+    // Interactive Municipal Map of Valbrume (public read on 'live' only; admin-only 'draft' and writes)
+    function isValidValbrumeMapDoc(data) {
+      return data.keys().hasAll([
+          'id', 'schemaVersion', 'updatedAt', 'payload'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'schemaVersion', 'updatedAt', 'publishedAt', 'hasUnpublishedChanges', 'payload'
+        ]) &&
+        data.id in ['live', 'draft'] &&
+        data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 20 &&
+        data.updatedAt is number && data.updatedAt > 0 &&
+        (!('publishedAt' in data) || (data.publishedAt is number && data.publishedAt > 0)) &&
+        (!('hasUnpublishedChanges' in data) || data.hasUnpublishedChanges is bool) &&
+        data.payload is map;
+    }
+
+    match /valbrume_map/{docId} {
+      allow read: if docId == 'live' || isAdmin();
+      allow create, update: if isAdmin() &&
+        docId in ['live', 'draft'] &&
+        isValidValbrumeMapDoc(request.resource.data) &&
+        request.resource.data.id == docId;
+      allow delete: if isAdmin();
     }
   }
 }

@@ -85,6 +85,11 @@ import {
 } from '../../utils/shopDataService';
 import { sanitizeRichHtml } from '../../utils/htmlSanitizer';
 import { RichTextEditor } from '../RichTextEditor';
+import {
+  buildCatalogProductMap,
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+} from '../../utils/illustrationVariants';
 
 function toDatetimeLocalValue(ms?: number): string {
   if (!ms) return '';
@@ -184,30 +189,45 @@ export const BVFlashSalesTab: React.FC<{
   const isNoveltyForFlashSale = (p: ShopProduct) =>
     isProductNewActive(p, Date.now()) || isProductNewActive(p, startAtMs);
 
-  const productsById = useMemo(() => {
-    const map = new Map<string, ShopProduct>();
-    products.forEach((p) => map.set(p.id, p));
-    return map;
-  }, [products]);
+  const productsById = useMemo(() => buildCatalogProductMap(products), [products]);
 
   const filteredProducts = useMemo(() => {
     const q = normalizeSearch(productSearch);
     if (!q) return products;
     return products.filter((p) => {
       const catLabel = SHOP_CATEGORY_LABELS[p.category]?.label || '';
-      const variantLabels = (p.variants || []).map((v) => v.label).join(' ');
+      const variantLabels = (p.variants || [])
+        .map((v) => resolveVariantDisplayLabel(v, p, productsById))
+        .join(' ');
       const haystack = normalizeSearch(
         [p.name, p.sku || '', p.collectionName || '', p.subCategory || '', catLabel, variantLabels, (p.tags || []).join(' ')].join(' ')
       );
       return haystack.includes(q);
     });
-  }, [products, productSearch]);
+  }, [products, productSearch, productsById]);
 
-  // Discover all existing variant labels across catalog for 1-click variant_match targeting (e.g. "Porte-clé")
+  // Discover all existing format-variant labels across catalog for 1-click variant_match targeting (e.g. "Porte-clé")
   const catalogVariantSuggestions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number; inStockCount: number }>();
     for (const p of products) {
       if (!Array.isArray(p.variants)) continue;
+      if (getEffectiveVariantMode(p) === 'illustration') {
+        const fmtLabel = (p.formatSingular || p.name || '').trim();
+        if (fmtLabel && p.variants.length > 0) {
+          const key = normalizeSearch(fmtLabel);
+          const inStockCount = !isNoveltyForFlashSale(p)
+            ? p.variants.filter((v) => !isVariantOutOfStock(v)).length
+            : 0;
+          const existing = counts.get(key);
+          if (existing) {
+            existing.count += p.variants.length;
+            existing.inStockCount += inStockCount;
+          } else {
+            counts.set(key, { label: fmtLabel, count: p.variants.length, inStockCount });
+          }
+        }
+        continue;
+      }
       for (const v of p.variants) {
         const clean = (v.label || '').trim();
         if (!clean) continue;
@@ -257,13 +277,13 @@ export const BVFlashSalesTab: React.FC<{
             productId: p.id,
             productName: p.name,
             variantId: v.id,
-            variantLabel: v.label,
+            variantLabel: resolveVariantDisplayLabel(v, p, productsById),
           });
         }
       }
     }
     return out;
-  }, [selectedProducts, productVariantSelections]);
+  }, [selectedProducts, productVariantSelections, productsById]);
 
   const categoryTargetStats = useMemo(() => {
     if (targetType !== 'categories') {
@@ -330,7 +350,7 @@ export const BVFlashSalesTab: React.FC<{
         eligibleVariantsCount += inStockVars.length;
         previewItems.push({
           productName: p.name,
-          variantLabels: inStockVars.map((v) => v.label),
+          variantLabels: inStockVars.map((v) => resolveVariantDisplayLabel(v, p, productsById)),
         });
       }
     }
@@ -1083,6 +1103,7 @@ export const BVFlashSalesTab: React.FC<{
                               {p.variants!.map((v) => {
                                 const vOut = isVariantOutOfStock(v);
                                 const vChecked = chosenVids.includes(v.id);
+                                const vLabel = resolveVariantDisplayLabel(v, p, productsById);
                                 return (
                                   <button
                                     key={v.id}
@@ -1097,9 +1118,9 @@ export const BVFlashSalesTab: React.FC<{
                                         ? 'bg-stone-100 text-stone-400 border-stone-200 line-through'
                                         : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
                                     }`}
-                                    title={vOut ? 'Déclinaison épuisée : promo interdite' : `${v.label} (stock : ${v.stock})`}
+                                    title={vOut ? 'Déclinaison épuisée : promo interdite' : `${vLabel} (stock : ${v.stock})`}
                                   >
-                                    {v.label} ({formatPriceCents(v.priceCents)})
+                                    {vLabel} ({formatPriceCents(v.priceCents)})
                                     {vOut ? ' · Épuisé' : ''}
                                   </button>
                                 );

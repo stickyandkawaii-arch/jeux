@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Layers, Search, Trash2, X } from 'lucide-react';
 import { ShopProduct } from '../../../types';
 import { SHOP_CATEGORY_LABELS, formatPriceCents, isShopProductVisible } from '../../../data/defaultShopSettings';
+import {
+  buildCatalogProductMap,
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+} from '../../../utils/illustrationVariants';
 
 export interface BulkDeleteVariantTarget {
   product: ShopProduct;
@@ -134,6 +139,8 @@ export const ShopBVStocksTab: React.FC<ShopBVStocksTabProps> = ({
     let hidden = 0;
     const nowMs = Date.now();
 
+    const catalogMap = buildCatalogProductMap(products);
+
     for (const prod of products) {
       if (!isShopProductVisible(prod, nowMs)) {
         hidden += 1;
@@ -152,7 +159,7 @@ export const ShopBVStocksTab: React.FC<ShopBVStocksTabProps> = ({
             key: `${prod.id}::${v.id}`,
             product: prod,
             variantId: v.id,
-            variantLabel: v.label,
+            variantLabel: resolveVariantDisplayLabel(v, prod, catalogMap),
             sku: v.sku || prod.sku,
             collectionLabel,
             priceCents: v.priceCents || prod.priceCents,
@@ -430,7 +437,7 @@ export const ShopBVStocksTab: React.FC<ShopBVStocksTabProps> = ({
                     </span>
                     {row.variantLabel ? (
                       <span className="block text-xs text-[#5C534A]">
-                        Format : {row.variantLabel}
+                        {getEffectiveVariantMode(row.product) === 'illustration' ? 'Illustration :' : 'Format :'} {row.variantLabel}
                       </span>
                     ) : row.sku ? (
                       <span className="block text-[11px] font-postal-mono text-[#5C534A]">

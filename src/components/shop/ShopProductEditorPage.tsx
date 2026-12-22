@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   Crop,
+  Eye,
   Image as ImageIcon,
   Plus,
   Save,
@@ -20,6 +21,7 @@ import {
   ShopProduct,
   ShopProductImageItem,
   ShopProductVariant,
+  ShopStoreSettings,
 } from '../../types';
 import { SHOP_CATEGORY_LABELS, formatPriceCents, slugifyProductName } from '../../data/defaultShopSettings';
 import { RichTextEditor } from '../RichTextEditor';
@@ -39,14 +41,30 @@ import {
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
+import {
+  defaultPluralForFormat,
+  deriveSingularFromPlural,
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+  syncIllustrationVariantLabels,
+} from '../../utils/illustrationVariants';
+import { IllustrationVariantsManager } from './bv/IllustrationVariantsManager';
+import { CustomBoxAdminConfigPanel } from './bv/CustomBoxAdminConfigPanel';
+import {
+  loadAdminBoxPrivateConfig,
+  saveAdminBoxPrivateConfig,
+} from '../../utils/adminBoxService';
 
 interface ShopProductEditorPageProps {
   initialProduct: ShopProduct | null;
   allProducts: ShopProduct[];
   customCategoryNames?: string[];
+  settings?: ShopStoreSettings | null;
   currency: string;
   onSave: (product: ShopProduct) => Promise<void> | void;
   onBack: () => void;
+  onOpenLinkedProduct?: (productId: string) => void;
+  onPreview?: (product: ShopProduct) => void;
 }
 
 function toDatetimeLocalValue(ms?: number): string {
@@ -94,9 +112,12 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
   initialProduct,
   allProducts,
   customCategoryNames = [],
+  settings,
   currency,
   onSave,
   onBack,
+  onOpenLinkedProduct,
+  onPreview,
 }) => {
   const isNewCreation = !initialProduct;
   const [draft, setDraft] = useState<ShopProduct>(() => {
@@ -116,6 +137,7 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       imageUrl: initialProduct.imageUrl || '',
       imageAlt: initialProduct.imageAlt || '',
       galleryItems,
+      variantMode: getEffectiveVariantMode(initialProduct),
       variants: Array.isArray(initialProduct.variants) ? initialProduct.variants : [],
       seo: {
         ...(initialProduct.seo || {}),
@@ -148,6 +170,31 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [minContentValueEurStr, setMinContentValueEurStr] = useState<string>('19,00');
+  const [maxContentValueEurStr, setMaxContentValueEurStr] = useState<string>('25,00');
+  const [loadingPrivateBounds, setLoadingPrivateBounds] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!initialProduct?.id || !initialProduct.isCustomizableBox) return;
+    setLoadingPrivateBounds(true);
+    loadAdminBoxPrivateConfig(initialProduct.id)
+      .then((priv) => {
+        if (cancelled || !priv) return;
+        setMinContentValueEurStr(
+          (Number(priv.minContentValueCents || 0) / 100).toFixed(2).replace('.', ',')
+        );
+        setMaxContentValueEurStr(
+          (Number(priv.maxContentValueCents || 0) / 100).toFixed(2).replace('.', ',')
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPrivateBounds(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialProduct?.id, initialProduct?.isCustomizableBox]);
 
   const updateDraft = (updater: (prev: ShopProduct) => ShopProduct) => {
     setDraft((prev) => updater(prev));
@@ -250,31 +297,18 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     });
   };
 
-  const addVariant = () => {
-    const newVar: ShopProductVariant = {
-      id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      label: `Option ${(draft.variants?.length || 0) + 1}`,
-      stock: 5,
-      priceCents: parsedPriceCents || 450,
-      weightGrams: draft.weightGrams || 35,
-      sku: '',
-    };
-    updateDraft((p) => ({ ...p, variants: [...(p.variants || []), newVar] }));
-  };
-
-  const handleSaveSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const persistCurrentDraft = async (): Promise<ShopProduct | null> => {
     setSaveError(null);
     setSaveSuccess(null);
 
     const safeDraftName = (draft.name || '').trim();
     if (!safeDraftName) {
       setSaveError('Le nom du produit est obligatoire.');
-      return;
+      return null;
     }
     if (parsedPriceCents <= 0) {
       setSaveError('Le prix de vente normal doit être supérieur à 0,00 €.');
-      return;
+      return null;
     }
 
     const baseSlug = slugifyProductName((draft.slug || '').trim() || safeDraftName);
@@ -287,15 +321,30 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     }
 
     const cleanedGallery = (draft.galleryItems || []).filter((g) => g && g.url && g.url.trim());
-    const cleanedVariants = (draft.variants || [])
-      .filter((v) => v && (v.label || '').trim())
-      .map((v) => ({
-        ...v,
-        label: (v.label || '').trim(),
-        stock: Math.max(0, Number(v.stock || 0)),
-        priceCents: typeof v.priceCents === 'number' && v.priceCents > 0 ? Math.round(v.priceCents) : undefined,
-        weightGrams: typeof v.weightGrams === 'number' && v.weightGrams > 0 ? Math.round(v.weightGrams) : undefined,
-      }));
+    const resolvedVariantMode = getEffectiveVariantMode(draft);
+    const rawCleanedVariants = (draft.variants || [])
+      .filter((v) => v && ((v.label || '').trim() || v.linkedProductId))
+      .map((v) => {
+        const resolvedLabel =
+          resolvedVariantMode === 'illustration' && v.linkedProductId
+            ? resolveVariantDisplayLabel(v, draft, allProducts) || (v.label || '').trim()
+            : (v.label || '').trim();
+        return {
+          ...v,
+          label: resolvedLabel,
+          linkedProductId: v.linkedProductId || undefined,
+          imageUrl: (v.imageUrl || '').trim() || undefined,
+          imageAlt: (v.imageAlt || '').trim() || undefined,
+          sku: (v.sku || '').trim() || undefined,
+          stock: Math.max(0, Number(v.stock || 0)),
+          priceCents: typeof v.priceCents === 'number' && v.priceCents > 0 ? Math.round(v.priceCents) : undefined,
+          weightGrams: typeof v.weightGrams === 'number' && v.weightGrams > 0 ? Math.round(v.weightGrams) : undefined,
+        };
+      });
+    const cleanedVariants =
+      resolvedVariantMode === 'illustration'
+        ? syncIllustrationVariantLabels(rawCleanedVariants, allProducts)
+        : rawCleanedVariants;
 
     const totalStock =
       cleanedVariants.length > 0
@@ -322,6 +371,69 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
         ? (draft.retractionException?.customNotice || '').trim()
         : ((draft as any).retractionExceptionReason || '').trim();
 
+    const safeBoxConfig = draft.isCustomizableBox
+      ? (() => {
+          const raw = draft.boxConfig || {
+            requiredCount: 5,
+            minDistinctFormats: 2,
+            allowDuplicateDesigns: false,
+            allowedFormats: [],
+            allowedCollections: [],
+            packagingWeightGrams: 40,
+            allowSurpriseMode: true,
+            allowCustomMode: true,
+          };
+          const {
+            minContentValueCents: _a,
+            maxContentValueCents: _b,
+            showInCatalog: _c,
+            showOnHomepage: _d,
+            homepageHighlight: _e,
+            ...publicOnly
+          } = raw as any;
+          return publicOnly;
+        })()
+      : undefined;
+
+    let minBoundsCents = 0;
+    let maxBoundsCents = 0;
+    if (draft.isCustomizableBox) {
+      const parseBound = (s: string) => {
+        const n = parseFloat(String(s || '').replace(/[^\d.,]/g, '').replace(',', '.'));
+        return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
+      };
+      minBoundsCents = parseBound(minContentValueEurStr);
+      maxBoundsCents = parseBound(maxContentValueEurStr);
+      if (minBoundsCents > maxBoundsCents) {
+        setSaveError('La valeur minimale interne du coffret ne peut pas dépasser la valeur maximale.');
+        return null;
+      }
+      if (!safeBoxConfig.allowSurpriseMode && !safeBoxConfig.allowCustomMode) {
+        setSaveError('Active au moins un mode de composition (« Surprends-moi ! » ou « Je compose mon coffret »).');
+        return null;
+      }
+    }
+
+    const resolvedFormatSingular =
+      resolvedVariantMode === 'illustration'
+        ? (draft.formatSingular || '').trim() ||
+          ((draft.formatPlural || '').trim() ? deriveSingularFromPlural(draft.formatPlural!) : undefined)
+        : undefined;
+    const resolvedFormatPlural =
+      resolvedVariantMode === 'illustration'
+        ? (draft.formatPlural || '').trim() ||
+          (resolvedFormatSingular ? defaultPluralForFormat(resolvedFormatSingular) : undefined)
+        : undefined;
+    const resolvedFormatPrefix =
+      resolvedVariantMode === 'illustration'
+        ? (draft.formatSkuPrefix || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || undefined
+        : undefined;
+
+    if (resolvedVariantMode === 'illustration' && !resolvedFormatSingular) {
+      setSaveError('Indique le nom du format au singulier pour ce produit « Par illustration ».');
+      return null;
+    }
+
     const payload: ShopProduct = {
       id: draft.id,
       name: safeDraftName,
@@ -329,6 +441,9 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       description: draft.description || '',
       category: draft.category || 'collections_actuelles',
       status: draft.status || 'active',
+      ...(draft.status === 'scheduled' && draft.scheduledPublishAt
+        ? { scheduledPublishAt: draft.scheduledPublishAt }
+        : {}),
       priceCents: parsedPriceCents,
       imageUrl: draft.imageUrl || '',
       imageAlt: (draft.imageAlt || '').trim(),
@@ -349,6 +464,11 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
       badgeLabel: draft.badgeLabel,
       galleryItems: cleanedGallery,
       galleryUrls: cleanedGallery.map((g) => g.url),
+      variantMode: resolvedVariantMode,
+      ...(resolvedFormatSingular ? { formatSingular: resolvedFormatSingular } : {}),
+      ...(resolvedFormatPlural ? { formatPlural: resolvedFormatPlural } : {}),
+      ...(resolvedFormatPrefix ? { formatSkuPrefix: resolvedFormatPrefix } : {}),
+      ...(draft.isCustomizableBox ? { isCustomizableBox: true, boxConfig: safeBoxConfig } : {}),
       variants: cleanedVariants,
       seo: {
         primaryKeyword: (draft.seo?.primaryKeyword || '').trim() || undefined,
@@ -373,17 +493,41 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
     setSaving(true);
     try {
       await onSave(payload);
+      if (payload.isCustomizableBox) {
+        await saveAdminBoxPrivateConfig(payload.id, minBoundsCents, maxBoundsCents);
+      }
       setDraft(payload);
       setIsDirty(false);
       setSaveSuccess(`Fiche « ${payload.name} » enregistrée et synchronisée avec succès !`);
+      return payload;
     } catch (err: any) {
       setSaveError(err?.message || 'Une erreur est survenue lors de l’enregistrement.');
+      return null;
     } finally {
       setSaving(false);
     }
   };
 
-  const [section4Open, setSection4Open] = useState(false);
+  const handleSaveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await persistCurrentDraft();
+  };
+
+  const handlePreviewClick = async () => {
+    if (!onPreview) return;
+    if (isDirty || isNewCreation) {
+      const saved = await persistCurrentDraft();
+      if (saved) {
+        onPreview(saved);
+      }
+      return;
+    }
+    onPreview(draft);
+  };
+
+  const [section4Open, setSection4Open] = useState<boolean>(
+    () => getEffectiveVariantMode(initialProduct) === 'illustration' || (initialProduct?.variants?.length || 0) > 0
+  );
 
   return (
     <div className="bg-white border border-[#E5DDD0] rounded-[24px] shadow-2xs overflow-x-clip">
@@ -410,15 +554,33 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSaveSubmit}
-            className="px-6 py-2.5 bg-[#21463A] hover:bg-[#19372D] disabled:bg-stone-300 text-white text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2 shadow-sm"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Enregistrement…' : 'Enregistrer la fiche produit'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onPreview && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handlePreviewClick}
+                className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] disabled:opacity-50 border border-[#D6CEC2] text-[#1E1B18] text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2 shadow-2xs transition-colors"
+                title={
+                  isDirty || isNewCreation
+                    ? 'Enregistre automatiquement ton brouillon puis ouvre la prévisualisation boutique'
+                    : 'Ouvrir l’aperçu de cette fiche telle que la verront tes visiteurs'
+                }
+              >
+                <Eye className="w-4 h-4 text-[#21463A]" />
+                <span>Prévisualiser</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSaveSubmit}
+              className="px-6 py-2.5 bg-[#21463A] hover:bg-[#19372D] disabled:bg-stone-300 text-white text-sm font-bold rounded-full cursor-pointer inline-flex items-center gap-2 shadow-sm"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Enregistrement…' : 'Enregistrer la fiche produit'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Unsaved Changes Inline Confirmation Modal */}
@@ -939,135 +1101,96 @@ export const ShopProductEditorPage: React.FC<ShopProductEditorPageProps> = ({
                   </label>
                 </div>
 
-                <div className="space-y-3 pt-2 border-t border-[#E5DDD0]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-[#1E1B18]">Déclinaisons (format, finition, couleur…)</p>
-                      <p className="text-[11px] text-[#7D746A]">
-                        Chaque déclinaison peut avoir son propre prix, stock, poids (g), SKU et image dédiée.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={addVariant}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Ajouter une déclinaison</span>
-                    </button>
-                  </div>
-
-                  {(draft.variants || []).map((v, idx) => (
-                    <div
-                      key={v.id}
-                      className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
-                    >
-                      <label className="sm:col-span-3 block space-y-1">
-                        <span className="text-[11px] font-bold">Nom déclinaison *</span>
-                        <input
-                          type="text"
-                          value={v.label}
-                          onChange={(e) =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).map((item, i) =>
-                                i === idx ? { ...item, label: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                        />
-                      </label>
-                      <label className="sm:col-span-2 block space-y-1">
-                        <span className="text-[11px] font-bold">Prix (€)</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          value={((v.priceCents ?? parsedPriceCents) / 100).toFixed(2)}
-                          onChange={(e) =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).map((item, i) =>
-                                i === idx
-                                  ? { ...item, priceCents: Math.round(parseFloat(e.target.value || '0') * 100) }
-                                  : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                        />
-                      </label>
-                      <label className="sm:col-span-2 block space-y-1">
-                        <span className="text-[11px] font-bold">Stock</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={v.stock}
-                          onChange={(e) =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).map((item, i) =>
-                                i === idx ? { ...item, stock: Math.max(0, Number(e.target.value || 0)) } : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                        />
-                      </label>
-                      <label className="sm:col-span-2 block space-y-1">
-                        <span className="text-[11px] font-bold">Poids (g)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={v.weightGrams ?? draft.weightGrams ?? 35}
-                          onChange={(e) =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).map((item, i) =>
-                                i === idx ? { ...item, weightGrams: Math.max(1, Number(e.target.value || 35)) } : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                        />
-                      </label>
-                      <label className="sm:col-span-2 block space-y-1">
-                        <span className="text-[11px] font-bold">SKU</span>
-                        <input
-                          type="text"
-                          value={v.sku || ''}
-                          onChange={(e) =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).map((item, i) =>
-                                i === idx ? { ...item, sku: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-postal-mono"
-                        />
-                      </label>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDraft((p) => ({
-                              ...p,
-                              variants: (p.variants || []).filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="p-2 rounded-lg bg-white border border-rose-200 text-[#C83E4D] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                <div className="pt-2 border-t border-[#E5DDD0]">
+                  <IllustrationVariantsManager
+                    productId={draft.id}
+                    currentProduct={draft}
+                    variantMode={getEffectiveVariantMode(draft)}
+                    variants={draft.variants || []}
+                    allProducts={allProducts}
+                    registeredFormats={settings?.productFormats}
+                    defaultPriceCents={parsedPriceCents || 450}
+                    defaultWeightGrams={draft.weightGrams || 35}
+                    currency={currency}
+                    formatSingular={draft.formatSingular || ''}
+                    formatPlural={draft.formatPlural || ''}
+                    formatSkuPrefix={draft.formatSkuPrefix || ''}
+                    onChangeVariantMode={(nextMode) =>
+                      updateDraft((p) => ({ ...p, variantMode: nextMode }))
+                    }
+                    onChangeVariants={(nextVariants) =>
+                      updateDraft((p) => ({ ...p, variants: nextVariants }))
+                    }
+                    onChangeFormatMeta={(meta) =>
+                      updateDraft((p) => ({
+                        ...p,
+                        formatSingular: meta.formatSingular,
+                        formatPlural: meta.formatPlural,
+                        formatSkuPrefix: meta.formatSkuPrefix,
+                      }))
+                    }
+                    onOpenLinkedProduct={onOpenLinkedProduct}
+                  />
                 </div>
               </div>
             )}
           </section>
+
+          <CustomBoxAdminConfigPanel
+            draft={draft}
+            allProducts={allProducts}
+            customCategoryNames={customCategoryNames}
+            settings={settings}
+            currency={currency}
+            minContentValueEurStr={minContentValueEurStr}
+            maxContentValueEurStr={maxContentValueEurStr}
+            loadingPrivateBounds={loadingPrivateBounds}
+            onChangeMinContentValueEurStr={(val) => {
+              setMinContentValueEurStr(val);
+              setIsDirty(true);
+            }}
+            onChangeMaxContentValueEurStr={(val) => {
+              setMaxContentValueEurStr(val);
+              setIsDirty(true);
+            }}
+            onToggleCustomizableBox={(enabled) =>
+              updateDraft((p) => ({
+                ...p,
+                isCustomizableBox: enabled,
+                boxConfig: enabled
+                  ? p.boxConfig || {
+                      requiredCount: 5,
+                      minDistinctFormats: 2,
+                      allowDuplicateDesigns: false,
+                      allowedFormats: [],
+                      allowedCollections: [],
+                      excludedProductIds: [],
+                      excludedVariantKeys: [],
+                      packagingWeightGrams: 40,
+                      allowSurpriseMode: true,
+                      allowCustomMode: true,
+                    }
+                  : p.boxConfig,
+              }))
+            }
+            onChangeBoxConfig={(updater) =>
+              updateDraft((p) => ({
+                ...p,
+                boxConfig: updater(
+                  p.boxConfig || {
+                    requiredCount: 5,
+                    minDistinctFormats: 2,
+                    allowDuplicateDesigns: false,
+                    allowedFormats: [],
+                    allowedCollections: [],
+                    packagingWeightGrams: 40,
+                    allowSurpriseMode: true,
+                    allowCustomMode: true,
+                  }
+                ),
+              }))
+            }
+          />
         </div>
 
         {/* RIGHT SIDEBAR (4 cols): VISIBILITY + RETRACTION + LOCAL SEO ASSISTANT */}

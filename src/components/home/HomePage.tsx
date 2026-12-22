@@ -51,6 +51,7 @@ import {
   GameItem,
   HomeBaseBlockType,
   HomeCustomBlock,
+  HomeInteractiveAdventureConfig,
   HomeFeaturedProduct,
   HomeNoveltyProduct,
   HomeCommunityWallItem,
@@ -62,6 +63,7 @@ import {
   MailClubFormula,
   MailClubPageSettings,
   PostChristmasCalendarConfig,
+  ShopCartItem,
   ShopSubscriptionPlanType,
   SiteThemeMode,
   ThumbnailCropSettings,
@@ -140,6 +142,11 @@ import {
   HomeCommunityWallEditor,
   HomeCommunityWallSection,
 } from './HomeCommunityWallSection';
+import {
+  HomeInteractiveAdventureEditor,
+  HomeInteractiveAdventureSection,
+  normalizeAdventureConfig,
+} from './HomeInteractiveAdventureSection';
 import { navigateToPath, normalizeToCleanPath } from '../../utils/appRouter';
 import {
   AdminBvButton,
@@ -177,6 +184,8 @@ interface HomePageProps {
   onSwitchToAdvent?: () => void;
   onSwitchToShop?: () => void;
   onOpenShopProduct?: (slugOrId: string) => void;
+  onAddBoxToCart?: (item: ShopCartItem, replaceCartLineId?: string) => void;
+  onOpenCart?: () => void;
   onOpenShopBV?: () => void;
   onOpenProductInBV?: (productId: string) => void;
   onOpenHomeDraft?: () => void;
@@ -191,6 +200,7 @@ const CORE_SECTION_IDS: HomeBaseBlockType[] = [
   'vitrine',
   'advent',
   'gift_finder',
+  'interactive_adventure',
   'novelties',
   'club_formulas',
   'hero',
@@ -227,6 +237,7 @@ const inferCustomBlockType = (
   if (b.pillars !== undefined || b.pillarsTitle !== undefined) return 'pillars';
   if (b.communityWallItems !== undefined || b.communityWallTitle !== undefined)
     return 'community_wall';
+  if (b.interactiveAdventureConfig !== undefined) return 'interactive_adventure';
   if (b.universeCards !== undefined || b.spacesTitle !== undefined) return 'universes';
   return null;
 };
@@ -300,7 +311,7 @@ const ensureHomeOrderBase = (
 ): HomeSectionId[] => {
   const deletedCoreSet = new Set<string>(extractDeletedCoreSections(customBlocks));
   const baseDefaultCore = includeSeparateGiftFinder
-    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder']
+    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder', 'interactive_adventure']
     : DEFAULT_HOME_SECTION_ORDER;
   const activeCoreDefaults = baseDefaultCore.filter(
     (id) => !deletedCoreSet.has(id)
@@ -334,6 +345,18 @@ const ensureHomeOrderBase = (
         const adventIdx = res.indexOf('advent');
         if (adventIdx >= 0) {
           res.splice(adventIdx + 1, 0, id);
+          return;
+        }
+        const vitrineIdx = res.indexOf('vitrine');
+        if (vitrineIdx >= 0) {
+          res.splice(vitrineIdx + 1, 0, id);
+          return;
+        }
+      }
+      if (id === 'interactive_adventure') {
+        const novIdx = res.indexOf('novelties');
+        if (novIdx >= 0) {
+          res.splice(novIdx + 1, 0, id);
           return;
         }
         const vitrineIdx = res.indexOf('vitrine');
@@ -378,7 +401,7 @@ const ensureHomeHiddenBase = (
   if (!Array.isArray(rawHidden)) return [];
   const deletedCoreSet = new Set<string>(extractDeletedCoreSections(customBlocks));
   const baseDefaultCore = includeSeparateGiftFinder
-    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder']
+    ? [...DEFAULT_HOME_SECTION_ORDER, 'gift_finder', 'interactive_adventure']
     : DEFAULT_HOME_SECTION_ORDER;
   const validIds = new Set<string>([
     ...baseDefaultCore.filter((id) => !deletedCoreSet.has(id)),
@@ -665,6 +688,11 @@ const SECTION_META: Record<
     label: 'La Boussole d’Hiver (Quiz Idées Cadeaux)',
     description:
       'Bloc quiz indépendant qui guide les visiteurs vers la création idéale de la boutique.',
+  },
+  interactive_adventure: {
+    label: 'Aventure interactive',
+    description:
+      'Expérience de jeu autonome avec ses propres réglages (prix, cadeaux, bornes confidentielles, formats, relances, surprise) sans aucune fiche produit.',
   },
   novelties: {
     label: 'Les Nouveautés de la boutique',
@@ -1136,6 +1164,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   onSwitchToAdvent,
   onSwitchToShop,
   onOpenShopProduct,
+  onAddBoxToCart,
+  onOpenCart,
   onOpenShopBV,
   onOpenProductInBV,
   onOpenHomeDraft,
@@ -1757,7 +1787,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     [activeData]
   );
 
-  // Automatic wake-up timer so scheduled blocks appear live when their date & time arrive
+  // Automatic wake-up timer so scheduled blocks appear and timed event banners disappear live at their exact end time
   useEffect(() => {
     const currentNow = Date.now();
     const upcomingTimestamps = Array.from(activeHiddenSet)
@@ -1766,15 +1796,18 @@ export const HomePage: React.FC<HomePageProps> = ({
         (ts): ts is number =>
           typeof ts === 'number' && Number.isFinite(ts) && ts > currentNow
       );
-    if (upcomingTimestamps.length === 0) return;
 
-    const soonest = Math.min(...upcomingTimestamps);
-    const delayMs = Math.min(Math.max(soonest - currentNow + 250, 1000), 60000);
+    if (upcomingTimestamps.length === 0 && !calaisMarketBanner.visible) return;
+
+    const delayMs =
+      upcomingTimestamps.length > 0
+        ? Math.min(Math.max(Math.min(...upcomingTimestamps) - currentNow + 250, 1000), 30000)
+        : 30000;
     const timer = window.setTimeout(() => {
       setNowMs(Date.now());
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [activeHiddenSet, activeSchedules, nowMs]);
+  }, [activeHiddenSet, activeSchedules, calaisMarketBanner.visible, nowMs]);
 
   const draftCustomBlocks = draft.customBlocks || [];
   const draftOrder = ensureHomeOrder(draft.sectionsOrder, draftCustomBlocks);
@@ -1992,6 +2025,18 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
     if (!deletedCoreSet.has('community_wall') && !customWithDefaults.some((b) => b.id === 'community_wall')) {
       customWithDefaults.push(DEFAULT_COMMUNITY_WALL_BLOCK);
+    }
+    if (
+      isDraftWorkspace &&
+      !deletedCoreSet.has('interactive_adventure') &&
+      !customWithDefaults.some((b) => b.id === 'interactive_adventure')
+    ) {
+      customWithDefaults.push({
+        id: 'interactive_adventure',
+        type: 'interactive_adventure',
+        adminLabel: SECTION_META.interactive_adventure.label,
+        interactiveAdventureConfig: normalizeAdventureConfig('interactive_adventure'),
+      });
     }
 
     const cleanedCustomBlocks: HomeCustomBlock[] = customWithDefaults.map((b) => ({
@@ -2216,6 +2261,21 @@ export const HomePage: React.FC<HomePageProps> = ({
         label: SECTION_META.community_wall.label,
       };
     }
+    if (secId === 'interactive_adventure') {
+      const foundAdv = (source.customBlocks || []).find(
+        (b) => b?.id === 'interactive_adventure'
+      );
+      return {
+        type: 'interactive_adventure',
+        isDuplicate: false,
+        customBlock: foundAdv || {
+          id: 'interactive_adventure',
+          type: 'interactive_adventure',
+          interactiveAdventureConfig: normalizeAdventureConfig('interactive_adventure'),
+        },
+        label: SECTION_META.interactive_adventure.label,
+      };
+    }
     if (secId === 'universes') {
       return {
         type: 'universes',
@@ -2248,6 +2308,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       found.adventBlockTitle ||
       found.pillarsTitle ||
       found.communityWallTitle ||
+      found.interactiveAdventureConfig?.title ||
       found.spacesTitle ||
       '';
     const shortTitle =
@@ -2419,6 +2480,16 @@ export const HomePage: React.FC<HomePageProps> = ({
           srcObj.adventBlockCtaLabel ?? source.adventBlockCtaLabel,
         adventDoorSequence: 'scrambled',
       };
+    } else if (resolved.type === 'interactive_adventure') {
+      const freshAdventureId = `home_adv_${newId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      newBlock = {
+        ...newBlock,
+        adminLabel: `Copie Aventure interactive`,
+        interactiveAdventureConfig: {
+          ...normalizeAdventureConfig(newId, srcObj.interactiveAdventureConfig),
+          adventureId: freshAdventureId,
+        },
+      };
     } else if (resolved.type === 'universes') {
       const cards =
         (Array.isArray(srcObj.universeCards) && srcObj.universeCards.length > 0
@@ -2519,6 +2590,27 @@ export const HomePage: React.FC<HomePageProps> = ({
             : [...list, updated],
         };
       }
+      if (secId === 'interactive_adventure') {
+        const list = Array.isArray(prev.customBlocks) ? prev.customBlocks : [];
+        const exists = list.some((b) => b.id === 'interactive_adventure');
+        const baseBlock: HomeCustomBlock =
+          list.find((b) => b.id === 'interactive_adventure') || {
+            id: 'interactive_adventure',
+            type: 'interactive_adventure',
+            interactiveAdventureConfig: normalizeAdventureConfig('interactive_adventure'),
+          };
+        const updated = {
+          ...(updater(baseBlock) as HomeCustomBlock),
+          id: 'interactive_adventure',
+          type: 'interactive_adventure' as const,
+        };
+        return {
+          ...prev,
+          customBlocks: exists
+            ? list.map((b) => (b.id === 'interactive_adventure' ? updated : b))
+            : [...list, updated],
+        };
+      }
       if (isCoreSectionId(secId)) {
         return updater(prev) as HomePageSettings;
       }
@@ -2545,6 +2637,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       return (
         (source.customBlocks || []).find((b) => b.id === 'community_wall') ||
         DEFAULT_COMMUNITY_WALL_BLOCK
+      );
+    }
+    if (secId === 'interactive_adventure') {
+      return (
+        (source.customBlocks || []).find((b) => b.id === 'interactive_adventure') || {
+          id: 'interactive_adventure',
+          type: 'interactive_adventure',
+          interactiveAdventureConfig: normalizeAdventureConfig('interactive_adventure'),
+        }
       );
     }
     if (secId === 'universes') {
@@ -2780,6 +2881,17 @@ export const HomePage: React.FC<HomePageProps> = ({
         adminLabel: 'La Boussole d’Hiver',
       };
     }
+    if (blockType === 'interactive_adventure') {
+      const freshAdventureId = `home_adv_${newId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      return {
+        ...base,
+        adminLabel: SECTION_META.interactive_adventure.label,
+        interactiveAdventureConfig: {
+          ...normalizeAdventureConfig(newId),
+          adventureId: freshAdventureId,
+        },
+      };
+    }
     return {
       ...base,
       spacesTitle: DEFAULT_HOME_SETTINGS.spacesTitle,
@@ -2868,6 +2980,13 @@ export const HomePage: React.FC<HomePageProps> = ({
           communityWallItems: (DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []).map((it) => ({
             ...it,
           })),
+        });
+      } else if (blockType === 'interactive_adventure') {
+        nextRawCustom.push({
+          id: 'interactive_adventure',
+          type: 'interactive_adventure',
+          adminLabel: SECTION_META.interactive_adventure.label,
+          interactiveAdventureConfig: normalizeAdventureConfig('interactive_adventure'),
         });
       } else if (blockType === 'universes') {
         nextRawCustom.push({
@@ -3896,7 +4015,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             isAdmin={isAdmin}
             compact={compactInPair}
             nowMs={nowMs}
+            catalogProducts={shopProducts || []}
             onSaveConfig={handleSavePostChristmasConfig}
+            onOpenProduct={onOpenShopProduct}
             onNavigateInternal={(path) => {
               const p = path.toLowerCase();
               if (p.startsWith('/boutique')) {
@@ -5718,6 +5839,73 @@ export const HomePage: React.FC<HomePageProps> = ({
         return renderAdventSection(blockData, compactInPair);
       case 'gift_finder':
         return renderGiftFinderSection(compactInPair);
+      case 'interactive_adventure': {
+        const advCfg: HomeInteractiveAdventureConfig =
+          resolved.customBlock?.interactiveAdventureConfig ||
+          normalizeAdventureConfig(secId);
+        return (
+          <HomeInteractiveAdventureSection
+            secId={secId}
+            config={advCfg}
+            shopProducts={shopProducts || []}
+            storeSettings={storeSettings}
+            currency={storeSettings?.currency || 'EUR'}
+            nowMs={nowMs}
+            isAdmin={isAdmin}
+            isDraftWorkspace={isDraftWorkspace}
+            editMode={isDirectEditing}
+            onUpdateConfigDirect={
+              isDirectEditing
+                ? (updater) =>
+                    updateBlock(secId, (prev) => ({
+                      ...prev,
+                      interactiveAdventureConfig: updater(
+                        prev.interactiveAdventureConfig ||
+                          normalizeAdventureConfig(secId)
+                      ),
+                    }))
+                : undefined
+            }
+            onQuickSaveConfig={async (nextCfg) => {
+              const list = Array.isArray(settings.customBlocks)
+                ? settings.customBlocks
+                : [];
+              const exists = list.some((b) => b.id === secId);
+              const nextBlocks: HomeCustomBlock[] = exists
+                ? list.map((b) =>
+                    b.id === secId
+                      ? {
+                          ...b,
+                          type: 'interactive_adventure',
+                          interactiveAdventureConfig: nextCfg,
+                        }
+                      : b
+                  )
+                : [
+                    ...list,
+                    {
+                      id: secId,
+                      type: 'interactive_adventure',
+                      adminLabel:
+                        nextCfg.title?.trim() ||
+                        SECTION_META.interactive_adventure.label,
+                      interactiveAdventureConfig: nextCfg,
+                    },
+                  ];
+              const nextSettings = buildCleanedPayload({
+                ...settings,
+                customBlocks: nextBlocks,
+              });
+              const res = await onSaveSettings(nextSettings);
+              if (!res || res.cloudSaved !== false) {
+                showToast('L’Aventure interactive a été enregistrée !', 'success');
+              }
+            }}
+            onAddBoxToCart={onAddBoxToCart}
+            onOpenCart={onOpenCart}
+          />
+        );
+      }
       case 'novelties':
         return renderNoveltiesSection(secId, blockData);
       case 'club_formulas':
@@ -8337,6 +8525,28 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <HomeCommunityWallEditor
                         blockData={getBlockFields(secId, draft)}
                         onChange={(updater) => updateBlock(secId, updater)}
+                      />
+                    )}
+                    {info.type === 'interactive_adventure' && (
+                      <HomeInteractiveAdventureEditor
+                        secId={secId}
+                        config={
+                          (getBlockFields(secId, draft).interactiveAdventureConfig ||
+                            normalizeAdventureConfig(secId)) as HomeInteractiveAdventureConfig
+                        }
+                        allProducts={shopProducts || []}
+                        storeSettings={storeSettings}
+                        currency={storeSettings?.currency || 'EUR'}
+                        onChange={(updater) =>
+                          updateBlock(secId, (prev) => ({
+                            ...prev,
+                            interactiveAdventureConfig: updater(
+                              prev.interactiveAdventureConfig ||
+                                normalizeAdventureConfig(secId)
+                            ),
+                          }))
+                        }
+                        standalonePrivateSave
                       />
                     )}
                     {info.type === 'universes' && renderUniversesEditor(secId)}

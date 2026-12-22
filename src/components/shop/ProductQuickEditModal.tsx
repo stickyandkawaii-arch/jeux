@@ -48,6 +48,12 @@ import {
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { getThumbnailCropStyle } from '../../utils/thumbnailCrop';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
+import {
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+  syncIllustrationVariantLabels,
+} from '../../utils/illustrationVariants';
+import { IllustrationVariantsManager } from './bv/IllustrationVariantsManager';
 
 export type QuickEditTabId = 'stock_price' | 'infos' | 'images' | 'variants' | 'seo';
 
@@ -92,6 +98,7 @@ function buildDraftFromProduct(product: ShopProduct): ShopProduct {
     imageUrl: product.imageUrl || '',
     imageAlt: product.imageAlt || '',
     galleryItems,
+    variantMode: getEffectiveVariantMode(product),
     variants: Array.isArray(product.variants)
       ? product.variants.map((v) => ({ ...v }))
       : [],
@@ -284,18 +291,6 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
     });
   };
 
-  const addVariant = () => {
-    const newVar: ShopProductVariant = {
-      id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      label: `Option ${(draft.variants?.length || 0) + 1}`,
-      stock: 5,
-      priceCents: parsedPriceCents || 450,
-      weightGrams: draft.weightGrams || 35,
-      sku: '',
-    };
-    updateDraft((p) => ({ ...p, variants: [...(p.variants || []), newVar] }));
-  };
-
   const handleSaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -332,21 +327,36 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
     const cleanedGallery = (draft.galleryItems || []).filter(
       (g) => g && g.url && g.url.trim()
     );
-    const cleanedVariants = (draft.variants || [])
-      .filter((v) => v && (v.label || '').trim())
-      .map((v) => ({
-        ...v,
-        label: (v.label || '').trim(),
-        stock: Math.max(0, Number(v.stock || 0)),
-        priceCents:
-          typeof v.priceCents === 'number' && v.priceCents > 0
-            ? Math.round(v.priceCents)
-            : undefined,
-        weightGrams:
-          typeof v.weightGrams === 'number' && v.weightGrams > 0
-            ? Math.round(v.weightGrams)
-            : undefined,
-      }));
+    const resolvedVariantMode = getEffectiveVariantMode(draft);
+    const rawCleanedVariants = (draft.variants || [])
+      .filter((v) => v && ((v.label || '').trim() || v.linkedProductId))
+      .map((v) => {
+        const resolvedLabel =
+          resolvedVariantMode === 'illustration' && v.linkedProductId
+            ? resolveVariantDisplayLabel(v, draft, allProducts) || (v.label || '').trim()
+            : (v.label || '').trim();
+        return {
+          ...v,
+          label: resolvedLabel,
+          linkedProductId: v.linkedProductId || undefined,
+          imageUrl: (v.imageUrl || '').trim() || undefined,
+          imageAlt: (v.imageAlt || '').trim() || undefined,
+          sku: (v.sku || '').trim() || undefined,
+          stock: Math.max(0, Number(v.stock || 0)),
+          priceCents:
+            typeof v.priceCents === 'number' && v.priceCents > 0
+              ? Math.round(v.priceCents)
+              : undefined,
+          weightGrams:
+            typeof v.weightGrams === 'number' && v.weightGrams > 0
+              ? Math.round(v.weightGrams)
+              : undefined,
+        };
+      });
+    const cleanedVariants =
+      resolvedVariantMode === 'illustration'
+        ? syncIllustrationVariantLabels(rawCleanedVariants, allProducts)
+        : rawCleanedVariants;
 
     const totalStock =
       cleanedVariants.length > 0
@@ -404,6 +414,19 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
       badgeLabel: draft.badgeLabel,
       galleryItems: cleanedGallery,
       galleryUrls: cleanedGallery.map((g) => g.url),
+      variantMode: resolvedVariantMode,
+      ...(resolvedVariantMode === 'illustration' && draft.formatSingular
+        ? { formatSingular: draft.formatSingular.trim() }
+        : {}),
+      ...(resolvedVariantMode === 'illustration' && draft.formatPlural
+        ? { formatPlural: draft.formatPlural.trim() }
+        : {}),
+      ...(resolvedVariantMode === 'illustration' && draft.formatSkuPrefix
+        ? { formatSkuPrefix: draft.formatSkuPrefix.trim().toUpperCase() }
+        : {}),
+      ...(draft.isCustomizableBox
+        ? { isCustomizableBox: true, boxConfig: draft.boxConfig }
+        : {}),
       variants: cleanedVariants,
       seo: {
         primaryKeyword: (draft.seo?.primaryKeyword || '').trim() || undefined,
@@ -577,7 +600,7 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-bold text-[#1E1B18] truncate">
-                              {v.label}
+                              {resolveVariantDisplayLabel(v, draft, allProducts) || v.label}
                             </p>
                             <p className="text-[11px] text-[#7D746A] tabular-nums">
                               {formatPriceCents(v.priceCents ?? parsedPriceCents, currency)}
@@ -1179,160 +1202,34 @@ export const ProductQuickEditModal: React.FC<ProductQuickEditModalProps> = ({
 
             {/* TAB 4: DÉCLINAISONS / OPTIONS */}
             {activeTab === 'variants' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold text-[#1E1B18]">
-                      Déclinaisons (format, finition, couleur…)
-                    </p>
-                    <p className="text-[11px] text-[#7D746A]">
-                      Chaque déclinaison a son prix, son stock, son poids et son SKU.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={addVariant}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Ajouter une option</span>
-                  </button>
-                </div>
-
-                {!hasVariants ? (
-                  <div className="p-6 rounded-2xl bg-[#FAF7F2] border border-dashed border-[#D6CEC2] text-center text-xs text-[#5C534A]">
-                    Aucune déclinaison pour ce produit. Le stock principal est utilisé.
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {(draft.variants || []).map((v, idx) => (
-                      <div
-                        key={v.id}
-                        className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] grid grid-cols-2 sm:grid-cols-12 gap-2 items-end"
-                      >
-                        <label className="col-span-2 sm:col-span-4 block space-y-1">
-                          <span className="text-[11px] font-bold">Nom *</span>
-                          <input
-                            type="text"
-                            value={v.label}
-                            onChange={(e) =>
-                              updateDraft((p) => ({
-                                ...p,
-                                variants: (p.variants || []).map((item, i) =>
-                                  i === idx ? { ...item, label: e.target.value } : item
-                                ),
-                              }))
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                          />
-                        </label>
-                        <label className="sm:col-span-2 block space-y-1">
-                          <span className="text-[11px] font-bold">Prix (€)</span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min={0}
-                            value={((v.priceCents ?? parsedPriceCents) / 100).toFixed(2)}
-                            onChange={(e) =>
-                              updateDraft((p) => ({
-                                ...p,
-                                variants: (p.variants || []).map((item, i) =>
-                                  i === idx
-                                    ? {
-                                        ...item,
-                                        priceCents: Math.round(
-                                          parseFloat(e.target.value || '0') * 100
-                                        ),
-                                      }
-                                    : item
-                                ),
-                              }))
-                            }
-                            className="w-full px-2 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                          />
-                        </label>
-                        <label className="sm:col-span-2 block space-y-1">
-                          <span className="text-[11px] font-bold">Stock</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={v.stock}
-                            onChange={(e) =>
-                              updateDraft((p) => ({
-                                ...p,
-                                variants: (p.variants || []).map((item, i) =>
-                                  i === idx
-                                    ? {
-                                        ...item,
-                                        stock: Math.max(0, Number(e.target.value || 0)),
-                                      }
-                                    : item
-                                ),
-                              }))
-                            }
-                            className="w-full px-2 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-bold"
-                          />
-                        </label>
-                        <label className="sm:col-span-3 block space-y-1">
-                          <span className="text-[11px] font-bold">Poids (g) / SKU</span>
-                          <div className="flex gap-1">
-                            <input
-                              type="number"
-                              min={1}
-                              value={v.weightGrams ?? draft.weightGrams ?? 35}
-                              onChange={(e) =>
-                                updateDraft((p) => ({
-                                  ...p,
-                                  variants: (p.variants || []).map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          weightGrams: Math.max(
-                                            1,
-                                            Number(e.target.value || 35)
-                                          ),
-                                        }
-                                      : item
-                                  ),
-                                }))
-                              }
-                              className="w-16 px-2 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={v.sku || ''}
-                              placeholder="SKU"
-                              onChange={(e) =>
-                                updateDraft((p) => ({
-                                  ...p,
-                                  variants: (p.variants || []).map((item, i) =>
-                                    i === idx ? { ...item, sku: e.target.value } : item
-                                  ),
-                                }))
-                              }
-                              className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs font-postal-mono"
-                            />
-                          </div>
-                        </label>
-                        <div className="sm:col-span-1 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateDraft((p) => ({
-                                ...p,
-                                variants: (p.variants || []).filter((_, i) => i !== idx),
-                              }))
-                            }
-                            className="p-2 rounded-lg bg-white border border-rose-200 text-[#C83E4D] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <IllustrationVariantsManager
+                compact
+                productId={draft.id}
+                currentProduct={draft}
+                variantMode={getEffectiveVariantMode(draft)}
+                variants={draft.variants || []}
+                allProducts={allProducts}
+                defaultPriceCents={parsedPriceCents || 450}
+                defaultWeightGrams={draft.weightGrams || 35}
+                currency={currency}
+                formatSingular={draft.formatSingular || ''}
+                formatPlural={draft.formatPlural || ''}
+                formatSkuPrefix={draft.formatSkuPrefix || ''}
+                onChangeVariantMode={(nextMode) =>
+                  updateDraft((p) => ({ ...p, variantMode: nextMode }))
+                }
+                onChangeVariants={(nextVariants) =>
+                  updateDraft((p) => ({ ...p, variants: nextVariants }))
+                }
+                onChangeFormatMeta={(meta) =>
+                  updateDraft((p) => ({
+                    ...p,
+                    formatSingular: meta.formatSingular,
+                    formatPlural: meta.formatPlural,
+                    formatSkuPrefix: meta.formatSkuPrefix,
+                  }))
+                }
+              />
             )}
 
             {/* TAB 5: STATUT, VISIBILITÉ & SEO */}

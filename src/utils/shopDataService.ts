@@ -458,10 +458,18 @@ export async function notifyAdminPaymentFailed(params: {
 export function buildOrderEmailVariables(order: ShopOrder, extra?: Record<string, string>): Record<string, string> {
   const fmt = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
   const itemsList = (order.items || [])
-    .map(
-      (it) =>
-        `- ${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ''} × ${it.quantity} — ${fmt(it.lineTotalCents)}`
-    )
+    .map((it) => {
+      if (it.boxMode === 'surprise') {
+        return `- ${it.name} (Mode : Surprends-moi ! · ${it.boxItemCount || '?'} créations secrètes) × ${it.quantity} — ${fmt(it.lineTotalCents)}`;
+      }
+      if (it.boxMode === 'custom' && Array.isArray(it.boxItems)) {
+        const inner = it.boxItems
+          .map((bi) => `   • ${bi.illustrationName || bi.variantLabel}${bi.formatLabel ? ` — ${bi.formatLabel}` : ''}`)
+          .join('\n');
+        return `- ${it.name} (Coffret personnalisé · ${it.boxItems.length} créations) × ${it.quantity} — ${fmt(it.lineTotalCents)}${inner ? `\n${inner}` : ''}`;
+      }
+      return `- ${it.name}${it.variantLabel ? ` — ${it.variantLabel}` : ''}${it.sku ? ` (Réf. ${it.sku})` : ''} × ${it.quantity} — ${fmt(it.lineTotalCents)}`;
+    })
     .join('\n');
   const address = [
     order.customer.fullName,

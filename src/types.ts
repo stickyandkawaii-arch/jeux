@@ -837,12 +837,134 @@ export type HomeBaseBlockType =
   | 'club_formulas'
   | 'advent'
   | 'gift_finder'
+  | 'interactive_adventure'
   | 'pillars'
   | 'community_wall'
   | 'universes';
 
+export interface HomeInteractiveAdventureConfig {
+  /** Stable autonomous identifier for confidential bounds, reservations, and cart lines */
+  adventureId?: string;
+  eyebrow?: string;
+  title?: string;
+  shortDescription?: string;
+  ctaLabel?: string;
+  surpriseCtaLabel?: string;
+  imageUrl?: string;
+  imagePosition?: 'left' | 'right';
+  /** Fixed selling price in cents */
+  priceCents?: number;
+  /** Number of gifts to select in the adventure */
+  requiredCount?: number;
+  /** Minimum number of distinct formats required */
+  minDistinctFormats?: number;
+  /** Optional max items per format */
+  maxPerFormat?: number;
+  /** Allow the same illustration to appear more than once across steps */
+  allowDuplicateDesigns?: boolean;
+  /** Allowed format keys/labels (empty = all formats) */
+  allowedFormats?: string[];
+  /** Allowed collection names (empty = all collections) */
+  allowedCollections?: string[];
+  /** Maximum number of proposal rerolls for the entire adventure (default 3) */
+  maxRerolls?: number;
+  /** Enable Surprise mode */
+  allowSurpriseMode?: boolean;
+  /** Enable Custom interactive composition mode */
+  allowCustomMode?: boolean;
+  /** Optional visibility start timestamp (ms) */
+  startsAt?: number;
+  /** Optional visibility end timestamp (ms) */
+  endsAt?: number;
+  /** Packaging weight in grams added to selected creations */
+  packagingWeightGrams?: number;
+  /** Visual stage backdrop theme preset for the full-width homepage event section */
+  backdropPreset?:
+    | 'auto'
+    | 'atelier_cream'
+    | 'starry_night'
+    | 'winter_forest'
+    | 'sakura_blush'
+    | 'polar_frost'
+    | 'crimson_gala'
+    | 'spring_meadow'
+    | 'autumn_amber';
+  /** Decorative animated motifs around the event stage */
+  decorStyle?:
+    | 'stars'
+    | 'ribbons'
+    | 'botanical'
+    | 'snowflakes'
+    | 'hearts'
+    | 'petals'
+    | 'autumn'
+    | 'none';
+  /** Color palette for built-in illustrated step visuals */
+  giftPalette?: 'atelier' | 'pastel' | 'festive' | 'frost' | 'blossom';
+  /** Scrim strength when a custom background image is used */
+  backdropOverlay?: 'soft' | 'balanced' | 'deep';
+  /** Step visual illustration style (universal by default, adaptable to any occasion) */
+  stepTokenStyle?:
+    | 'star_medallion'
+    | 'gift'
+    | 'heart_envelope'
+    | 'flower'
+    | 'pumpkin'
+    | 'custom_image';
+  /** Optional custom uploaded image or URL for each step illustration */
+  stepTokenImageUrl?: string;
+  /** Visual treatment for completed steps in the game progress ribbon */
+  completedStepStyle?:
+    | 'check_badge'
+    | 'glow_star'
+    | 'chosen_preview'
+    | 'custom_image';
+  /** Optional custom uploaded image or URL for completed steps */
+  completedStepImageUrl?: string;
+  /** Illustrated card back style revealed during the booster flip */
+  cardBackStyle?:
+    | 'stars'
+    | 'hearts'
+    | 'floral'
+    | 'autumn_magic'
+    | 'gift_ribbon'
+    | 'custom_image';
+  /** Optional custom uploaded image or URL for the card back */
+  cardBackImageUrl?: string;
+  /** Theme-adaptable animation style for step visuals (never forces gift-opening) */
+  stepAnimationStyle?: 'float' | 'pulse' | 'sway' | 'gift_peek' | 'none';
+  /** Full per-adventure copy customization with dynamic variables ({nombre}, {etape}, {restant}) */
+  texts?: HomeInteractiveAdventureTexts;
+}
+
+export interface HomeInteractiveAdventureTexts {
+  subCtaCaption?: string;
+  modeChooserEyebrow?: string;
+  customModeTitle?: string;
+  customModeDescription?: string;
+  customModeButtonLabel?: string;
+  surpriseModeDescription?: string;
+  surpriseModeButtonLabel?: string;
+  stepProgressTemplate?: string;
+  firstStepHeading?: string;
+  stepHeadingTemplate?: string;
+  lastStepHeading?: string;
+  stepInstruction?: string;
+  stepProgressMessage?: string;
+  rerollButtonLabel?: string;
+  rerollExhaustedLabel?: string;
+  searchPlaceholder?: string;
+  previousStepLabel?: string;
+  changeSelectionLabel?: string;
+  finalCongratsTitle?: string;
+  finalCongratsSubtitle?: string;
+  restartButtonLabel?: string;
+  finalAddToCartLabel?: string;
+}
+
 export interface PostChristmasDayItem {
   day: number;
+  date?: string;
   title: string;
   categoryLabel?: string;
   message: string;
@@ -854,11 +976,111 @@ export interface PostChristmasDayItem {
 }
 
 export interface PostChristmasCalendarConfig {
+  huntId?: string;
   kicker?: string;
   title?: string;
   subtitle?: string;
+  unlockAt?: string;
   days: PostChristmasDayItem[];
   updatedAt?: number;
+}
+
+export interface TreasureHuntTargetAdmin {
+  day: number;
+  date: string; // YYYY-MM-DD in timeZone
+  productId: string;
+  slug: string;
+  answer: string;
+  hint: string;
+}
+
+export interface TreasureHuntRewardRule {
+  found: number;
+  percentOff: number;
+  eligibleSubtotalMinCents: number;
+  codePrefix: string;
+}
+
+export interface TreasureHuntAdminConfig {
+  huntId: string;
+  label?: string;
+  active?: boolean;
+  publicFile?: string;
+  timeZone: string;
+  unlockAt: string; // "HH:MM" e.g. "08:00"
+  playUntilExclusive: string; // ISO date string
+  independent: boolean;
+  allowCatchUp: boolean;
+  targets: TreasureHuntTargetAdmin[];
+  rewards: TreasureHuntRewardRule[];
+  uniqueCodePerPlayer: boolean;
+  usesPerPlayerPerTier: number;
+  stackable: boolean;
+  excluded: string[];
+  expiresExclusive: string; // ISO date string
+  updatedAt?: number;
+}
+
+export interface TreasureHuntDiscoveredItem {
+  day: number;
+  productId: string;
+  slug: string;
+  answer: string;
+  productName: string;
+  imageUrl?: string;
+  foundAt: number;
+}
+
+export interface TreasureHuntPublicDayMeta {
+  day: number;
+  dateIso: string;
+  unlockAt: string;
+  isUnlocked: boolean;
+  isToday: boolean;
+  isFound: boolean;
+  hintUnlocked: boolean;
+  hint?: string;
+  discoveredItem?: TreasureHuntDiscoveredItem;
+}
+
+export interface TreasureHuntChestStatus {
+  found: number;
+  status: 'locked' | 'ready' | 'unlocked';
+  remainingToUnlock: number;
+  unlockedAt?: number;
+  promoCode?: string;
+  percentOff?: number;
+  eligibleSubtotalMinCents?: number;
+  excluded?: string[];
+  expiresExclusive?: string;
+  usesPerPlayerPerTier?: number;
+  stackable?: boolean;
+  usedCount?: number;
+}
+
+export interface TreasureHuntPlayerState {
+  huntId: string;
+  serverNowMs: number;
+  timeZone: string;
+  unlockAt: string;
+  playUntilExclusive: string;
+  isEnded: boolean;
+  totalDays: number;
+  foundCount: number;
+  daysMeta: TreasureHuntPublicDayMeta[];
+  collection: TreasureHuntDiscoveredItem[];
+  chests: TreasureHuntChestStatus[];
+  playerId: string;
+}
+
+export interface TreasureHuntProductStarInfo {
+  showStar: boolean;
+  huntId?: string;
+  alreadyFound?: boolean;
+  day?: number;
+  answer?: string;
+  foundCount?: number;
+  totalDays?: number;
 }
 
 export type HomeSectionId = string;
@@ -928,6 +1150,7 @@ export interface HomeCustomBlock {
   deletedCoreIds?: string[];
   pageAmbianceId?: string;
   postChristmasConfig?: PostChristmasCalendarConfig;
+  interactiveAdventureConfig?: HomeInteractiveAdventureConfig;
 }
 
 export interface HomeGiftFinderProfile {
@@ -1122,6 +1345,7 @@ export interface ShopRetractionException {
 export interface ShopProductVariant {
   id: string;
   label: string;
+  linkedProductId?: string;
   priceCents?: number;
   stock: number;
   sku?: string;
@@ -1133,6 +1357,47 @@ export interface ShopProductVariant {
   promoStartsAt?: number;
   promoEndsAt?: number;
   promoActive?: boolean;
+}
+
+export type ShopBoxMode = 'surprise' | 'custom';
+
+export interface ShopBoxPublicConfig {
+  requiredCount: number;
+  minDistinctFormats: number;
+  maxPerFormat?: number;
+  allowDuplicateDesigns: boolean;
+  allowedFormats: string[];
+  allowedCollections: string[];
+  excludedProductIds?: string[];
+  excludedVariantKeys?: string[];
+  saleStartsAt?: number;
+  saleEndsAt?: number;
+  maxBoxStock?: number;
+  packagingWeightGrams?: number;
+  allowSurpriseMode: boolean;
+  allowCustomMode: boolean;
+}
+
+export interface ShopBoxPrivateConfig {
+  productId: string;
+  minContentValueCents: number;
+  maxContentValueCents: number;
+  updatedAt: number;
+}
+
+export interface ShopBoxSelectedItem {
+  productId: string;
+  variantId?: string;
+  variantLabel: string;
+  illustrationName: string;
+  artworkKey: string;
+  formatLabel: string;
+  formatKey: string;
+  sku?: string;
+  imageUrl?: string;
+  weightGrams: number;
+  collectionName?: string;
+  unitPriceCents?: number;
 }
 
 export interface ShopProduct {
@@ -1173,12 +1438,18 @@ export interface ShopProduct {
   weightGrams?: number;
   stock: number;
   lowStockThreshold?: number;
+  variantMode?: 'format' | 'illustration';
+  formatSingular?: string;
+  formatPlural?: string;
+  formatSkuPrefix?: string;
   variants?: ShopProductVariant[];
   seo?: ShopProductSeo;
   retractionException?: ShopRetractionException;
   sumupSourceUrl?: string;
   previousSlugs?: string[];
   isGiftCard?: boolean;
+  isCustomizableBox?: boolean;
+  boxConfig?: ShopBoxPublicConfig;
   createdAt: number;
   updatedAt: number;
 }
@@ -1266,6 +1537,13 @@ export interface ShopPromoCode {
   targetCategories?: ShopCollectionCategory[];
   targetCustomCategories?: string[];
   targetSubCategories?: string[];
+  /** Exclusions éventuelles (ex. ['abonnements', 'coffrets personnalisables']) */
+  excludedScopes?: string[];
+  /** Indique si le code est strictement non cumulable */
+  nonStackable?: boolean;
+  /** Métadonnées optionnelles pour codes personnels de chasse aux trésors */
+  treasureHuntId?: string;
+  treasureHuntTier?: number;
   usageHistory?: ShopPromoUsageRecord[];
   isGiftCard?: boolean;
   giftCardOrderNumber?: string;
@@ -1504,6 +1782,17 @@ export interface ShopBirthdayEmailSettings {
   updatedAt?: number;
 }
 
+export interface ShopProductFormatDef {
+  id: string;
+  key: string;
+  singular: string;
+  plural: string;
+  skuPrefix?: string;
+  sourceProductId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ShopStoreSettings {
   storeName: string;
   currency: string;
@@ -1518,6 +1807,7 @@ export interface ShopStoreSettings {
   shippingRules: ShopShippingRule[];
   packagingWeightGrams?: number;
   formatWeights?: Record<string, number>;
+  productFormats?: ShopProductFormatDef[];
   mailClubFormula1WeightGrams?: number;
   mailClubFormula2WeightGrams?: number;
   mailClubMonthlyWeights?: Record<string, ShopMailClubMonthlyWeight>;
@@ -1573,10 +1863,40 @@ export interface ShopStoreSettings {
   updatedAt?: number;
 }
 
+export interface ShopCartBoxSelection {
+  mode: ShopBoxMode;
+  itemCount: number;
+  totalWeightGrams: number;
+  packagingWeightGrams?: number;
+  /** Only populated for 'custom' mode — NEVER populated for 'surprise' mode */
+  items?: Array<{
+    productId: string;
+    variantId?: string;
+    variantLabel: string;
+    illustrationName: string;
+    formatLabel: string;
+    imageUrl?: string;
+    weightGrams?: number;
+  }>;
+  /** Opaque server token for 'surprise' or validated reservation */
+  surpriseToken?: string;
+  reservationToken?: string;
+  /** Populated for autonomous homepage interactive adventures (no shop product fiche required) */
+  standaloneAdventure?: {
+    adventureId: string;
+    title: string;
+    priceCents: number;
+    imageUrl?: string;
+    packagingWeightGrams?: number;
+  };
+}
+
 export interface ShopCartItem {
   productId: string;
   variantId?: string;
+  cartLineId?: string;
   quantity: number;
+  boxSelection?: ShopCartBoxSelection;
 }
 
 export interface ShopWishlistItem {
@@ -1824,6 +2144,7 @@ export interface ShopReturnCase {
 export interface ShopOrderItem {
   productId: string;
   variantId?: string;
+  cartLineId?: string;
   variantLabel?: string;
   name: string;
   sku?: string;
@@ -1838,6 +2159,39 @@ export interface ShopOrderItem {
   retractionExclusionNotice?: string;
   cancelledQuantity?: number;
   cancelledReason?: string;
+  isCustomizableBox?: boolean;
+  boxMode?: ShopBoxMode;
+  boxItemCount?: number;
+  boxPackagingWeightGrams?: number;
+  /** Populated publicly only when boxMode === 'custom'; kept out of customer data for 'surprise' */
+  boxItems?: ShopBoxSelectedItem[];
+  boxSurpriseSecretId?: string;
+  boxSurpriseToken?: string;
+  boxReservationToken?: string;
+  surpriseToken?: string;
+  reservationToken?: string;
+  boxWeightGrams?: number;
+  /** Internal only (admin/server): sum of individual retail prices inside the box */
+  boxInternalValueCents?: number;
+}
+
+export interface ShopOrderSecretBoxRecord {
+  itemIndex: number;
+  boxIndex?: number;
+  cartLineId?: string;
+  productId: string;
+  boxName: string;
+  mode: ShopBoxMode;
+  items: ShopBoxSelectedItem[];
+  internalValueCents: number;
+}
+
+export interface ShopOrderSecretRecord {
+  orderId: string;
+  orderNumber?: string;
+  secretBoxes: ShopOrderSecretBoxRecord[];
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface ShopOrder {
@@ -1890,6 +2244,7 @@ export interface ShopOrder {
   refundedCents?: number;
   refunds?: ShopOrderRefundRecord[];
   giftCards?: ShopOrderGiftCard[];
+  boxStockDeducted?: boolean;
   createdAt: number;
   updatedAt: number;
   paidAt?: number;

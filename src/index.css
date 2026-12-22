@@ -1224,6 +1224,441 @@ html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-
   color: #1D3B31 !important;
 }
 
+/* =========================================================
+   COFFRET PERSONNALISABLE — ANIMATIONS DU JEU INTERACTIF
+   ========================================================= */
+@keyframes sk-box-modal-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sk-box-card-deal {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sk-box-card-picked {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.045) translateY(-4px);
+  }
+  100% {
+    transform: scale(1.01) translateY(-2px);
+  }
+}
+
+@keyframes sk-box-seal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sk-box-gift-fill {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.sk-box-modal-enter {
+  animation: sk-box-modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sk-box-card-deal {
+  animation: sk-box-card-deal 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sk-box-card-picked {
+  animation: sk-box-card-picked 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sk-box-seal-pop {
+  animation: sk-box-seal-pop 280ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.sk-box-gift-fill {
+  animation: sk-box-gift-fill 360ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+@keyframes sk-adv-gift-float {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(var(--gift-tilt, 0deg));
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(calc(var(--gift-tilt, 0deg) * -0.7));
+  }
+}
+
+@keyframes sk-adv-motif-drift {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(0deg);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) rotate(6deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes sk-adv-star-twinkle {
+  0%, 100% {
+    transform: scale(0.88) rotate(0deg);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.12) rotate(12deg);
+    opacity: 0.95;
+  }
+}
+
+.sk-adv-gift-float {
+  animation: sk-adv-gift-float var(--gift-dur, 4.4s) ease-in-out var(--gift-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.sk-adv-gift-card:hover .sk-adv-gift-lid {
+  transform: translate3d(0, -5px, 0) rotate(-3.5deg);
+}
+
+.sk-adv-gift-lid {
+  transform-origin: 50% 44%;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sk-adv-motif-drift {
+  animation: sk-adv-motif-drift var(--motif-dur, 6.2s) ease-in-out var(--motif-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.sk-adv-star-twinkle {
+  animation: sk-adv-star-twinkle var(--motif-dur, 3.8s) ease-in-out var(--motif-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* =========================================================
+   AVENTURE INTERACTIVE — RÉVÉLATION BOOSTER, ENVOL & ÉTOILES
+   ========================================================= */
+.sk-booster-scene {
+  perspective: 1100px;
+}
+
+.sk-booster-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.sk-booster-flip-inner[data-revealed="false"] {
+  transform: rotateY(180deg);
+}
+
+.sk-booster-flip-inner[data-revealed="true"] {
+  transform: rotateY(0deg);
+}
+
+.sk-booster-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.sk-booster-face-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+@keyframes sk-gift-active-bob {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(1.04) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(0, -6px, 0) scale(1.09) rotate(-3deg);
+  }
+  70% {
+    transform: translate3d(0, -3px, 0) scale(1.06) rotate(2.5deg);
+  }
+}
+
+.sk-gift-active-bob {
+  animation: sk-gift-active-bob 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sk-gift-active-bob .sk-adv-gift-lid {
+  transform: translate3d(0, -3px, 0) rotate(-2.5deg);
+}
+
+@keyframes sk-card-fly-to-gift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  38% {
+    transform: translate3d(calc(var(--fly-dx, 0px) * 0.42), calc(var(--fly-dy, -120px) * 0.42 - 28px), 0) scale(0.8) rotate(-5deg);
+    opacity: 0.98;
+  }
+  85% {
+    transform: translate3d(var(--fly-dx, 0px), var(--fly-dy, -120px), 0) scale(0.28) rotate(6deg);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(var(--fly-dx, 0px), var(--fly-dy, -120px), 0) scale(0.16) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+.sk-card-fly-to-gift {
+  animation: sk-card-fly-to-gift 470ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes sk-gift-star-burst {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.25) rotate(0deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--sx, 0px), var(--sy, -36px), 0) scale(1.15) rotate(var(--srot, 40deg));
+    opacity: 0;
+  }
+}
+
+.sk-gift-star-burst {
+  animation: sk-gift-star-burst 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes sk-dice-tumble {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  40% {
+    transform: rotate(-190deg) scale(1.18);
+  }
+  75% {
+    transform: rotate(-375deg) scale(0.96);
+  }
+  100% {
+    transform: rotate(-360deg) scale(1);
+  }
+}
+
+.sk-dice-tumble {
+  animation: sk-dice-tumble 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@keyframes sk-festive-gift-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.75);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.sk-festive-gift-pop {
+  animation: sk-festive-gift-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes sk-adv-step-sway {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(calc(var(--gift-tilt, 2deg) * -1.4));
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(calc(var(--gift-tilt, 2deg) * 1.4));
+  }
+}
+
+@keyframes sk-adv-step-pulse {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.055);
+  }
+}
+
+.sk-adv-step-sway {
+  transform-origin: 50% 82%;
+  animation: sk-adv-step-sway var(--gift-dur, 4.6s) ease-in-out var(--gift-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.sk-adv-step-pulse {
+  animation: sk-adv-step-pulse var(--gift-dur, 3.6s) ease-in-out var(--gift-delay, 0s) infinite;
+  will-change: transform;
+}
+
+/* Treasure Hunt — Golden Star & Chest Unlock Animations */
+@keyframes sk-treasure-star-twinkle {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 5px rgba(217, 162, 46, 0.55));
+  }
+  50% {
+    transform: scale(1.12) rotate(7deg);
+    filter: drop-shadow(0 0 11px rgba(245, 197, 66, 0.92));
+  }
+}
+
+.sk-treasure-star-twinkle {
+  animation: sk-treasure-star-twinkle 2.6s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+@keyframes sk-treasure-chest-ready {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate3d(0, -3px, 0) rotate(-3deg);
+  }
+  40% {
+    transform: translate3d(0, -1px, 0) rotate(3deg);
+  }
+  60% {
+    transform: translate3d(0, -2px, 0) rotate(-2deg);
+  }
+  80% {
+    transform: translate3d(0, 0, 0) rotate(1.5deg);
+  }
+}
+
+.sk-treasure-chest-ready {
+  animation: sk-treasure-chest-ready 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes sk-treasure-discover-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translate3d(0, 14px, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translate3d(0, -3px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.sk-treasure-discover-pop {
+  animation: sk-treasure-discover-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes sk-chest-lid-swing {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(0, -4px, 0) rotate(-6deg);
+  }
+  100% {
+    transform: translate3d(0, -14px, 0) rotate(-24deg);
+  }
+}
+
+.sk-chest-lid-open {
+  transform-origin: 18% 58%;
+  animation: sk-chest-lid-swing 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes sk-treasure-rays-spin {
+  0% {
+    transform: rotate(0deg) scale(0.95);
+    opacity: 0.55;
+  }
+  50% {
+    transform: rotate(180deg) scale(1.08);
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(360deg) scale(0.95);
+    opacity: 0.55;
+  }
+}
+
+.sk-treasure-rays-spin {
+  animation: sk-treasure-rays-spin 12s linear infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-box-modal-enter,
+  .sk-box-card-deal,
+  .sk-box-card-picked,
+  .sk-box-seal-pop,
+  .sk-box-gift-fill,
+  .sk-adv-gift-float,
+  .sk-adv-step-sway,
+  .sk-adv-step-pulse,
+  .sk-adv-motif-drift,
+  .sk-adv-star-twinkle,
+  .sk-gift-active-bob,
+  .sk-card-fly-to-gift,
+  .sk-gift-star-burst,
+  .sk-dice-tumble,
+  .sk-festive-gift-pop,
+  .sk-treasure-star-twinkle,
+  .sk-treasure-chest-ready,
+  .sk-treasure-discover-pop,
+  .sk-chest-lid-open,
+  .sk-treasure-rays-spin {
+    animation: none !important;
+  }
+  .sk-adv-gift-lid,
+  .sk-booster-flip-inner {
+    transition: none !important;
+  }
+}
+
+
 
 
 

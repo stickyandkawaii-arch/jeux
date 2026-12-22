@@ -136,13 +136,30 @@ export function buildOrderInvoiceData(
       city: order.customer?.city || '',
       countryCode: order.customer?.countryCode || 'FR',
     },
-    lines: (order.items || []).map((it) => ({
-      label: it.name,
-      sublabel: it.variantLabel || (it.sku ? `Réf. ${it.sku}` : undefined),
-      quantity: Math.max(1, Number(it.quantity || 1)),
-      unitPriceCents: Number(it.unitPriceCents || 0),
-      totalCents: Number(it.lineTotalCents || 0),
-    })),
+    lines: (order.items || []).map((it) => {
+      let sublabel: string | undefined;
+      if (it.boxMode === 'surprise') {
+        sublabel = `🎲 Mode Surprends-moi ! · Contenu mystère gardé secret (${it.boxItemCount || '?'} créations)`;
+      } else if (it.boxMode === 'custom') {
+        const innerSummary = Array.isArray(it.boxItems)
+          ? it.boxItems
+              .map((bi) => `${bi.illustrationName || bi.variantLabel}${bi.formatLabel ? ` — ${bi.formatLabel}` : ''}`)
+              .join(', ')
+          : '';
+        sublabel = innerSummary
+          ? `💙 Coffret personnalisé : ${innerSummary}`
+          : it.variantLabel || undefined;
+      } else {
+        sublabel = [it.variantLabel, it.sku ? `Réf. ${it.sku}` : ''].filter(Boolean).join(' · ') || undefined;
+      }
+      return {
+        label: it.name,
+        sublabel,
+        quantity: Math.max(1, Number(it.quantity || 1)),
+        unitPriceCents: Number(it.unitPriceCents || 0),
+        totalCents: Number(it.lineTotalCents || 0),
+      };
+    }),
     subtotalCents: Number(order.subtotalCents || 0),
     discountCents: Number(order.discountCents || 0),
     promoCode: order.promoCode,

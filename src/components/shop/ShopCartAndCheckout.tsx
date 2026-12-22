@@ -42,6 +42,13 @@ import {
 } from '../../types';
 import { auth, onAuthStateChanged } from '../../firebase';
 import {
+  buildCatalogProductMap,
+  formatUnifiedCartItemDisplay,
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+  resolveVariantImageUrl,
+} from '../../utils/illustrationVariants';
+import {
   authenticateOrRegisterCheckoutAccount,
   CheckoutAccountRequiredBox,
 } from './CheckoutAccountRequiredBox';
@@ -148,8 +155,18 @@ interface ShopCartAndCheckoutProps {
   customers?: ShopCustomerProfile[];
   prefillEmail?: string;
   isAdmin: boolean;
-  onUpdateQty: (productId: string, variantId: string | undefined, quantity: number) => void;
-  onRemoveItem: (productId: string, variantId: string | undefined) => void;
+  onUpdateQty: (
+    productId: string,
+    variantId: string | undefined,
+    quantity: number,
+    cartLineId?: string
+  ) => void;
+  onRemoveItem: (
+    productId: string,
+    variantId: string | undefined,
+    cartLineId?: string
+  ) => void;
+  onEditBoxCartItem?: (cartItem: ShopCartItem) => void;
   onAddToCart?: (productId: string, variantId?: string, quantity?: number) => void;
   onToggleWishlist?: (productId: string, variantId?: string) => void;
   onAddCartToWishlist?: () => void;
@@ -158,7 +175,7 @@ interface ShopCartAndCheckoutProps {
   onProceedToCheckout: () => void;
   onBackToCart: () => void;
   onContinueShopping: () => void;
-  onOrderConfirmed: (order: ShopOrder) => Promise<void> | void;
+  onOrderConfirmed: (order: ShopOrder, updatedProducts?: ShopProduct[]) => Promise<void> | void;
   onGiftCardCodesIssued?: (promoCodes: ShopPromoCode[]) => void;
   onSaveCustomerProfile?: (profile: ShopCustomerProfile) => Promise<void> | void;
   onSaveNewsletterSubscriber?: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
@@ -269,8 +286,10 @@ function loadGooglePaySdk(): Promise<void> {
 interface ResolvedCartLine {
   cartItem: ShopCartItem;
   product: ShopProduct;
+  displayTitle: string;
   variantLabel?: string;
   variantSku?: string;
+  imageUrl?: string;
   unitPriceCents: number;
   referencePriceCents?: number;
   availableStock: number;
@@ -290,6 +309,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   isAdmin,
   onUpdateQty,
   onRemoveItem,
+  onEditBoxCartItem,
   onAddToCart,
   onToggleWishlist,
   onAddCartToWishlist,
@@ -393,6 +413,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
   const isInWishlist = (productId: string, variantId?: string) =>
     wishlist.some((w) => w.productId === productId && (w.variantId || '') === (variantId || ''));
 
+  const catalogProductMap = useMemo(() => buildCatalogProductMap(products), [products]);
+
   const resolvedWishlist = useMemo(() => {
     const nowMs = Date.now();
     return wishlist
@@ -411,16 +433,21 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         return {
           item,
           product: prod,
-          variantLabel: variant?.label,
+          variantLabel: variant
+            ? resolveVariantDisplayLabel(variant, prod, catalogProductMap)
+            : undefined,
           priceCents: pricing.finalPriceCents,
-          imageUrl: variant?.imageUrl || prod.imageUrl,
+          imageUrl: variant
+            ? resolveVariantImageUrl(variant, prod, catalogProductMap)
+            : prod.imageUrl,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [wishlist, products, settings.flashSales]);
+  }, [wishlist, products, settings.flashSales, catalogProductMap]);
 
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
+  const [resolvedServerPromos, setResolvedServerPromos] = useState<ShopPromoCode[]>([]);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
   const [cgvAccepted, setCgvAccepted] = useState(false);
 
@@ -616,7 +643,50 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     const nowMs = Date.now();
     cart.forEach((item) => {
       const prod = products.find((p) => p.id === item.productId && p.status === 'active');
-      if (!prod) return;
+      if (!prod) {
+        const adv = item.boxSelection?.standaloneAdventure;
+        if (adv && item.boxSelection) {
+          const boxSel = item.boxSelection;
+          const safeQty = Math.max(1, item.quantity);
+          const unitPrice = Math.max(0, Math.round(Number(adv.priceCents || 0)));
+          const unitWeight = Math.max(
+            0,
+            Number(boxSel.totalWeightGrams || adv.packagingWeightGrams || 0)
+          );
+          const virtualProd: ShopProduct = {
+            id: adv.adventureId || item.productId,
+            slug: adv.adventureId || item.productId,
+            name: adv.title || 'Aventure interactive',
+            shortDescription: '',
+            description: '',
+            category: 'hors_collections',
+            status: 'active',
+            priceCents: unitPrice,
+            imageUrl: adv.imageUrl || '',
+            weightGrams: unitWeight,
+            stock: 20,
+            isCustomizableBox: true,
+            createdAt: nowMs,
+            updatedAt: nowMs,
+          };
+          const modeLabel =
+            boxSel.mode === 'surprise'
+              ? `🎲 Mode Surprends-moi ! (${boxSel.itemCount} créations secrètes ✨)`
+              : `💙 Aventure personnalisée (${boxSel.itemCount} créations)`;
+          out.push({
+            cartItem: item,
+            product: virtualProd,
+            displayTitle: virtualProd.name,
+            variantLabel: modeLabel,
+            imageUrl: virtualProd.imageUrl,
+            unitPriceCents: unitPrice,
+            availableStock: 20,
+            lineTotalCents: unitPrice * safeQty,
+            weightGrams: unitWeight * safeQty,
+          });
+        }
+        return;
+      }
       const variant =
         item.variantId && Array.isArray(prod.variants)
           ? prod.variants.find((v) => v.id === item.variantId)
@@ -626,14 +696,49 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         flashSales: settings.flashSales || [],
         nowMs,
       });
+      const safeQty = Math.max(1, item.quantity);
+
+      if (prod.isCustomizableBox || item.boxSelection) {
+        const boxSel = item.boxSelection;
+        const unitWeight = Math.max(
+          0,
+          Number(boxSel?.totalWeightGrams || prod.boxConfig?.packagingWeightGrams || 0)
+        );
+        const boxMax = prod.boxConfig?.maxBoxStock;
+        const availableStock = typeof boxMax === 'number' ? Math.max(0, boxMax) : 20;
+        const modeLabel =
+          boxSel?.mode === 'surprise'
+            ? `🎲 Mode Surprends-moi ! (${boxSel.itemCount} créations secrètes ✨)`
+            : boxSel?.mode === 'custom'
+            ? `💙 Coffret personnalisé (${boxSel.itemCount} créations)`
+            : 'Coffret personnalisable';
+
+        out.push({
+          cartItem: item,
+          product: prod,
+          displayTitle: prod.name,
+          variantLabel: modeLabel,
+          variantSku: prod.sku,
+          imageUrl: prod.imageUrl,
+          unitPriceCents: pricing.finalPriceCents,
+          referencePriceCents: pricing.hasPromo ? pricing.referencePriceCents : undefined,
+          availableStock,
+          lineTotalCents: pricing.finalPriceCents * safeQty,
+          weightGrams: unitWeight * safeQty,
+        });
+        return;
+      }
+
+      const unified = formatUnifiedCartItemDisplay(prod, variant, products, settings);
       const availableStock = getEffectiveProductStock(prod, variant?.id);
       const unitWeight = getEffectiveProductWeightGrams(prod, variant?.id);
-      const safeQty = Math.max(1, item.quantity);
       out.push({
         cartItem: item,
         product: prod,
-        variantLabel: variant?.label,
-        variantSku: variant?.sku || prod.sku,
+        displayTitle: unified.displayTitle,
+        variantLabel: unified.formatLabel || undefined,
+        variantSku: unified.sku || undefined,
+        imageUrl: unified.imageUrl || prod.imageUrl,
         unitPriceCents: pricing.finalPriceCents,
         referencePriceCents: pricing.hasPromo ? pricing.referencePriceCents : undefined,
         availableStock,
@@ -642,7 +747,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       });
     });
     return out;
-  }, [cart, products, settings.flashSales]);
+  }, [cart, products, settings]);
 
   const hasRetractionExceptionItems = useMemo(
     () =>
@@ -679,11 +784,19 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     [resolvedLines, packagingWeightGrams]
   );
 
+  const effectivePromoCodes = useMemo(() => {
+    const base = settings.promoCodes || [];
+    if (resolvedServerPromos.length === 0) return base;
+    const seen = new Set(base.map((p) => p.code.trim().toUpperCase()));
+    const extras = resolvedServerPromos.filter((p) => !seen.has(p.code.trim().toUpperCase()));
+    return [...base, ...extras];
+  }, [settings.promoCodes, resolvedServerPromos]);
+
   const promoResult = useMemo(() => {
     if (!appliedPromoCode) return { valid: false, discountCents: 0 };
     return evaluatePromoCodeAdvanced(
       appliedPromoCode,
-      settings.promoCodes || [],
+      effectivePromoCodes,
       subtotalCents,
       customer.email || prefillEmail || '',
       Date.now(),
@@ -692,7 +805,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         lineSubtotalCents: l.lineTotalCents,
       }))
     );
-  }, [appliedPromoCode, settings.promoCodes, subtotalCents, customer.email, prefillEmail, resolvedLines]);
+  }, [appliedPromoCode, effectivePromoCodes, subtotalCents, customer.email, prefillEmail, resolvedLines]);
 
   // Real-time Abandoned Cart persistence for BV analytics
   useEffect(() => {
@@ -1269,7 +1382,9 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           data?.testMode || data?.isTestOrder || sumupStatus.testMode || checkoutId.startsWith('chk_test_')
         );
         const baseFinalOrder: ShopOrder = {
-          ...orderDraft,
+          ...(data?.confirmedOrder && typeof data.confirmedOrder === 'object'
+            ? data.confirmedOrder
+            : orderDraft),
           paymentStatus: 'PAID',
           fulfillmentStatus: 'paid_to_prepare',
           isTestOrder,
@@ -1281,7 +1396,10 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         };
 
         const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
-        await onOrderConfirmed(finalOrder);
+        await onOrderConfirmed(
+          finalOrder,
+          Array.isArray(data?.updatedProducts) ? data.updatedProducts : undefined
+        );
         void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
         markCartRecovered(finalOrder.customer?.email, finalOrder.customer?.fullName);
 
@@ -1414,7 +1532,9 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
           data?.testMode || data?.isTestOrder || paypalStatus.testMode || paypalOrderId.startsWith('pp_ord_test_')
         );
         const baseFinalOrder: ShopOrder = {
-          ...orderDraft,
+          ...(data?.confirmedOrder && typeof data.confirmedOrder === 'object'
+            ? data.confirmedOrder
+            : orderDraft),
           paymentProvider: 'paypal',
           paypalOrderId,
           paypalCaptureId: data.paypalCaptureId || undefined,
@@ -1428,8 +1548,12 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
         };
 
         const finalOrder = await issueGiftCardsForPaidOrder(baseFinalOrder);
-        await onOrderConfirmed(finalOrder);
+        await onOrderConfirmed(
+          finalOrder,
+          Array.isArray(data?.updatedProducts) ? data.updatedProducts : undefined
+        );
         void persistCheckoutNewsletterOptIn(finalOrder.customer?.email, finalOrder.customer?.fullName);
+        markCartRecovered(finalOrder.customer?.email, finalOrder.customer?.fullName);
 
         const company = getEffectiveCompanySettings(settings);
         const vars = buildOrderEmailVariables(finalOrder);
@@ -1810,18 +1934,48 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCheckoutId]);
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const clean = (promoInput || '').trim().toUpperCase();
+    const cartPayload = resolvedLines.map((l) => ({
+      product: l.product,
+      lineSubtotalCents: l.lineTotalCents,
+    }));
+    let pool = effectivePromoCodes;
+    const existsLocally = pool.some((p) => p.code.trim().toUpperCase() === clean);
+
+    if (clean && !existsLocally) {
+      try {
+        const resp = await fetch(
+          `/api/shop/promo-codes/resolve?code=${encodeURIComponent(clean)}`,
+          { cache: 'no-store' }
+        );
+        if (resp.ok) {
+          const data = await resp.json().catch(() => null);
+          if (data?.found && data?.promo) {
+            const fetchedPromo = data.promo as ShopPromoCode;
+            pool = [
+              ...pool.filter((p) => p.code.trim().toUpperCase() !== clean),
+              fetchedPromo,
+            ];
+            setResolvedServerPromos((prev) => [
+              ...prev.filter((p) => p.code.trim().toUpperCase() !== clean),
+              fetchedPromo,
+            ]);
+          }
+        }
+      } catch {
+        // Fallback to local evaluation
+      }
+    }
+
     const res = evaluatePromoCodeAdvanced(
       promoInput,
-      settings.promoCodes || [],
+      pool,
       subtotalCents,
       customer.email || prefillEmail || '',
       Date.now(),
-      resolvedLines.map((l) => ({
-        product: l.product,
-        lineSubtotalCents: l.lineTotalCents,
-      }))
+      cartPayload
     );
     if (res.valid && res.promo) {
       setAppliedPromoCode(res.promo.code);
@@ -1974,17 +2128,64 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
       const orderNumber = `SK-${ym}-${suffix}`;
       const orderId = `ord_${now}_${suffix.toLowerCase()}`;
 
-      const orderItems: ShopOrderItem[] = resolvedLines.map((l) => ({
-        productId: l.product.id,
-        ...(l.cartItem.variantId ? { variantId: l.cartItem.variantId } : {}),
-        ...(l.variantLabel ? { variantLabel: l.variantLabel } : {}),
-        name: l.product.name,
-        ...(l.variantSku ? { sku: l.variantSku } : {}),
-        ...(l.product.imageUrl ? { imageUrl: l.product.imageUrl } : {}),
-        unitPriceCents: l.unitPriceCents,
-        quantity: l.cartItem.quantity,
-        lineTotalCents: l.lineTotalCents,
-      }));
+      const orderItems: ShopOrderItem[] = resolvedLines.map((l) => {
+        const boxSel = l.cartItem.boxSelection;
+        if (boxSel) {
+          return {
+            productId: l.product.id,
+            ...(l.cartItem.cartLineId ? { cartLineId: l.cartItem.cartLineId } : {}),
+            variantLabel: l.variantLabel,
+            name: l.displayTitle,
+            ...(l.variantSku ? { sku: l.variantSku } : {}),
+            ...(l.imageUrl || l.product.imageUrl
+              ? { imageUrl: l.imageUrl || l.product.imageUrl }
+              : {}),
+            unitPriceCents: l.unitPriceCents,
+            weightGrams: boxSel.totalWeightGrams,
+            quantity: l.cartItem.quantity,
+            lineTotalCents: l.lineTotalCents,
+            isCustomizableBox: true,
+            boxMode: boxSel.mode,
+            boxItemCount: boxSel.itemCount,
+            boxWeightGrams: boxSel.totalWeightGrams,
+            ...(typeof boxSel.packagingWeightGrams === 'number'
+              ? { boxPackagingWeightGrams: boxSel.packagingWeightGrams }
+              : {}),
+            ...(boxSel.reservationToken ? { reservationToken: boxSel.reservationToken } : {}),
+            ...(boxSel.mode === 'surprise' && boxSel.surpriseToken
+              ? { surpriseToken: boxSel.surpriseToken }
+              : {}),
+            ...(boxSel.mode === 'custom' && Array.isArray(boxSel.items)
+              ? {
+                  boxItems: boxSel.items.map((bi) => ({
+                    productId: bi.productId,
+                    ...(bi.variantId ? { variantId: bi.variantId } : {}),
+                    variantLabel: bi.variantLabel,
+                    illustrationName: bi.illustrationName,
+                    artworkKey: `${bi.productId}::${bi.illustrationName}`.toLowerCase(),
+                    formatLabel: bi.formatLabel,
+                    formatKey: bi.formatLabel.toLowerCase(),
+                    ...(bi.imageUrl ? { imageUrl: bi.imageUrl } : {}),
+                    weightGrams: Math.max(0, Number(bi.weightGrams || 0)),
+                  })),
+                }
+              : {}),
+          };
+        }
+        return {
+          productId: l.product.id,
+          ...(l.cartItem.variantId ? { variantId: l.cartItem.variantId } : {}),
+          ...(l.variantLabel ? { variantLabel: l.variantLabel } : {}),
+          name: l.displayTitle,
+          ...(l.variantSku ? { sku: l.variantSku } : {}),
+          ...(l.imageUrl || l.product.imageUrl
+            ? { imageUrl: l.imageUrl || l.product.imageUrl }
+            : {}),
+          unitPriceCents: l.unitPriceCents,
+          quantity: l.cartItem.quantity,
+          lineTotalCents: l.lineTotalCents,
+        };
+      });
 
       const draftOrderBase: ShopOrder = {
         id: orderId,
@@ -2603,11 +2804,32 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
               </h2>
               <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0] rounded-2xl overflow-hidden bg-white">
                 {confirmedOrder.items.map((it, idx) => (
-                  <div key={`${it.productId}-${idx}`} className="p-3.5 bg-white flex items-center justify-between gap-4 text-sm">
-                    <div className="min-w-0">
+                  <div key={`${it.productId}-${it.cartLineId || idx}`} className="p-3.5 bg-white flex items-start justify-between gap-4 text-sm">
+                    <div className="min-w-0 space-y-1">
                       <p className="font-semibold text-[#1E1B18] truncate">
-                        {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''}
+                        {it.name}
+                        {it.variantLabel ? ` — ${it.variantLabel}` : ''}
                       </p>
+                      {it.sku && !it.isCustomizableBox && (
+                        <p className="text-[11px] font-postal-mono text-[#7D746A]">
+                          Réf. {it.sku}
+                        </p>
+                      )}
+                      {it.boxMode === 'surprise' && (
+                        <p className="text-[11px] text-[#5C534A] italic">
+                          🎲 Mode Surprends-moi ! — Contenu mystère gardé secret jusqu’à l’ouverture ✨
+                        </p>
+                      )}
+                      {it.boxMode === 'custom' && Array.isArray(it.boxItems) && it.boxItems.length > 0 && (
+                        <ul className="text-[11px] text-[#5C534A] space-y-0.5 pl-2 border-l-2 border-[#E5DDD0]">
+                          {it.boxItems.map((bi, bIdx) => (
+                            <li key={`${bi.productId}-${bi.variantId || bIdx}`}>
+                              • {bi.illustrationName || bi.variantLabel}
+                              {bi.formatLabel ? ` — ${bi.formatLabel}` : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       <p className="text-xs text-[#5C534A] tabular-nums">
                         Quantité : {it.quantity} × {formatPriceCents(it.unitPriceCents, confirmedOrder.currency)}
                       </p>
@@ -3060,16 +3282,24 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <div className="bg-white border border-[#E5DDD0] rounded-[24px] divide-y divide-[#E5DDD0] overflow-hidden shadow-2xs">
               {resolvedLines.map((line) => {
                 const overStock = line.availableStock < line.cartItem.quantity;
+                const rowKey =
+                  line.cartItem.cartLineId ||
+                  `${line.product.id}-${line.cartItem.variantId || 'base'}`;
+                const isBox = Boolean(line.cartItem.boxSelection || line.product.isCustomizableBox);
                 return (
                   <div
-                    key={`${line.product.id}-${line.cartItem.variantId || 'base'}`}
+                    key={rowKey}
                     className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4"
                   >
                     <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5] shrink-0">
-                      {line.product.imageUrl ? (
+                      {line.imageUrl || line.product.imageUrl ? (
                         <img
-                          src={line.product.imageUrl}
-                          alt={line.product.name}
+                          src={line.imageUrl || line.product.imageUrl}
+                          alt={
+                            line.variantLabel
+                              ? `${line.displayTitle} - ${line.variantLabel}`
+                              : line.displayTitle
+                          }
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
@@ -3082,11 +3312,51 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
 
                     <div className="flex-1 min-w-0 space-y-1">
                       <h2 className="font-editorial text-base font-bold text-[#1E1B18] truncate">
-                        {line.product.name}
+                        {line.displayTitle}
                       </h2>
                       {line.variantLabel && (
-                        <p className="text-xs font-medium text-[#5C534A]">Déclinaison : {line.variantLabel}</p>
+                        <p className="text-xs font-medium text-[#5C534A]">
+                          {isBox
+                            ? line.variantLabel
+                            : `Format / Déclinaison : ${line.variantLabel}`}
+                        </p>
                       )}
+                      {line.variantSku && !isBox && (
+                        <p className="text-[11px] font-postal-mono text-[#7D746A]">
+                          Réf. {line.variantSku}
+                        </p>
+                      )}
+
+                      {line.cartItem.boxSelection?.mode === 'surprise' && (
+                        <p className="text-[11px] text-[#5C534A] italic">
+                          Contenu gardé 100 % secret jusqu’à l’ouverture ✨
+                        </p>
+                      )}
+
+                      {line.cartItem.boxSelection?.mode === 'custom' &&
+                        Array.isArray(line.cartItem.boxSelection.items) &&
+                        line.cartItem.boxSelection.items.length > 0 && (
+                          <div className="space-y-1 pt-0.5">
+                            <ul className="text-[11px] text-[#5C534A] space-y-0.5 pl-2 border-l-2 border-[#D6CEC2]">
+                              {line.cartItem.boxSelection.items.map((bi, bIdx) => (
+                                <li key={`${bi.productId}_${bi.variantId || bIdx}`} className="truncate">
+                                  • {bi.illustrationName} — {bi.formatLabel}
+                                </li>
+                              ))}
+                            </ul>
+                            {onEditBoxCartItem &&
+                              !line.cartItem.boxSelection?.standaloneAdventure && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditBoxCartItem(line.cartItem)}
+                                  className="text-[11px] font-bold text-[#21463A] hover:underline cursor-pointer"
+                                >
+                                  Modifier ma composition →
+                                </button>
+                              )}
+                          </div>
+                        )}
+
                       <p className="text-xs font-semibold text-[#5C534A] tabular-nums">
                         {formatPriceCents(line.unitPriceCents, currency)} / unité · Stock : {line.availableStock}
                       </p>
@@ -3105,7 +3375,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                             onUpdateQty(
                               line.product.id,
                               line.cartItem.variantId,
-                              Math.max(1, line.cartItem.quantity - 1)
+                              Math.max(1, line.cartItem.quantity - 1),
+                              line.cartItem.cartLineId
                             )
                           }
                           disabled={line.cartItem.quantity <= 1}
@@ -3121,7 +3392,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                             onUpdateQty(
                               line.product.id,
                               line.cartItem.variantId,
-                              Math.min(line.availableStock, line.cartItem.quantity + 1)
+                              Math.min(line.availableStock, line.cartItem.quantity + 1),
+                              line.cartItem.cartLineId
                             )
                           }
                           disabled={line.cartItem.quantity >= line.availableStock}
@@ -3139,7 +3411,7 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1">
-                        {onToggleWishlist && (
+                        {onToggleWishlist && !isBox && (
                           <button
                             type="button"
                             onClick={() =>
@@ -3172,7 +3444,13 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => onRemoveItem(line.product.id, line.cartItem.variantId)}
+                          onClick={() =>
+                            onRemoveItem(
+                              line.product.id,
+                              line.cartItem.variantId,
+                              line.cartItem.cartLineId
+                            )
+                          }
                           className="p-2 text-[#8E8478] hover:text-[#C83E4D] rounded-lg hover:bg-rose-50 cursor-pointer"
                           title="Retirer du panier"
                           aria-label="Retirer du panier"
@@ -4844,16 +5122,30 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             <div className="max-h-56 overflow-y-auto divide-y divide-[#E5DDD0] border-t border-b border-[#E5DDD0] py-1">
               {resolvedLines.map((line) => (
                 <div
-                  key={`${line.product.id}-${line.cartItem.variantId || 'base'}`}
-                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                  key={
+                    line.cartItem.cartLineId ||
+                    `${line.product.id}-${line.cartItem.variantId || 'base'}`
+                  }
+                  className="py-2.5 space-y-1 text-xs"
                 >
-                  <span className="text-[#1E1B18] font-medium truncate">
-                    {line.product.name}
-                    {line.variantLabel ? ` (${line.variantLabel})` : ''} × {line.cartItem.quantity}
-                  </span>
-                  <span className="font-bold text-[#1E1B18] tabular-nums shrink-0">
-                    {formatPriceCents(line.lineTotalCents, currency)}
-                  </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#1E1B18] font-medium truncate">
+                      {line.displayTitle}
+                      {line.variantLabel ? ` — ${line.variantLabel}` : ''} × {line.cartItem.quantity}
+                    </span>
+                    <span className="font-bold text-[#1E1B18] tabular-nums shrink-0">
+                      {formatPriceCents(line.lineTotalCents, currency)}
+                    </span>
+                  </div>
+                  {line.cartItem.boxSelection?.mode === 'custom' &&
+                    Array.isArray(line.cartItem.boxSelection.items) &&
+                    line.cartItem.boxSelection.items.length > 0 && (
+                      <p className="text-[10.5px] text-[#5C534A] pl-2 truncate">
+                        {line.cartItem.boxSelection.items
+                          .map((bi) => `${bi.illustrationName} (${bi.formatLabel})`)
+                          .join(', ')}
+                      </p>
+                    )}
                 </div>
               ))}
             </div>

@@ -15,7 +15,8 @@ export type SubAppRoute =
   | 'newsletter'
   | 'account'
   | 'blog'
-  | 'faq';
+  | 'faq'
+  | 'valbrume';
 
 export type ShopTabRoute =
   | 'all'
@@ -118,6 +119,10 @@ const RESERVED_NON_GAME_HASHES = new Set([
   'articles',
   'faq',
   'foire-aux-questions',
+  'valbrume',
+  'plan-valbrume',
+  'plan-de-valbrume',
+  'village-valbrume',
   'questions-frequentes',
 ]);
 
@@ -489,6 +494,36 @@ export function parseFaqRoute(loc?: LocationInput): boolean {
   return false;
 }
 
+export function parseValbrumeRoute(loc?: LocationInput): boolean {
+  const { pathname, hash, search } = readLocation(loc);
+  const lowPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase().trim();
+  const rawHash = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  const cleanHash = rawHash.split('?')[0].split('&')[0];
+
+  const isValbrumeKey = (v: string) =>
+    v === 'valbrume' ||
+    v === 'plan-valbrume' ||
+    v === 'plan-de-valbrume' ||
+    v === 'village-valbrume';
+
+  if (isValbrumeKey(cleanHash)) {
+    return true;
+  }
+
+  if (!cleanHash && isValbrumeKey(lowPath)) {
+    return true;
+  }
+
+  if (!cleanHash && search) {
+    const s = new URLSearchParams(search);
+    if (s.has('valbrume')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function parseLegalOrServiceRoute(loc?: LocationInput): {
   matched: boolean;
   subApp?: 'legal' | 'retraction' | 'tracking' | 'newsletter' | 'account';
@@ -772,6 +807,16 @@ export function resolveAppRoute(loc?: LocationInput): ResolvedAppRoute {
     };
   }
 
+  if (parseValbrumeRoute(current)) {
+    return {
+      subApp: 'valbrume',
+      postCode: null,
+      adventDay: null,
+      gameCode: null,
+      isImageHash: false,
+    };
+  }
+
   const legalOrService = parseLegalOrServiceRoute(current);
   if (legalOrService.matched && legalOrService.subApp) {
     return {
@@ -952,6 +997,8 @@ export function getCanonicalPathForRoute(resolved: ResolvedAppRoute): string {
       return '/contact';
     case 'faq':
       return '/faq';
+    case 'valbrume':
+      return '/valbrume';
     case 'legal':
       return `/${resolved.legalSlug || 'mentions-legales'}`;
     case 'retraction':

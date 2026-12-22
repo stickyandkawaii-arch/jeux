@@ -152,6 +152,17 @@ const compressHomeSettingsImages = async (
           }
         }
       }
+      if (
+        blk.interactiveAdventureConfig &&
+        typeof blk.interactiveAdventureConfig.imageUrl === 'string' &&
+        blk.interactiveAdventureConfig.imageUrl.startsWith('data:image/')
+      ) {
+        blk.interactiveAdventureConfig.imageUrl = await recompressDataUrlToFastWebp(
+          blk.interactiveAdventureConfig.imageUrl,
+          maxDim,
+          quality
+        );
+      }
     }
   }
 

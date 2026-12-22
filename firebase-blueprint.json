@@ -447,17 +447,48 @@
         "weightGrams": { "type": "number" },
         "stock": { "type": "number", "required": true },
         "lowStockThreshold": { "type": "number" },
+        "variantMode": { "type": "string", "enum": ["format", "illustration"] },
+        "formatSingular": { "type": "string" },
+        "formatPlural": { "type": "string" },
+        "formatSkuPrefix": { "type": "string" },
         "variants": { "type": "array" },
         "seo": { "type": "object" },
         "retractionException": { "type": "object" },
         "sumupSourceUrl": { "type": "string" },
         "previousSlugs": { "type": "array" },
         "isGiftCard": { "type": "boolean" },
+        "isCustomizableBox": { "type": "boolean" },
+        "boxConfig": { "type": "object" },
         "createdAt": { "type": "number", "required": true },
         "updatedAt": { "type": "number", "required": true }
       },
       "accessControl": {
         "read": "resource.data.status == 'active' || isAdmin()",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_box_private": {
+      "fields": {
+        "productId": { "type": "string", "required": true },
+        "minContentValueCents": { "type": "number", "required": true },
+        "maxContentValueCents": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
+        "write": "isAdmin()"
+      }
+    },
+    "shop_order_secrets": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "orderId": { "type": "string", "required": true },
+        "orderNumber": { "type": "string" },
+        "secretBoxes": { "type": "array", "required": true },
+        "updatedAt": { "type": "number", "required": true }
+      },
+      "accessControl": {
+        "read": "isAdmin()",
         "write": "isAdmin()"
       }
     },
@@ -476,6 +507,7 @@
         "shippingRules": { "type": "array", "required": true },
         "packagingWeightGrams": { "type": "number" },
         "formatWeights": { "type": "object" },
+        "productFormats": { "type": "array" },
         "mailClubFormula1WeightGrams": { "type": "number" },
         "mailClubFormula2WeightGrams": { "type": "number" },
         "mailClubMonthlyWeights": { "type": "object" },
@@ -552,6 +584,7 @@
         "refundedCents": { "type": "number" },
         "refunds": { "type": "array" },
         "giftCards": { "type": "array" },
+        "boxStockDeducted": { "type": "boolean" },
         "createdAt": { "type": "number", "required": true },
         "updatedAt": { "type": "number", "required": true },
         "paidAt": { "type": "number" }
@@ -959,6 +992,20 @@
       "accessControl": {
         "read": "isAdmin() || isOwner(email)",
         "write": "isAdmin() || isOwner(email)"
+      }
+    },
+    "valbrume_map": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "schemaVersion": { "type": "number", "required": true },
+        "updatedAt": { "type": "number", "required": true },
+        "publishedAt": { "type": "number" },
+        "hasUnpublishedChanges": { "type": "boolean" },
+        "payload": { "type": "object", "required": true }
+      },
+      "accessControl": {
+        "read": "docId == 'live' || isAdmin()",
+        "write": "isAdmin()"
       }
     }
   }

@@ -22,6 +22,11 @@ import { formatPriceCents } from '../../data/defaultShopSettings';
 import { resolveProductPricing } from '../../utils/shopPricingEngine';
 import { useSiteTheme } from '../../utils/siteTheme';
 import { isBeforeChristmasOrderCutoff } from '../../utils/seasonalNotices';
+import {
+  buildCatalogProductMap,
+  resolveVariantDisplayLabel,
+  resolveVariantImageUrl,
+} from '../../utils/illustrationVariants';
 
 export interface SantaWishlistModalProps {
   isOpen: boolean;
@@ -501,6 +506,8 @@ export const SantaWishlistModal: React.FC<SantaWishlistModalProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, stage, onClose]);
 
+  const catalogProductMap = useMemo(() => buildCatalogProductMap(products), [products]);
+
   const resolvedWishlist = useMemo<ResolvedWishlistEntry[]>(() => {
     const nowMs = Date.now();
     const out: ResolvedWishlistEntry[] = [];
@@ -519,13 +526,17 @@ export const SantaWishlistModal: React.FC<SantaWishlistModalProps> = ({
       out.push({
         item,
         product: prod,
-        variantLabel: variant?.label,
+        variantLabel: variant
+          ? resolveVariantDisplayLabel(variant, prod, catalogProductMap)
+          : undefined,
         priceCents: pricing.finalPriceCents,
-        imageUrl: variant?.imageUrl || prod.imageUrl,
+        imageUrl: variant
+          ? resolveVariantImageUrl(variant, prod, catalogProductMap)
+          : prod.imageUrl,
       });
     });
     return out;
-  }, [wishlist, products, settings.flashSales]);
+  }, [wishlist, products, settings.flashSales, catalogProductMap]);
 
   const totalWishlistCents = useMemo(
     () => resolvedWishlist.reduce((sum, entry) => sum + entry.priceCents, 0),

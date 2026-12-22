@@ -553,17 +553,44 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </div>
         </div>
 
-        {/* LE MAIL CLUB DIRECT LINK */}
-        <a
-          href="/mailclub"
-          onClick={(e) => {
-            e.preventDefault();
-            handleGoMailClub();
-          }}
-          className="hover:text-[#B82E3D] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent py-1"
-        >
-          LE MAIL CLUB
-        </a>
+        {/* LE MAIL CLUB WITH VALBRUME MAP SUBMENU */}
+        <div className="relative group">
+          <a
+            href="/mailclub"
+            onClick={(e) => {
+              e.preventDefault();
+              handleGoMailClub();
+            }}
+            className="flex items-center gap-1 hover:text-[#B82E3D] transition-colors font-bold whitespace-nowrap cursor-pointer bg-transparent py-1"
+          >
+            <span>LE MAIL CLUB</span>
+            <ChevronDown className="w-4 h-4 text-[#3A6B5C] group-hover:text-[#B82E3D] transition-transform duration-200 group-hover:rotate-180" />
+          </a>
+          <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-[#D4E0DC] rounded-xl shadow-xl py-2 px-2 w-60 z-50 animate-fade-in font-menu-jost">
+            <a
+              href="/mailclub"
+              onClick={(e) => {
+                e.preventDefault();
+                handleGoMailClub();
+              }}
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
+            >
+              Découvrir le Mail Club
+            </a>
+            <a
+              href="/valbrume"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                navigateToPath('/valbrume');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="block py-2 px-3 hover:bg-[#EEF6F3] hover:text-[#21463A] rounded-lg text-[14px] font-bold text-[#37433E] transition-colors cursor-pointer"
+            >
+              Plan de Valbrume
+            </a>
+          </div>
+        </div>
 
         <a
           href="/blog"
@@ -654,17 +681,33 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             )}
           </div>
 
-          {/* MOBILE LE MAIL CLUB DIRECT LINK */}
-          <a
-            href="/mailclub"
-            onClick={(e) => {
-              e.preventDefault();
-              handleGoMailClub();
-            }}
-            className="w-full text-left block py-2 px-3 rounded-lg hover:bg-white text-[#21463A] font-extrabold cursor-pointer"
-          >
-            LE MAIL CLUB
-          </a>
+          {/* MOBILE LE MAIL CLUB + VALBRUME LINKS */}
+          <div className="rounded-lg bg-white/80 border border-[#D4E0DC] p-2 space-y-1">
+            <a
+              href="/mailclub"
+              onClick={(e) => {
+                e.preventDefault();
+                handleGoMailClub();
+              }}
+              className="w-full text-left block py-1.5 px-2 rounded-lg hover:bg-white text-[#21463A] font-extrabold cursor-pointer"
+            >
+              LE MAIL CLUB
+            </a>
+            <div className="pl-3 pt-0.5 border-l border-[#CBE0D8] ml-2">
+              <a
+                href="/valbrume"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMobileMenuOpen(false);
+                  navigateToPath('/valbrume');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="block py-1.5 px-2 text-[14px] font-semibold text-[#37433E] hover:text-[#B82E3D]"
+              >
+                • Plan de Valbrume
+              </a>
+            </div>
+          </div>
 
           <a
             href="/blog"

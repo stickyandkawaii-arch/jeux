@@ -38,8 +38,13 @@ import { ShopNewsletterBlock } from './ShopNewsletterBlock';
 import { ShopSlideCartDrawer } from './ShopSlideCartDrawer';
 import { SantaWishlistModal } from './SantaWishlistModal';
 import { WishlistAddedPopup, WishlistAddedPromptData } from './WishlistAddedPopup';
+import {
+  resolveVariantDisplayLabel,
+  resolveVariantImageUrl,
+} from '../../utils/illustrationVariants';
 import { GiftCardModal } from './GiftCardModal';
 import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from '../../data/giftCardProduct';
+import { isShopProductVisible } from '../../data/defaultShopSettings';
 import { ShopPromoCode } from '../../types';
 import { AdminBvButton, DirectEditToggleButton, DirectPageToolbar } from '../common/DirectEditPrimitives';
 
@@ -66,15 +71,26 @@ export interface ShopPortalProps {
   bvOpenRequest?: { tab?: ShopBVTab; productId?: string | null; nonce: number } | null;
   onChangeTab: (tab: ShopTabRoute, productSlug?: string | null) => void;
   onAddToCart: (productId: string, variantId?: string, quantity?: number) => void;
-  onUpdateCartQty: (productId: string, variantId: string | undefined, quantity: number) => void;
-  onRemoveFromCart: (productId: string, variantId: string | undefined) => void;
+  onAddBoxToCart?: (item: ShopCartItem, replaceCartLineId?: string) => void;
+  onUpdateCartQty: (
+    productId: string,
+    variantId: string | undefined,
+    quantity: number,
+    cartLineId?: string
+  ) => void;
+  onRemoveFromCart: (
+    productId: string,
+    variantId: string | undefined,
+    cartLineId?: string
+  ) => void;
   onToggleWishlist?: (productId: string, variantId?: string) => void;
   onAddCartToWishlist?: () => void;
   onRemoveFromWishlist?: (productId: string, variantId?: string) => void;
-  onOrderConfirmed: (order: ShopOrder) => Promise<void> | void;
+  onOrderConfirmed: (order: ShopOrder, updatedProducts?: ShopProduct[]) => Promise<void> | void;
   onSaveProduct: (product: ShopProduct) => Promise<void> | void;
   onBulkImportProducts: (items: ShopProduct[]) => Promise<void> | void;
   onDeleteProduct: (productId: string) => Promise<void> | void;
+  onSyncServerProducts?: (nextProducts: ShopProduct[]) => Promise<void> | void;
   onSaveSettings: (next: ShopStoreSettings) => Promise<void> | void;
   onUpdateOrder: (orderId: string, updates: Partial<ShopOrder>) => Promise<void> | void;
   onDeleteOrder?: (orderId: string) => Promise<void> | void;
@@ -137,6 +153,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   bvOpenRequest = null,
   onChangeTab,
   onAddToCart,
+  onAddBoxToCart,
   onUpdateCartQty,
   onRemoveFromCart,
   onToggleWishlist,
@@ -146,6 +163,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   onSaveProduct,
   onBulkImportProducts,
   onDeleteProduct,
+  onSyncServerProducts,
   onSaveSettings,
   onUpdateOrder,
   onDeleteOrder,
@@ -188,6 +206,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   const [santaInitialRecipientType, setSantaInitialRecipientType] = useState<'other' | 'self'>('other');
   const [wishlistAddedPrompt, setWishlistAddedPrompt] = useState<WishlistAddedPromptData | null>(null);
   const [lastAddedProductId, setLastAddedProductId] = useState<string | null>(null);
+  const [editingBoxCartItem, setEditingBoxCartItem] = useState<ShopCartItem | null>(null);
   const [isCatalogDirectEditing, setIsCatalogDirectEditing] = useState<boolean>(false);
   const [savingCatalogCopy, setSavingCatalogCopy] = useState<boolean>(false);
   const [catalogCopyDraft, setCatalogCopyDraft] = useState(() => ({
@@ -230,8 +249,12 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
           : undefined;
       setWishlistAddedPrompt({
         product: prod,
-        variantLabel: variant?.label,
-        imageUrl: variant?.imageUrl || prod?.imageUrl,
+        variantLabel: variant
+          ? resolveVariantDisplayLabel(variant, prod, products)
+          : undefined,
+        imageUrl: variant
+          ? resolveVariantImageUrl(variant, prod, products)
+          : prod?.imageUrl,
         addedCount: 1,
       });
     }
@@ -254,8 +277,12 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
           : undefined;
       setWishlistAddedPrompt({
         product: prod,
-        variantLabel: variant?.label,
-        imageUrl: variant?.imageUrl || prod?.imageUrl,
+        variantLabel: variant
+          ? resolveVariantDisplayLabel(variant, prod, products)
+          : undefined,
+        imageUrl: variant
+          ? resolveVariantImageUrl(variant, prod, products)
+          : prod?.imageUrl,
         addedCount: Math.max(1, newItems.length || cart.length),
       });
     }
@@ -276,6 +303,26 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
     setIsCartDrawerOpen(true);
   };
 
+  const handleAddBoxToCartWithDrawer = (boxItem: ShopCartItem, replaceCartLineId?: string) => {
+    if (onAddBoxToCart) {
+      onAddBoxToCart(boxItem, replaceCartLineId);
+    } else {
+      onAddToCart(boxItem.productId, boxItem.variantId, boxItem.quantity);
+    }
+    setEditingBoxCartItem(null);
+    setLastAddedProductId(boxItem.productId);
+    setIsCartDrawerOpen(true);
+  };
+
+  const handleEditBoxCartItem = (cartItem: ShopCartItem) => {
+    const prod = products.find((p) => p.id === cartItem.productId);
+    if (!prod) return;
+    setIsCartDrawerOpen(false);
+    setEditingBoxCartItem(cartItem);
+    onChangeTab('product', prod.slug || prod.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const cartItemsCount = useMemo(
     () => cart.reduce((sum, item) => sum + Math.max(0, item.quantity || 0), 0),
     [cart]
@@ -283,15 +330,17 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
 
   const selectedProduct = useMemo(() => {
     if (activeTab !== 'product' || !selectedProductSlug) return null;
-    return (
+    const found =
       products.find(
         (p) =>
           p.slug === selectedProductSlug ||
           p.id === selectedProductSlug ||
           (Array.isArray(p.seo?.previousSlugs) && p.seo.previousSlugs.includes(selectedProductSlug))
-      ) || null
-    );
-  }, [activeTab, selectedProductSlug, products]);
+      ) || null;
+    if (!found) return null;
+    if (!isAdmin && !isShopProductVisible(found)) return null;
+    return found;
+  }, [activeTab, selectedProductSlug, products, isAdmin]);
 
   // If a non-admin navigates to #bv, redirect cleanly to catalog
   useEffect(() => {
@@ -321,6 +370,14 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
     window.addEventListener('sk-open-gift-card', openGiftCard);
     return () => window.removeEventListener('sk-open-gift-card', openGiftCard);
   }, []);
+
+  useEffect(() => {
+    const pendingBox = (window as any).__pendingEditBoxCartItem as ShopCartItem | undefined;
+    if (pendingBox && activeTab === 'product') {
+      (window as any).__pendingEditBoxCartItem = undefined;
+      setEditingBoxCartItem(pendingBox);
+    }
+  }, [activeTab, selectedProductSlug]);
 
   useEffect(() => {
     if (!bvOpenRequest) return;
@@ -568,6 +625,11 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
               onManualCloudRestore={onManualCloudRestore}
               onExportGamesJson={onExportGamesJson}
               onImportGamesJson={onImportGamesJson}
+              onSyncServerProducts={onSyncServerProducts}
+              onPreviewProduct={(prod) => {
+                onChangeTab('product', prod.slug || prod.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onBackToShop={() => onChangeTab('all', null)}
             />
           </Suspense>
@@ -584,6 +646,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             isAdmin={isAdmin}
             onUpdateQty={onUpdateCartQty}
             onRemoveItem={onRemoveFromCart}
+            onEditBoxCartItem={handleEditBoxCartItem}
             onAddToCart={onAddToCart}
             onToggleWishlist={handleToggleWishlistWithPopup}
             onAddCartToWishlist={handleAddCartToWishlistWithPopup}
@@ -606,15 +669,17 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             onOpenLegalPage={onOpenLegalPage}
             onOpenTracking={onOpenTracking}
             onOpenRetraction={onOpenRetraction}
-           onSaveSettings={onSaveSettings}
+            onSaveSettings={onSaveSettings}
           />
         ) : (
           <ShopCatalogView
             products={products}
+            settings={settings}
             flashSales={settings.flashSales || []}
             customCategories={settings.customCategories || []}
             orders={orders}
             wishlist={wishlist}
+            editingBoxCartItem={editingBoxCartItem}
             currentUserEmail={currentUserEmail}
             currentUserName={
               customers.find((c) => c.email.toLowerCase() === (currentUserEmail || '').toLowerCase())?.fullName || ''
@@ -629,12 +694,20 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
             onUpdateCatalogCopy={(patch) =>
               setCatalogCopyDraft((prev) => ({ ...prev, ...patch }))
             }
-            onChangeFilter={(filter) => onChangeTab(filter, null)}
+            onChangeFilter={(filter) => {
+              setEditingBoxCartItem(null);
+              onChangeTab(filter, null);
+            }}
             onSelectProduct={(prod) => {
               setIsCatalogDirectEditing(false);
+              if (!prod || prod.id !== editingBoxCartItem?.productId) {
+                setEditingBoxCartItem(null);
+              }
               onChangeTab(prod ? 'product' : catalogFilter, prod ? prod.slug || prod.id : null);
             }}
             onAddToCart={handleAddToCartWithDrawer}
+            onAddBoxToCart={handleAddBoxToCartWithDrawer}
+            onCancelEditBox={() => setEditingBoxCartItem(null)}
             onToggleWishlist={handleToggleWishlistWithPopup}
             onOpenGiftCard={() => setIsGiftCardModalOpen(true)}
             onOpenBV={(t, prodId) => openBVTab(t || 'products', prodId || null)}
@@ -671,6 +744,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
         onAddToCart={handleAddToCartWithDrawer}
         onUpdateQty={onUpdateCartQty}
         onRemoveItem={onRemoveFromCart}
+        onEditBoxCartItem={handleEditBoxCartItem}
         onToggleWishlist={handleToggleWishlistWithPopup}
         onAddCartToWishlist={handleAddCartToWishlistWithPopup}
         onRemoveFromWishlist={onRemoveFromWishlist}

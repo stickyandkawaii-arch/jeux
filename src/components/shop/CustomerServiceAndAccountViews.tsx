@@ -1291,16 +1291,34 @@ const OrderHistoryWithNumberClickOnly: React.FC<{
                   <div className="space-y-1.5">
                     {order.items.map((it, idx) => (
                       <div
-                        key={`${it.productId}-${idx}`}
-                        className="flex items-center justify-between gap-2 py-1 border-b border-[#F2ECE1] last:border-b-0"
+                        key={`${it.productId}-${it.cartLineId || idx}`}
+                        className="py-1.5 border-b border-[#F2ECE1] last:border-b-0 space-y-1"
                       >
-                        <span className="text-[#1E1B18]">
-                          {it.name}
-                          {it.variantLabel ? ` (${it.variantLabel})` : ''} × {it.quantity}
-                        </span>
-                        <span className="font-bold tabular-nums">
-                          {formatPriceCents(it.lineTotalCents, order.currency)}
-                        </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#1E1B18]">
+                            {it.name}
+                            {it.variantLabel ? ` — ${it.variantLabel}` : ''}
+                            {it.sku && !it.isCustomizableBox ? ` · Réf. ${it.sku}` : ''} × {it.quantity}
+                          </span>
+                          <span className="font-bold tabular-nums shrink-0">
+                            {formatPriceCents(it.lineTotalCents, order.currency)}
+                          </span>
+                        </div>
+                        {it.boxMode === 'surprise' && (
+                          <p className="text-[11px] text-[#5C534A] italic pl-2">
+                            🎲 Mode Surprends-moi ! — Contenu mystère gardé secret ✨
+                          </p>
+                        )}
+                        {it.boxMode === 'custom' && Array.isArray(it.boxItems) && it.boxItems.length > 0 && (
+                          <ul className="text-[11px] text-[#5C534A] space-y-0.5 pl-3 border-l-2 border-[#E5DDD0]">
+                            {it.boxItems.map((bi, bIdx) => (
+                              <li key={`${bi.productId}-${bi.variantId || bIdx}`}>
+                                • {bi.illustrationName || bi.variantLabel}
+                                {bi.formatLabel ? ` — ${bi.formatLabel}` : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     ))}
                   </div>

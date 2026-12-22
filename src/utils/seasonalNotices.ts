@@ -82,10 +82,10 @@ export interface ChristmasDeliveryNotice {
 /**
  * Christmas delivery cutoff message for product sheets:
  * - Nov 15 -> Dec 14 (inclusive): invites ordering before Dec 15 for Christmas.
- * - Dec 15 -> Dec 24 (inclusive): explains the Dec 15 cutoff has passed and
+ * - Dec 15 -> Dec 23 (inclusive): explains the Dec 15 cutoff has passed and
  *   delivery before Dec 24 can no longer be guaranteed.
- * - Dec 25 onwards (and outside holiday season): returns null so the message
- *   automatically disappears instead of staying stale.
+ * - Dec 24 onwards (00:00 Europe/Paris, and outside holiday season): returns null
+ *   so the message automatically disappears on December 24.
  */
 export function getChristmasDeliveryNotice(
   nowMs: number = Date.now(),
@@ -93,8 +93,8 @@ export function getChristmasDeliveryNotice(
 ): ChristmasDeliveryNotice | null {
   const { month, day } = getParisDateParts(nowMs);
 
-  // Dec 15 through Dec 24 inclusive -> post-cutoff disclaimer
-  if (month === 12 && day >= 15 && day <= 24) {
+  // Dec 15 through Dec 23 inclusive -> post-cutoff disclaimer (disappears on Dec 24 at 00:00 Paris time)
+  if (month === 12 && day >= 15 && day < 24) {
     return {
       status: 'after_cutoff',
       isAfterDeadline: true,
@@ -111,7 +111,7 @@ export function getChristmasDeliveryNotice(
     };
   }
 
-  // After Dec 24 (Dec 25+, January, rest of year) -> auto-erase notice
+  // From Dec 24 onwards (Dec 24+, January, rest of year) -> auto-erase notice
   return null;
 }
 
@@ -123,6 +123,29 @@ export function isBeforeChristmasOrderCutoff(nowMs: number = Date.now()): boolea
   return (month === 11 && day >= 15) || (month === 12 && day < 15);
 }
 
+/**
+ * Returns true if the current Europe/Paris time is strictly before the
+ * specified exact event end date/time (e.g. an event ending at 18h00 stays
+ * active until 17h59:59 and disappears immediately at 18h00).
+ */
+export function isBeforeParisEndTime(
+  end: { year?: number; month: number; day: number; hour: number; minute?: number },
+  nowMs: number = Date.now()
+): boolean {
+  const now = getParisDateParts(nowMs);
+  const targetYear = end.year ?? now.year;
+  const targetMinute = end.minute ?? 0;
+
+  const nowTuple = [now.year, now.month, now.day, now.hour, now.minute];
+  const endTuple = [targetYear, end.month, end.day, end.hour, targetMinute];
+
+  for (let i = 0; i < nowTuple.length; i += 1) {
+    if (nowTuple[i] < endTuple[i]) return true;
+    if (nowTuple[i] > endTuple[i]) return false;
+  }
+  return false;
+}
+
 export interface CalaisMarketBannerState {
   visible: boolean;
   scheduleTag: string;
@@ -131,18 +154,18 @@ export interface CalaisMarketBannerState {
 
 /**
  * Homepage banner for the Calais Cœur de Vie Market (19–20 December, 10h–18h).
- * Automatically hides on Monday 21 December at 00:00 (Europe/Paris).
+ * Automatically hides as soon as the end time passes (Sunday 20 December at 18:00 Europe/Paris).
  */
 export function getCalaisChristmasMarketBannerState(
   nowMs: number = Date.now(),
   theme: 'noel' | 'hiver' | 'classique' = 'noel'
 ): CalaisMarketBannerState {
   const now = getParisDateParts(nowMs);
-  // Active during December through Sunday 20 December 23:59 Paris time (hides at Monday 21 December 00:00)
+  // Active during December until Sunday 20 December at 18:00 sharp (Paris time)
   const isActive =
     now.year === 2026 &&
     now.month === 12 &&
-    isWithinParisCutoff({ year: 2026, month: 12, day: 20, hour: 23, minute: 59 }, nowMs);
+    isBeforeParisEndTime({ year: 2026, month: 12, day: 20, hour: 18, minute: 0 }, nowMs);
 
   if (!isActive) {
     return { visible: false, scheduleTag: '', headline: '' };
@@ -156,6 +179,13 @@ export function getCalaisChristmasMarketBannerState(
       : 'marché des créateurs';
 
   if (now.day === 19) {
+    if (now.hour >= 18) {
+      return {
+        visible: true,
+        scheduleTag: 'Demain · 20 décembre · 10h – 18h',
+        headline: `Dernier jour demain au ${marketKind} de Calais Cœur de Vie`,
+      };
+    }
     return {
       visible: true,
       scheduleTag: "Aujourd'hui & demain · 19 & 20 décembre · 10h – 18h",

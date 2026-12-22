@@ -99,6 +99,7 @@ const loadCustomerViews = () => import('./components/shop/CustomerServiceAndAcco
 const loadAdminChangelogModal = () => import('./components/AdminChangelogModal');
 const loadAdventureManager = () => import('./components/AdventureManager');
 const loadAdventurePortalView = () => import('./components/AdventurePortalView');
+const loadValbrumeMapPortal = () => import('./components/valbrume/ValbrumeMapPortal');
 
 // Route-level & modal-level code splitting with automatic retry on transient module fetch errors
 const Header = lazyWithRetry(() => loadHeader().then((m) => ({ default: m.Header })));
@@ -129,6 +130,7 @@ const RetractionPageView = lazyWithRetry(() => loadCustomerViews().then((m) => (
 const AdminChangelogModal = lazyWithRetry(() => loadAdminChangelogModal().then((m) => ({ default: m.AdminChangelogModal })));
 const AdventureManager = lazyWithRetry(() => loadAdventureManager().then((m) => ({ default: m.AdventureManager })));
 const AdventurePortalView = lazyWithRetry(() => loadAdventurePortalView().then((m) => ({ default: m.AdventurePortalView })));
+const ValbrumeMapPortal = lazyWithRetry(() => loadValbrumeMapPortal().then((m) => ({ default: m.ValbrumeMapPortal })));
 import {
   deleteShopCart,
   deleteShopCustomer,
@@ -169,6 +171,10 @@ import {
   hasPendingSubCategoriesData,
   migrateSubCategoriesToCollections,
 } from './utils/shopCollectionMigration';
+import {
+  migrateExistingTattooProducts,
+  syncProductFormatsRegistry,
+} from './utils/illustrationVariants';
 import { broadcastFaqSettingsUpdate, resolveFaqSettings } from './data/defaultFaqContent';
 import { OfficialShopHeader } from './components/OfficialShopHeader';
 import { getGameCategory, isAdminEmail, getCustomSlugs } from './utils/categoriesAndUrls';
@@ -1933,6 +1939,8 @@ export default function App() {
       nextTitle = 'Le Blog - Sticky & Kawaii';
     } else if (subApp === 'faq') {
       nextTitle = 'FAQ · Questions fréquentes - Sticky & Kawaii';
+    } else if (subApp === 'valbrume') {
+      nextTitle = 'Plan de Valbrume · Club Sticky - Sticky & Kawaii';
     } else if (subApp === 'legal') {
       nextTitle = 'Informations légales - Sticky & Kawaii';
     } else if (subApp === 'retraction') {
@@ -2846,6 +2854,9 @@ export default function App() {
           const needsCloudOrFsMigration =
             !hasApiOrFsMigration || hasResidualSubCatsAnywhere || locallyRecoveredProductIds.length > 0;
 
+          const tattooMigResult = migrateExistingTattooProducts(resolvedProductsList);
+          const productsWithTattooMode = tattooMigResult.products;
+
           if (needsCloudOrFsMigration && chosenSettingsForCloud && isMounted) {
             const combinedCols: string[] = [];
             (chosenSettingsForCloud.customCategories || []).forEach((c) =>
@@ -2885,11 +2896,11 @@ export default function App() {
             delete preparedForMigration.subCategoriesMigratedToCollectionsAt;
 
             const migResult = migrateSubCategoriesToCollections({
-              products: resolvedProductsList,
+              products: productsWithTattooMode,
               settings: preparedForMigration,
             });
 
-            if (resolvedProductsList.length > 0 || prodMap.size > 0) {
+            if (productsWithTattooMode.length > 0 || prodMap.size > 0) {
               setShopProducts(migResult.products);
               try {
                 localStorage.setItem('sticky_shop_products', JSON.stringify(migResult.products));
@@ -2901,9 +2912,13 @@ export default function App() {
               localStorage.setItem('sticky_shop_settings', JSON.stringify(migResult.settings));
             } catch (e) {}
 
-            if (isAdmin && migResult.migrated) {
+            if (isAdmin && (migResult.migrated || tattooMigResult.changedProductIds.length > 0)) {
               const idsToSync = Array.from(
-                new Set([...migResult.changedProductIds, ...locallyRecoveredProductIds])
+                new Set([
+                  ...migResult.changedProductIds,
+                  ...tattooMigResult.changedProductIds,
+                  ...locallyRecoveredProductIds,
+                ])
               );
               const needsApiSync =
                 !apiShopSet?.subCategoriesMigratedToCollectionsAt ||
@@ -2943,7 +2958,8 @@ export default function App() {
                   if (
                     fsP &&
                     ('subCategory' in fsP ||
-                      (mp.collectionName || '') !== (fsP.collectionName || ''))
+                      (mp.collectionName || '') !== (fsP.collectionName || '') ||
+                      (mp.variantMode || '') !== (fsP.variantMode || ''))
                   ) {
                     fsProductIdsNeedingSync.add(mp.id);
                   }
@@ -2962,11 +2978,29 @@ export default function App() {
             }
           } else {
             if (isMounted && (prodMap.size > 0 || (dataProds && Array.isArray(dataProds.products)))) {
-              setShopProducts(resolvedProductsList);
+              setShopProducts(productsWithTattooMode);
               try {
-                localStorage.setItem('sticky_shop_products', JSON.stringify(resolvedProductsList));
+                localStorage.setItem('sticky_shop_products', JSON.stringify(productsWithTattooMode));
               } catch (e) {}
-              idbSet('sticky_shop_products', resolvedProductsList).catch(() => null);
+              idbSet('sticky_shop_products', productsWithTattooMode).catch(() => null);
+
+              if (isAdmin && tattooMigResult.changedProductIds.length > 0) {
+                if (productsWithTattooMode.length > 0) {
+                  fetch('/api/shop/products', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ products: productsWithTattooMode }),
+                  }).catch(() => null);
+                }
+                if (isFirebaseAuthed) {
+                  tattooMigResult.changedProductIds.forEach((pid) => {
+                    const pObj = productsWithTattooMode.find((it) => it.id === pid);
+                    if (pObj) {
+                      setDoc(doc(db, 'shop_products', pid), sanitizeForFirestore(pObj)).catch(() => null);
+                    }
+                  });
+                }
+              }
             }
             if (chosenSettingsForCloud && isMounted) {
               setShopSettings(chosenSettingsForCloud);
@@ -3657,6 +3691,16 @@ export default function App() {
         setActivePostInteraction(null);
         setActiveAdventDayNum(null);
         setSubApp('faq');
+        return;
+      }
+
+      // 0e4. Handle Plan de Valbrume URLs (/valbrume, /plan-valbrume, /plan-de-valbrume)
+      if (resolved.subApp === 'valbrume') {
+        setSharedImageViewing(null);
+        setPlayingGame(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setSubApp('valbrume');
         return;
       }
 
@@ -5293,8 +5337,63 @@ export default function App() {
     await handleSaveShopReturnCase(cancelCase);
   };
 
+  const sanitizePublicProductForStorefront = (product: ShopProduct): ShopProduct => {
+    const cleanProd = stripUndefinedFields(product);
+    if (cleanProd.boxConfig && typeof cleanProd.boxConfig === 'object') {
+      const {
+        minContentValueCents: _min,
+        maxContentValueCents: _max,
+        ...publicBoxConfig
+      } = cleanProd.boxConfig as any;
+      return {
+        ...cleanProd,
+        boxConfig: publicBoxConfig,
+      };
+    }
+    return cleanProd;
+  };
+
+  const syncFormatsInSettingsIfNeeded = async (nextProducts: ShopProduct[]) => {
+    const prevFormats = shopSettings.productFormats || [];
+    const nextFormats = syncProductFormatsRegistry(nextProducts, prevFormats);
+    if (JSON.stringify(prevFormats) === JSON.stringify(nextFormats)) return;
+    const nextSettings: ShopStoreSettings = stripUndefinedFields({
+      ...shopSettings,
+      productFormats: nextFormats,
+      updatedAt: Date.now(),
+    });
+    setShopSettings(nextSettings);
+    try { localStorage.setItem('sticky_shop_settings', JSON.stringify(nextSettings)); } catch (e) {}
+    try {
+      await fetch('/api/shop/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: nextSettings }),
+      });
+    } catch (e) {}
+    if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
+      await saveShopSettingsToFirestoreSafe(nextSettings);
+    }
+  };
+
+  const handleSyncServerProducts = async (nextProducts: ShopProduct[]) => {
+    const sanitizedList = (Array.isArray(nextProducts) ? nextProducts : []).map(
+      sanitizePublicProductForStorefront
+    );
+    setShopProducts(sanitizedList);
+    try { localStorage.setItem('sticky_shop_products', JSON.stringify(sanitizedList)); } catch (e) {}
+    idbSet('sticky_shop_products', sanitizedList).catch(() => null);
+    await syncFormatsInSettingsIfNeeded(sanitizedList);
+  };
+
   const handleSaveShopProduct = async (product: ShopProduct) => {
-    const cleanProd = stripUndefinedFields({ ...product, updatedAt: Date.now() });
+    const cleanProd = sanitizePublicProductForStorefront({ ...product, updatedAt: Date.now() });
+    const existingIdx = shopProducts.findIndex((p) => p.id === cleanProd.id);
+    const computedNext =
+      existingIdx >= 0
+        ? shopProducts.map((p, i) => (i === existingIdx ? cleanProd : p))
+        : [cleanProd, ...shopProducts];
+
     setShopProducts((prev) => {
       const idx = prev.findIndex((p) => p.id === cleanProd.id);
       const next = idx >= 0 ? prev.map((p, i) => (i === idx ? cleanProd : p)) : [cleanProd, ...prev];
@@ -5316,6 +5415,7 @@ export default function App() {
         console.warn('Could not save shop_product to Firestore:', e);
       }
     }
+    await syncFormatsInSettingsIfNeeded(computedNext);
   };
 
   const handleBulkImportShopProducts = async (items: ShopProduct[]) => {
@@ -5324,7 +5424,7 @@ export default function App() {
     // Deduplicate incoming items by normalized name and overwrite the entire product database
     const byName = new Map<string, ShopProduct>();
     items.forEach((it, idx) => {
-      const clean = stripUndefinedFields({
+      const clean = sanitizePublicProductForStorefront({
         ...it,
         createdAt: it.createdAt || now - idx,
         updatedAt: now,
@@ -5366,9 +5466,11 @@ export default function App() {
         console.warn('Firestore bulk import shop_products notice:', e);
       }
     }
+    await syncFormatsInSettingsIfNeeded(replacedList);
   };
 
   const handleDeleteShopProduct = async (productId: string) => {
+    const computedNext = shopProducts.filter((p) => p.id !== productId);
     setShopProducts((prev) => {
       const next = prev.filter((p) => p.id !== productId);
       try { localStorage.setItem('sticky_shop_products', JSON.stringify(next)); } catch (e) {}
@@ -5383,6 +5485,7 @@ export default function App() {
         await deleteDoc(doc(db, 'shop_products', productId));
       } catch (e) {}
     }
+    await syncFormatsInSettingsIfNeeded(computedNext);
   };
 
   const handleRestoreFromCloudBackup = async (
@@ -5576,7 +5679,11 @@ export default function App() {
     const qtyAdd = Math.max(1, Math.round(quantity));
     setShopCart((prev) => {
       const idx = prev.findIndex(
-        (it) => it.productId === productId && (it.variantId || '') === (variantId || '')
+        (it) =>
+          !it.cartLineId &&
+          !it.boxSelection &&
+          it.productId === productId &&
+          (it.variantId || '') === (variantId || '')
       );
       if (idx >= 0) {
         return prev.map((it, i) =>
@@ -5587,22 +5694,62 @@ export default function App() {
     });
   };
 
-  const handleUpdateShopCartQty = (productId: string, variantId: string | undefined, quantity: number) => {
+  const handleAddBoxToShopCart = (boxItem: ShopCartItem, replaceCartLineId?: string) => {
+    const guaranteedLineId =
+      boxItem.cartLineId || `boxline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const normalizedItem: ShopCartItem = {
+      ...boxItem,
+      cartLineId: guaranteedLineId,
+      quantity: Math.max(1, Math.round(boxItem.quantity || 1)),
+    };
+    setShopCart((prev) => {
+      if (replaceCartLineId) {
+        const idx = prev.findIndex((it) => it.cartLineId === replaceCartLineId);
+        if (idx >= 0) {
+          return prev.map((it, i) => (i === idx ? normalizedItem : it));
+        }
+      }
+      return [...prev, normalizedItem];
+    });
+  };
+
+  const handleUpdateShopCartQty = (
+    productId: string,
+    variantId: string | undefined,
+    quantity: number,
+    cartLineId?: string
+  ) => {
     const safeQty = Math.max(1, Math.round(quantity));
     setShopCart((prev) =>
-      prev.map((it) =>
-        it.productId === productId && (it.variantId || '') === (variantId || '')
+      prev.map((it) => {
+        if (cartLineId) {
+          return it.cartLineId === cartLineId ? { ...it, quantity: safeQty } : it;
+        }
+        return !it.cartLineId &&
+          it.productId === productId &&
+          (it.variantId || '') === (variantId || '')
           ? { ...it, quantity: safeQty }
-          : it
-      )
+          : it;
+      })
     );
   };
 
-  const handleRemoveFromShopCart = (productId: string, variantId: string | undefined) => {
+  const handleRemoveFromShopCart = (
+    productId: string,
+    variantId: string | undefined,
+    cartLineId?: string
+  ) => {
     setShopCart((prev) =>
-      prev.filter(
-        (it) => !(it.productId === productId && (it.variantId || '') === (variantId || ''))
-      )
+      prev.filter((it) => {
+        if (cartLineId) {
+          return it.cartLineId !== cartLineId;
+        }
+        return !(
+          !it.cartLineId &&
+          it.productId === productId &&
+          (it.variantId || '') === (variantId || '')
+        );
+      })
     );
   };
 
@@ -5648,7 +5795,10 @@ export default function App() {
     });
   };
 
-  const handleOrderConfirmed = async (confirmedOrder: ShopOrder) => {
+  const handleOrderConfirmed = async (
+    confirmedOrder: ShopOrder,
+    updatedProductsFromServer?: ShopProduct[]
+  ) => {
     const cleanOrder = stripUndefinedFields(confirmedOrder);
     // 1. Store locally for BV / immediate display
     setShopOrders((prev) => {
@@ -5664,8 +5814,35 @@ export default function App() {
       console.warn('Firestore shop_orders create notice:', e);
     }
 
-    // 3. Decrement product stocks locally & on server/Firestore ONLY for real orders
-    if (!cleanOrder.isTestOrder) {
+    // 3. Synchronize product stocks without overwriting server-side atomic deductions
+    if (Array.isArray(updatedProductsFromServer) && updatedProductsFromServer.length > 0) {
+      const sanitizedServerProducts = updatedProductsFromServer.map(
+        sanitizePublicProductForStorefront
+      );
+      setShopProducts(sanitizedServerProducts);
+      try { localStorage.setItem('sticky_shop_products', JSON.stringify(sanitizedServerProducts)); } catch (e) {}
+      idbSet('sticky_shop_products', sanitizedServerProducts).catch(() => null);
+      if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
+        Promise.all(
+          sanitizedServerProducts.map((prod) =>
+            setDoc(doc(db, 'shop_products', prod.id), sanitizeForFirestore(prod)).catch(() => null)
+          )
+        ).catch(() => null);
+      }
+    } else if (!cleanOrder.isTestOrder && cleanOrder.boxStockDeducted) {
+      try {
+        const res = await fetch('/api/shop/products');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.products) && data.products.length > 0) {
+            const freshList = data.products.map(sanitizePublicProductForStorefront);
+            setShopProducts(freshList);
+            try { localStorage.setItem('sticky_shop_products', JSON.stringify(freshList)); } catch (e) {}
+            idbSet('sticky_shop_products', freshList).catch(() => null);
+          }
+        }
+      } catch (e) {}
+    } else if (!cleanOrder.isTestOrder) {
       const updatedProducts = shopProducts.map((prod) => {
         const ordered = (cleanOrder.items || []).filter((it) => it.productId === prod.id);
         if (ordered.length === 0) return prod;
@@ -5682,10 +5859,11 @@ export default function App() {
           }
         });
         nextProd.updatedAt = Date.now();
-        return nextProd;
+        return sanitizePublicProductForStorefront(nextProd);
       });
       setShopProducts(updatedProducts);
       try { localStorage.setItem('sticky_shop_products', JSON.stringify(updatedProducts)); } catch (e) {}
+      idbSet('sticky_shop_products', updatedProducts).catch(() => null);
       try {
         await fetch('/api/shop/products', {
           method: 'POST',
@@ -6010,6 +6188,14 @@ export default function App() {
           }}
           onUpdateQty={handleUpdateShopCartQty}
           onRemoveItem={handleRemoveFromShopCart}
+          onEditBoxCartItem={(cartItem) => {
+            setIsGlobalCartDrawerOpen(false);
+            const targetProd = shopProductsWithGiftCard.find((p) => p.id === cartItem.productId);
+            if (targetProd) {
+              (window as any).__pendingEditBoxCartItem = cartItem;
+              handleChangeShopTab('product', targetProd.slug || targetProd.id);
+            }
+          }}
           onToggleWishlist={handleToggleShopWishlist}
           onAddCartToWishlist={handleAddCartToShopWishlist}
           onRemoveFromWishlist={handleRemoveFromShopWishlist}
@@ -6210,6 +6396,37 @@ export default function App() {
     );
   }
 
+  if (subApp === 'valbrume') {
+    return (
+      <>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#F6F1E5] text-[#5F5347] text-sm font-medium">
+              Chargement du plan de Valbrume…
+            </div>
+          }
+        >
+          <ValbrumeMapPortal
+            currentUserEmail={currentUserEmail}
+            isSubscriber={isUserSubscriber(currentUserEmail)}
+            onOpenMailClub={handleOpenMailClub}
+            onOpenGames={handleOpenGames}
+            onOpenPostOffice={handleOpenPostOffice}
+            onOpenAdvent={handleOpenAdvent}
+            onOpenHome={handleOpenHome}
+            onOpenContact={handleOpenContact}
+            onOpenShop={handleOpenShop}
+            onOpenShopBV={() => handleOpenShop('bv')}
+            onOpenBlog={handleOpenBlog}
+            onOpenFaq={handleOpenFaq}
+            onOpenAccount={handleOpenAccount}
+          />
+        </Suspense>
+        {renderGlobalCartDrawer()}
+      </>
+    );
+  }
+
   if (subApp === 'home' || subApp === 'home_draft') {
     const isAdminForHome = isAdminEmail(currentUserEmail);
     const isPrivateDraftActive = subApp === 'home_draft' && isAdminForHome;
@@ -6256,6 +6473,12 @@ export default function App() {
           onSwitchToAdvent={handleOpenAdvent}
           onSwitchToShop={() => handleOpenShop('all')}
           onOpenShopProduct={(slugOrId) => handleChangeShopTab('product', slugOrId)}
+          onAddBoxToCart={(boxItem, replaceLineId) => {
+            handleAddBoxToShopCart(boxItem, replaceLineId);
+            setGlobalLastAddedProductId(boxItem.productId);
+            setIsGlobalCartDrawerOpen(true);
+          }}
+          onOpenCart={() => setIsGlobalCartDrawerOpen(true)}
           onOpenShopBV={handleOpenShopBV}
           onOpenProductInBV={handleOpenShopProductInBV}
           onOpenHomeDraft={isAdminForHome && !isPrivateDraftActive ? handleOpenHomeDraft : undefined}
@@ -6522,13 +6745,14 @@ export default function App() {
         bvOpenRequest={bvOpenRequest}
         onChangeTab={handleChangeShopTab}
         onAddToCart={handleAddToShopCart}
+        onAddBoxToCart={handleAddBoxToShopCart}
         onUpdateCartQty={handleUpdateShopCartQty}
         onRemoveFromCart={handleRemoveFromShopCart}
         onToggleWishlist={handleToggleShopWishlist}
         onAddCartToWishlist={handleAddCartToShopWishlist}
         onRemoveFromWishlist={handleRemoveFromShopWishlist}
-        onOrderConfirmed={async (ord) => {
-          await handleOrderConfirmed(ord);
+        onOrderConfirmed={async (ord, updatedProds) => {
+          await handleOrderConfirmed(ord, updatedProds);
           try { creditOrderLoyalty(ord, shopSettings.loyaltySettings); } catch (e) {}
           const cleanEmail = ord.customer.email.trim().toLowerCase();
           if (cleanEmail) {
@@ -6554,6 +6778,7 @@ export default function App() {
         onSaveProduct={handleSaveShopProduct}
         onBulkImportProducts={handleBulkImportShopProducts}
         onDeleteProduct={handleDeleteShopProduct}
+        onSyncServerProducts={handleSyncServerProducts}
         onSaveSettings={handleSaveShopSettings}
         onUpdateOrder={handleUpdateShopOrder}
         onDeleteOrder={handleDeleteShopOrder}

@@ -38,6 +38,12 @@ import {
 } from '../../utils/shopPricingEngine';
 import { isGiftCardProductId } from '../../data/giftCardProduct';
 import { useSiteTheme } from '../../utils/siteTheme';
+import {
+  buildCatalogProductMap,
+  formatUnifiedCartItemDisplay,
+  resolveVariantDisplayLabel,
+  resolveVariantImageUrl,
+} from '../../utils/illustrationVariants';
 
 export interface ShopSlideCartDrawerProps {
   isOpen: boolean;
@@ -50,8 +56,18 @@ export interface ShopSlideCartDrawerProps {
   onOpen: () => void;
   onClose: () => void;
   onAddToCart: (productId: string, variantId?: string, quantity?: number) => void;
-  onUpdateQty: (productId: string, variantId: string | undefined, quantity: number) => void;
-  onRemoveItem: (productId: string, variantId: string | undefined) => void;
+  onUpdateQty: (
+    productId: string,
+    variantId: string | undefined,
+    quantity: number,
+    cartLineId?: string
+  ) => void;
+  onRemoveItem: (
+    productId: string,
+    variantId: string | undefined,
+    cartLineId?: string
+  ) => void;
+  onEditBoxCartItem?: (cartItem: ShopCartItem) => void;
   onToggleWishlist?: (productId: string, variantId?: string) => void;
   onAddCartToWishlist?: () => void;
   onRemoveFromWishlist?: (productId: string, variantId?: string) => void;
@@ -64,7 +80,9 @@ export interface ShopSlideCartDrawerProps {
 interface ResolvedDrawerCartLine {
   cartItem: ShopCartItem;
   product: ShopProduct;
+  displayTitle: string;
   variantLabel?: string;
+  sku?: string;
   unitPriceCents: number;
   referencePriceCents?: number;
   availableStock: number;
@@ -86,6 +104,7 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
   onAddToCart,
   onUpdateQty,
   onRemoveItem,
+  onEditBoxCartItem,
   onToggleWishlist,
   onAddCartToWishlist,
   onRemoveFromWishlist,
@@ -101,6 +120,8 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
 
   const isInWishlist = (productId: string, variantId?: string) =>
     wishlist.some((w) => w.productId === productId && (w.variantId || '') === (variantId || ''));
+
+  const catalogProductMap = useMemo(() => buildCatalogProductMap(products), [products]);
 
   const resolvedWishlist = useMemo(() => {
     const nowMs = Date.now();
@@ -120,13 +141,17 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
         return {
           item,
           product: prod,
-          variantLabel: variant?.label,
+          variantLabel: variant
+            ? resolveVariantDisplayLabel(variant, prod, catalogProductMap)
+            : undefined,
           priceCents: pricing.finalPriceCents,
-          imageUrl: variant?.imageUrl || prod.imageUrl,
+          imageUrl: variant
+            ? resolveVariantImageUrl(variant, prod, catalogProductMap)
+            : prod.imageUrl,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [wishlist, products, settings.flashSales]);
+  }, [wishlist, products, settings.flashSales, catalogProductMap]);
 
   // Close on Escape key
   useEffect(() => {
@@ -143,7 +168,50 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
     const nowMs = Date.now();
     cart.forEach((item) => {
       const prod = products.find((p) => p.id === item.productId && p.status === 'active');
-      if (!prod) return;
+      if (!prod) {
+        const adv = item.boxSelection?.standaloneAdventure;
+        if (adv && item.boxSelection) {
+          const boxSel = item.boxSelection;
+          const safeQty = Math.max(1, item.quantity);
+          const unitPrice = Math.max(0, Math.round(Number(adv.priceCents || 0)));
+          const unitWeight = Math.max(
+            0,
+            Number(boxSel.totalWeightGrams || adv.packagingWeightGrams || 0)
+          );
+          const virtualProd: ShopProduct = {
+            id: adv.adventureId || item.productId,
+            slug: adv.adventureId || item.productId,
+            name: adv.title || 'Aventure interactive',
+            shortDescription: '',
+            description: '',
+            category: 'hors_collections',
+            status: 'active',
+            priceCents: unitPrice,
+            imageUrl: adv.imageUrl || '',
+            weightGrams: unitWeight,
+            stock: 20,
+            isCustomizableBox: true,
+            createdAt: nowMs,
+            updatedAt: nowMs,
+          };
+          const modeLabel =
+            boxSel.mode === 'surprise'
+              ? `🎲 Mode Surprends-moi ! (${boxSel.itemCount} créations secrètes ✨)`
+              : `💙 Aventure personnalisée (${boxSel.itemCount} créations)`;
+          out.push({
+            cartItem: item,
+            product: virtualProd,
+            displayTitle: virtualProd.name,
+            variantLabel: modeLabel,
+            unitPriceCents: unitPrice,
+            availableStock: 20,
+            lineTotalCents: unitPrice * safeQty,
+            weightGrams: unitWeight * safeQty,
+            imageUrl: virtualProd.imageUrl,
+          });
+        }
+        return;
+      }
       const variant =
         item.variantId && Array.isArray(prod.variants)
           ? prod.variants.find((v) => v.id === item.variantId)
@@ -153,23 +221,58 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
         flashSales: settings.flashSales || [],
         nowMs,
       });
+      const safeQty = Math.max(1, item.quantity);
+
+      if (prod.isCustomizableBox || item.boxSelection) {
+        const boxSel = item.boxSelection;
+        const unitWeight = Math.max(
+          0,
+          Number(boxSel?.totalWeightGrams || prod.boxConfig?.packagingWeightGrams || 0)
+        );
+        const boxMax = prod.boxConfig?.maxBoxStock;
+        const availableStock = typeof boxMax === 'number' ? Math.max(0, boxMax) : 20;
+        const modeLabel =
+          boxSel?.mode === 'surprise'
+            ? `🎲 Mode Surprends-moi ! (${boxSel.itemCount} créations secrètes ✨)`
+            : boxSel?.mode === 'custom'
+            ? `💙 Coffret personnalisé (${boxSel.itemCount} créations)`
+            : 'Coffret personnalisable';
+
+        out.push({
+          cartItem: item,
+          product: prod,
+          displayTitle: prod.name,
+          variantLabel: modeLabel,
+          sku: prod.sku,
+          unitPriceCents: pricing.finalPriceCents,
+          referencePriceCents: pricing.hasPromo ? pricing.referencePriceCents : undefined,
+          availableStock,
+          lineTotalCents: pricing.finalPriceCents * safeQty,
+          weightGrams: unitWeight * safeQty,
+          imageUrl: prod.imageUrl,
+        });
+        return;
+      }
+
+      const unified = formatUnifiedCartItemDisplay(prod, variant, products, settings);
       const availableStock = getEffectiveProductStock(prod, variant?.id);
       const unitWeight = getEffectiveProductWeightGrams(prod, variant?.id);
-      const safeQty = Math.max(1, item.quantity);
       out.push({
         cartItem: item,
         product: prod,
-        variantLabel: variant?.label,
+        displayTitle: unified.displayTitle,
+        variantLabel: unified.formatLabel || undefined,
+        sku: unified.sku || undefined,
         unitPriceCents: pricing.finalPriceCents,
         referencePriceCents: pricing.hasPromo ? pricing.referencePriceCents : undefined,
         availableStock,
         lineTotalCents: pricing.finalPriceCents * safeQty,
         weightGrams: unitWeight * safeQty,
-        imageUrl: variant?.imageUrl || prod.imageUrl,
+        imageUrl: unified.imageUrl || prod.imageUrl,
       });
     });
     return out;
-  }, [cart, products, settings.flashSales]);
+  }, [cart, products, settings]);
 
   const totalItemsCount = useMemo(
     () => resolvedLines.reduce((sum, l) => sum + l.cartItem.quantity, 0),
@@ -264,6 +367,7 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
     const candidates = products
       .filter((p) => {
         if (p.status !== 'active') return false;
+        if (p.isCustomizableBox) return false;
         if (inCartIds.has(p.id)) return false;
         const firstInStockVar =
           Array.isArray(p.variants) && p.variants.length > 0
@@ -612,7 +716,9 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
 
               <div className="space-y-2.5">
                 {resolvedLines.map((line) => {
-                  const itemKey = `${line.cartItem.productId}__${line.cartItem.variantId || ''}`;
+                  const itemKey =
+                    line.cartItem.cartLineId ||
+                    `${line.cartItem.productId}__${line.cartItem.variantId || ''}`;
                   const isRecentlyAdded =
                     Boolean(lastAddedProductId) && line.product.id === lastAddedProductId;
 
@@ -637,7 +743,7 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                         {line.imageUrl ? (
                           <img
                             src={getOptimizedProductImageUrl(line.imageUrl, 160)}
-                            alt={line.product.name}
+                            alt={line.displayTitle}
                             referrerPolicy="no-referrer"
                             onError={(e) => handleOptimizedImageError(e, line.imageUrl)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
@@ -667,17 +773,50 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                               }}
                               className="block text-left font-bold text-sm text-[#1E1B18] hover:text-[#B82E3D] transition-colors line-clamp-2 leading-snug cursor-pointer"
                             >
-                              {line.product.name}
+                              {line.displayTitle}
                             </button>
                             {line.variantLabel && (
                               <span className="inline-block mt-0.5 text-[11px] font-medium text-[#5C534A] bg-[#F5F1E9] px-2 py-0.5 rounded-md">
                                 {line.variantLabel}
                               </span>
                             )}
+                            {line.sku && !line.cartItem.boxSelection && (
+                              <span className="block mt-0.5 text-[10px] font-postal-mono text-[#7D746A]">
+                                Réf. {line.sku}
+                              </span>
+                            )}
+
+                            {/* Custom box summary (NEVER show Surprise contents!) */}
+                            {line.cartItem.boxSelection?.mode === 'custom' &&
+                              Array.isArray(line.cartItem.boxSelection.items) &&
+                              line.cartItem.boxSelection.items.length > 0 && (
+                                <div className="mt-1.5 space-y-1">
+                                  <ul className="text-[10.5px] text-[#5C534A] space-y-0.5 pl-1 border-l-2 border-[#D6CEC2]">
+                                    {line.cartItem.boxSelection.items.map((bi, idx) => (
+                                      <li key={`${bi.productId}_${bi.variantId || idx}`} className="truncate">
+                                        • {bi.illustrationName} — {bi.formatLabel}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                  {onEditBoxCartItem &&
+                                    !line.cartItem.boxSelection?.standaloneAdventure && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onClose();
+                                          onEditBoxCartItem(line.cartItem);
+                                        }}
+                                        className="text-[11px] font-bold text-[#21463A] hover:underline cursor-pointer"
+                                      >
+                                        Modifier ma composition →
+                                      </button>
+                                    )}
+                                </div>
+                              )}
                           </div>
 
                           <div className="flex items-center gap-0.5 shrink-0">
-                            {onToggleWishlist && (
+                            {onToggleWishlist && !line.cartItem.boxSelection && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -707,7 +846,11 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                onRemoveItem(line.cartItem.productId, line.cartItem.variantId)
+                                onRemoveItem(
+                                  line.cartItem.productId,
+                                  line.cartItem.variantId,
+                                  line.cartItem.cartLineId
+                                )
                               }
                               aria-label="Retirer du panier"
                               title="Retirer cet article"
@@ -727,7 +870,8 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                                 onUpdateQty(
                                   line.cartItem.productId,
                                   line.cartItem.variantId,
-                                  line.cartItem.quantity - 1
+                                  line.cartItem.quantity - 1,
+                                  line.cartItem.cartLineId
                                 )
                               }
                               className="w-6 h-6 rounded-lg hover:bg-white text-xs font-bold text-[#1E1B18] flex items-center justify-center cursor-pointer"
@@ -745,7 +889,8 @@ export const ShopSlideCartDrawer: React.FC<ShopSlideCartDrawerProps> = ({
                                 onUpdateQty(
                                   line.cartItem.productId,
                                   line.cartItem.variantId,
-                                  Math.min(line.availableStock, line.cartItem.quantity + 1)
+                                  Math.min(line.availableStock, line.cartItem.quantity + 1),
+                                  line.cartItem.cartLineId
                                 )
                               }
                               className="w-6 h-6 rounded-lg hover:bg-white text-xs font-bold text-[#1E1B18] disabled:opacity-35 flex items-center justify-center cursor-pointer"

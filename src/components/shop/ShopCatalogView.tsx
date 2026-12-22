@@ -24,20 +24,24 @@ import {
   Heart,
   Gift,
   Crop,
+  Eye,
   EyeOff,
 } from 'lucide-react';
 import {
+  ShopCartItem,
   ShopCollectionCategory,
   ShopFlashSale,
   ShopOrder,
   ShopProduct,
   ShopProductReview,
+  ShopStoreSettings,
   ShopWishlistItem,
 } from '../../types';
 import {
   SHOP_CATEGORY_LABELS,
   formatPriceCents,
   getEffectiveProductStock,
+  isShopProductVisible,
 } from '../../data/defaultShopSettings';
 import {
   doesFlashSaleTargetProduct,
@@ -63,6 +67,16 @@ import {
 } from '../../utils/fastBootstrapAndPreload';
 import { ThumbnailCropModal } from '../common/ThumbnailCropModal';
 import { ProductDraftConfirmModal } from '../common/ProductDraftConfirmModal';
+import {
+  buildCatalogProductMap,
+  buildCentralizedFormatCatalog,
+  doesProductMatchFormatFilter,
+  getBidirectionalFormatOptionsForProduct,
+  getEffectiveVariantMode,
+  resolveVariantDisplayLabel,
+  resolveVariantImageUrl,
+} from '../../utils/illustrationVariants';
+import { CustomBoxConfigurator } from './CustomBoxConfigurator';
 import { getChristmasDeliveryNotice } from '../../utils/seasonalNotices';
 import { ProductQuickEditModal } from './ProductQuickEditModal';
 import {
@@ -78,15 +92,19 @@ import {
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { DirectText } from '../common/DirectEditPrimitives';
+import { TreasureHuntProductStar } from './TreasureHuntProductStar';
+import { navigateToPath } from '../../utils/appRouter';
 
 export type ShopCatalogFilter = 'all' | ShopCollectionCategory | string;
 
 interface ShopCatalogViewProps {
   products: ShopProduct[];
+  settings?: ShopStoreSettings;
   flashSales?: ShopFlashSale[];
   customCategories?: string[];
   orders?: ShopOrder[];
   wishlist?: ShopWishlistItem[];
+  editingBoxCartItem?: ShopCartItem | null;
   currentUserEmail?: string;
   currentUserName?: string;
   activeFilter: ShopCatalogFilter;
@@ -110,6 +128,8 @@ interface ShopCatalogViewProps {
   onChangeFilter: (filter: ShopCatalogFilter) => void;
   onSelectProduct: (product: ShopProduct | null) => void;
   onAddToCart: (productId: string, variantId?: string, quantity?: number) => void;
+  onAddBoxToCart?: (item: ShopCartItem, replaceCartLineId?: string) => void;
+  onCancelEditBox?: () => void;
   onToggleWishlist?: (productId: string, variantId?: string) => void;
   onOpenGiftCard?: () => void;
   onOpenBV?: (tab?: 'products' | 'import', productId?: string) => void;
@@ -131,10 +151,12 @@ function formatCountdown(endMs: number, nowMs: number): string | null {
 
 export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   products,
+  settings,
   flashSales = [],
   customCategories = [],
   orders = [],
   wishlist = [],
+  editingBoxCartItem = null,
   currentUserEmail = '',
   currentUserName = '',
   activeFilter,
@@ -148,6 +170,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   onChangeFilter,
   onSelectProduct,
   onAddToCart,
+  onAddBoxToCart,
+  onCancelEditBox,
   onToggleWishlist,
   onOpenGiftCard,
   onOpenBV,
@@ -223,8 +247,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  // Detail view local state
-  const [detailVariantId, setDetailVariantId] = useState<string>('');
+  // Detail view local state (unified optionId supports both native variants and bidirectional linked variants)
+  const [detailOptionId, setDetailOptionId] = useState<string>('');
   const [detailQty, setDetailQty] = useState<number>(1);
   const [detailGalleryIndex, setDetailGalleryIndex] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
@@ -242,15 +266,91 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     return () => window.clearInterval(timer);
   }, [flashSales, isNoelTheme]);
 
-  // Reset detail selection when product changes
+  const visibleCatalogProducts = useMemo(
+    () =>
+      products.filter((p) => {
+        if (p.status === 'active') return true;
+        if (p.status === 'scheduled') {
+          const sched = p.scheduledPublishAt || 0;
+          return sched > 0 && nowMs >= sched;
+        }
+        return false;
+      }),
+    [products, nowMs]
+  );
+
+  const catalogProductMap = useMemo(() => buildCatalogProductMap(products), [products]);
+
+  const availableFormatOptions = useMemo(
+    () =>
+      buildCentralizedFormatCatalog(visibleCatalogProducts, settings, {
+        onlyPublicActive: true,
+        nowMs,
+      }),
+    [visibleCatalogProducts, settings, nowMs]
+  );
+
+  const selectedProductIsBox = Boolean(selectedProduct?.isCustomizableBox);
+  const selectedProductIsIllustrationMode = selectedProduct
+    ? getEffectiveVariantMode(selectedProduct) === 'illustration'
+    : false;
+
+  const selectedBidirectionalOptions = useMemo(() => {
+    if (!selectedProduct || selectedProduct.isCustomizableBox) return [];
+    const allOpts = getBidirectionalFormatOptionsForProduct(
+      selectedProduct,
+      visibleCatalogProducts,
+      settings,
+      { includeUnpublished: false, nowMs }
+    );
+    if (selectedProductIsIllustrationMode) {
+      return allOpts;
+    }
+    // For illustration PDPs: keep all in-stock own variants AND any linked bidirectional format (showing Épuisé cleanly if 0)
+    const filtered = allOpts.filter((opt) => opt.isBidirectionalLink || opt.variant.stock > 0);
+    return filtered.length > 0 ? filtered : allOpts;
+  }, [selectedProduct, selectedProductIsIllustrationMode, visibleCatalogProducts, settings, nowMs]);
+
+  const activeDetailOption = useMemo(() => {
+    if (!selectedProduct || selectedBidirectionalOptions.length === 0) return undefined;
+    return (
+      selectedBidirectionalOptions.find((o) => o.optionId === detailOptionId) ||
+      selectedBidirectionalOptions.find((o) => o.variant.stock > 0) ||
+      selectedBidirectionalOptions[0]
+    );
+  }, [selectedProduct, selectedBidirectionalOptions, detailOptionId]);
+
+  // Reset detail selection when product changes (pre-select matching format when coming from format filter)
   useEffect(() => {
     if (!selectedProduct) {
       setLightboxOpen(false);
       return;
     }
-    const vars = Array.isArray(selectedProduct.variants) ? selectedProduct.variants : [];
-    const firstInStock = vars.find((v) => v.stock > 0) || vars[0];
-    setDetailVariantId(firstInStock?.id || '');
+    let initialOptId = '';
+    if (!selectedProduct.isCustomizableBox) {
+      const opts = getBidirectionalFormatOptionsForProduct(
+        selectedProduct,
+        visibleCatalogProducts,
+        settings,
+        { includeUnpublished: false, nowMs }
+      );
+      const isIlluMode = getEffectiveVariantMode(selectedProduct) === 'illustration';
+      const displayOpts = isIlluMode
+        ? opts
+        : opts.filter((o) => o.isBidirectionalLink || o.variant.stock > 0);
+      const pool = displayOpts.length > 0 ? displayOpts : opts;
+      if (!isIlluMode && activeTypeFilter !== 'all') {
+        const matchedFiltered =
+          pool.find((o) => o.formatKey === activeTypeFilter && o.variant.stock > 0) ||
+          pool.find((o) => o.formatKey === activeTypeFilter);
+        if (matchedFiltered) initialOptId = matchedFiltered.optionId;
+      }
+      if (!initialOptId) {
+        const fallback = pool.find((o) => o.variant.stock > 0) || pool[0];
+        initialOptId = fallback?.optionId || '';
+      }
+    }
+    setDetailOptionId(initialOptId);
     setDetailQty(1);
     setDetailGalleryIndex(0);
     setLightboxOpen(false);
@@ -269,42 +369,22 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       applyProductSeoMetadata(null);
       return;
     }
-    const pricing = resolveProductPricing(selectedProduct, {
-      variantId: detailVariantId || undefined,
+    const targetProd = activeDetailOption?.sourceProduct || selectedProduct;
+    const targetVarId = activeDetailOption?.sourceVariantId || undefined;
+    const pricing = resolveProductPricing(targetProd, {
+      variantId: targetVarId,
       flashSales,
       nowMs,
     });
-    const stock = getEffectiveProductStock(selectedProduct, detailVariantId || undefined);
+    const stock = selectedProduct.isCustomizableBox
+      ? typeof selectedProduct.boxConfig?.maxBoxStock === 'number'
+        ? selectedProduct.boxConfig.maxBoxStock
+        : 99
+      : getEffectiveProductStock(targetProd, targetVarId);
     applyProductSeoMetadata(selectedProduct, pricing, currency, stock > 0);
-  }, [selectedProduct, detailVariantId, flashSales, currency, nowMs]);
+  }, [selectedProduct, activeDetailOption, flashSales, currency, nowMs]);
 
   useEffect(() => () => applyProductSeoMetadata(null), []);
-
-  const visibleCatalogProducts = useMemo(
-    () =>
-      products.filter((p) => {
-        if (p.status === 'active') return true;
-        if (p.status === 'scheduled') {
-          const sched = p.scheduledPublishAt || 0;
-          return sched > 0 && nowMs >= sched;
-        }
-        return false;
-      }),
-    [products, nowMs]
-  );
-
-  const availableProductFormats = useMemo(() => {
-    const set = new Set<string>();
-    visibleCatalogProducts.forEach((p) => {
-      if (Array.isArray(p.variants)) {
-        p.variants.forEach((v) => {
-          const clean = (v.label || '').trim();
-          if (clean) set.add(clean);
-        });
-      }
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
-  }, [visibleCatalogProducts]);
 
   const activeFlashFilterSale = useMemo(
     () => (activeFlashFilterSaleId ? flashSales.find((fs) => fs.id === activeFlashFilterSaleId) || null : null),
@@ -325,12 +405,26 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         if (!matchesBaseCat && !matchesCustomCat) return false;
       }
       if (activeTypeFilter !== 'all') {
-        const matchesFormat =
-          Array.isArray(p.variants) &&
-          p.variants.some((v) => (v.label || '').trim().toLowerCase() === activeTypeFilter.toLowerCase());
-        if (!matchesFormat) return false;
+        if (
+          !doesProductMatchFormatFilter(
+            p,
+            activeTypeFilter,
+            visibleCatalogProducts,
+            settings,
+            { onlyPublicActive: true, nowMs }
+          )
+        ) {
+          return false;
+        }
       }
-      if (onlyInStock && getEffectiveProductStock(p) <= 0) return false;
+      if (onlyInStock) {
+        if (p.isCustomizableBox) {
+          const boxMax = p.boxConfig?.maxBoxStock;
+          if (typeof boxMax === 'number' && boxMax <= 0) return false;
+        } else if (getEffectiveProductStock(p) <= 0) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${p.name} ${p.shortDescription || ''} ${stripHtmlToPlainText(p.description)} ${p.sku || ''} ${p.collectionName || p.subCategory || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -338,23 +432,42 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
       return true;
     });
 
+    const categoryRecencyRank = (cat: ShopProduct['category']): number => {
+      if (cat === 'collections_actuelles') return 2;
+      if (cat === 'hors_collections') return 1;
+      return 0; // anciennes_collections
+    };
+
     const sorted = [...list];
     sorted.sort((a, b) => {
-      const pa = resolveProductCardPricing(a, { flashSales, nowMs }).pricing.finalPriceCents;
-      const pb = resolveProductCardPricing(b, { flashSales, nowMs }).pricing.finalPriceCents;
-      if (sortBy === 'price_asc') return pa - pb;
-      if (sortBy === 'price_desc') return pb - pa;
+      if (sortBy === 'price_asc' || sortBy === 'price_desc') {
+        const pa = resolveProductCardPricing(a, { flashSales, nowMs }).pricing.finalPriceCents;
+        const pb = resolveProductCardPricing(b, { flashSales, nowMs }).pricing.finalPriceCents;
+        return sortBy === 'price_asc' ? pa - pb : pb - pa;
+      }
       if (sortBy === 'name') return a.name.localeCompare(b.name, 'fr');
-      // Default: chronological order (newest first)
-      return (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
+
+      // Default ('newest'): active Nouveautés first, then current collections before old collections, then newest date
+      const aNew = isProductNewActive(a, nowMs) ? 1 : 0;
+      const bNew = isProductNewActive(b, nowMs) ? 1 : 0;
+      if (bNew !== aNew) return bNew - aNew;
+
+      const aCatRank = categoryRecencyRank(a.category);
+      const bCatRank = categoryRecencyRank(b.category);
+      if (bCatRank !== aCatRank) return bCatRank - aCatRank;
+
+      const dateDiff = (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0);
+      if (dateDiff !== 0) return dateDiff;
+
+      return a.name.localeCompare(b.name, 'fr');
     });
     return sorted;
-  }, [visibleCatalogProducts, activeFilter, activeTypeFilter, activeFlashFilterSale, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
+  }, [visibleCatalogProducts, settings, activeFilter, activeTypeFilter, activeFlashFilterSale, onlyInStock, searchQuery, sortBy, flashSales, nowMs]);
 
-  // Reset pagination to page 1 whenever category filter, flash sale filter, search, or sort changes
+  // Reset pagination to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFilter, activeFlashFilterSaleId, onlyInStock, searchQuery, sortBy]);
+  }, [activeFilter, activeTypeFilter, activeFlashFilterSaleId, onlyInStock, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -415,33 +528,57 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   // REDESIGNED PRODUCT DETAIL PAGE (COMPACT IMAGE, LIGHTBOX, DYNAMIC VARIANTS)
   // =========================================================================
   if (selectedProduct) {
-    const variants = Array.isArray(selectedProduct.variants) ? selectedProduct.variants.filter((v) => v.stock > 0) : [];
-    const activeVariant =
-      variants.length > 0
-        ? variants.find((v) => v.id === detailVariantId) || variants[0]
-        : undefined;
+    const isBoxProduct = Boolean(selectedProduct.isCustomizableBox);
+    const isIllustrationMode = selectedProductIsIllustrationMode;
+    const formatOptions = selectedBidirectionalOptions;
+    const activeOption = activeDetailOption;
+    const targetProduct = activeOption?.sourceProduct || selectedProduct;
+    const activeVariant = activeOption?.variant;
     const effectiveVariantId = activeVariant?.id;
 
-    const pricing = resolveProductPricing(selectedProduct, {
+    const activeVariantDisplayLabel = activeVariant
+      ? activeOption?.isBidirectionalLink
+        ? activeOption.label
+        : resolveVariantDisplayLabel(activeVariant, targetProduct, catalogProductMap)
+      : '';
+    const activeVariantImageUrl = activeVariant
+      ? resolveVariantImageUrl(activeVariant, targetProduct, catalogProductMap)
+      : '';
+
+    const pricing = resolveProductPricing(targetProduct, {
       variantId: effectiveVariantId,
       flashSales,
       nowMs,
     });
-    const availableStock = getEffectiveProductStock(selectedProduct, effectiveVariantId);
-    const weightGrams = getEffectiveProductWeightGrams(selectedProduct, effectiveVariantId);
-    const activeSku = activeVariant?.sku || selectedProduct.sku;
+    const availableStock = isBoxProduct
+      ? typeof selectedProduct.boxConfig?.maxBoxStock === 'number'
+        ? Math.max(0, selectedProduct.boxConfig.maxBoxStock)
+        : 99
+      : getEffectiveProductStock(targetProduct, effectiveVariantId);
+    const weightGrams = isBoxProduct
+      ? Math.max(0, Number(selectedProduct.boxConfig?.packagingWeightGrams || 0))
+      : getEffectiveProductWeightGrams(targetProduct, effectiveVariantId);
+    const activeSku = activeVariant?.sku || targetProduct.sku || selectedProduct.sku;
     const isOutOfStock = availableStock <= 0;
-    const isLowStock = !isOutOfStock && availableStock <= (selectedProduct.lowStockThreshold ?? 3);
+    const isLowStock =
+      !isOutOfStock &&
+      (isBoxProduct
+        ? typeof selectedProduct.boxConfig?.maxBoxStock === 'number' &&
+          availableStock <= (selectedProduct.lowStockThreshold ?? 3)
+        : availableStock <= (targetProduct.lowStockThreshold ?? 3));
 
-    // Build image gallery with SEO alt texts (including variant image if defined)
+    // Build image gallery with SEO alt texts (including variant image or origin illustration image)
     const rawGallery: { url: string; alt: string }[] = [];
     const pushImg = (url?: string, alt?: string) => {
       if (!url || !url.trim()) return;
       if (rawGallery.some((g) => g.url === url.trim())) return;
       rawGallery.push({ url: url.trim(), alt: alt?.trim() || selectedProduct.name });
     };
-    if (activeVariant?.imageUrl) {
-      pushImg(activeVariant.imageUrl, `${selectedProduct.name} - ${activeVariant.label}`);
+    if (activeVariant && activeVariantImageUrl) {
+      pushImg(
+        activeVariantImageUrl,
+        `${selectedProduct.name} - ${activeVariantDisplayLabel || activeVariant.label}`
+      );
     }
     pushImg(selectedProduct.imageUrl, selectedProduct.imageAlt || selectedProduct.name);
     if (Array.isArray(selectedProduct.galleryItems) && selectedProduct.galleryItems.length > 0) {
@@ -460,8 +597,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     const flashCountdown = pricing.flashSaleEndAt ? formatCountdown(pricing.flashSaleEndAt, nowMs) : null;
     const upcomingDetailFlash =
       !pricing.hasPromo && !pricing.isNewActive
-        ? findUpcomingFlashSaleForProduct(selectedProduct, flashSales, nowMs, activeVariant) ||
-          findUpcomingFlashSaleForProduct(selectedProduct, flashSales, nowMs)
+        ? findUpcomingFlashSaleForProduct(targetProduct, flashSales, nowMs, activeVariant) ||
+          findUpcomingFlashSaleForProduct(targetProduct, flashSales, nowMs)
         : undefined;
 
     const currentCollectionKey = (selectedProduct.collectionName || selectedProduct.subCategory || '').trim().toLowerCase();
@@ -543,7 +680,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
           {isAdmin && onOpenBV && (
             <button
               type="button"
-              onClick={() => onOpenBV('products')}
+              onClick={() => onOpenBV('products', selectedProduct.id)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#1E1B18] cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
@@ -551,6 +688,71 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             </button>
           )}
         </div>
+
+        {/* Admin Preview Banner for Draft / Scheduled / Archived Products */}
+        {isAdmin && !isShopProductVisible(selectedProduct, nowMs) && (
+          <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/95 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                <Eye className="w-4 h-4 text-amber-900" />
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-amber-950">
+                    Mode prévisualisation administrateur
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-200 text-amber-950">
+                    {selectedProduct.status === 'draft'
+                      ? 'Brouillon'
+                      : selectedProduct.status === 'scheduled'
+                      ? selectedProduct.scheduledPublishAt
+                        ? `Programmé le ${new Date(selectedProduct.scheduledPublishAt).toLocaleString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : 'Programmé'
+                      : 'Archivé'}
+                  </span>
+                </div>
+                <p className="text-xs text-amber-900">
+                  Cette fiche n’est pas encore visible par les visiteurs de la boutique. Tu peux vérifier son rendu et tester ses options ici avant publication.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenBV && (
+                <button
+                  type="button"
+                  onClick={() => onOpenBV('products', selectedProduct.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100/70 border border-amber-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Revenir à l’édition</span>
+                </button>
+              )}
+              {onSaveProduct && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onSaveProduct({
+                      ...selectedProduct,
+                      status: 'active',
+                      scheduledPublishAt: undefined,
+                      updatedAt: Date.now(),
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#21463A] hover:bg-[#19372D] text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Publier maintenant</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Side-by-side Main Card on Tablet & Desktop with Compact Main Image */}
         <div className="relative overflow-hidden bg-white border-2 border-[#E6C5C8] rounded-[24px] shadow-md">
@@ -621,6 +823,17 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   Épuisé
                 </div>
               )}
+
+              {/* Golden Star for active Treasure Hunt target products (verified server-side) */}
+              <TreasureHuntProductStar
+                product={selectedProduct}
+                variantProduct={targetProduct}
+                isAdmin={isAdmin}
+                onReturnToHunt={() => {
+                  onSelectProduct(null);
+                  navigateToPath('/');
+                }}
+              />
             </div>
 
             {rawGallery.length > 1 && (
@@ -848,7 +1061,19 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               </div>
 
               <div className="text-xs font-bold tabular-nums">
-                {isOutOfStock ? (
+                {isBoxProduct ? (
+                  typeof selectedProduct.boxConfig?.maxBoxStock === 'number' ? (
+                    isOutOfStock ? (
+                      <span className="text-[#C83E4D]">Édition complète / épuisée</span>
+                    ) : (
+                      <span className="text-[#21463A]">
+                        {availableStock} coffret{availableStock > 1 ? 's' : ''} disponible{availableStock > 1 ? 's' : ''}
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-[#21463A]">Composition à la demande</span>
+                  )
+                ) : isOutOfStock ? (
                   <span className="text-[#C83E4D]">Actuellement épuisé</span>
                 ) : isLowStock ? (
                   <span className="text-amber-800">
@@ -860,193 +1085,337 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
               </div>
             </div>
 
-            {/* Variants Selector — Sleek Dropdown on Mobile, Pills on Desktop */}
-            {variants.length > 0 && (
-              <div className="space-y-2">
-                <label
-                  htmlFor="product-variant-mobile-select"
-                  className="block text-xs font-bold text-[#1E1B18]"
-                >
-                  Choisis ton format / ta déclinaison :
-                </label>
+            {isBoxProduct ? (
+              <CustomBoxConfigurator
+                product={selectedProduct}
+                currency={currency}
+                isNoelTheme={isNoelTheme}
+                pricing={pricing}
+                initialEditingCartItem={
+                  editingBoxCartItem?.productId === selectedProduct.id
+                    ? editingBoxCartItem
+                    : null
+                }
+                onAddBoxToCart={(boxItem, replaceCartLineId) => {
+                  if (onAddBoxToCart) {
+                    onAddBoxToCart(boxItem, replaceCartLineId);
+                  } else {
+                    onAddToCart(boxItem.productId, boxItem.variantId, boxItem.quantity);
+                  }
+                }}
+                onCancelEdit={onCancelEditBox}
+                onOpenCart={onOpenCart}
+              />
+            ) : (
+              <>
+                {/* Variants Selector — Illustration Thumbnails Grid OR Unified Bidirectional Formats */}
+                {formatOptions.length > 0 && isIllustrationMode && (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1E1B18]">
+                        Choisis ton illustration :
+                      </span>
+                      {activeVariantDisplayLabel && (
+                        <span className="text-xs font-bold text-[#C83E4D] truncate max-w-[260px]">
+                          {activeVariantDisplayLabel}
+                        </span>
+                      )}
+                    </div>
 
-                {/* Mobile Smartphone Dropdown (< md) */}
-                <div className="relative md:hidden">
-                  <select
-                    id="product-variant-mobile-select"
-                    value={activeVariant?.id || ''}
-                    onChange={(e) => {
-                      setDetailVariantId(e.target.value);
-                      setDetailQty(1);
-                      setDetailGalleryIndex(0);
-                    }}
-                    className="w-full appearance-none pl-4 pr-10 py-3.5 rounded-2xl border-2 border-[#21463A]/30 focus:border-[#C83E4D] bg-[#FAF7F2] text-sm font-bold text-[#1E1B18] shadow-2xs focus:outline-none cursor-pointer"
-                  >
-                    {variants.map((v) => {
-                      const vOut = v.stock <= 0;
-                      const vPricing = resolveProductPricing(selectedProduct, {
-                        variantId: v.id,
-                        flashSales,
-                        nowMs,
-                      });
-                      return (
-                        <option key={v.id} value={v.id}>
-                          {v.label} — {formatPriceCents(vPricing.finalPriceCents, currency)}
-                          {!vOut && vPricing.hasPromo
-                            ? ` (${vPricing.promoSource === 'flash_sale' ? 'FLASH' : 'PROMO'}${
-                                vPricing.discountPercent ? ` −${vPricing.discountPercent}%` : ''
-                              })`
-                            : ''}
-                          {vOut ? ' (Épuisé)' : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <ChevronDown className="w-5 h-5 text-[#21463A] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
-                </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                      {formatOptions.map((opt) => {
+                        const v = opt.variant;
+                        const isSelected = activeOption?.optionId === opt.optionId;
+                        const vOut = v.stock <= 0;
+                        const vLabel =
+                          resolveVariantDisplayLabel(v, opt.sourceProduct, catalogProductMap) || v.label;
+                        const vImgUrl = resolveVariantImageUrl(
+                          v,
+                          opt.sourceProduct,
+                          catalogProductMap
+                        );
+                        const vPricing = resolveProductPricing(opt.sourceProduct, {
+                          variantId: v.id,
+                          flashSales,
+                          nowMs,
+                        });
+                        const hasVariantPromo = !vOut && !vPricing.isNewActive && vPricing.hasPromo;
 
-                {/* Tablet & Desktop Pills (md+) */}
-                <div className="hidden md:flex flex-wrap gap-2">
-                  {variants.map((v) => {
-                    const isSelected = activeVariant?.id === v.id;
-                    const vOut = v.stock <= 0;
-                    const vPricing = resolveProductPricing(selectedProduct, {
-                      variantId: v.id,
-                      flashSales,
-                      nowMs,
-                    });
-                    const hasVariantPromo = !vOut && !vPricing.isNewActive && vPricing.hasPromo;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => {
-                          setDetailVariantId(v.id);
+                        return (
+                          <button
+                            key={opt.optionId}
+                            type="button"
+                            onClick={() => {
+                              setDetailOptionId(opt.optionId);
+                              setDetailQty(1);
+                              setDetailGalleryIndex(0);
+                            }}
+                            className={`group/var text-left rounded-2xl border-2 p-2 transition-all cursor-pointer flex flex-col gap-1.5 relative ${
+                              isSelected
+                                ? 'bg-[#FFF7F8] border-[#C83E4D] ring-2 ring-[#C83E4D]/20 shadow-xs'
+                                : vOut
+                                ? 'bg-stone-50 border-stone-200 hover:border-stone-300'
+                                : 'bg-white border-[#E5DDD0] hover:border-[#C83E4D]/60'
+                            }`}
+                          >
+                            <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-[#F4EBE4] border border-[#EAE0D5]">
+                              {vImgUrl ? (
+                                <img
+                                  src={getOptimizedProductImageUrl(vImgUrl, 320)}
+                                  alt={vLabel}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => handleOptimizedImageError(e, vImgUrl)}
+                                  className={`w-full h-full object-cover transition-transform duration-200 group-hover/var:scale-[1.04] ${
+                                    vOut ? 'opacity-55 grayscale-[35%]' : ''
+                                  }`}
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[#8E8478]">
+                                  <Package className="w-5 h-5" />
+                                </div>
+                              )}
+
+                              {isSelected && (
+                                <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#C83E4D] text-white inline-flex items-center justify-center shadow-xs">
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              )}
+
+                              {hasVariantPromo && vPricing.discountPercent && (
+                                <span className="absolute top-1.5 left-1.5 bg-[#B82E3D] text-white px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none shadow-xs">
+                                  −{vPricing.discountPercent}%
+                                </span>
+                              )}
+
+                              {vOut && (
+                                <span className="absolute bottom-1.5 left-1.5 bg-[#1E1B18]/85 text-white px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-none">
+                                  Épuisé
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="px-0.5 space-y-0.5 min-w-0">
+                              <p
+                                className={`text-xs font-bold leading-tight line-clamp-2 ${
+                                  vOut ? 'text-stone-500' : 'text-[#1E1B18]'
+                                }`}
+                              >
+                                {vLabel}
+                              </p>
+                              <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
+                                <span
+                                  className={`text-[11px] font-extrabold ${
+                                    hasVariantPromo ? 'text-[#B82E3D]' : 'text-[#21463A]'
+                                  }`}
+                                >
+                                  {formatPriceCents(vPricing.finalPriceCents, currency)}
+                                </span>
+                                {hasVariantPromo &&
+                                  vPricing.referencePriceCents &&
+                                  vPricing.referencePriceCents > vPricing.finalPriceCents && (
+                                    <span className="text-[10px] text-[#8E8478] line-through">
+                                      {formatPriceCents(vPricing.referencePriceCents, currency)}
+                                    </span>
+                                  )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {formatOptions.length > 0 && !isIllustrationMode && (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="product-variant-mobile-select"
+                      className="block text-xs font-bold text-[#1E1B18]"
+                    >
+                      Choisis ton format / ta déclinaison :
+                    </label>
+
+                    {/* Mobile Smartphone Dropdown (< md) */}
+                    <div className="relative md:hidden">
+                      <select
+                        id="product-variant-mobile-select"
+                        value={activeOption?.optionId || ''}
+                        onChange={(e) => {
+                          setDetailOptionId(e.target.value);
                           setDetailQty(1);
                           setDetailGalleryIndex(0);
                         }}
-                        className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
-                          isSelected
-                            ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                            : vOut
-                            ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
-                            : hasVariantPromo
-                            ? 'bg-[#FFF5F6] text-[#9E2433] border-[#E8B2BA] hover:border-[#B82E3D]'
-                            : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
-                        }`}
+                        className="w-full appearance-none pl-4 pr-10 py-3.5 rounded-2xl border-2 border-[#21463A]/30 focus:border-[#C83E4D] bg-[#FAF7F2] text-sm font-bold text-[#1E1B18] shadow-2xs focus:outline-none cursor-pointer"
                       >
-                        <span>{v.label}</span>
-                        <span className="opacity-90 tabular-nums">
-                          ({formatPriceCents(vPricing.finalPriceCents, currency)})
-                        </span>
-                        {hasVariantPromo && vPricing.discountPercent && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                        {formatOptions.map((opt) => {
+                          const v = opt.variant;
+                          const vOut = v.stock <= 0;
+                          const vPricing = resolveProductPricing(opt.sourceProduct, {
+                            variantId: v.id,
+                            flashSales,
+                            nowMs,
+                          });
+                          return (
+                            <option key={opt.optionId} value={opt.optionId}>
+                              {opt.label} — {formatPriceCents(vPricing.finalPriceCents, currency)}
+                              {!vOut && vPricing.hasPromo
+                                ? ` (${vPricing.promoSource === 'flash_sale' ? 'FLASH' : 'PROMO'}${
+                                    vPricing.discountPercent ? ` −${vPricing.discountPercent}%` : ''
+                                  })`
+                                : ''}
+                              {vOut ? ' (Épuisé)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <ChevronDown className="w-5 h-5 text-[#21463A] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    </div>
+
+                    {/* Tablet & Desktop Pills (md+) */}
+                    <div className="hidden md:flex flex-wrap gap-2">
+                      {formatOptions.map((opt) => {
+                        const v = opt.variant;
+                        const isSelected = activeOption?.optionId === opt.optionId;
+                        const vOut = v.stock <= 0;
+                        const vPricing = resolveProductPricing(opt.sourceProduct, {
+                          variantId: v.id,
+                          flashSales,
+                          nowMs,
+                        });
+                        const hasVariantPromo = !vOut && !vPricing.isNewActive && vPricing.hasPromo;
+                        return (
+                          <button
+                            key={opt.optionId}
+                            type="button"
+                            onClick={() => {
+                              setDetailOptionId(opt.optionId);
+                              setDetailQty(1);
+                              setDetailGalleryIndex(0);
+                            }}
+                            className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
                               isSelected
-                                ? 'bg-[#C83E4D] text-white'
-                                : 'bg-[#B82E3D] text-white'
+                                ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
+                                : vOut
+                                ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                                : hasVariantPromo
+                                ? 'bg-[#FFF5F6] text-[#9E2433] border-[#E8B2BA] hover:border-[#B82E3D]'
+                                : 'bg-white text-[#1E1B18] border-[#D6CEC2] hover:border-[#C83E4D]'
                             }`}
                           >
-                            −{vPricing.discountPercent}%
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Quantity + Add to Cart / Hotte */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="inline-flex items-center justify-between border border-[#D6CEC2] bg-[#FAF7F2] rounded-xl px-1.5 min-h-[46px]">
-                <button
-                  type="button"
-                  disabled={detailQty <= 1 || isOutOfStock}
-                  onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white text-[#1E1B18] font-bold disabled:opacity-40 cursor-pointer"
-                  aria-label="Diminuer la quantité"
-                >
-                  −
-                </button>
-                <span className="px-3.5 font-bold text-sm tabular-nums text-[#1E1B18]">{detailQty}</span>
-                <button
-                  type="button"
-                  disabled={isOutOfStock || detailQty >= availableStock}
-                  onClick={() => setDetailQty((q) => Math.min(availableStock, q + 1))}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white text-[#1E1B18] font-bold disabled:opacity-40 cursor-pointer"
-                  aria-label="Augmenter la quantité"
-                >
-                  +
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={isOutOfStock}
-                onClick={() => {
-                  if (isOutOfStock) return;
-                  onAddToCart(selectedProduct.id, effectiveVariantId, detailQty);
-                  setAddedFlashId(selectedProduct.id);
-                  setTimeout(
-                    () => setAddedFlashId((prev) => (prev === selectedProduct.id ? null : prev)),
-                    1800
-                  );
-                }}
-                className="flex-1 px-5 py-3 bg-[#C83E4D] hover:bg-[#A9313F] disabled:bg-stone-300 disabled:text-stone-500 text-white text-sm font-bold rounded-full shadow-[0_3px_0_#8B2235] disabled:shadow-none transition-all cursor-pointer inline-flex items-center justify-center gap-2 min-h-[46px]"
-              >
-                {addedFlashId === selectedProduct.id ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>{isNoelTheme ? 'Ajouté dans la hotte !' : 'Ajouté au panier !'}</span>
-                  </>
-                ) : isOutOfStock ? (
-                  <span>Rupture de stock</span>
-                ) : (
-                  <>
-                    <ShoppingBag className="w-4 h-4" />
-                    <span>
-                      {isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'} ·{' '}
-                      {formatPriceCents(pricing.finalPriceCents * detailQty, currency)}
-                    </span>
-                  </>
+                            <span>{opt.label}</span>
+                            <span className="opacity-90 tabular-nums">
+                              ({formatPriceCents(vPricing.finalPriceCents, currency)})
+                            </span>
+                            {hasVariantPromo && vPricing.discountPercent && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                                  isSelected
+                                    ? 'bg-[#C83E4D] text-white'
+                                    : 'bg-[#B82E3D] text-white'
+                                }`}
+                              >
+                                −{vPricing.discountPercent}%
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
-              </button>
 
-              {onToggleWishlist && (() => {
-                const wished = wishlist.some(
-                  (w) =>
-                    w.productId === selectedProduct.id &&
-                    (w.variantId || '') === (effectiveVariantId || '')
-                );
-                return (
+                {/* Quantity + Add to Cart / Hotte */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <div className="inline-flex items-center justify-between border border-[#D6CEC2] bg-[#FAF7F2] rounded-xl px-1.5 min-h-[46px]">
+                    <button
+                      type="button"
+                      disabled={detailQty <= 1 || isOutOfStock}
+                      onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
+                      className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white text-[#1E1B18] font-bold disabled:opacity-40 cursor-pointer"
+                      aria-label="Diminuer la quantité"
+                    >
+                      −
+                    </button>
+                    <span className="px-3.5 font-bold text-sm tabular-nums text-[#1E1B18]">{detailQty}</span>
+                    <button
+                      type="button"
+                      disabled={isOutOfStock || detailQty >= availableStock}
+                      onClick={() => setDetailQty((q) => Math.min(availableStock, q + 1))}
+                      className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white text-[#1E1B18] font-bold disabled:opacity-40 cursor-pointer"
+                      aria-label="Augmenter la quantité"
+                    >
+                      +
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => onToggleWishlist(selectedProduct.id, effectiveVariantId)}
-                    title={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
-                    aria-label={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
-                    className={`px-4 py-3 rounded-full border text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[46px] shrink-0 ${
-                      wished
-                        ? 'bg-[#FFF0F2] border-[#C83E4D] text-[#C83E4D]'
-                        : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#C83E4D] hover:text-[#C83E4D]'
-                    }`}
+                    disabled={isOutOfStock}
+                    onClick={() => {
+                      if (isOutOfStock) return;
+                      onAddToCart(targetProduct.id, effectiveVariantId, detailQty);
+                      setAddedFlashId(selectedProduct.id);
+                      setTimeout(
+                        () => setAddedFlashId((prev) => (prev === selectedProduct.id ? null : prev)),
+                        1800
+                      );
+                    }}
+                    className="flex-1 px-5 py-3 bg-[#C83E4D] hover:bg-[#A9313F] disabled:bg-stone-300 disabled:text-stone-500 text-white text-sm font-bold rounded-full shadow-[0_3px_0_#8B2235] disabled:shadow-none transition-all cursor-pointer inline-flex items-center justify-center gap-2 min-h-[46px]"
                   >
-                    <Heart className={`w-4 h-4 ${wished ? 'fill-[#C83E4D]' : ''}`} />
-                    <span className="sm:hidden">{wished ? 'Dans mes souhaits' : 'Liste de souhaits'}</span>
+                    {addedFlashId === selectedProduct.id ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>{isNoelTheme ? 'Ajouté dans la hotte !' : 'Ajouté au panier !'}</span>
+                      </>
+                    ) : isOutOfStock ? (
+                      <span>Rupture de stock</span>
+                    ) : (
+                      <>
+                        <ShoppingBag className="w-4 h-4" />
+                        <span>
+                          {isNoelTheme ? 'Ajouter dans la hotte' : 'Ajouter au panier'} ·{' '}
+                          {formatPriceCents(pricing.finalPriceCents * detailQty, currency)}
+                        </span>
+                      </>
+                    )}
                   </button>
-                );
-              })()}
 
-              {addedFlashId === selectedProduct.id && (
-                <button
-                  type="button"
-                  onClick={onOpenCart}
-                  className="px-4 py-3 bg-[#21463A] hover:bg-[#19372D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer whitespace-nowrap min-h-[46px]"
-                >
-                  {isNoelTheme ? 'Voir ma hotte' : 'Voir mon panier'}
-                </button>
-              )}
-            </div>
+                  {onToggleWishlist && (() => {
+                    const wished = wishlist.some(
+                      (w) =>
+                        w.productId === targetProduct.id &&
+                        (w.variantId || '') === (effectiveVariantId || '')
+                    );
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onToggleWishlist(targetProduct.id, effectiveVariantId)}
+                        title={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
+                        aria-label={wished ? 'Retirer de ma liste de souhaits' : 'Ajouter à ma liste de souhaits'}
+                        className={`px-4 py-3 rounded-full border text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[46px] shrink-0 ${
+                          wished
+                            ? 'bg-[#FFF0F2] border-[#C83E4D] text-[#C83E4D]'
+                            : 'bg-white border-[#D6CEC2] text-[#1E1B18] hover:border-[#C83E4D] hover:text-[#C83E4D]'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${wished ? 'fill-[#C83E4D]' : ''}`} />
+                        <span className="sm:hidden">{wished ? 'Dans mes souhaits' : 'Liste de souhaits'}</span>
+                      </button>
+                    );
+                  })()}
+
+                  {addedFlashId === selectedProduct.id && (
+                    <button
+                      type="button"
+                      onClick={onOpenCart}
+                      className="px-4 py-3 bg-[#21463A] hover:bg-[#19372D] text-white text-xs sm:text-sm font-bold rounded-full cursor-pointer whitespace-nowrap min-h-[46px]"
+                    >
+                      {isNoelTheme ? 'Voir ma hotte' : 'Voir mon panier'}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* Legal Retraction Exception Notice (Art. L221-28) */}
             {(typeof selectedProduct.retractionException === 'object'
@@ -1075,7 +1444,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 />
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#7D746A] px-1">
-                {weightGrams > 0 && <span>Poids indicatif : {weightGrams} g</span>}
+                {!isBoxProduct && weightGrams > 0 && <span>Poids indicatif : {weightGrams} g</span>}
                 <span>· Préparé à la main par mes soins · Paiement sécurisé SumUp, PayPal, Google Pay &amp; Apple Pay</span>
               </div>
             </div>
@@ -1894,8 +2263,8 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 )}
               </div>
 
-              {/* Type / Format Dropdown */}
-              {availableProductFormats.length > 0 && (
+              {/* Type / Format Dropdown (dynamic centralized format catalog) */}
+              {availableFormatOptions.length > 0 && (
                 <div className="relative md:order-2 md:w-48 shrink-0">
                   <select
                     value={activeTypeFilter}
@@ -1904,9 +2273,9 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                     className="w-full h-10 px-3 bg-white border border-[#DFD5C5] hover:border-[#21463A] rounded-xl text-xs sm:text-[13px] font-semibold text-[#1D3B31] focus:outline-none cursor-pointer truncate"
                   >
                     <option value="all">Tous les formats</option>
-                    {availableProductFormats.map((fmt) => (
-                      <option key={fmt} value={fmt}>
-                        {fmt}
+                    {availableFormatOptions.map((fmt) => (
+                      <option key={fmt.key} value={fmt.key}>
+                        {fmt.plural}
                       </option>
                     ))}
                   </select>
@@ -2005,6 +2374,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
             type="button"
             onClick={() => {
               setSearchQuery('');
+              setActiveTypeFilter('all');
               setOnlyInStock(false);
               setActiveFlashFilterSaleId(null);
               onChangeFilter('all');
@@ -2018,7 +2388,11 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
         <div ref={activeFlashFilterSale ? undefined : catalogGridRef} className="space-y-6">
           <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
             {paginatedProducts.map((product, productIdx) => {
-              const totalStock = getEffectiveProductStock(product);
+              const totalStock = product.isCustomizableBox
+                ? typeof product.boxConfig?.maxBoxStock === 'number'
+                  ? Math.max(0, product.boxConfig.maxBoxStock)
+                  : 99
+                : getEffectiveProductStock(product);
               const isOut = totalStock <= 0;
               const { pricing, hasVariablePrices } = resolveProductCardPricing(product, {
                 flashSales,
@@ -2033,8 +2407,18 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   ? findUpcomingFlashSaleForProduct(product, flashSales, nowMs)
                   : undefined;
 
+              const bidirectionalCardOpts = !product.isCustomizableBox
+                ? getBidirectionalFormatOptionsForProduct(
+                    product,
+                    visibleCatalogProducts,
+                    settings,
+                    { includeUnpublished: false, nowMs }
+                  )
+                : [];
               const hasDenominations =
-                Array.isArray(product.variants) && product.variants.length > 0;
+                Boolean(product.isCustomizableBox) ||
+                bidirectionalCardOpts.length > 1 ||
+                (Array.isArray(product.variants) && product.variants.length > 0);
 
             return (
               <article

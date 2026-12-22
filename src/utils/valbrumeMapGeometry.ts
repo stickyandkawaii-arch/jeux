@@ -1,0 +1,622 @@
+import {
+  ValbrumeAnnouncement,
+  ValbrumeBuilding,
+  ValbrumeDecoration,
+  ValbrumeMapData,
+  ValbrumeMapLabel,
+  ValbrumePoint,
+  ValbrumeStreet,
+  ValbrumeZone,
+} from '../types/valbrumeMap';
+import { DEFAULT_VALBRUME_MAP, VALBRUME_PALETTE } from '../data/defaultValbrumeMap';
+
+export function isSafeImageUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[a-zA-Z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed.length <= 750_000;
+  }
+  return false;
+}
+
+export function isSafeLinkUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  return false;
+}
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function cleanStr(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  return val.trim().slice(0, maxLen);
+}
+
+function cleanHexColor(val: unknown, fallback: string): string {
+  if (typeof val !== 'string') return fallback;
+  const t = val.trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(t)) return t;
+  return fallback;
+}
+
+function cleanPoints(points: unknown, maxCount = 64): ValbrumePoint[] {
+  if (!Array.isArray(points)) return [];
+  const result: ValbrumePoint[] = [];
+  for (const pt of points.slice(0, maxCount)) {
+    if (pt && typeof pt === 'object') {
+      const p = pt as Record<string, unknown>;
+      const x = clampNum(p.x, -400, 1800, NaN);
+      const y = clampNum(p.y, -400, 1400, NaN);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        result.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+      }
+    }
+  }
+  return result;
+}
+
+function cleanDetails(raw: unknown) {
+  const d = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const illustrationUrl = cleanStr(d.illustrationUrl, 750_000);
+  const linkUrl = cleanStr(d.linkUrl, 500);
+  return {
+    ...(cleanStr(d.address, 180) ? { address: cleanStr(d.address, 180) } : {}),
+    summary: cleanStr(d.summary, 280),
+    description: cleanStr(d.description, 3000),
+    ...(isSafeImageUrl(illustrationUrl) ? { illustrationUrl } : {}),
+    ...(cleanStr(d.illustrationCaption, 180) ? { illustrationCaption: cleanStr(d.illustrationCaption, 180) } : {}),
+    ...(cleanStr(d.characterName, 120) ? { characterName: cleanStr(d.characterName, 120) } : {}),
+    ...(cleanStr(d.characterRole, 160) ? { characterRole: cleanStr(d.characterRole, 160) } : {}),
+    ...(cleanStr(d.businessName, 140) ? { businessName: cleanStr(d.businessName, 140) } : {}),
+    ...(cleanStr(d.businessType, 140) ? { businessType: cleanStr(d.businessType, 140) } : {}),
+    ...(cleanStr(d.openingHours, 160) ? { openingHours: cleanStr(d.openingHours, 160) } : {}),
+    ...(isSafeLinkUrl(linkUrl) ? { linkUrl } : {}),
+    ...(cleanStr(d.linkLabel, 80) ? { linkLabel: cleanStr(d.linkLabel, 80) } : {}),
+    ...(cleanStr(d.editionNote, 120) ? { editionNote: cleanStr(d.editionNote, 120) } : {}),
+  };
+}
+
+export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
+  const base = structuredClone(DEFAULT_VALBRUME_MAP);
+  if (!input || typeof input !== 'object') return base;
+  const obj = input as Record<string, unknown>;
+
+  const rawMeta = obj.meta && typeof obj.meta === 'object' ? (obj.meta as Record<string, unknown>) : {};
+  const coatUrl = cleanStr(rawMeta.coatOfArmsUrl, 750_000);
+
+  let announcement: ValbrumeAnnouncement | undefined;
+  if (rawMeta.announcement && typeof rawMeta.announcement === 'object') {
+    const a = rawMeta.announcement as Record<string, unknown>;
+    const badgeLabel = cleanStr(a.badgeLabel, 60);
+    const title = cleanStr(a.title, 160);
+    const dateLabel = cleanStr(a.dateLabel, 80);
+    const mapNumber = cleanStr(a.mapNumber, 12);
+    const address = cleanStr(a.address, 180);
+    const message = cleanStr(a.message, 600);
+    const buildingId = cleanStr(a.buildingId, 120);
+    announcement = {
+      enabled: Boolean(a.enabled),
+      ...(badgeLabel ? { badgeLabel } : {}),
+      title,
+      ...(dateLabel ? { dateLabel } : {}),
+      ...(mapNumber ? { mapNumber } : {}),
+      ...(address ? { address } : {}),
+      ...(message ? { message } : {}),
+      ...(buildingId ? { buildingId } : {}),
+    };
+  }
+
+  const meta = {
+    title: cleanStr(rawMeta.title, 80, base.meta.title) || base.meta.title,
+    subtitle: cleanStr(rawMeta.subtitle, 140, base.meta.subtitle),
+    municipalityLabel: cleanStr(rawMeta.municipalityLabel, 140, base.meta.municipalityLabel),
+    editionLabel: cleanStr(rawMeta.editionLabel, 120, base.meta.editionLabel),
+    scaleLabel: cleanStr(rawMeta.scaleLabel, 40, base.meta.scaleLabel),
+    coatOfArmsUrl: isSafeImageUrl(coatUrl) ? coatUrl : '',
+    viewBoxWidth: clampNum(rawMeta.viewBoxWidth, 800, 2000, 1200),
+    viewBoxHeight: clampNum(rawMeta.viewBoxHeight, 600, 1500, 848),
+    backgroundColor: cleanHexColor(rawMeta.backgroundColor, VALBRUME_PALETTE.creamGround),
+    showGrid: typeof rawMeta.showGrid === 'boolean' ? rawMeta.showGrid : true,
+    showCompass: typeof rawMeta.showCompass === 'boolean' ? rawMeta.showCompass : true,
+    showLegend: typeof rawMeta.showLegend === 'boolean' ? rawMeta.showLegend : true,
+    showCoatOfArms: typeof rawMeta.showCoatOfArms === 'boolean' ? rawMeta.showCoatOfArms : true,
+    ...(announcement ? { announcement } : {}),
+  };
+
+  const validZoneKinds = new Set([
+    'parcel',
+    'courtyard',
+    'garden',
+    'park',
+    'forest',
+    'square',
+    'water',
+    'reserved_zone',
+  ]);
+  const zones: ValbrumeZone[] = Array.isArray(obj.zones)
+    ? obj.zones
+        .slice(0, 120)
+        .map((item, idx): ValbrumeZone | null => {
+          if (!item || typeof item !== 'object') return null;
+          const z = item as Record<string, unknown>;
+          const pts = cleanPoints(z.points, 48);
+          if (pts.length < 3) return null;
+          const kind = validZoneKinds.has(String(z.kind)) ? (z.kind as ValbrumeZone['kind']) : 'garden';
+          const out: ValbrumeZone = {
+            id: cleanStr(z.id, 80) || `zone-${idx + 1}`,
+            name: cleanStr(z.name, 120) || `Zone ${idx + 1}`,
+            kind,
+            points: pts,
+            fillColor: cleanHexColor(z.fillColor, VALBRUME_PALETTE.sageGarden),
+            strokeColor: cleanHexColor(z.strokeColor, '#A3B896'),
+            showLabel: Boolean(z.showLabel),
+            isClickable: Boolean(z.isClickable),
+            isHidden: Boolean(z.isHidden),
+            isProvisional: Boolean(z.isProvisional),
+          };
+          if (z.labelX !== undefined) out.labelX = clampNum(z.labelX, 0, 1600, pts[0].x);
+          if (z.labelY !== undefined) out.labelY = clampNum(z.labelY, 0, 1200, pts[0].y);
+          if (z.details && typeof z.details === 'object') {
+            out.details = cleanDetails(z.details);
+          }
+          return out;
+        })
+        .filter((x): x is ValbrumeZone => x !== null)
+    : base.zones;
+
+  const validRoadTypes = new Set(['main', 'secondary', 'alley', 'footpath', 'railway']);
+  const streets: ValbrumeStreet[] = Array.isArray(obj.streets)
+    ? obj.streets
+        .slice(0, 120)
+        .map((item, idx): ValbrumeStreet | null => {
+          if (!item || typeof item !== 'object') return null;
+          const s = item as Record<string, unknown>;
+          const pts = cleanPoints(s.points, 48);
+          if (pts.length < 2) return null;
+          const roadType = validRoadTypes.has(String(s.roadType))
+            ? (s.roadType as ValbrumeStreet['roadType'])
+            : 'secondary';
+          return {
+            id: cleanStr(s.id, 80) || `st-${idx + 1}`,
+            name: cleanStr(s.name, 120) || `Rue ${idx + 1}`,
+            roadType,
+            width: clampNum(s.width, 4, 48, 16),
+            points: pts,
+            smooth: s.smooth !== false,
+            showLabel: s.showLabel !== false,
+            labelOffsetPercent: clampNum(s.labelOffsetPercent, 10, 90, 50),
+            isHidden: Boolean(s.isHidden),
+            isProvisional: Boolean(s.isProvisional),
+          };
+        })
+        .filter((x): x is ValbrumeStreet => x !== null)
+    : base.streets;
+
+  const validCategories = new Set(['landmark', 'commerce', 'habitation', 'reserved', 'public_facility']);
+  const validShapes = new Set(['rect', 'l_shape', 'u_shape', 'chamfered', 'polygon']);
+  const buildings: ValbrumeBuilding[] = Array.isArray(obj.buildings)
+    ? obj.buildings
+        .slice(0, 300)
+        .map((item, idx): ValbrumeBuilding | null => {
+          if (!item || typeof item !== 'object') return null;
+          const b = item as Record<string, unknown>;
+          const category = validCategories.has(String(b.category))
+            ? (b.category as ValbrumeBuilding['category'])
+            : 'habitation';
+          const shape = validShapes.has(String(b.shape))
+            ? (b.shape as ValbrumeBuilding['shape'])
+            : 'rect';
+          const defaultFill =
+            category === 'landmark' || category === 'commerce'
+              ? VALBRUME_PALETTE.burgundy
+              : VALBRUME_PALETTE.terracotta;
+          const defaultStroke =
+            category === 'landmark' || category === 'commerce'
+              ? VALBRUME_PALETTE.burgundyStroke
+              : VALBRUME_PALETTE.terracottaStroke;
+          const pts = shape === 'polygon' ? cleanPoints(b.points, 24) : undefined;
+          const rawMapLabel = typeof b.mapLabel === 'string' ? b.mapLabel.trim().slice(0, 80) : '';
+          const residentialAddresses = Array.isArray(b.residentialAddresses)
+            ? b.residentialAddresses
+                .slice(0, 20)
+                .map((a) => cleanStr(a, 140))
+                .filter(Boolean)
+            : undefined;
+          return {
+            id: cleanStr(b.id, 80) || `bldg-${idx + 1}`,
+            name: cleanStr(b.name, 120) || `Bâtiment ${idx + 1}`,
+            ...(rawMapLabel ? { mapLabel: rawMapLabel } : {}),
+            category,
+            shape,
+            x: clampNum(b.x, 20, 1580, 600),
+            y: clampNum(b.y, 20, 1180, 420),
+            width: clampNum(b.width, 10, 360, 28),
+            height: clampNum(b.height, 10, 360, 20),
+            rotation: clampNum(b.rotation, -360, 360, 0),
+            ...(pts && pts.length >= 3 ? { points: pts } : {}),
+            wingRatio: clampNum(b.wingRatio, 0.25, 0.75, 0.46),
+            color: cleanHexColor(b.color, defaultFill),
+            strokeColor: cleanHexColor(b.strokeColor, defaultStroke),
+            isClickable: typeof b.isClickable === 'boolean' ? b.isClickable : category !== 'habitation',
+            isLandmark: typeof b.isLandmark === 'boolean' ? b.isLandmark : category === 'landmark' || category === 'commerce',
+            ...(cleanStr(b.mapNumber, 6) ? { mapNumber: cleanStr(b.mapNumber, 6) } : {}),
+            showLabelOnMap: Boolean(b.showLabelOnMap),
+            labelOffsetX: clampNum(b.labelOffsetX, -220, 220, 0),
+            labelOffsetY: clampNum(b.labelOffsetY, -220, 220, -34),
+            ...(residentialAddresses && residentialAddresses.length > 0 ? { residentialAddresses } : {}),
+            isHidden: Boolean(b.isHidden),
+            isProvisional: Boolean(b.isProvisional),
+            ...(cleanStr(b.revealEditionLabel, 100) ? { revealEditionLabel: cleanStr(b.revealEditionLabel, 100) } : {}),
+            details: cleanDetails(b.details),
+          };
+        })
+        .filter((x): x is ValbrumeBuilding => x !== null)
+    : base.buildings;
+
+  const validDecoKinds = new Set([
+    'tree',
+    'tree_cluster',
+    'pine',
+    'pine_cluster',
+    'fountain',
+    'plaza_circle',
+    'hedge',
+    'bench',
+    'contour_ridge',
+  ]);
+  const decorations: ValbrumeDecoration[] = Array.isArray(obj.decorations)
+    ? obj.decorations
+        .slice(0, 320)
+        .map((item, idx): ValbrumeDecoration | null => {
+          if (!item || typeof item !== 'object') return null;
+          const d = item as Record<string, unknown>;
+          const kind = validDecoKinds.has(String(d.kind))
+            ? (d.kind as ValbrumeDecoration['kind'])
+            : 'tree';
+          return {
+            id: cleanStr(d.id, 80) || `deco-${idx + 1}`,
+            kind,
+            x: clampNum(d.x, 10, 1590, 500),
+            y: clampNum(d.y, 10, 1190, 400),
+            scale: clampNum(d.scale, 0.35, 3.5, 1),
+            rotation: clampNum(d.rotation, -360, 360, 0),
+            ...(d.color ? { color: cleanHexColor(d.color, VALBRUME_PALETTE.sageTreeLight) } : {}),
+            ...(cleanStr(d.label, 80) ? { label: cleanStr(d.label, 80) } : {}),
+            isHidden: Boolean(d.isHidden),
+            isProvisional: Boolean(d.isProvisional),
+          };
+        })
+        .filter((x): x is ValbrumeDecoration => x !== null)
+    : base.decorations;
+
+  const validLabelStyles = new Set(['district', 'landmark', 'note', 'relief']);
+  const validLabelSizes = new Set(['sm', 'md', 'lg']);
+  const labels: ValbrumeMapLabel[] = Array.isArray(obj.labels)
+    ? obj.labels
+        .slice(0, 100)
+        .map((item, idx): ValbrumeMapLabel | null => {
+          if (!item || typeof item !== 'object') return null;
+          const l = item as Record<string, unknown>;
+          const text = cleanStr(l.text, 100);
+          if (!text) return null;
+          return {
+            id: cleanStr(l.id, 80) || `lbl-${idx + 1}`,
+            text,
+            ...(cleanStr(l.subtext, 100) ? { subtext: cleanStr(l.subtext, 100) } : {}),
+            x: clampNum(l.x, 10, 1590, 600),
+            y: clampNum(l.y, 10, 1190, 400),
+            rotation: clampNum(l.rotation, -180, 180, 0),
+            size: validLabelSizes.has(String(l.size)) ? (l.size as ValbrumeMapLabel['size']) : 'sm',
+            style: validLabelStyles.has(String(l.style)) ? (l.style as ValbrumeMapLabel['style']) : 'district',
+            isHidden: Boolean(l.isHidden),
+            isProvisional: Boolean(l.isProvisional),
+          };
+        })
+        .filter((x): x is ValbrumeMapLabel => x !== null)
+    : base.labels;
+
+  return {
+    schemaVersion: 2,
+    updatedAt: clampNum(obj.updatedAt, 0, 9_999_999_999_999, Date.now()),
+    ...(typeof obj.publishedAt === 'number' && Number.isFinite(obj.publishedAt)
+      ? { publishedAt: obj.publishedAt }
+      : {}),
+    meta,
+    zones,
+    streets,
+    buildings,
+    decorations,
+    labels,
+  };
+}
+
+function anonymizeProvisionalId(id: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `bldg-hab-p-${(hash >>> 0).toString(36)}`;
+}
+
+/**
+ * Masks a provisional building as an anonymous terracotta residential house (logement)
+ * for public visitors and A5 PDF/print exports without leaking any unpublished name, ID, or details.
+ */
+export function maskProvisionalBuildingAsHabitation(b: ValbrumeBuilding): ValbrumeBuilding {
+  return {
+    id: anonymizeProvisionalId(b.id),
+    name: 'Habitation',
+    category: 'habitation',
+    shape: b.shape,
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    rotation: b.rotation,
+    ...(b.wingRatio !== undefined ? { wingRatio: b.wingRatio } : {}),
+    ...(b.points ? { points: b.points.map((p) => ({ x: p.x, y: p.y })) } : {}),
+    color: VALBRUME_PALETTE.terracotta,
+    strokeColor: VALBRUME_PALETTE.terracottaStroke,
+    isClickable: false,
+    isLandmark: false,
+    showLabelOnMap: false,
+    isHidden: false,
+    isProvisional: false,
+    details: {
+      summary: '',
+      description: '',
+    },
+  };
+}
+
+/**
+ * Strips hidden entities and converts provisional buildings into anonymous
+ * terracotta dwellings (logements) so unpublished places never leak publicly
+ * while preserving the village's built fabric until they are officially revealed.
+ */
+export function stripHiddenValbrumeEntities(mapData: ValbrumeMapData): ValbrumeMapData {
+  const isVisible = (item: { isHidden?: boolean; isProvisional?: boolean }) =>
+    !item.isHidden && !item.isProvisional;
+
+  const publicBuildings: ValbrumeBuilding[] = [];
+  const publicClickableBuildingIds = new Set<string>();
+  for (const b of mapData.buildings) {
+    if (b.isProvisional) {
+      publicBuildings.push(maskProvisionalBuildingAsHabitation(b));
+    } else if (!b.isHidden) {
+      publicBuildings.push(b);
+      if (b.isClickable) publicClickableBuildingIds.add(b.id);
+    }
+  }
+
+  let publicAnnouncement: ValbrumeAnnouncement | undefined;
+  const rawAnn = mapData.meta.announcement;
+  if (rawAnn && rawAnn.enabled && (rawAnn.title.trim() || rawAnn.message?.trim())) {
+    publicAnnouncement = {
+      ...rawAnn,
+      ...(rawAnn.buildingId && !publicClickableBuildingIds.has(rawAnn.buildingId)
+        ? { buildingId: undefined }
+        : {}),
+    };
+  }
+
+  const nextMeta = { ...mapData.meta };
+  if (publicAnnouncement) {
+    nextMeta.announcement = publicAnnouncement;
+  } else {
+    delete nextMeta.announcement;
+  }
+
+  return {
+    ...mapData,
+    meta: nextMeta,
+    zones: mapData.zones.filter(isVisible),
+    streets: mapData.streets.filter(isVisible),
+    buildings: publicBuildings,
+    decorations: mapData.decorations.filter(isVisible),
+    labels: mapData.labels.filter(isVisible),
+  };
+}
+
+/**
+ * Generates an SVG path string in local coordinates centered around (0, 0)
+ * for any 2D top-down building footprint.
+ */
+export function buildBuildingLocalPath(b: ValbrumeBuilding): string {
+  const hw = b.width / 2;
+  const hh = b.height / 2;
+  const ratio = Math.max(0.28, Math.min(0.72, b.wingRatio ?? 0.46));
+
+  if (b.shape === 'polygon' && b.points && b.points.length >= 3) {
+    return (
+      b.points
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ') + ' Z'
+    );
+  }
+
+  if (b.shape === 'l_shape') {
+    const cutX = -hw + b.width * ratio;
+    const cutY = -hh + b.height * ratio;
+    return [
+      `M ${(-hw).toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${cutY.toFixed(1)}`,
+      `L ${cutX.toFixed(1)} ${cutY.toFixed(1)}`,
+      `L ${cutX.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${(-hw).toFixed(1)} ${hh.toFixed(1)}`,
+      'Z',
+    ].join(' ');
+  }
+
+  if (b.shape === 'u_shape') {
+    const armW = b.width * (ratio * 0.62);
+    const barH = b.height * ratio;
+    const innerLeft = -hw + armW;
+    const innerRight = hw - armW;
+    const innerBottom = -hh + barH;
+    return [
+      `M ${(-hw).toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${innerRight.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${innerRight.toFixed(1)} ${innerBottom.toFixed(1)}`,
+      `L ${innerLeft.toFixed(1)} ${innerBottom.toFixed(1)}`,
+      `L ${innerLeft.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${(-hw).toFixed(1)} ${hh.toFixed(1)}`,
+      'Z',
+    ].join(' ');
+  }
+
+  if (b.shape === 'chamfered') {
+    const c = Math.min(b.width, b.height) * 0.24;
+    return [
+      `M ${(-hw + c).toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${(hw - c).toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${(-hh + c).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${(hh - c).toFixed(1)}`,
+      `L ${(hw - c).toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${(-hw + c).toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${(-hw).toFixed(1)} ${(hh - c).toFixed(1)}`,
+      `L ${(-hw).toFixed(1)} ${(-hh + c).toFixed(1)}`,
+      'Z',
+    ].join(' ');
+  }
+
+  // Default: crisp architectural rectangle
+  return [
+    `M ${(-hw).toFixed(1)} ${(-hh).toFixed(1)}`,
+    `L ${hw.toFixed(1)} ${(-hh).toFixed(1)}`,
+    `L ${hw.toFixed(1)} ${hh.toFixed(1)}`,
+    `L ${(-hw).toFixed(1)} ${hh.toFixed(1)}`,
+    'Z',
+  ].join(' ');
+}
+
+/**
+ * Generates an optional delicate 2D plan roof-ridge line strictly inside the footprint
+ * (conveys authentic French cadastral map texture without any 3D perspective).
+ */
+export function buildBuildingPlanDetailPath(b: ValbrumeBuilding): string | null {
+  if (b.category === 'reserved') return null;
+  const hw = b.width / 2;
+  const hh = b.height / 2;
+  const inset = Math.min(b.width, b.height) * 0.24;
+
+  if (b.shape === 'rect') {
+    if (b.width >= b.height) {
+      return `M ${(-hw + inset).toFixed(1)} 0 L ${(hw - inset).toFixed(1)} 0`;
+    }
+    return `M 0 ${(-hh + inset).toFixed(1)} L 0 ${(hh - inset).toFixed(1)}`;
+  }
+
+  if (b.shape === 'chamfered') {
+    const r = Math.min(hw, hh) * 0.48;
+    return `M ${(-r).toFixed(1)} 0 A ${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${r.toFixed(1)} 0 A ${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(-r).toFixed(1)} 0`;
+  }
+
+  if (b.shape === 'u_shape') {
+    const ratio = Math.max(0.28, Math.min(0.72, b.wingRatio ?? 0.46));
+    const barMidY = -hh + (b.height * ratio) / 2;
+    return `M ${(-hw + inset * 0.7).toFixed(1)} ${barMidY.toFixed(1)} L ${(hw - inset * 0.7).toFixed(1)} ${barMidY.toFixed(1)}`;
+  }
+
+  return null;
+}
+
+/**
+ * Converts street waypoints into a smooth organic SVG path using Catmull-Rom -> Cubic Bézier.
+ */
+export function buildStreetPath(points: ValbrumePoint[], smooth = true): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  if (!smooth || points.length === 2) {
+    return points
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+  }
+
+  const d: string[] = [`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`];
+  const tension = 0.22;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = p1.y + (p2.y - p0.y) * tension;
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = p2.y - (p3.y - p1.y) * tension;
+
+    d.push(
+      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+    );
+  }
+  return d.join(' ');
+}
+
+/**
+ * Ensures street textPaths read left-to-right (never upside-down).
+ */
+export function buildReadableStreetTextPath(points: ValbrumePoint[], smooth = true): string {
+  if (points.length < 2) return '';
+  const first = points[0];
+  const last = points[points.length - 1];
+  const dx = last.x - first.x;
+  const dy = last.y - first.y;
+  const shouldReverse = Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy < 0;
+  const ordered = shouldReverse ? [...points].reverse() : points;
+  return buildStreetPath(ordered, smooth);
+}
+
+/**
+ * Builds a closed polygon SVG path (optionally gently softened for natural parks/water).
+ */
+export function buildZonePath(points: ValbrumePoint[], organic = false): string {
+  if (points.length < 3) return '';
+  if (!organic) {
+    return (
+      points
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ') + ' Z'
+    );
+  }
+  const n = points.length;
+  const mid = (a: ValbrumePoint, b: ValbrumePoint) => ({
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+  });
+  const start = mid(points[n - 1], points[0]);
+  const segs: string[] = [`M ${start.x.toFixed(1)} ${start.y.toFixed(1)}`];
+  for (let i = 0; i < n; i++) {
+    const curr = points[i];
+    const next = points[(i + 1) % n];
+    const m = mid(curr, next);
+    segs.push(`Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}, ${m.x.toFixed(1)} ${m.y.toFixed(1)}`);
+  }
+  segs.push('Z');
+  return segs.join(' ');
+}
+
+export function getPolygonCentroid(points: ValbrumePoint[]): ValbrumePoint {
+  if (points.length === 0) return { x: 600, y: 424 };
+  let sx = 0;
+  let sy = 0;
+  for (const p of points) {
+    sx += p.x;
+    sy += p.y;
+  }
+  return { x: sx / points.length, y: sy / points.length };
+}
