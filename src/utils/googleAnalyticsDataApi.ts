@@ -1,9 +1,25 @@
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from 'firebase/auth';
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  GoogleAuthProvider,
+  getAuth,
+  inMemoryPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
 import { auth } from '../firebase';
 
+const GA4_SECONDARY_APP_NAME = 'sk-ga4-oauth-isolated';
 const GA4_SESSION_STORAGE_KEY = 'sk_ga4_oauth_session_v1';
 const GA4_CACHE_STORAGE_KEY = 'sk_ga4_today_cache_v1';
 const GA4_PERIOD_CACHE_PREFIX = 'sk_ga4_period_cache_v1_';
+
+function getIsolatedGa4Auth() {
+  const existing = getApps().find((a) => a.name === GA4_SECONDARY_APP_NAME);
+  const ga4App = existing || initializeApp(auth.app.options, GA4_SECONDARY_APP_NAME);
+  return getAuth(ga4App);
+}
 
 interface StoredGa4Token {
   accessToken: string;
@@ -73,9 +89,13 @@ let authCleanupInitialized = false;
 function ensureAuthSignOutListener(): void {
   if (authCleanupInitialized || typeof window === 'undefined') return;
   authCleanupInitialized = true;
+  let hadSignedInUser = Boolean(auth.currentUser);
   try {
     onAuthStateChanged(auth, (user) => {
-      if (!user) {
+      if (user) {
+        hadSignedInUser = true;
+      } else if (hadSignedInUser) {
+        hadSignedInUser = false;
         clearStoredGa4OAuthToken();
       }
     });
@@ -137,15 +157,25 @@ export async function connectGoogleAnalyticsOAuthPopup(): Promise<{
 }> {
   ensureAuthSignOutListener();
   try {
+    // Use an isolated secondary Firebase Auth instance in memory so signing into GA4
+    // with a different Google account (e.g. GA4 owner account) NEVER signs out the main admin session.
+    const ga4Auth = getIsolatedGa4Auth();
+    await setPersistence(ga4Auth, inMemoryPersistence);
+
     const provider = new GoogleAuthProvider();
     provider.addScope('https://www.googleapis.com/auth/analytics.readonly');
     provider.setCustomParameters({
       prompt: 'consent select_account',
       include_granted_scopes: 'true',
     });
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(ga4Auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken;
+    const ga4Email = result.user?.email || undefined;
+
+    // Immediately clear the isolated secondary auth session; we only keep the OAuth token in sessionStorage
+    void signOut(ga4Auth).catch(() => {});
+
     if (!accessToken) {
       return {
         ok: false,
@@ -154,7 +184,7 @@ export async function connectGoogleAnalyticsOAuthPopup(): Promise<{
     }
     const stored: StoredGa4Token = {
       accessToken,
-      email: result.user?.email || undefined,
+      email: ga4Email,
       expiresAt: Date.now() + 50 * 60 * 1000,
     };
     if (typeof window !== 'undefined') {

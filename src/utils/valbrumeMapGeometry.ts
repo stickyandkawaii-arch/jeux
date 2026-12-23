@@ -643,3 +643,306 @@ export function getPolygonCentroid(points: ValbrumePoint[]): ValbrumePoint {
   }
   return { x: sx / points.length, y: sy / points.length };
 }
+
+/**
+ * Samples a street's rendered centerline (including Catmull-Rom smooth curves)
+ * into dense polyline points for sub-pixel closest-point & tangent computation.
+ */
+export function sampleStreetCenterline(street: ValbrumeStreet, stepsPerSegment = 24): ValbrumePoint[] {
+  const pts = street.points || [];
+  if (pts.length <= 1) return pts;
+  if (street.smooth === false || pts.length === 2) {
+    return pts;
+  }
+
+  const sampled: ValbrumePoint[] = [pts[0]];
+  const tension = 0.22;
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = p1.y + (p2.y - p0.y) * tension;
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = p2.y - (p3.y - p1.y) * tension;
+
+    for (let s = 1; s <= stepsPerSegment; s++) {
+      const t = s / stepsPerSegment;
+      const mt = 1 - t;
+      const mt2 = mt * mt;
+      const t2 = t * t;
+      const x =
+        mt2 * mt * p1.x +
+        3 * mt2 * t * cp1x +
+        3 * mt * t2 * cp2x +
+        t2 * t * p2.x;
+      const y =
+        mt2 * mt * p1.y +
+        3 * mt2 * t * cp1y +
+        3 * mt * t2 * cp2y +
+        t2 * t * p2.y;
+      sampled.push({ x, y });
+    }
+  }
+  return sampled;
+}
+
+export interface NearestStreetHit {
+  street: ValbrumeStreet;
+  closestPoint: ValbrumePoint;
+  distance: number;
+  tangentX: number;
+  tangentY: number;
+  normalX: number;
+  normalY: number;
+  angleDeg: number;
+}
+
+export function findNearestPointOnStreet(
+  target: ValbrumePoint,
+  street: ValbrumeStreet
+): NearestStreetHit | null {
+  const polyline = sampleStreetCenterline(street);
+  if (polyline.length < 2) return null;
+
+  let bestDistSq = Infinity;
+  let bestPoint: ValbrumePoint = polyline[0];
+  let bestTx = 1;
+  let bestTy = 0;
+
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const a = polyline[i];
+    const b = polyline[i + 1];
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq < 1e-6) continue;
+
+    const apx = target.x - a.x;
+    const apy = target.y - a.y;
+    const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / lenSq));
+    const cx = a.x + abx * t;
+    const cy = a.y + aby * t;
+    const dx = target.x - cx;
+    const dy = target.y - cy;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestPoint = { x: cx, y: cy };
+      const len = Math.sqrt(lenSq);
+      bestTx = abx / len;
+      bestTy = aby / len;
+    }
+  }
+
+  if (!Number.isFinite(bestDistSq)) return null;
+
+  // Outward unit normal pointing toward the side of the street where `target` currently lies
+  const perpX = -bestTy;
+  const perpY = bestTx;
+  const sideDot = (target.x - bestPoint.x) * perpX + (target.y - bestPoint.y) * perpY;
+  const sideSign = sideDot < 0 ? -1 : 1;
+
+  let angleDeg = (Math.atan2(bestTy, bestTx) * 180) / Math.PI;
+  // Normalize angle to [-90, 90] for clean readable orientation
+  while (angleDeg > 90) angleDeg -= 180;
+  while (angleDeg <= -90) angleDeg += 180;
+
+  return {
+    street,
+    closestPoint: bestPoint,
+    distance: Math.sqrt(bestDistSq),
+    tangentX: bestTx,
+    tangentY: bestTy,
+    normalX: perpX * sideSign,
+    normalY: perpY * sideSign,
+    angleDeg,
+  };
+}
+
+export function findNearestStreetForPoint(
+  target: ValbrumePoint,
+  streets: ValbrumeStreet[],
+  preferredStreetId?: string
+): NearestStreetHit | null {
+  if (preferredStreetId) {
+    const chosen = streets.find((s) => s.id === preferredStreetId);
+    if (chosen) {
+      return findNearestPointOnStreet(target, chosen);
+    }
+  }
+
+  const candidates = streets.filter((s) => !s.isHidden && s.roadType !== 'railway' && s.points.length >= 2);
+  const pool = candidates.length > 0 ? candidates : streets.filter((s) => s.points.length >= 2);
+
+  let best: NearestStreetHit | null = null;
+  for (const street of pool) {
+    const hit = findNearestPointOnStreet(target, street);
+    if (hit && (!best || hit.distance < best.distance)) {
+      best = hit;
+    }
+  }
+  return best;
+}
+
+function computeBuildingHalfExtentAlongNormal(
+  building: ValbrumeBuilding,
+  rotationDeg: number,
+  nx: number,
+  ny: number
+): number {
+  const rad = (rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  if (building.shape === 'polygon' && building.points && building.points.length >= 3) {
+    let maxProj = 0;
+    for (const pt of building.points) {
+      const wx = pt.x * cos - pt.y * sin;
+      const wy = pt.x * sin + pt.y * cos;
+      const proj = Math.abs(wx * nx + wy * ny);
+      if (proj > maxProj) maxProj = proj;
+    }
+    return maxProj || Math.min(building.width, building.height) / 2;
+  }
+
+  // Exact support function of rotated rectangle along unit normal (nx, ny)
+  const ux = cos;
+  const uy = sin;
+  const vx = -sin;
+  const vy = cos;
+  return (
+    (building.width / 2) * Math.abs(ux * nx + uy * ny) +
+    (building.height / 2) * Math.abs(vx * nx + vy * ny)
+  );
+}
+
+export function computeSnapBuildingToStreet(
+  building: ValbrumeBuilding,
+  streets: ValbrumeStreet[],
+  options?: {
+    marginPx?: number;
+    alignRotation?: boolean;
+    streetId?: string;
+    maxW?: number;
+    maxH?: number;
+  }
+): { x: number; y: number; rotation: number; streetName: string } | null {
+  const hit = findNearestStreetForPoint({ x: building.x, y: building.y }, streets, options?.streetId);
+  if (!hit) return null;
+
+  const marginPx = Math.max(0, Math.min(40, options?.marginPx ?? 4));
+  const alignRotation = options?.alignRotation !== false;
+  const maxW = options?.maxW ?? 1200;
+  const maxH = options?.maxH ?? 848;
+
+  let nextRotation = building.rotation || 0;
+  if (alignRotation) {
+    // Align the building's longer side parallel to the street centerline
+    let targetAngle = building.height > building.width ? hit.angleDeg + 90 : hit.angleDeg;
+    while (targetAngle > 90) targetAngle -= 180;
+    while (targetAngle <= -90) targetAngle += 180;
+    nextRotation = Math.round(targetAngle);
+  }
+
+  const halfRoad = (hit.street.width || 12) / 2 + 1;
+  const halfExtent = computeBuildingHalfExtentAlongNormal(
+    building,
+    nextRotation,
+    hit.normalX,
+    hit.normalY
+  );
+  const centerDist = halfRoad + marginPx + halfExtent;
+
+  const rawX = hit.closestPoint.x + hit.normalX * centerDist;
+  const rawY = hit.closestPoint.y + hit.normalY * centerDist;
+
+  return {
+    x: Math.round(Math.max(12, Math.min(maxW - 12, rawX)) * 10) / 10,
+    y: Math.round(Math.max(12, Math.min(maxH - 12, rawY)) * 10) / 10,
+    rotation: nextRotation,
+    streetName: hit.street.name,
+  };
+}
+
+export function computeSnapPointElementToStreet(
+  point: ValbrumePoint,
+  halfRadius: number,
+  streets: ValbrumeStreet[],
+  options?: {
+    marginPx?: number;
+    streetId?: string;
+    maxW?: number;
+    maxH?: number;
+  }
+): { x: number; y: number; angleDeg: number; streetName: string } | null {
+  const hit = findNearestStreetForPoint(point, streets, options?.streetId);
+  if (!hit) return null;
+
+  const marginPx = Math.max(0, Math.min(40, options?.marginPx ?? 4));
+  const maxW = options?.maxW ?? 1200;
+  const maxH = options?.maxH ?? 848;
+  const halfRoad = (hit.street.width || 12) / 2 + 1;
+  const centerDist = halfRoad + marginPx + Math.max(0, halfRadius);
+
+  const rawX = hit.closestPoint.x + hit.normalX * centerDist;
+  const rawY = hit.closestPoint.y + hit.normalY * centerDist;
+
+  return {
+    x: Math.round(Math.max(10, Math.min(maxW - 10, rawX)) * 10) / 10,
+    y: Math.round(Math.max(10, Math.min(maxH - 10, rawY)) * 10) / 10,
+    angleDeg: Math.round(hit.angleDeg),
+    streetName: hit.street.name,
+  };
+}
+
+export function computeSnapZoneToStreet(
+  zone: ValbrumeZone,
+  streets: ValbrumeStreet[],
+  options?: {
+    marginPx?: number;
+    streetId?: string;
+    maxW?: number;
+    maxH?: number;
+  }
+): { points: ValbrumePoint[]; labelX?: number; labelY?: number; streetName: string } | null {
+  if (!zone.points || zone.points.length < 3) return null;
+  const centroid = getPolygonCentroid(zone.points);
+  const hit = findNearestStreetForPoint(centroid, streets, options?.streetId);
+  if (!hit) return null;
+
+  const marginPx = Math.max(0, Math.min(40, options?.marginPx ?? 4));
+  const maxW = options?.maxW ?? 1200;
+  const maxH = options?.maxH ?? 848;
+  const halfRoad = (hit.street.width || 12) / 2 + 1;
+
+  // Find the vertex closest to the street along the street normal so the zone's edge kisses the curb
+  let minProj = Infinity;
+  for (const pt of zone.points) {
+    const proj = (pt.x - hit.closestPoint.x) * hit.normalX + (pt.y - hit.closestPoint.y) * hit.normalY;
+    if (proj < minProj) minProj = proj;
+  }
+  if (!Number.isFinite(minProj)) return null;
+
+  const shift = halfRoad + marginPx - minProj;
+  const dx = hit.normalX * shift;
+  const dy = hit.normalY * shift;
+
+  return {
+    points: zone.points.map((pt) => ({
+      x: Math.round(Math.max(8, Math.min(maxW - 8, pt.x + dx)) * 10) / 10,
+      y: Math.round(Math.max(8, Math.min(maxH - 8, pt.y + dy)) * 10) / 10,
+    })),
+    ...(typeof zone.labelX === 'number'
+      ? { labelX: Math.round(Math.max(8, Math.min(maxW - 8, zone.labelX + dx)) * 10) / 10 }
+      : {}),
+    ...(typeof zone.labelY === 'number'
+      ? { labelY: Math.round(Math.max(8, Math.min(maxH - 8, zone.labelY + dy)) * 10) / 10 }
+      : {}),
+    streetName: hit.street.name,
+  };
+}

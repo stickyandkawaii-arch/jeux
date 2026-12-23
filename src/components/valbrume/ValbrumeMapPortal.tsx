@@ -44,6 +44,9 @@ import {
 } from '../../utils/valbrumeMapService';
 import {
   DEFAULT_VALBRUME_INTRO_BANNER,
+  computeSnapBuildingToStreet,
+  computeSnapPointElementToStreet,
+  computeSnapZoneToStreet,
   getPolygonCentroid,
   stripHiddenValbrumeEntities,
 } from '../../utils/valbrumeMapGeometry';
@@ -58,6 +61,14 @@ import {
   DirectSectionFrame,
   DirectText,
 } from '../common/DirectEditPrimitives';
+import {
+  CHRISTMAS_PAGE_BG,
+  CandyCaneRibbonTrim,
+  FestivePineGarland,
+  HollySprigCorner,
+} from '../common/ChristmasThemeDecor';
+import { Footer } from '../Footer';
+import { useSiteTheme } from '../../utils/siteTheme';
 import { ValbrumeCanvasTool, ValbrumeMapSvg } from './ValbrumeMapSvg';
 import { ValbrumePlaceDrawer } from './ValbrumePlaceDrawer';
 import { ValbrumeMapEditorPanel } from './ValbrumeMapEditorPanel';
@@ -108,6 +119,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   onOpenAccount,
 }) => {
   const isAdmin = isAdminEmail(currentUserEmail);
+  const siteTheme = useSiteTheme();
+  const isNoel = siteTheme === 'noel';
 
   const [liveMap, setLiveMap] = useState<ValbrumeMapData>(() =>
     stripHiddenValbrumeEntities(DEFAULT_VALBRUME_MAP)
@@ -122,6 +135,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [activeTool, setActiveTool] = useState<ValbrumeCanvasTool>('select');
   const [selectedEntity, setSelectedEntity] = useState<ValbrumeSelectedEntity>(null);
   const [drawingPoints, setDrawingPoints] = useState<ValbrumePoint[]>([]);
+  const [streetSnapMargin, setStreetSnapMargin] = useState<number>(4);
+  const [streetSnapAlignAngle, setStreetSnapAlignAngle] = useState<boolean>(true);
+  const [streetSnapTargetId, setStreetSnapTargetId] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -220,6 +236,302 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   }, [isAdmin]);
 
   const isEditingCanvas = isAdmin && editMode && !previewAsVisitor;
+
+  // Precision keyboard nudging (Arrow keys) for any selected map element in edit mode
+  useEffect(() => {
+    if (!isEditingCanvas) return;
+
+    const handleEditorKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape' && !isFullscreen) {
+        if (drawingPoints.length > 0) {
+          setDrawingPoints([]);
+          setActiveTool('select');
+          e.preventDefault();
+        } else if (selectedEntity) {
+          setSelectedEntity(null);
+          e.preventDefault();
+        }
+        return;
+      }
+
+      if (!selectedEntity) return;
+      if (e.ctrlKey || e.metaKey) return;
+
+      // Shortcut "R": snap selected building/decoration/label/zone to the street in front of it
+      if ((e.key === 'r' || e.key === 'R') && !e.altKey && selectedEntity.type !== 'street') {
+        e.preventDefault();
+        handleSnapSelectedToStreet();
+        return;
+      }
+
+      let dirX = 0;
+      let dirY = 0;
+      if (e.key === 'ArrowLeft') dirX = -1;
+      else if (e.key === 'ArrowRight') dirX = 1;
+      else if (e.key === 'ArrowUp') dirY = -1;
+      else if (e.key === 'ArrowDown') dirY = 1;
+      else return;
+
+      e.preventDefault();
+
+      const step = e.shiftKey ? 10 : e.altKey ? 0.5 : 1;
+      const dx = dirX * step;
+      const dy = dirY * step;
+      const roundCoord = (val: number, max: number) => {
+        const clamped = Math.max(0, Math.min(max, val));
+        return e.altKey ? Math.round(clamped * 10) / 10 : Math.round(clamped);
+      };
+
+      setDraftMap((prev) => {
+        const maxW = prev.meta.viewBoxWidth || 1200;
+        const maxH = prev.meta.viewBoxHeight || 848;
+
+        if (selectedEntity.type === 'building') {
+          return {
+            ...prev,
+            buildings: prev.buildings.map((b) =>
+              b.id === selectedEntity.id
+                ? {
+                    ...b,
+                    x: roundCoord(b.x + dx, maxW),
+                    y: roundCoord(b.y + dy, maxH),
+                  }
+                : b
+            ),
+          };
+        }
+
+        if (selectedEntity.type === 'decoration') {
+          return {
+            ...prev,
+            decorations: prev.decorations.map((d) =>
+              d.id === selectedEntity.id
+                ? {
+                    ...d,
+                    x: roundCoord(d.x + dx, maxW),
+                    y: roundCoord(d.y + dy, maxH),
+                  }
+                : d
+            ),
+          };
+        }
+
+        if (selectedEntity.type === 'label') {
+          return {
+            ...prev,
+            labels: prev.labels.map((l) =>
+              l.id === selectedEntity.id
+                ? {
+                    ...l,
+                    x: roundCoord(l.x + dx, maxW),
+                    y: roundCoord(l.y + dy, maxH),
+                  }
+                : l
+            ),
+          };
+        }
+
+        if (selectedEntity.type === 'zone') {
+          return {
+            ...prev,
+            zones: prev.zones.map((z) =>
+              z.id === selectedEntity.id
+                ? {
+                    ...z,
+                    points: z.points.map((pt) => ({
+                      x: roundCoord(pt.x + dx, maxW),
+                      y: roundCoord(pt.y + dy, maxH),
+                    })),
+                    labelX:
+                      typeof z.labelX === 'number' ? roundCoord(z.labelX + dx, maxW) : z.labelX,
+                    labelY:
+                      typeof z.labelY === 'number' ? roundCoord(z.labelY + dy, maxH) : z.labelY,
+                  }
+                : z
+            ),
+          };
+        }
+
+        if (selectedEntity.type === 'street') {
+          return {
+            ...prev,
+            streets: prev.streets.map((s) =>
+              s.id === selectedEntity.id
+                ? {
+                    ...s,
+                    points: s.points.map((pt) => ({
+                      x: roundCoord(pt.x + dx, maxW),
+                      y: roundCoord(pt.y + dy, maxH),
+                    })),
+                  }
+                : s
+            ),
+          };
+        }
+
+        return prev;
+      });
+      setHasUnpublishedChanges(true);
+      setStatusMessage(null);
+    };
+
+    window.addEventListener('keydown', handleEditorKeyDown);
+    return () => window.removeEventListener('keydown', handleEditorKeyDown);
+  }, [
+    isEditingCanvas,
+    selectedEntity,
+    isFullscreen,
+    drawingPoints.length,
+    streetSnapMargin,
+    streetSnapAlignAngle,
+    streetSnapTargetId,
+  ]);
+
+  const draftMapRef = useRef(draftMap);
+  draftMapRef.current = draftMap;
+
+  const handleSnapSelectedToStreet = (override?: {
+    marginPx?: number;
+    alignRotation?: boolean;
+    streetId?: string;
+  }) => {
+    if (!selectedEntity || selectedEntity.type === 'street') return;
+
+    const currentMap = draftMapRef.current;
+    const marginPx = override?.marginPx ?? streetSnapMargin;
+    const alignRotation = override?.alignRotation ?? streetSnapAlignAngle;
+    const streetId = override?.streetId !== undefined ? override.streetId : streetSnapTargetId;
+    const effectiveStreetId = streetId || undefined;
+    const maxW = currentMap.meta.viewBoxWidth || 1200;
+    const maxH = currentMap.meta.viewBoxHeight || 848;
+
+    if (selectedEntity.type === 'building') {
+      const target = currentMap.buildings.find((b) => b.id === selectedEntity.id);
+      if (!target) return;
+      const snap = computeSnapBuildingToStreet(target, currentMap.streets, {
+        marginPx,
+        alignRotation,
+        streetId: effectiveStreetId,
+        maxW,
+        maxH,
+      });
+      if (!snap) return;
+      setDraftMap((prev) => ({
+        ...prev,
+        buildings: prev.buildings.map((b) =>
+          b.id === selectedEntity.id ? { ...b, x: snap.x, y: snap.y, rotation: snap.rotation } : b
+        ),
+      }));
+      setHasUnpublishedChanges(true);
+      setStatusTone('success');
+      setStatusMessage(`Rapproché de « ${snap.streetName} » (écart ${marginPx} px).`);
+      return;
+    }
+
+    if (selectedEntity.type === 'decoration') {
+      const target = currentMap.decorations.find((d) => d.id === selectedEntity.id);
+      if (!target) return;
+      const snap = computeSnapPointElementToStreet(
+        { x: target.x, y: target.y },
+        7 * (target.scale || 1),
+        currentMap.streets,
+        { marginPx, streetId: effectiveStreetId, maxW, maxH }
+      );
+      if (!snap) return;
+      setDraftMap((prev) => ({
+        ...prev,
+        decorations: prev.decorations.map((d) =>
+          d.id === selectedEntity.id ? { ...d, x: snap.x, y: snap.y } : d
+        ),
+      }));
+      setHasUnpublishedChanges(true);
+      setStatusTone('success');
+      setStatusMessage(`Rapproché de « ${snap.streetName} » (écart ${marginPx} px).`);
+      return;
+    }
+
+    if (selectedEntity.type === 'label') {
+      const target = currentMap.labels.find((l) => l.id === selectedEntity.id);
+      if (!target) return;
+      const snap = computeSnapPointElementToStreet(
+        { x: target.x, y: target.y },
+        6,
+        currentMap.streets,
+        { marginPx, streetId: effectiveStreetId, maxW, maxH }
+      );
+      if (!snap) return;
+      setDraftMap((prev) => ({
+        ...prev,
+        labels: prev.labels.map((l) =>
+          l.id === selectedEntity.id
+            ? {
+                ...l,
+                x: snap.x,
+                y: snap.y,
+                ...(alignRotation ? { rotation: snap.angleDeg } : {}),
+              }
+            : l
+        ),
+      }));
+      setHasUnpublishedChanges(true);
+      setStatusTone('success');
+      setStatusMessage(`Rapproché de « ${snap.streetName} » (écart ${marginPx} px).`);
+      return;
+    }
+
+    if (selectedEntity.type === 'zone') {
+      const target = currentMap.zones.find((z) => z.id === selectedEntity.id);
+      if (!target) return;
+      const snap = computeSnapZoneToStreet(target, currentMap.streets, {
+        marginPx,
+        streetId: effectiveStreetId,
+        maxW,
+        maxH,
+      });
+      if (!snap) return;
+      setDraftMap((prev) => ({
+        ...prev,
+        zones: prev.zones.map((z) =>
+          z.id === selectedEntity.id
+            ? {
+                ...z,
+                points: snap.points,
+                ...(snap.labelX !== undefined ? { labelX: snap.labelX } : {}),
+                ...(snap.labelY !== undefined ? { labelY: snap.labelY } : {}),
+              }
+            : z
+        ),
+      }));
+      setHasUnpublishedChanges(true);
+      setStatusTone('success');
+      setStatusMessage(`Rapproché de « ${snap.streetName} » (écart ${marginPx} px).`);
+    }
+  };
+
+  const handleSelectEntity = (entity: ValbrumeSelectedEntity) => {
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (
+      activeEl &&
+      (activeEl.tagName === 'INPUT' ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.tagName === 'SELECT')
+    ) {
+      activeEl.blur();
+    }
+    setStreetSnapTargetId('');
+    setSelectedEntity(entity);
+  };
 
   // Which map dataset is currently rendered on screen
   const renderedMap = useMemo(() => {
@@ -818,7 +1130,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F0E4] text-[#2E2620] font-sans">
+    <div
+      className={`min-h-screen flex flex-col font-postal-sans text-[#1E1B18] overflow-x-clip ${CHRISTMAS_PAGE_BG}`}
+    >
       <OfficialShopHeader
         currentUserEmail={currentUserEmail}
         isSubscriber={isSubscriber}
@@ -854,7 +1168,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 ? 'bg-[#FEF2F2] border-[#F3BFC2] text-[#991B1B]'
                 : directPageFeedback.tone === 'warning'
                   ? 'bg-[#FEF9C3] border-[#EAB308]/50 text-[#854D0E]'
-                  : 'bg-[#E3EFE1] border-[#BDD3B9] text-[#36543A]'
+                  : 'bg-[#EEF6F3] border-[#D4E0DC] text-[#21463A]'
             }`}
           >
             <span>{directPageFeedback.text}</span>
@@ -863,7 +1177,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 type="button"
                 onClick={handleConnectGoogleAdmin}
                 disabled={isSigningInGoogle}
-                className="px-3 py-1 rounded-lg bg-[#7A2334] hover:bg-[#611B29] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                className="px-3 py-1 rounded-lg bg-[#B82E3D] hover:bg-[#9C2331] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
               >
                 {isSigningInGoogle ? 'Connexion Google…' : 'Connecter Google Admin'}
               </button>
@@ -872,30 +1186,30 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         </div>
       )}
 
-      {/* Municipal Editorial Subheader & Controls */}
-      <div className="border-b border-[#DACBB0] bg-[#FAF6EC]/95 backdrop-blur-xs sticky top-0 z-30">
+      {/* Themed Editorial Subheader & Controls */}
+      <div className="border-b border-[#D4E0DC] bg-white/95 backdrop-blur-xs sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Title & Context */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#7A2334] text-[#FAF6EC] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#21463A] text-[#F3D27A] flex items-center justify-center shrink-0 shadow-xs">
               <Compass className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1
-                  className="text-lg sm:text-xl font-extrabold text-[#2E2620] truncate"
+                  className="text-lg sm:text-xl font-extrabold text-[#1D3B31] truncate"
                   style={{ fontFamily: "'Fraunces', Georgia, serif" }}
                 >
                   Plan de {renderedMap.meta.title}
                 </h1>
                 {isAdmin && editMode && previewAsVisitor && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2E2620] text-[#FFFDF8] text-[10px] font-bold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#21463A] text-white text-[10px] font-bold uppercase tracking-wider">
                     <Eye className="w-3 h-3" />
                     Aperçu visiteur
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[#6B5D4F] truncate">
+              <p className="text-xs text-[#5C534A] truncate">
                 {renderedMap.meta.subtitle} · Clique sur les bâtiments remarquables pour ouvrir leur fiche
               </p>
             </div>
@@ -905,7 +1219,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {/* Search Input */}
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-[#7C6E60] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#21463A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-70" />
               <input
                 type="search"
                 value={searchQuery}
@@ -916,7 +1230,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 }}
                 placeholder="Rechercher un lieu, une rue…"
                 aria-label="Rechercher un lieu ou une rue de Valbrume"
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#D4C5AA] bg-[#FFFDF8] text-xs sm:text-sm text-[#2E2620] placeholder:text-[#968778] focus:outline-none focus:border-[#7A2334]"
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#D4E0DC] bg-[#FAF6EE]/60 text-xs sm:text-sm text-[#1E1B18] placeholder:text-[#7D746A] focus:outline-none focus:border-[#21463A] focus:bg-white"
               />
               {searchQuery && (
                 <button
@@ -925,7 +1239,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     setSearchQuery('');
                     setSearchOpen(false);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#857564] hover:text-[#2E2620] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B6259] hover:text-[#1D3B31] cursor-pointer"
                   aria-label="Effacer la recherche"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -933,31 +1247,31 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               )}
 
               {searchOpen && searchQuery.trim().length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#FFFDF8] border border-[#D4C5AA] rounded-xl shadow-xl overflow-hidden z-50">
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#D4E0DC] rounded-xl shadow-xl overflow-hidden z-50">
                   {searchResults.length === 0 ? (
-                    <div className="px-3.5 py-3 text-xs text-[#7D6E5F]">
+                    <div className="px-3.5 py-3 text-xs text-[#6B6259]">
                       Aucun lieu trouvé pour « {searchQuery} ».
                     </div>
                   ) : (
-                    <ul className="divide-y divide-[#EFE6D4] max-h-64 overflow-y-auto">
+                    <ul className="divide-y divide-[#E5DDD0] max-h-64 overflow-y-auto">
                       {searchResults.map((hit) => (
                         <li key={`${hit.entityType}-${hit.id}`}>
                           <button
                             type="button"
                             onClick={() => handleSelectSearchHit(hit)}
-                            className="w-full px-3.5 py-2.5 text-left hover:bg-[#F5EFE2] flex items-center gap-2.5 transition-colors cursor-pointer"
+                            className="w-full px-3.5 py-2.5 text-left hover:bg-[#EEF6F3] flex items-center gap-2.5 transition-colors cursor-pointer"
                           >
                             {hit.entityType === 'street' ? (
-                              <Route className="w-4 h-4 text-[#857564] shrink-0" />
+                              <Route className="w-4 h-4 text-[#21463A] shrink-0" />
                             ) : (
-                              <MapPin className="w-4 h-4 text-[#7A2334] shrink-0" />
+                              <MapPin className="w-4 h-4 text-[#B82E3D] shrink-0" />
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-[#2E2620] truncate">
+                              <div className="text-xs font-bold text-[#1D3B31] truncate">
                                 {hit.mapNumber ? `${hit.mapNumber}. ` : ''}
                                 {hit.title}
                               </div>
-                              <div className="text-[11px] text-[#786A5C] truncate">
+                              <div className="text-[11px] text-[#5C534A] truncate">
                                 {hit.subtitle}
                               </div>
                             </div>
@@ -975,27 +1289,27 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setPrintMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBBBA0] bg-[#FFFDF8] hover:bg-[#EFE6D5] text-xs font-bold text-[#3C3129] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#D4E0DC] bg-white hover:bg-[#EEF6F3] text-xs font-bold text-[#21463A] transition-colors cursor-pointer"
               >
-                <Printer className="w-4 h-4 text-[#7A2334]" />
+                <Printer className="w-4 h-4 text-[#B82E3D]" />
                 <span className="hidden md:inline">Version A5</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#847668]" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#21463A]/70" />
               </button>
 
               {printMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-64 bg-[#FFFDF8] border border-[#D4C5AA] rounded-xl shadow-xl p-1.5 z-50">
+                <div className="absolute right-0 top-full mt-1.5 w-64 bg-white border border-[#D4E0DC] rounded-xl shadow-xl p-1.5 z-50">
                   <button
                     type="button"
                     onClick={handleDownloadPdfA5}
                     disabled={isExportingPdf}
-                    className="w-full px-3 py-2 rounded-lg text-left hover:bg-[#F4ECDC] flex items-start gap-2.5 cursor-pointer disabled:opacity-60"
+                    className="w-full px-3 py-2 rounded-lg text-left hover:bg-[#EEF6F3] flex items-start gap-2.5 cursor-pointer disabled:opacity-60"
                   >
-                    <FileDown className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                    <FileDown className="w-4 h-4 text-[#B82E3D] shrink-0 mt-0.5" />
                     <div>
-                      <div className="text-xs font-bold text-[#2E2620]">
+                      <div className="text-xs font-bold text-[#1D3B31]">
                         {isExportingPdf ? 'Génération du PDF…' : 'Télécharger en PDF (A5)'}
                       </div>
-                      <div className="text-[10.5px] text-[#786A5C]">
+                      <div className="text-[10.5px] text-[#5C534A]">
                         Document PDF haute définition 210 × 148 mm
                       </div>
                     </div>
@@ -1003,12 +1317,12 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                   <button
                     type="button"
                     onClick={handlePrintA5}
-                    className="w-full px-3 py-2 rounded-lg text-left hover:bg-[#F4ECDC] flex items-start gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg text-left hover:bg-[#EEF6F3] flex items-start gap-2.5 cursor-pointer"
                   >
-                    <Printer className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                    <Printer className="w-4 h-4 text-[#B82E3D] shrink-0 mt-0.5" />
                     <div>
-                      <div className="text-xs font-bold text-[#2E2620]">Imprimer le plan (A5)</div>
-                      <div className="text-[10.5px] text-[#786A5C]">
+                      <div className="text-xs font-bold text-[#1D3B31]">Imprimer le plan (A5)</div>
+                      <div className="text-[10.5px] text-[#5C534A]">
                         Plan propre sans boutons, format A5 paysage
                       </div>
                     </div>
@@ -1032,11 +1346,11 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                   title={pageDirectEdit ? 'Quitter l’édition' : 'Modifier la page'}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                     pageDirectEdit
-                      ? 'bg-[#2E2620] text-[#FFFDF8] border-[#2E2620] hover:bg-[#443931]'
-                      : 'bg-[#FFFDF8] text-[#2E2620] border-[#CBBBA0] hover:bg-[#EFE6D5]'
+                      ? 'bg-[#21463A] text-white border-[#21463A] hover:bg-[#19362C]'
+                      : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
                   }`}
                 >
-                  {pageDirectEdit ? <X className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5 text-[#7A2334]" />}
+                  {pageDirectEdit ? <X className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5 text-[#B82E3D]" />}
                   <span>{pageDirectEdit ? 'Quitter l’édition' : 'Modifier la page'}</span>
                 </button>
                 <button
@@ -1053,8 +1367,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                   }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     editMode
-                      ? 'bg-[#2E2620] text-[#FFFDF8] hover:bg-[#443931]'
-                      : 'bg-[#7A2334] text-[#FFFDF8] hover:bg-[#611B29]'
+                      ? 'bg-[#21463A] text-white hover:bg-[#19362C]'
+                      : 'bg-[#B82E3D] text-white hover:bg-[#9C2331]'
                   }`}
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -1065,6 +1379,13 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Seasonal Garland Ribbon (adapts automatically to Noël, Hiver, and Classique) */}
+      {!isEditingCanvas && (
+        <div className="w-full overflow-hidden -mb-2 sm:-mb-3">
+          <FestivePineGarland className="h-9 sm:h-11" />
+        </div>
+      )}
 
       {/* Editorial Introduction & Mail Club Subscription Callout (above the map) */}
       {!isEditingCanvas &&
@@ -1084,7 +1405,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           return (
             <section
               aria-labelledby="valbrume-mailclub-heading"
-              className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-5"
+              className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-4"
             >
               <DirectSectionFrame
                 editing={pageDirectEdit}
@@ -1105,87 +1426,93 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 }
               >
                 <div
-                  className={`bg-[#FFFDF8] border border-[#DACBB0] rounded-2xl px-5 py-4 sm:px-7 sm:py-5 shadow-xs flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6 ${
-                    !isVisible && pageDirectEdit ? 'opacity-50' : ''
-                  }`}
+                  className={`relative rounded-2xl overflow-hidden shadow-sm ${
+                    isNoel
+                      ? 'border-2 border-[#C99A3B]/55 bg-gradient-to-br from-[#FFFDF9] via-[#FDF7EC] to-[#FAF0E4]'
+                      : 'border border-[#D4E0DC] bg-white/95'
+                  } ${!isVisible && pageDirectEdit ? 'opacity-50' : ''}`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <DirectText
-                      editing={pageDirectEdit}
-                      value={intro.kicker}
-                      onChange={(v) => updateIntroBanner({ kicker: v })}
-                      as="p"
-                      placeholder="Surtitre (ex: Club Sticky · Le village vivant du Mail Club)"
-                      className="text-xs font-semibold tracking-[0.12em] uppercase text-[#7A2334]"
-                    />
-                    <div
-                      id="valbrume-mailclub-heading"
-                      style={{ fontFamily: "'Fraunces', Georgia, serif" }}
-                    >
+                  <CandyCaneRibbonTrim className="h-1.5" />
+                  <HollySprigCorner className="top-2.5 right-2.5 opacity-85" />
+                  <div className="px-5 py-4 sm:px-7 sm:py-5 pr-12 sm:pr-14 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <DirectText
                         editing={pageDirectEdit}
-                        value={intro.title}
-                        onChange={(v) => updateIntroBanner({ title: v })}
-                        as="h2"
-                        placeholder="Titre de l’encart…"
-                        className="text-lg sm:text-xl font-extrabold text-[#2E2620] leading-snug text-balance"
+                        value={intro.kicker}
+                        onChange={(v) => updateIntroBanner({ kicker: v })}
+                        as="p"
+                        placeholder="Surtitre (ex: Club Sticky · Le village vivant du Mail Club)"
+                        className="text-xs font-bold tracking-[0.12em] uppercase text-[#B82E3D]"
                       />
-                    </div>
-                    <DirectText
-                      editing={pageDirectEdit}
-                      value={intro.body}
-                      onChange={(v) => updateIntroBanner({ body: v })}
-                      as="p"
-                      multiline
-                      placeholder="Présentation de Valbrume et du Mail Club…"
-                      className="text-xs sm:text-[13.5px] text-[#55493E] leading-relaxed whitespace-pre-line"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-center">
-                    {pageDirectEdit ? (
-                      <div className="flex flex-col items-start lg:items-end gap-2">
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7A2334] text-[#FFFDF8] text-xs sm:text-sm font-bold">
-                          <DirectText
-                            editing
-                            value={intro.ctaLabel}
-                            onChange={(v) => updateIntroBanner({ ctaLabel: v })}
-                            as="span"
-                            placeholder="Texte du bouton…"
-                            inputClassName="!bg-white/15 !text-white !border-white/50 placeholder:!text-white/70 !w-auto min-w-[180px]"
-                          />
-                          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        </div>
-                        <DirectLinkPopoverButton
-                          url={effectiveCtaUrl}
-                          onChangeUrl={(nextUrl) => updateIntroBanner({ ctaUrl: nextUrl })}
-                          presets={[
-                            { label: 'Mail Club', url: '/mailclub' },
-                            { label: 'Boutique', url: '/boutique' },
-                            { label: 'Bureau de Poste', url: '/poste' },
-                            { label: 'Jeux', url: '/jeux' },
-                            { label: 'Blog', url: '/blog' },
-                          ]}
-                          label="Lien du bouton"
+                      <div
+                        id="valbrume-mailclub-heading"
+                        style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                      >
+                        <DirectText
+                          editing={pageDirectEdit}
+                          value={intro.title}
+                          onChange={(v) => updateIntroBanner({ title: v })}
+                          as="h2"
+                          placeholder="Titre de l’encart…"
+                          className="text-lg sm:text-xl font-extrabold text-[#1D3B31] leading-snug text-balance"
                         />
                       </div>
-                    ) : (
-                      <a
-                        href={effectiveCtaUrl}
-                        onClick={(e) => {
-                          if (effectiveCtaUrl.startsWith('/')) {
-                            e.preventDefault();
-                            handleNavigateInternal(effectiveCtaUrl);
-                          }
-                        }}
-                        target={effectiveCtaUrl.startsWith('/') ? undefined : '_blank'}
-                        rel={effectiveCtaUrl.startsWith('/') ? undefined : 'noopener noreferrer'}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#7A2334] hover:bg-[#611B29] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A2334] text-[#FFFDF8] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <span>{effectiveCtaLabel}</span>
-                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      </a>
-                    )}
+                      <DirectText
+                        editing={pageDirectEdit}
+                        value={intro.body}
+                        onChange={(v) => updateIntroBanner({ body: v })}
+                        as="p"
+                        multiline
+                        placeholder="Présentation de Valbrume et du Mail Club…"
+                        className="text-xs sm:text-[13.5px] text-[#554E47] leading-relaxed whitespace-pre-line"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-center">
+                      {pageDirectEdit ? (
+                        <div className="flex flex-col items-start lg:items-end gap-2">
+                          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#B82E3D] border border-[#C99A3B]/60 text-white text-xs sm:text-sm font-bold">
+                            <DirectText
+                              editing
+                              value={intro.ctaLabel}
+                              onChange={(v) => updateIntroBanner({ ctaLabel: v })}
+                              as="span"
+                              placeholder="Texte du bouton…"
+                              inputClassName="!bg-white/15 !text-white !border-white/50 placeholder:!text-white/70 !w-auto min-w-[180px]"
+                            />
+                            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          </div>
+                          <DirectLinkPopoverButton
+                            url={effectiveCtaUrl}
+                            onChangeUrl={(nextUrl) => updateIntroBanner({ ctaUrl: nextUrl })}
+                            presets={[
+                              { label: 'Mail Club', url: '/mailclub' },
+                              { label: 'Boutique', url: '/boutique' },
+                              { label: 'Bureau de Poste', url: '/poste' },
+                              { label: 'Jeux', url: '/jeux' },
+                              { label: 'Blog', url: '/blog' },
+                            ]}
+                            label="Lien du bouton"
+                          />
+                        </div>
+                      ) : (
+                        <a
+                          href={effectiveCtaUrl}
+                          onClick={(e) => {
+                            if (effectiveCtaUrl.startsWith('/')) {
+                              e.preventDefault();
+                              handleNavigateInternal(effectiveCtaUrl);
+                            }
+                          }}
+                          target={effectiveCtaUrl.startsWith('/') ? undefined : '_blank'}
+                          rel={effectiveCtaUrl.startsWith('/') ? undefined : 'noopener noreferrer'}
+                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] border border-[#C99A3B]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21463A] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>{effectiveCtaLabel}</span>
+                          <ArrowRight className="w-4 h-4 shrink-0 text-[#F3D27A]" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               </DirectSectionFrame>
@@ -1227,10 +1554,10 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               : '';
 
             return (
-              <div className="bg-[#FFFDF8] border border-[#D8C5A8] border-l-4 border-l-[#7A2334] rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bg-white/95 border border-[#C99A3B]/50 border-l-4 border-l-[#B82E3D] rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                    <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-[0.12em] text-[#7A2334]">
+                    <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-[0.12em] text-[#B82E3D]">
                       <Megaphone className="w-3.5 h-3.5 shrink-0" />
                       {pageDirectEdit ? (
                         <DirectText
@@ -1246,8 +1573,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     </span>
 
                     {ann.mapNumber && (
-                      <span className="inline-flex items-center gap-1 font-bold text-[#7A2334]">
-                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#7A2334] text-[#FFFDF8] text-[9.5px] font-extrabold">
+                      <span className="inline-flex items-center gap-1 font-bold text-[#21463A]">
+                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#21463A] text-[#F3D27A] text-[9.5px] font-extrabold">
                           {ann.mapNumber}
                         </span>
                         <span>Repère n° {ann.mapNumber}</span>
@@ -1255,8 +1582,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     )}
 
                     {(formattedArrivalDate || pageDirectEdit) && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#4E4136]">
-                        <Calendar className="w-3.5 h-3.5 text-[#7A2334] shrink-0" />
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#1D3B31]">
+                        <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
                         {pageDirectEdit ? (
                           <DirectText
                             editing
@@ -1273,8 +1600,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     )}
 
                     {(ann.address || pageDirectEdit) && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#5E5043]">
-                        <MapPin className="w-3.5 h-3.5 text-[#8A7662] shrink-0" />
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#5C534A]">
+                        <MapPin className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
                         {pageDirectEdit ? (
                           <DirectText
                             editing
@@ -1299,7 +1626,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                         onChange={(v) => updateDirectAnnouncement({ title: v })}
                         as="h2"
                         placeholder="Titre de l’annonce…"
-                        className="text-sm sm:text-[15px] font-extrabold text-[#2E2620] leading-snug"
+                        className="text-sm sm:text-[15px] font-extrabold text-[#1D3B31] leading-snug"
                       />
                     </div>
                   )}
@@ -1312,7 +1639,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       as="p"
                       multiline
                       placeholder="Ajouter un petit mot sur ce nouveau lieu (facultatif)…"
-                      className="text-xs text-[#5A4D41] leading-relaxed whitespace-pre-line"
+                      className="text-xs text-[#554E47] leading-relaxed whitespace-pre-line"
                     />
                   )}
                 </div>
@@ -1326,9 +1653,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                         setActiveBuilding(linkedBuilding);
                         focusOnMapCoords(linkedBuilding.x, linkedBuilding.y, 1.75);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A2334] hover:bg-[#611B29] text-[#FFFDF8] text-xs font-bold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold transition-colors cursor-pointer"
                     >
-                      <MapPin className="w-3.5 h-3.5" />
+                      <MapPin className="w-3.5 h-3.5 text-[#F3D27A]" />
                       <span>Voir sur le plan</span>
                     </button>
                   )}
@@ -1337,7 +1664,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => setDismissedAnnouncementKey(annKey)}
-                      className="p-1.5 rounded-lg text-[#8A7A6B] hover:bg-[#EFE6D4] hover:text-[#2E2620] transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-[#6B6259] hover:bg-[#EEF6F3] hover:text-[#1D3B31] transition-colors cursor-pointer"
                       title="Fermer l’annonce"
                       aria-label="Fermer l’annonce"
                     >
@@ -1361,7 +1688,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             className={`${
               isFullscreen
                 ? 'fixed inset-0 z-[90] w-screen h-screen rounded-none border-0 bg-[#EFE8D8] p-2 sm:p-5'
-                : 'relative w-full aspect-[1200/848] min-h-[340px] sm:min-h-[480px] max-h-[78vh] rounded-2xl border border-[#CFC0A5] bg-[#F6F1E5] shadow-md'
+                : 'relative w-full aspect-[1200/848] min-h-[340px] sm:min-h-[480px] max-h-[78vh] rounded-2xl border-2 border-[#C99A3B]/50 bg-[#F6F1E5] shadow-md'
             } overflow-hidden touch-none ${
               isPanning ? 'cursor-grabbing' : isEditingCanvas && activeTool !== 'select' ? 'cursor-crosshair' : 'cursor-grab'
             }`}
@@ -1395,7 +1722,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                   setActiveBuilding(null);
                   setActiveZone(z);
                 }}
-                onSelectEntity={setSelectedEntity}
+                onSelectEntity={handleSelectEntity}
                 onCanvasClick={handleCanvasClickInEditor}
                 onUpdateBuilding={(id, patch) =>
                   mutateDraft((prev) => ({
@@ -1463,12 +1790,12 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             {/* Interactive Zoom & Fullscreen Controls (never part of SVG, never printed) */}
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute top-3 right-3 z-20 flex flex-col gap-1 bg-[#FAF6EC]/95 border border-[#CFC0A5] rounded-xl p-1 shadow-sm"
+              className="absolute top-3 right-3 z-20 flex flex-col gap-1 bg-white/95 border border-[#D4E0DC] rounded-xl p-1 shadow-sm"
             >
               <button
                 type="button"
                 onClick={() => adjustZoom(0.25)}
-                className="p-2 rounded-lg text-[#4C4035] hover:bg-[#EBE1CE] transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-[#21463A] hover:bg-[#EEF6F3] transition-colors cursor-pointer"
                 title="Zoomer"
                 aria-label="Zoomer sur le plan"
               >
@@ -1477,7 +1804,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               <button
                 type="button"
                 onClick={() => adjustZoom(-0.25)}
-                className="p-2 rounded-lg text-[#4C4035] hover:bg-[#EBE1CE] transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-[#21463A] hover:bg-[#EEF6F3] transition-colors cursor-pointer"
                 title="Dézoomer"
                 aria-label="Dézoomer le plan"
               >
@@ -1487,21 +1814,21 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 <button
                   type="button"
                   onClick={resetView}
-                  className="p-2 rounded-lg text-[#4C4035] hover:bg-[#EBE1CE] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg text-[#21463A] hover:bg-[#EEF6F3] transition-colors cursor-pointer"
                   title="Recentrer la vue"
                   aria-label="Recentrer le plan"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
               )}
-              <div className="h-px bg-[#DFD2BC] mx-1" />
+              <div className="h-px bg-[#E5DDD0] mx-1" />
               <button
                 type="button"
                 onClick={toggleFullscreen}
                 className={`p-2 rounded-lg transition-colors cursor-pointer ${
                   isFullscreen
-                    ? 'bg-[#7A2334] text-[#FFFDF8] hover:bg-[#611B29]'
-                    : 'text-[#4C4035] hover:bg-[#EBE1CE]'
+                    ? 'bg-[#21463A] text-white hover:bg-[#19362C]'
+                    : 'text-[#21463A] hover:bg-[#EEF6F3]'
                 }`}
                 title={isFullscreen ? 'Quitter le plein écran (Échap)' : 'Afficher en plein écran'}
                 aria-label={isFullscreen ? 'Quitter le plein écran' : 'Afficher le plan en plein écran'}
@@ -1514,38 +1841,38 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             {isFullscreen && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
-                className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-[#FAF6EC]/95 border border-[#CFC0A5] rounded-xl px-2.5 py-1.5 shadow-sm"
+                className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-white/95 border border-[#D4E0DC] rounded-xl px-2.5 py-1.5 shadow-sm"
               >
                 <span
-                  className="text-xs font-extrabold text-[#2E2620] px-1"
+                  className="text-xs font-extrabold text-[#1D3B31] px-1"
                   style={{ fontFamily: "'Fraunces', Georgia, serif" }}
                 >
                   {renderedMap.meta.title}
                 </span>
-                <div className="w-px h-4 bg-[#DFD2BC]" />
+                <div className="w-px h-4 bg-[#E5DDD0]" />
                 <button
                   type="button"
                   onClick={handleDownloadPdfA5}
                   disabled={isExportingPdf}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#3C3129] hover:bg-[#EBE1CE] cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#21463A] hover:bg-[#EEF6F3] cursor-pointer disabled:opacity-60"
                   title="Télécharger en PDF (A5)"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-[#7A2334]" />
+                  <FileDown className="w-3.5 h-3.5 text-[#B82E3D]" />
                   <span className="hidden sm:inline">{isExportingPdf ? 'PDF…' : 'PDF'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handlePrintA5}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#3C3129] hover:bg-[#EBE1CE] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#21463A] hover:bg-[#EEF6F3] cursor-pointer"
                   title="Imprimer le plan (A5)"
                 >
-                  <Printer className="w-3.5 h-3.5 text-[#7A2334]" />
+                  <Printer className="w-3.5 h-3.5 text-[#B82E3D]" />
                   <span className="hidden sm:inline">Imprimer</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsFullscreen(false)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-[#2E2620] text-[#FFFDF8] hover:bg-[#443931] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-[#21463A] text-white hover:bg-[#19362C] cursor-pointer"
                   title="Quitter le plein écran"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1575,9 +1902,24 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               </div>
             )}
 
+            {/* Keyboard precision nudge hint in edit mode */}
+            {isEditingCanvas && selectedEntity && (
+              <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-white/95 border border-[#D4E0DC] text-[11px] font-semibold text-[#21463A] shadow-xs pointer-events-none flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span>↑↓←→ Déplacer (1 px)</span>
+                <span className="text-[#94A3B8]">·</span>
+                <span>Maj : 10 px</span>
+                {selectedEntity.type !== 'street' && (
+                  <>
+                    <span className="text-[#94A3B8]">·</span>
+                    <span>R : Rapprocher de la rue</span>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Zoom percentage discreet badge */}
             {zoom !== 1 && (
-              <div className="absolute bottom-3 right-3 z-10 px-2.5 py-1 rounded-lg bg-[#FAF6EC]/90 border border-[#D4C5AA] text-[11px] font-semibold text-[#5F5347] tabular-nums pointer-events-none">
+              <div className="absolute bottom-3 right-3 z-10 px-2.5 py-1 rounded-lg bg-white/95 border border-[#D4E0DC] text-[11px] font-semibold text-[#21463A] tabular-nums pointer-events-none">
                 {Math.round(zoom * 100)}%
               </div>
             )}
@@ -1585,12 +1927,12 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
 
           {/* Quick Landmarks Index Strip (Responsive & accessible directory below map) */}
           {!isEditingCanvas && notableLandmarks.length > 0 && (
-            <div className="bg-[#FAF6EC] border border-[#DACBB0] rounded-2xl px-4 py-3">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A2334]">
+            <div className="bg-white/95 border border-[#C99A3B]/45 rounded-2xl px-4 py-3.5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#21463A]">
                   Lieux remarquables à explorer
                 </span>
-                <span className="text-[11px] text-[#7E7061]">
+                <span className="text-[11px] text-[#5C534A]">
                   Clique sur un lieu pour le situer sur le plan
                 </span>
               </div>
@@ -1608,18 +1950,18 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       }}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                         isCurrent
-                          ? 'bg-[#7A2334] text-[#FFFDF8] border-[#7A2334]'
+                          ? 'bg-[#21463A] text-white border-[#21463A]'
                           : b.category === 'reserved'
-                            ? 'bg-[#F3E9D6] text-[#7A5444] border-dashed border-[#BFA48B] hover:bg-[#EAE0CC]'
-                            : 'bg-[#FFFDF8] text-[#3B312A] border-[#D7C8AE] hover:border-[#7A2334] hover:text-[#7A2334]'
+                            ? 'bg-[#EEF6F3] text-[#21463A] border-dashed border-[#D4E0DC] hover:bg-white'
+                            : 'bg-[#FAF6EE] text-[#1D3B31] border-[#DFC799] hover:border-[#B82E3D] hover:text-[#B82E3D] hover:bg-white'
                       }`}
                     >
                       {b.mapNumber && (
                         <span
                           className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-extrabold ${
                             isCurrent
-                              ? 'bg-[#FFFDF8] text-[#7A2334]'
-                              : 'bg-[#7A2334] text-[#FFFDF8]'
+                              ? 'bg-[#F3D27A] text-[#1D3B31]'
+                              : 'bg-[#B82E3D] text-white'
                           }`}
                         >
                           {b.mapNumber}
@@ -1643,6 +1985,22 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             drawingPointsCount={drawingPoints.length}
             previewAsVisitor={previewAsVisitor}
             hasUnpublishedChanges={hasUnpublishedChanges}
+            streetSnapMargin={streetSnapMargin}
+            streetSnapAlignAngle={streetSnapAlignAngle}
+            streetSnapTargetId={streetSnapTargetId}
+            onChangeStreetSnapMargin={(val) => {
+              setStreetSnapMargin(val);
+              handleSnapSelectedToStreet({ marginPx: val });
+            }}
+            onChangeStreetSnapAlignAngle={(val) => {
+              setStreetSnapAlignAngle(val);
+              handleSnapSelectedToStreet({ alignRotation: val });
+            }}
+            onChangeStreetSnapTargetId={(val) => {
+              setStreetSnapTargetId(val);
+              handleSnapSelectedToStreet({ streetId: val });
+            }}
+            onSnapSelectedToStreet={() => handleSnapSelectedToStreet()}
             isSaving={isSaving}
             isPublishing={isPublishing}
             statusMessage={statusMessage}
@@ -1660,7 +2018,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               setDrawingPoints([]);
               setActiveTool('select');
             }}
-            onSelectEntity={setSelectedEntity}
+            onSelectEntity={handleSelectEntity}
             onUpdateMeta={(patch) =>
               mutateDraft((prev) => ({ ...prev, meta: { ...prev.meta, ...patch } }))
             }
@@ -1779,6 +2137,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           )
         )}
       </main>
+
+      {!isEditingCanvas && <Footer />}
     </div>
   );
 };

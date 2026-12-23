@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Megaphone,
+  Magnet,
 } from 'lucide-react';
 import type {
   ValbrumeAnnouncement,
@@ -45,7 +46,11 @@ import type {
 import { VALBRUME_PALETTE } from '../../data/defaultValbrumeMap';
 import type { ValbrumeCanvasTool } from './ValbrumeMapSvg';
 import type { ValbrumeAuditIssue } from '../../utils/valbrumeMapAudit';
-import { isSafeImageUrl } from '../../utils/valbrumeMapGeometry';
+import {
+  findNearestStreetForPoint,
+  getPolygonCentroid,
+  isSafeImageUrl,
+} from '../../utils/valbrumeMapGeometry';
 
 export interface ValbrumeMapEditorPanelProps {
   draftMap: ValbrumeMapData;
@@ -85,6 +90,13 @@ export interface ValbrumeMapEditorPanelProps {
   onRevertDraft: () => void;
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
+  streetSnapMargin?: number;
+  streetSnapAlignAngle?: boolean;
+  streetSnapTargetId?: string;
+  onChangeStreetSnapMargin?: (margin: number) => void;
+  onChangeStreetSnapAlignAngle?: (align: boolean) => void;
+  onChangeStreetSnapTargetId?: (streetId: string) => void;
+  onSnapSelectedToStreet?: () => void;
 }
 
 const COLOR_SWATCHES = [
@@ -188,6 +200,13 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
   onRevertDraft,
   onExportJson,
   onImportJsonFile,
+  streetSnapMargin = 4,
+  streetSnapAlignAngle = true,
+  streetSnapTargetId = '',
+  onChangeStreetSnapMargin,
+  onChangeStreetSnapAlignAngle,
+  onChangeStreetSnapTargetId,
+  onSnapSelectedToStreet,
 }) => {
   const [tab, setTab] = useState<'inspector' | 'layers' | 'settings'>('inspector');
   const [layersFilter, setLayersFilter] = useState<'notable' | 'streets' | 'habitation' | 'all'>('notable');
@@ -548,10 +567,119 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                 <p className="font-semibold text-[#3C3129]">Aucun élément sélectionné</p>
                 <p className="leading-relaxed">
                   Clique sur un bâtiment, une rue, un jardin ou un arbre directement sur le plan pour le
-                  déplacer, le redimensionner, le faire pivoter ou modifier sa fiche descriptive.
+                  déplacer (souris ou flèches du clavier), le redimensionner, le faire pivoter ou modifier sa fiche descriptive.
                 </p>
               </div>
             )}
+
+            {selectedEntity && (
+              <div className="rounded-lg border border-[#D9CEBA] bg-[#FFFDF8] px-2.5 py-1.5 text-[11px] text-[#5B4F44] flex flex-wrap items-center justify-between gap-1">
+                <span className="font-semibold text-[#2E2620]">Déplacement clavier :</span>
+                <span>Flèches = 1 px · Maj = 10 px · Alt = 0,5 px</span>
+              </div>
+            )}
+
+            {/* Automatic Snap-to-Street Alignment Controls (Buildings, Houses, Decorations, Labels, Zones) */}
+            {selectedEntity &&
+              selectedEntity.type !== 'street' &&
+              onSnapSelectedToStreet &&
+              draftMap.streets.length > 0 &&
+              (() => {
+                const anchorPoint = selectedBuilding
+                  ? { x: selectedBuilding.x, y: selectedBuilding.y }
+                  : selectedDecoration
+                    ? { x: selectedDecoration.x, y: selectedDecoration.y }
+                    : selectedLabel
+                      ? { x: selectedLabel.x, y: selectedLabel.y }
+                      : selectedZone
+                        ? getPolygonCentroid(selectedZone.points)
+                        : null;
+                const nearestHit = anchorPoint
+                  ? findNearestStreetForPoint(
+                      anchorPoint,
+                      draftMap.streets,
+                      streetSnapTargetId || undefined
+                    )
+                  : null;
+                const selectableStreets = draftMap.streets.filter((s) => s.points.length >= 2);
+                const supportsAngle =
+                  selectedEntity.type === 'building' || selectedEntity.type === 'label';
+
+                return (
+                  <div className="rounded-xl border border-[#D4E0DC] bg-[#F4F9F7] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-bold text-[#21463A]">
+                        <Magnet className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                        <span>Rapprocher de la rue</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onSnapSelectedToStreet}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#21463A] hover:bg-[#19362C] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        title="Rapprocher automatiquement de la rue (raccourci clavier : R)"
+                      >
+                        <span>Aligner (R)</span>
+                      </button>
+                    </div>
+
+                    <label className="block">
+                      <span className="text-[10.5px] font-semibold text-[#475569]">
+                        Rue ciblée{' '}
+                        {!streetSnapTargetId && nearestHit ? (
+                          <span className="text-[#21463A]">
+                            (détectée : {nearestHit.street.name})
+                          </span>
+                        ) : null}
+                      </span>
+                      <select
+                        value={streetSnapTargetId}
+                        onChange={(e) => onChangeStreetSnapTargetId?.(e.target.value)}
+                        className="mt-1 w-full px-2 py-1.5 rounded-lg border border-[#CBD9D4] bg-white text-[11.5px] text-[#1E293B]"
+                      >
+                        <option value="">
+                          Automatique — rue la plus proche
+                          {nearestHit ? ` (${nearestHit.street.name})` : ''}
+                        </option>
+                        {selectableStreets.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#475569]">
+                        <span>Écart du bord de rue (trottoir)</span>
+                        <span className="font-bold text-[#21463A] tabular-nums">
+                          {streetSnapMargin} px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={24}
+                        step={1}
+                        value={streetSnapMargin}
+                        onChange={(e) => onChangeStreetSnapMargin?.(Number(e.target.value))}
+                        className="w-full accent-[#21463A]"
+                      />
+                    </div>
+
+                    {supportsAngle && (
+                      <label className="flex items-center gap-2 text-[11px] font-medium text-[#334155] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={streetSnapAlignAngle}
+                          onChange={(e) => onChangeStreetSnapAlignAngle?.(e.target.checked)}
+                          className="accent-[#21463A]"
+                        />
+                        <span>Aligner l’angle parallèlement à la rue</span>
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
 
             {/* BUILDING INSPECTOR */}
             {selectedBuilding && (

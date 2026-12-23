@@ -12,6 +12,7 @@ import {
 import type { ValbrumeBuilding, ValbrumeZone } from '../../types/valbrumeMap';
 import { isSafeImageUrl, isSafeLinkUrl } from '../../utils/valbrumeMapGeometry';
 import { navigateToPath } from '../../utils/appRouter';
+import { CandyCaneRibbonTrim } from '../common/ChristmasThemeDecor';
 
 export interface ValbrumePlaceDrawerProps {
   building?: ValbrumeBuilding | null;
@@ -71,14 +72,16 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
   return (
     <aside
       aria-label={`Fiche descriptive : ${title}`}
-      className="bg-[#FAF6EC] border border-[#D4C5AA] rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[82vh] w-full animate-fade-in"
+      className="bg-white border border-[#C99A3B]/50 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[82vh] w-full animate-fade-in"
     >
+      <CandyCaneRibbonTrim className="h-1.5" />
+
       {/* Header Band */}
-      <div className="px-5 pt-4 pb-3.5 border-b border-[#E3D7C1] bg-[#F4ECDC] flex items-start justify-between gap-3">
+      <div className="px-5 pt-4 pb-3.5 border-b border-[#E5DDD0] bg-[#FAF6EE] flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A2334]">
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#B82E3D]">
             {mapNumber ? (
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#FFFDF8] border border-[#7A2334] text-[11px] font-extrabold text-[#7A2334]">
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#21463A] text-[11px] font-extrabold text-[#F3D27A]">
                 {mapNumber}
               </span>
             ) : (
@@ -87,14 +90,14 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
             <span className="truncate">{categoryLabel}</span>
           </div>
           <h2
-            className="mt-1 text-xl sm:text-2xl font-extrabold text-[#2E2620] leading-tight"
+            className="mt-1 text-xl sm:text-2xl font-extrabold text-[#1D3B31] leading-tight"
             style={{ fontFamily: "'Fraunces', Georgia, serif" }}
           >
             {title}
           </h2>
           {address && (
-            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#665647]">
-              <MapPin className="w-3.5 h-3.5 text-[#7A2334] shrink-0" />
+            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C534A]">
+              <MapPin className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
               <span>{address}</span>
             </div>
           )}
@@ -103,7 +106,7 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-lg text-[#6A5C4D] hover:text-[#2E2620] hover:bg-[#E7DCC7] transition-colors cursor-pointer shrink-0"
+          className="p-1.5 rounded-lg text-[#5C534A] hover:text-[#1D3B31] hover:bg-[#EEF6F3] transition-colors cursor-pointer shrink-0"
           aria-label="Fermer la fiche"
         >
           <X className="w-5 h-5" />
@@ -111,16 +114,16 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="p-5 overflow-y-auto space-y-4 text-[#3B312A]">
+      <div className="p-5 overflow-y-auto space-y-4 text-[#3A3530]">
         {safeIllustration && (
-          <figure className="rounded-xl overflow-hidden border border-[#D9CCB4] bg-[#FFFDF8]">
+          <figure className="rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF6EE]">
             <img
               src={safeIllustration}
               alt={details?.illustrationCaption || title}
               className="w-full h-44 object-cover block"
             />
             {details?.illustrationCaption && (
-              <figcaption className="px-3 py-1.5 text-[11px] text-[#766859] border-t border-[#EAE0CC]">
+              <figcaption className="px-3 py-1.5 text-[11px] text-[#6B6259] border-t border-[#E5DDD0]">
                 {details.illustrationCaption}
               </figcaption>
             )}
@@ -128,23 +131,23 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
         )}
 
         {details?.summary && (
-          <p className="text-sm font-semibold text-[#4B3D32] leading-relaxed">
+          <p className="text-sm font-semibold text-[#1D3B31] leading-relaxed">
             {details.summary}
           </p>
         )}
 
         {details?.description && (
-          <p className="text-[13.5px] text-[#5B4F44] leading-relaxed whitespace-pre-line">
+          <p className="text-[13.5px] text-[#554E47] leading-relaxed whitespace-pre-line">
             {details.description}
           </p>
         )}
 
         {residentialAddresses.length > 0 && (
-          <div className="rounded-xl border border-[#DFD2BC] bg-[#FFFDF8] px-3.5 py-2.5 text-xs space-y-1">
-            <div className="text-[10px] uppercase tracking-wider font-bold text-[#8A7B6A]">
+          <div className="rounded-xl border border-[#D4E0DC] bg-[#FAF6EE]/60 px-3.5 py-2.5 text-xs space-y-1">
+            <div className="text-[10px] uppercase tracking-wider font-bold text-[#21463A]">
               {residentialAddresses.length > 1 ? 'Adresses du bâtiment' : 'Adresse'}
             </div>
-            <ul className="space-y-0.5 text-[#3B312A] font-medium">
+            <ul className="space-y-0.5 text-[#1E1B18] font-medium">
               {residentialAddresses.map((addr, idx) => (
                 <li key={`${addr}-${idx}`}>{addr}</li>
               ))}
@@ -158,19 +161,19 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
           details?.characterName ||
           details?.openingHours ||
           details?.editionNote) && (
-          <div className="rounded-xl border border-[#DFD2BC] bg-[#FFFDF8] divide-y divide-[#EFE6D4] text-xs">
+          <div className="rounded-xl border border-[#D4E0DC] bg-[#FAF6EE]/60 divide-y divide-[#E5DDD0] text-xs">
             {(details.businessName || details.businessType) && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
-                <Store className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                <Store className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8A7B6A]">
+                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8C641D]">
                     Lieu / Commerce
                   </div>
-                  <div className="font-semibold text-[#2E2620]">
+                  <div className="font-semibold text-[#1D3B31]">
                     {details.businessName || details.businessType}
                   </div>
                   {details.businessName && details.businessType && (
-                    <div className="text-[#6F6153]">{details.businessType}</div>
+                    <div className="text-[#5C534A]">{details.businessType}</div>
                   )}
                 </div>
               </div>
@@ -178,14 +181,14 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
 
             {details.characterName && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
-                <User className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                <User className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8A7B6A]">
+                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8C641D]">
                     Personnage associé
                   </div>
-                  <div className="font-semibold text-[#2E2620]">{details.characterName}</div>
+                  <div className="font-semibold text-[#1D3B31]">{details.characterName}</div>
                   {details.characterRole && (
-                    <div className="text-[#6F6153]">{details.characterRole}</div>
+                    <div className="text-[#5C534A]">{details.characterRole}</div>
                   )}
                 </div>
               </div>
@@ -193,24 +196,24 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
 
             {details.openingHours && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                <Clock className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8A7B6A]">
+                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8C641D]">
                     Vie du village
                   </div>
-                  <div className="text-[#45392F]">{details.openingHours}</div>
+                  <div className="text-[#453E38]">{details.openingHours}</div>
                 </div>
               </div>
             )}
 
             {details.editionNote && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
-                <Compass className="w-4 h-4 text-[#7A2334] shrink-0 mt-0.5" />
+                <Compass className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8A7B6A]">
+                  <div className="text-[10px] uppercase tracking-wider font-bold text-[#8C641D]">
                     Édition du Club Sticky
                   </div>
-                  <div className="text-[#45392F]">{details.editionNote}</div>
+                  <div className="text-[#453E38]">{details.editionNote}</div>
                 </div>
               </div>
             )}
@@ -224,7 +227,7 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
             onClick={handleLinkClick}
             target={isInternalLink ? undefined : '_blank'}
             rel={isInternalLink ? undefined : 'noopener noreferrer'}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7A2334] hover:bg-[#611B29] text-[#FFFDF8] text-sm font-semibold transition-colors shadow-xs"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] border border-[#C99A3B]/50 text-white text-sm font-semibold transition-colors shadow-xs"
           >
             <span>{details?.linkLabel || 'Découvrir sur le site'}</span>
             {isInternalLink ? (
