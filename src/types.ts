@@ -463,6 +463,9 @@ export interface PostResultPage {
   ctaLabel?: string;
   ctaUrl?: string;
   stampTitle?: string;
+  bodyFontStyle?: 'standard' | 'handwritten' | 'cursive';
+  signatureName?: string;
+  signatureTitle?: string;
 }
 
 export interface PostAlternateResult {
@@ -490,6 +493,7 @@ export interface PostInteraction {
     maxAttempts?: number; // 0 = illimité
     wrongCodeMessage?: string;
     vaultImageUrl?: string;
+    hideVaultImage?: boolean;
     lockLabel?: string;
     submitLabel?: string;
     sealColor?: 'crimson' | 'gold' | 'navy' | 'emerald';

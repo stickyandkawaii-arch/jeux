@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Mail,
   Plus,
@@ -93,8 +93,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
   const [adminView, setAdminView] = useState<'list' | 'create' | 'stats'>('list');
   const [editingInteraction, setEditingInteraction] = useState<PostInteraction | null>(null);
-  const [codeLookup, setCodeLookup] = useState('');
-  const [lookupError, setLookupError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -105,6 +103,19 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   const [draftSettings, setDraftSettings] = useState<PostOfficeSettings>(settings);
   const [heroUploadError, setHeroUploadError] = useState<string | null>(null);
   const [interactionToDelete, setInteractionToDelete] = useState<PostInteraction | null>(null);
+
+  const scrollPageToTop = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+
+  useEffect(() => {
+    scrollPageToTop();
+    const raf = window.requestAnimationFrame(() => scrollPageToTop());
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeInteraction?.id, adminView]);
 
   const startDirectEdit = () => {
     setDraftSettings(settings);
@@ -152,26 +163,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
       })
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [interactions, isAdmin, typeFilter, searchTerm]);
-
-  const handleLookupSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLookupError(null);
-    const clean = codeLookup.trim().toUpperCase().replace(/^#?P=/, '');
-    if (!clean) return;
-
-    const found = interactions.find(
-      (i) =>
-        (!i.isDraft || isAdmin) &&
-        (i.shortCode.toUpperCase() === clean || i.id.toUpperCase() === clean)
-    );
-
-    if (found) {
-      onSelectInteraction(found);
-      setCodeLookup('');
-    } else {
-      setLookupError('Aucun pli ou coffre ne correspond à ce code postal.');
-    }
-  };
 
   const handleCopyShareLink = async (interaction: PostInteraction) => {
     const url = `${getPublicBaseUrl()}poste/${encodeURIComponent(interaction.shortCode)}`;
@@ -671,13 +662,13 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             )}
           </section>
         ) : (
-          <div className="flex flex-col gap-10">
+          <div className="flex flex-col gap-5">
             {heroUploadError && directEditMode && (
-              <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
+              <div className="order-0 p-3.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
                 {heroUploadError}
               </div>
             )}
-            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — MOVES BELOW INTERACTIONS ON SMARTPHONE) */}
+            {/* HERO COUNTER SPLIT (ADAPTS TO FULL WIDTH WHEN IMAGE REMOVED — ON SMARTPHONE, PLACED AT TOP UNDER SEARCH BAR) */}
             {(() => {
               const isEditingHero = isAdmin && directEditMode;
               const activeHero = isEditingHero ? draftSettings : settings;
@@ -778,56 +769,15 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                           )}
                         </div>
 
-                        <div className="w-full lg:w-[440px] shrink-0 space-y-3">
-                          {/* Direct Postal Code Lookup */}
-                          <form
-                            onSubmit={handleLookupSubmit}
-                            className={`rounded-2xl p-4 space-y-2.5 border ${
-                              isNoel
-                                ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
-                                : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                            }`}
-                          >
-                            <label
-                              className={`block text-xs font-bold ${
-                                isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
-                              }`}
-                            >
-                              Tu as un code inscrit sur ton courrier ?
-                            </label>
-                            <div className="flex flex-col sm:flex-row gap-2">
-                              <input
-                                type="text"
-                                value={codeLookup}
-                                onChange={(e) => {
-                                  setCodeLookup(e.target.value);
-                                  if (lookupError) setLookupError(null);
-                                }}
-                                placeholder="Ex : JANVIER"
-                                className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
-                              />
-                              <button
-                                type="submit"
-                                className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
-                              >
-                                Ouvrir ce pli
-                              </button>
-                            </div>
-                            {lookupError && (
-                              <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                            )}
-                          </form>
-
-                          {isAdmin && !isEditingHero && (
-                            <div className="flex justify-end">
-                              <DirectEditToggleButton editing={false} onClick={startDirectEdit} />
-                            </div>
-                          )}
-                        </div>
+                        {isAdmin && !isEditingHero && (
+                          <div className="shrink-0 flex justify-end">
+                            <DirectEditToggleButton editing={false} onClick={startDirectEdit} />
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <>
-                        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
+                        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6">
                           <div className="space-y-3 max-w-xl">
                             <DirectText
                               editing={isEditingHero}
@@ -858,45 +808,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                               className="text-sm sm:text-base text-[#5C534A] leading-relaxed"
                             />
                           </div>
-
-                          {/* Direct Postal Code Lookup */}
-                          <form
-                            onSubmit={handleLookupSubmit}
-                            className={`rounded-2xl p-4 space-y-2.5 max-w-lg border ${
-                              isNoel
-                                ? 'bg-[#FAF3E6]/90 border-[#DFC07A] shadow-xs'
-                                : 'bg-[#FAF7F2] border-[#E5DDD0]'
-                            }`}
-                          >
-                            <label
-                              className={`block text-xs font-bold ${
-                                isNoel ? 'text-[#1D3B31]' : 'text-[#37322D]'
-                              }`}
-                            >
-                              Tu as un code inscrit sur ton courrier ?
-                            </label>
-                            <div className="flex flex-col sm:flex-row gap-2">
-                              <input
-                                type="text"
-                                value={codeLookup}
-                                onChange={(e) => {
-                                  setCodeLookup(e.target.value);
-                                  if (lookupError) setLookupError(null);
-                                }}
-                                placeholder="Ex : JANVIER"
-                                className="flex-1 px-3.5 py-2.5 bg-white border border-[#D6CEC2] rounded-xl text-sm font-postal-mono font-semibold uppercase text-[#1E1B18] focus:outline-none focus:border-[#B82E3D]"
-                              />
-                              <button
-                                type="submit"
-                                className="px-5 py-2.5 bg-[#B82E3D] hover:bg-[#9E2431] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
-                              >
-                                Ouvrir ce pli
-                              </button>
-                            </div>
-                            {lookupError && (
-                              <p className="text-xs font-semibold text-[#991B1B]">{lookupError}</p>
-                            )}
-                          </form>
                         </div>
 
                         <div className="relative lg:col-span-5 min-h-[240px] lg:min-h-full bg-[#FAF7F2] border-t lg:border-t-0 lg:border-l border-[#DFC07A]/50">
@@ -947,56 +858,58 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               );
             })()}
 
-            {/* INTERACTIONS CATALOGUE */}
-            <section className="order-1 sm:order-2 space-y-5">
-              <div
-                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 ${
-                  isNoel ? 'border-[#DFC07A]/60' : 'border-[#E5DDD0]'
-                }`}
-              >
-                <div>
-                  <h2
-                    className={`font-editorial text-xl sm:text-2xl font-semibold ${
-                      isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
-                    }`}
-                  >
-                    Bureau de poste de Valbrume
-                  </h2>
-                  <p className="text-xs text-[#6E655B] mt-0.5">
-                    {visibleInteractions.length} interaction
-                    {visibleInteractions.length > 1 ? 's' : ''} au bureau de poste
-                  </p>
-                </div>
+            {/* CATALOGUE HEADER & SEARCH BAR (FIRST AT TOP ON SMARTPHONE) */}
+            <div
+              className={`order-1 sm:order-2 sm:mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 ${
+                isNoel ? 'border-[#DFC07A]/60' : 'border-[#E5DDD0]'
+              }`}
+            >
+              <div>
+                <h2
+                  className={`font-editorial text-xl sm:text-2xl font-semibold ${
+                    isNoel ? 'text-[#1D3B31]' : 'text-[#1E1B18]'
+                  }`}
+                >
+                  Bureau de poste de Valbrume
+                </h2>
+                <p className="text-xs text-[#6E655B] mt-0.5">
+                  {visibleInteractions.length} interaction
+                  {visibleInteractions.length > 1 ? 's' : ''} au bureau de poste
+                </p>
+              </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-                  <div className="relative flex-1 sm:w-56">
-                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Rechercher un mois..."
-                      className={`w-full pl-8 pr-3 py-2 bg-white border rounded-xl text-xs text-[#1E1B18] focus:outline-none focus:border-[#B82E3D] ${
-                        isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
-                      }`}
-                    />
-                  </div>
-
-                  <select
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                    className={`px-3 py-2 bg-white border rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer shrink-0 ${
+              <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+                <div className="relative flex-1 sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Rechercher un mois..."
+                    className={`w-full pl-8 pr-3 py-2 bg-white border rounded-xl text-xs text-[#1E1B18] focus:outline-none focus:border-[#B82E3D] ${
                       isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
                     }`}
-                  >
-                    <option value="all">Tous les types</option>
-                    <option value="vault_code">Coffres à code</option>
-                    <option value="envelope_reveal">Enveloppes cachetées</option>
-                    <option value="secret_letter">Mots secrets</option>
-                    <option value="postal_stamp">Tampons postaux</option>
-                  </select>
+                  />
                 </div>
+
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  className={`px-3 py-2 bg-white border rounded-xl text-xs font-semibold text-[#1D3B31] cursor-pointer shrink-0 ${
+                    isNoel ? 'border-[#DFC07A]/80' : 'border-[#D6CEC2]'
+                  }`}
+                >
+                  <option value="all">Tous les types</option>
+                  <option value="vault_code">Coffres à code</option>
+                  <option value="envelope_reveal">Enveloppes cachetées</option>
+                  <option value="secret_letter">Mots secrets</option>
+                  <option value="postal_stamp">Tampons postaux</option>
+                </select>
               </div>
+            </div>
+
+            {/* INTERACTIONS CATALOGUE CARDS */}
+            <section className="order-3 space-y-5">
 
               {visibleInteractions.length === 0 ? (
                 <div
@@ -1091,7 +1004,10 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                           >
                             <button
                               type="button"
-                              onClick={() => onSelectInteraction(item)}
+                              onClick={() => {
+                                scrollPageToTop();
+                                onSelectInteraction(item);
+                              }}
                               className={`w-full py-2.5 px-4 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${
                                 isNoel
                                   ? 'bg-[#21463A] hover:bg-[#B82E3D]'

@@ -2707,29 +2707,52 @@ export const CustomerAccountView: React.FC<
         </div>
       ) : (
         <div className="space-y-5 sm:space-y-6 min-w-0 max-w-full">
-          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5 pr-12 sm:pr-14 overflow-hidden">
-            <HollySprigCorner className="top-2 right-2 opacity-75" />
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-xs font-bold text-[#B82E3D]">Mon espace client</p>
-              <h1 className="font-editorial text-[clamp(1.2rem,5vw,1.5rem)] font-bold text-[#21463A] [overflow-wrap:anywhere]">
-                Coucou {profileName || loggedEmail}{'\u00A0'}!
-              </h1>
-              <p className="text-xs text-[#5C534A] [overflow-wrap:anywhere]">{loggedEmail}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {isAdminEmail(loggedEmail) && <AdminBvButton className="!rounded-xl" />}
-              <button
-                type="button"
-                onClick={async () => {
-                  try { await firebaseSignOut(auth); } catch (e) {}
-                  try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
-                  window.location.reload();
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Déconnexion</span>
-              </button>
+          <div className="relative bg-white border border-[#D4E0DC] rounded-2xl p-3.5 sm:p-5 sm:pr-14 overflow-hidden">
+            <HollySprigCorner className="hidden sm:block top-2 right-2 opacity-75" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] sm:text-xs font-bold text-[#B82E3D] truncate">
+                    Mon espace client
+                  </p>
+                  <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+                    {isAdminEmail(loggedEmail) && <AdminBvButton className="!rounded-lg !h-8 !w-8 !p-0" />}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try { await firebaseSignOut(auth); } catch (e) {}
+                        try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
+                        window.location.reload();
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-[11px] font-bold text-[#1E1B18] cursor-pointer whitespace-nowrap"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>Déconnexion</span>
+                    </button>
+                  </div>
+                </div>
+                <h1 className="font-editorial text-lg sm:text-2xl font-bold text-[#21463A] leading-tight [overflow-wrap:anywhere]">
+                  Coucou {profileName || loggedEmail}{'\u00A0'}!
+                </h1>
+                <p className="text-[11px] sm:text-xs text-[#5C534A] [overflow-wrap:anywhere]">
+                  {loggedEmail}
+                </p>
+              </div>
+              <div className="hidden sm:flex flex-wrap items-center gap-2 shrink-0">
+                {isAdminEmail(loggedEmail) && <AdminBvButton className="!rounded-xl" />}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try { await firebaseSignOut(auth); } catch (e) {}
+                    try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
+                    window.location.reload();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Déconnexion</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -3515,29 +3538,38 @@ export const CustomerAccountView: React.FC<
               </button>
             </form>
 
-            <section className="bg-white border border-[#E5DDD0] rounded-[24px] p-6 space-y-4">
-              <h2 className="font-editorial text-lg font-bold text-[#1E1B18] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#21463A]" />
-                <span>Préférences newsletter</span>
-              </h2>
-              <p className="text-xs text-[#5C534A] leading-relaxed">
-                Statut actuel :{' '}
-                <strong>
-                  {existingNewsletter?.status === 'subscribed' ? 'Inscrit(e)' : 'Non inscrit(e)'}
-                </strong>
-              </p>
-              <div className="flex flex-wrap gap-2">
+            <section className="bg-white border border-[#E5DDD0] rounded-2xl sm:rounded-[24px] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="flex sm:flex-col items-center sm:items-start justify-between gap-2 min-w-0">
+                <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18] flex items-center gap-1.5 sm:gap-2 truncate">
+                  <ShieldCheck className="w-4 h-4 text-[#21463A] shrink-0" />
+                  <span className="truncate">Préférences newsletter</span>
+                </h2>
+                <p className="text-[11px] sm:text-xs text-[#5C534A] whitespace-nowrap shrink-0">
+                  <span className="hidden sm:inline">Statut actuel : </span>
+                  <strong
+                    className={
+                      existingNewsletter?.status === 'subscribed'
+                        ? 'text-[#21463A]'
+                        : 'text-[#5C534A]'
+                    }
+                  >
+                    {existingNewsletter?.status === 'subscribed' ? 'Inscrit(e)' : 'Non inscrit(e)'}
+                  </strong>
+                </p>
+              </div>
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={() => handleToggleNewsletter(true)}
-                  className="px-4 py-2 rounded-full bg-[#C83E4D] text-white text-xs font-bold cursor-pointer"
+                  className="px-3 sm:px-4 py-2 rounded-full bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap text-center"
                 >
-                  S’inscrire à la newsletter
+                  <span className="sm:hidden">S’inscrire</span>
+                  <span className="hidden sm:inline">S’inscrire à la newsletter</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleToggleNewsletter(false)}
-                  className="px-4 py-2 rounded-full border border-[#D6CEC2] bg-white text-xs font-bold text-[#5C534A] cursor-pointer"
+                  className="px-3 sm:px-4 py-2 rounded-full border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#5C534A] cursor-pointer transition-colors whitespace-nowrap text-center"
                 >
                   Me désinscrire
                 </button>

@@ -8,7 +8,6 @@ import {
   Delete,
   Check,
   Copy,
-  ExternalLink,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -21,6 +20,9 @@ import {
   Play,
   Square,
   Pause,
+  ZoomIn,
+  ZoomOut,
+  X,
 } from 'lucide-react';
 import { PostInteraction, PostResultPage } from '../../types';
 import vaultIllustration from '../../assets/images/post_vault_brass_1795943877224.jpg';
@@ -36,6 +38,60 @@ interface PostInteractionPlayerProps {
   initialUnlocked?: boolean;
   onEditInteraction?: () => void;
 }
+
+export const PostalSignatureBlock: React.FC<{
+  signatureName: string;
+  signatureTitle?: string;
+  compact?: boolean;
+  align?: 'right' | 'center';
+}> = ({ signatureName, signatureTitle, compact = false, align = 'right' }) => {
+  if (!signatureName.trim()) return null;
+  return (
+    <div
+      className={`flex w-full ${
+        align === 'center' ? 'justify-center' : 'justify-end sm:pr-4'
+      } ${compact ? 'py-1.5' : 'pt-2 pb-1'}`}
+    >
+      <div
+        className={`inline-flex flex-col items-center text-center max-w-full ${
+          align === 'center' ? '' : 'ml-auto'
+        }`}
+      >
+        <span
+          className={`font-postal-signature text-[#122645] leading-[0.98] whitespace-nowrap px-1 sm:px-3 -rotate-[1.5deg] select-text ${
+            compact ? 'text-[28px] sm:text-[38px]' : 'text-[31px] sm:text-[50px]'
+          }`}
+        >
+          {signatureName}
+        </span>
+        <svg
+          viewBox="0 0 260 22"
+          className={`${
+            compact
+              ? 'w-[88%] max-w-[165px] sm:max-w-[210px] h-3 -mt-1'
+              : 'w-[90%] max-w-[175px] sm:max-w-[255px] h-3 sm:h-4.5 -mt-1 sm:-mt-2'
+          } text-[#122645]`}
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M 6 19 C 72 6.5, 170 2, 254 9.5 C 170 5.6, 72 10.2, 6 19 Z"
+            fill="currentColor"
+          />
+        </svg>
+        {signatureTitle?.trim() && (
+          <span
+            className={`font-postal-signature-title text-[#122645] leading-snug whitespace-nowrap ${
+              compact ? 'text-[12px] sm:text-sm -mt-0.5' : 'text-[13px] sm:text-[17px] -mt-0.5 sm:-mt-1'
+            }`}
+          >
+            {signatureTitle}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
 
 // Synthesize subtle mechanical Web Audio feedback without external audio files
 function playPostalSound(type: 'click' | 'error' | 'unlock') {
@@ -113,6 +169,8 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
   const [showRewardPopup, setShowRewardPopup] = useState<boolean>(false);
   const [isDownloadingReward, setIsDownloadingReward] = useState<boolean>(false);
   const [rewardDownloadError, setRewardDownloadError] = useState<string | null>(null);
+  const [showImageLightbox, setShowImageLightbox] = useState<boolean>(false);
+  const [lightboxZoomed, setLightboxZoomed] = useState<boolean>(false);
 
   const maxAttempts = interaction.config?.maxAttempts || 0;
   const isLockedOut = maxAttempts > 0 && attempts >= maxAttempts && !unlockedResult;
@@ -142,8 +200,22 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
     setVaultUnlockPhase('idle');
     setShowRewardPopup(false);
     setRewardDownloadError(null);
+    setShowImageLightbox(false);
+    setLightboxZoomed(false);
     loggedUnlockRef.current = false;
   }, [interaction.id, initialUnlocked, clearUnlockTimers]);
+
+  useEffect(() => {
+    if (!showImageLightbox) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowImageLightbox(false);
+        setLightboxZoomed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showImageLightbox]);
 
   const normalizeCode = (raw: string) => {
     const trimmed = raw.trim();
@@ -176,12 +248,19 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
       setErrorMessage(null);
       setVaultUnlockPhase('idle');
       setUnlockedResult(result);
+      if (!isPreview && typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          document.documentElement.scrollTop = 0;
+          document.body.scrollTop = 0;
+        });
+      }
       if (!loggedUnlockRef.current && onUnlockSuccess) {
         loggedUnlockRef.current = true;
         onUnlockSuccess(enteredCode);
       }
     },
-    [soundOn, onUnlockSuccess]
+    [soundOn, onUnlockSuccess, isPreview]
   );
 
   const triggerFailure = useCallback(
@@ -396,99 +475,137 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
             }}
           />
 
-          <div className="p-6 sm:p-10 space-y-6">
-            {/* Top meta bar (zero pills) */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EFEAE1] pb-4">
-              <div className="flex items-center gap-2 text-xs text-[#6E655B] font-medium">
-                <Unlock className="w-4 h-4 text-[#047857]" />
-                <span>Pli déverrouillé</span>
-                <span aria-hidden="true">·</span>
-                <span>{interaction.monthLabel}</span>
-                {unlockedResult.stampTitle && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{unlockedResult.stampTitle}</span>
-                  </>
-                )}
+          <div className="p-4 sm:p-10 space-y-5 sm:space-y-6">
+            {/* Top meta bar (compact on mobile, single row on desktop) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4 border-b border-[#EFEAE1] pb-3 sm:pb-4">
+              <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#6E655B] font-medium min-w-0">
+                  <Unlock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#047857] shrink-0" />
+                  <span className="whitespace-nowrap font-semibold text-[#37322D]">
+                    Pli déverrouillé
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{interaction.monthLabel}</span>
+                  {unlockedResult.stampTitle && (
+                    <span className="hidden sm:inline text-[#78716C] truncate">
+                      <span aria-hidden="true" className="mr-1.5">·</span>
+                      {unlockedResult.stampTitle}
+                    </span>
+                  )}
+                </div>
+
+                <div className="sm:hidden font-postal-mono text-[10px] text-[#78716C] border border-[#E5DDD0] px-2 py-0.5 rounded-md bg-[#FAF7F2] whitespace-nowrap shrink-0">
+                  CACHET · {new Date().toLocaleDateString('fr-FR')}
+                </div>
               </div>
 
-              <div className="font-postal-mono text-xs text-[#78716C] border border-[#E5DDD0] px-3 py-1 rounded-md bg-[#FAF7F2]">
+              {unlockedResult.stampTitle && (
+                <p className="sm:hidden text-[11px] text-[#78716C] leading-snug truncate">
+                  {unlockedResult.stampTitle}
+                </p>
+              )}
+
+              <div className="hidden sm:block font-postal-mono text-xs text-[#78716C] border border-[#E5DDD0] px-3 py-1 rounded-md bg-[#FAF7F2] whitespace-nowrap shrink-0">
                 CACHET · {new Date().toLocaleDateString('fr-FR')}
               </div>
             </div>
 
-            {/* Editorial headline */}
-            <div className="space-y-2 max-w-2xl">
-              {unlockedResult.subtitle && (
-                <p className="text-xs font-semibold text-[#C83E4D] tracking-wide">
-                  {unlockedResult.subtitle}
-                </p>
-              )}
-              <h2 className="font-editorial text-2xl sm:text-4xl font-semibold text-[#1E1B18] leading-tight text-balance">
-                {unlockedResult.headline || 'Résultat déverrouillé'}
-              </h2>
-            </div>
-
-            {/* Optional Illustration / Image */}
+            {/* Optional Illustration / Image (clickable to enlarge / zoom on smartphone) */}
             {unlockedResult.imageUrl && (
               <div className="rounded-xl overflow-hidden border border-[#E5DDD0] bg-[#FAF7F2]">
-                <img
-                  src={unlockedResult.imageUrl}
-                  alt={unlockedResult.headline}
-                  referrerPolicy="no-referrer"
-                  className="w-full max-h-[420px] object-contain mx-auto"
-                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxZoomed(false);
+                    setShowImageLightbox(true);
+                  }}
+                  aria-label="Agrandir l’image pour mieux lire"
+                  className="group relative block w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C83E4D]"
+                >
+                  <img
+                    src={unlockedResult.imageUrl}
+                    alt={unlockedResult.headline}
+                    referrerPolicy="no-referrer"
+                    className="w-full max-h-[420px] object-contain mx-auto transition-transform duration-200 group-hover:scale-[1.01]"
+                  />
+                  <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1E1B18]/80 text-white text-[11px] font-semibold shadow-sm backdrop-blur-xs pointer-events-none">
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    <span>Agrandir</span>
+                  </span>
+                </button>
               </div>
             )}
 
-            {/* Rich Message Body */}
-            {unlockedResult.body && (
-              <div className="text-[15px] sm:text-base text-[#37322D] leading-relaxed whitespace-pre-line bg-[#FAF7F2] border border-[#EFEAE1] rounded-xl p-5 sm:p-6">
-                {unlockedResult.body}
-              </div>
-            )}
+            {/* Rich Message Body & Handwritten Signature */}
+            {(unlockedResult.body || unlockedResult.signatureName?.trim()) && (() => {
+              const effectiveBodyFont =
+                unlockedResult.bodyFontStyle ||
+                (unlockedResult.signatureName?.trim() ? 'handwritten' : 'standard');
+              const bodyFontClass =
+                effectiveBodyFont === 'handwritten'
+                  ? 'font-postal-handwritten text-[22px] sm:text-[25px] text-[#222B3D] leading-[1.45]'
+                  : effectiveBodyFont === 'cursive'
+                    ? 'font-postal-cursive text-[21px] sm:text-[24px] text-[#1C2A42] leading-[1.55]'
+                    : 'text-[15px] sm:text-base text-[#37322D] leading-relaxed';
+              return (
+                <div className="bg-[#FAF7F2] border border-[#EFEAE1] rounded-xl p-4 sm:p-8 space-y-4 sm:space-y-6">
+                  {unlockedResult.body && (
+                    <div className={`${bodyFontClass} whitespace-pre-line select-text`}>
+                      {unlockedResult.body}
+                    </div>
+                  )}
+                  {unlockedResult.signatureName?.trim() && (
+                    <PostalSignatureBlock
+                      signatureName={unlockedResult.signatureName}
+                      signatureTitle={unlockedResult.signatureTitle}
+                      align="right"
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Optional Downloadable / Previewable Reward File */}
             {(unlockedResult.rewardFileUrl || unlockedResult.rewardFileId) && (
-              <div className="border border-[#DFC9AE] bg-[#FAF4EA] rounded-xl p-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-white border border-[#E5DDD0] flex items-center justify-center text-[#C83E4D] shrink-0">
-                      <Download className="w-5 h-5" />
+              <div className="border border-[#DFC9AE] bg-[#FAF4EA] rounded-xl p-3.5 sm:p-5 space-y-2.5 sm:space-y-3 overflow-hidden">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white border border-[#E5DDD0] flex items-center justify-center text-[#C83E4D] shrink-0">
+                      <Download className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-semibold text-[#8F2432]">
+                      <p className="text-[11px] sm:text-xs font-semibold text-[#8F2432]">
                         Récompense du Mail Club
                       </p>
-                      <p className="text-sm font-bold text-[#1E1B18] truncate">
+                      <p className="text-xs sm:text-sm font-bold text-[#1E1B18] truncate">
                         {unlockedResult.rewardFileName || 'Fichier surprise du Mail Club'}
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
                     <button
                       type="button"
                       onClick={() => {
                         setRewardDownloadError(null);
                         setShowRewardPopup(true);
                       }}
-                      className="px-4 py-2.5 bg-white hover:bg-[#FAF7F2] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                      className="px-3 sm:px-4 py-2 sm:py-2.5 bg-white hover:bg-[#FAF7F2] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
-                      <Eye className="w-4 h-4 text-[#2B4570]" />
+                      <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2B4570] shrink-0" />
                       <span>Consulter</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleDownloadReward}
                       disabled={isDownloadingReward}
-                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                      className="min-w-0 px-3 sm:px-5 py-2 sm:py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       {isDownloadingReward ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin shrink-0" />
                       ) : (
-                        <Download className="w-4 h-4" />
+                        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                       )}
-                      <span>
+                      <span className="truncate">
                         {isDownloadingReward
                           ? 'Préparation…'
                           : unlockedResult.rewardFileLabel || 'Télécharger ma récompense'}
@@ -506,72 +623,66 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
 
             {/* Optional Copyable Reward Code */}
             {unlockedResult.rewardCode && (
-              <div className="border border-[#E5DDD0] bg-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-[#6E655B]">
+              <div className="border border-[#E5DDD0] bg-white rounded-xl p-4 sm:p-5 flex items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-[11px] sm:text-xs font-semibold text-[#6E655B]">
                     {unlockedResult.rewardLabel || 'Ton code secret'}
                   </p>
-                  <p className="font-postal-mono text-xl sm:text-2xl font-bold text-[#1E1B18] tracking-wider">
+                  <p className="font-postal-mono text-lg sm:text-2xl font-bold text-[#1E1B18] tracking-wider truncate">
                     {unlockedResult.rewardCode}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleCopyRewardCode(unlockedResult.rewardCode!)}
-                  className="px-4 py-2.5 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#1E1B18] hover:bg-[#37322D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   {copiedReward ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedReward ? 'Copié' : 'Copier le code'}</span>
+                  <span>{copiedReward ? 'Copié' : 'Copier'}</span>
                 </button>
               </div>
             )}
 
-            {/* Optional External CTA + Replay/Back Footer */}
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFEAE1]">
-              <div className="flex flex-wrap items-center gap-3">
-                {unlockedResult.ctaUrl && (
-                  <a
-                    href={unlockedResult.ctaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    <span>{unlockedResult.ctaLabel || 'Ouvrir le lien'}</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleReplay}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] border border-[#E5DDD0] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isPreview ? 'Tester à nouveau' : 'Revenir à l’interaction'}</span>
-                </button>
-
-                {onEditInteraction && (
+            {/* Replay / Edit / Back Footer */}
+            <div className="pt-3 flex items-center justify-between gap-2 border-t border-[#EFEAE1]">
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
                   <button
                     type="button"
-                    onClick={onEditInteraction}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-[#FAF7F2] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={handleReplay}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] border border-[#E5DDD0] text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Edit3 className="w-3.5 h-3.5 text-[#C83E4D]" />
-                    <span>Modifier cette page de résultat</span>
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span className="sm:hidden">{isPreview ? 'Retester' : 'Revenir'}</span>
+                    <span className="hidden sm:inline">
+                      {isPreview ? 'Tester à nouveau' : 'Revenir à l’interaction'}
+                    </span>
+                  </button>
+
+                  {onEditInteraction && (
+                    <button
+                      type="button"
+                      onClick={onEditInteraction}
+                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2.5 bg-white hover:bg-[#FAF7F2] text-[#1E1B18] border border-[#D6CEC2] text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                      <span className="sm:hidden">Modifier</span>
+                      <span className="hidden sm:inline">Modifier cette page de résultat</span>
+                    </button>
+                  )}
+                </div>
+
+                {onBack && (
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] transition-colors cursor-pointer py-1.5 sm:py-2 whitespace-nowrap shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>{backLabel}</span>
                   </button>
                 )}
               </div>
-
-              {onBack && (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] transition-colors cursor-pointer py-2"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>{backLabel}</span>
-                </button>
-              )}
             </div>
           </div>
         </div>
@@ -583,6 +694,82 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
             onDownload={handleDownloadReward}
             isDownloading={isDownloadingReward}
           />
+        )}
+
+        {showImageLightbox && unlockedResult.imageUrl && (
+          <div
+            className="fixed inset-0 z-[100] bg-[#1E1B18]/92 backdrop-blur-xs flex flex-col"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Lecture agrandie de l’image"
+            onClick={() => {
+              setShowImageLightbox(false);
+              setLightboxZoomed(false);
+            }}
+          >
+            <div
+              className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/15 bg-[#1E1B18]/80 text-white shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-xs sm:text-sm font-semibold truncate">
+                {unlockedResult.headline || 'Aperçu du document'}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLightboxZoomed((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  {lightboxZoomed ? (
+                    <>
+                      <ZoomOut className="w-4 h-4" />
+                      <span>Ajuster</span>
+                    </>
+                  ) : (
+                    <>
+                      <ZoomIn className="w-4 h-4" />
+                      <span>Zoomer</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImageLightbox(false);
+                    setLightboxZoomed(false);
+                  }}
+                  aria-label="Fermer l’aperçu agrandi"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Fermer</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto p-3 sm:p-6 flex items-center justify-center touch-pan-x touch-pan-y">
+              <img
+                src={unlockedResult.imageUrl}
+                alt={unlockedResult.headline}
+                referrerPolicy="no-referrer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxZoomed((prev) => !prev);
+                }}
+                className={
+                  lightboxZoomed
+                    ? 'min-w-[165vw] sm:min-w-0 sm:w-[92vw] max-w-none h-auto rounded-lg shadow-2xl cursor-zoom-out select-none m-auto'
+                    : 'max-w-full max-h-[84vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-zoom-in select-none'
+                }
+              />
+            </div>
+
+            <p className="text-center text-[11px] text-white/75 pb-3 px-4 shrink-0 pointer-events-none">
+              {lightboxZoomed
+                ? 'Fais glisser pour lire ou touche l’image pour ajuster à l’écran.'
+                : 'Touche l’image pour zoomer encore plus près.'}
+            </p>
+          </div>
         )}
       </div>
     );
@@ -603,46 +790,47 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
           }}
         />
 
-        <div className="p-5 sm:p-8 space-y-6">
+        <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
           {/* Header Row */}
-          <div className="flex items-start justify-between gap-4 border-b border-[#EFEAE1] pb-5">
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E655B] font-medium">
-                <span>Bureau de Poste Virtuel</span>
-                <span aria-hidden="true">·</span>
-                <span>{interaction.monthLabel || 'Mail Club'}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-postal-mono">{interaction.shortCode}</span>
+          <div className="space-y-2.5 border-b border-[#EFEAE1] pb-4 sm:pb-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs text-[#6E655B] font-medium min-w-0 truncate">
+                <span className="truncate">Bureau de Poste Virtuel</span>
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <span className="shrink-0">{interaction.monthLabel || 'Mail Club'}</span>
               </div>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E1B18] leading-tight text-balance">
+
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSoundOn(!soundOn)}
+                  className="p-2 sm:p-2.5 rounded-lg border border-[#E5DDD0] bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#5C534A] transition-colors cursor-pointer"
+                  title={soundOn ? 'Couper les sons' : 'Activer les sons'}
+                  aria-label={soundOn ? 'Couper les sons' : 'Activer les sons'}
+                >
+                  {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </button>
+                {onBack && (
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-lg border border-[#E5DDD0] bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{backLabel}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 w-full">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E1B18] leading-tight">
                 {interaction.title}
               </h1>
               {interaction.description && (
-                <p className="text-sm text-[#5C534A] leading-relaxed max-w-2xl">
+                <p className="text-sm text-[#5C534A] leading-relaxed">
                   {interaction.description}
                 </p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setSoundOn(!soundOn)}
-                className="p-2.5 rounded-lg border border-[#E5DDD0] bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#5C534A] transition-colors cursor-pointer"
-                title={soundOn ? 'Couper les sons' : 'Activer les sons'}
-                aria-label={soundOn ? 'Couper les sons' : 'Activer les sons'}
-              >
-                {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              </button>
-              {onBack && (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="px-3.5 py-2.5 rounded-lg border border-[#E5DDD0] bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#37322D] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{backLabel}</span>
-                </button>
               )}
             </div>
           </div>
@@ -726,58 +914,74 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-                {/* Left visual column: Vault illustration + status */}
-                <div className="md:col-span-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-5 flex flex-col justify-between space-y-4">
-                  <div className="aspect-square w-full max-w-[240px] mx-auto rounded-xl overflow-hidden border border-[#E5DDD0] bg-white">
-                    <img
-                      src={interaction.config?.vaultImageUrl || vaultIllustration}
-                      alt={interaction.title || 'Coffre postal'}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-
-                  <div className="space-y-2 text-center">
-                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#37322D]">
-                      {vaultUnlockPhase !== 'idle' ? (
-                        <Unlock className="w-3.5 h-3.5 text-[#047857]" />
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-[#C83E4D]" />
-                      )}
-                      <span>
-                        {vaultUnlockPhase !== 'idle'
-                          ? 'Serrure déverrouillée !'
-                          : interaction.config?.lockLabel || `Combinaison à ${codeLength} chiffres`}
-                      </span>
-                    </div>
-
-                    {maxAttempts > 0 && (
-                      <p className="text-xs text-[#6E655B] font-postal-mono">
-                        Essais : {attempts} / {maxAttempts}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Right interaction column: Illuminated tumblers + tactile keypad */}
-                <div className="md:col-span-7 flex flex-col justify-center space-y-5">
-                  {/* Digit Display Tumblers */}
+              {(() => {
+                const hideVaultLeftBlock = Boolean(interaction.config?.hideVaultImage);
+                return (
                   <div
-                    className={`rounded-xl p-5 sm:p-6 border transition-all ${
-                      vaultUnlockPhase !== 'idle'
-                        ? 'bg-[#064E3B] border-[#10B981]'
-                        : 'bg-[#1E1B18] border-[#37322D]'
-                    } ${isShaking ? 'translate-x-1.5' : ''}`}
+                    className={
+                      hideVaultLeftBlock
+                        ? 'max-w-md mx-auto w-full'
+                        : 'grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-stretch'
+                    }
                   >
-                    <div className="flex items-center justify-between text-[11px] text-[#A8A29E] font-postal-mono mb-3">
-                      <span className={vaultUnlockPhase !== 'idle' ? 'text-[#A7F3D0]' : ''}>
-                        {vaultUnlockPhase !== 'idle' ? 'SERRURE POSTALE · DÉVERROUILLÉE' : 'SERRURE POSTALE'}
-                      </span>
-                      <span className={vaultUnlockPhase !== 'idle' ? 'text-[#A7F3D0]' : ''}>
-                        {digits.length} / {codeLength}
-                      </span>
-                    </div>
+                    {/* Left visual column: Vault illustration + status */}
+                    {!hideVaultLeftBlock && (
+                      <div className="md:col-span-5 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-5 flex flex-col justify-between space-y-4">
+                        <div className="aspect-square w-full max-w-[240px] mx-auto rounded-xl overflow-hidden border border-[#E5DDD0] bg-white">
+                          <img
+                            src={interaction.config?.vaultImageUrl || vaultIllustration}
+                            alt={interaction.title || 'Coffre postal'}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+
+                        <div className="space-y-2 text-center">
+                          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#37322D]">
+                            {vaultUnlockPhase !== 'idle' ? (
+                              <Unlock className="w-3.5 h-3.5 text-[#047857]" />
+                            ) : (
+                              <Lock className="w-3.5 h-3.5 text-[#C83E4D]" />
+                            )}
+                            <span>
+                              {vaultUnlockPhase !== 'idle'
+                                ? 'Serrure déverrouillée !'
+                                : interaction.config?.lockLabel || `Combinaison à ${codeLength} chiffres`}
+                            </span>
+                          </div>
+
+                          {maxAttempts > 0 && (
+                            <p className="text-xs text-[#6E655B] font-postal-mono">
+                              Essais : {attempts} / {maxAttempts}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Right interaction column: Illuminated tumblers + tactile keypad */}
+                    <div
+                      className={`${
+                        hideVaultLeftBlock ? 'w-full' : 'md:col-span-7'
+                      } flex flex-col justify-center space-y-5`}
+                    >
+                      {/* Digit Display Tumblers */}
+                      <div
+                        className={`rounded-xl p-5 sm:p-6 border transition-all ${
+                          vaultUnlockPhase !== 'idle'
+                            ? 'bg-[#064E3B] border-[#10B981]'
+                            : 'bg-[#1E1B18] border-[#37322D]'
+                        } ${isShaking ? 'translate-x-1.5' : ''}`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] text-[#A8A29E] font-postal-mono mb-3">
+                          <span className={vaultUnlockPhase !== 'idle' ? 'text-[#A7F3D0]' : ''}>
+                            {vaultUnlockPhase !== 'idle' ? 'SERRURE POSTALE · DÉVERROUILLÉE' : 'SERRURE POSTALE'}
+                          </span>
+                          <span className={vaultUnlockPhase !== 'idle' ? 'text-[#A7F3D0]' : ''}>
+                            {digits.length} / {codeLength}
+                            {hideVaultLeftBlock && maxAttempts > 0 ? ` · ${attempts}/${maxAttempts}` : ''}
+                          </span>
+                        </div>
 
                     <div className="flex items-center justify-center gap-2.5 sm:gap-3">
                       {Array.from({ length: codeLength }).map((_, idx) => {
@@ -885,6 +1089,8 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
                   )}
                 </div>
               </div>
+                );
+              })()}
             </div>
           )}
 

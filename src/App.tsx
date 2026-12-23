@@ -7765,37 +7765,37 @@ export default function App() {
 
               return (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
-                      <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">Jeux Actifs</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-[#1D3B31]">{games.length}</span>
-                        <span className="text-xs text-[#21463A] font-bold">Jeux {studioTokens.themeEmoji}</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+                    <div className="bg-white p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Jeux Actifs</p>
+                      <div className="flex items-baseline gap-1.5 sm:gap-2">
+                        <span className="text-2xl sm:text-3xl font-extrabold text-[#1D3B31] tabular-nums">{games.length}</span>
+                        <span className="text-[11px] sm:text-xs text-[#21463A] font-bold truncate">Jeux {studioTokens.themeEmoji}</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
-                      <p className="text-xs font-extrabold text-[#9A6F18] uppercase tracking-wider mb-1">Parties Abonnés</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-[#7D5710]">
+                    <div className="bg-white p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-[10px] sm:text-xs font-extrabold text-[#9A6F18] uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Parties Abonnés</p>
+                      <div className="flex items-baseline gap-1.5 sm:gap-2">
+                        <span className="text-2xl sm:text-3xl font-extrabold text-[#7D5710] tabular-nums">
                           {activeScores.filter(s => s.isSubscriber || (!s.isGuest && s.playerName && s.playerName.includes('@'))).length}
                         </span>
-                        <span className="text-xs text-[#9A6F18] font-bold">👑 Abonnés</span>
+                        <span className="text-[11px] sm:text-xs text-[#9A6F18] font-bold truncate">👑 Abonnés</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
-                      <p className="text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">Parties Non-Membres</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-[#1D3B31]">
+                    <div className="bg-white p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Non-Membres</p>
+                      <div className="flex items-baseline gap-1.5 sm:gap-2">
+                        <span className="text-2xl sm:text-3xl font-extrabold text-[#1D3B31] tabular-nums">
                           {activeScores.filter(s => s.isGuest || !s.isSubscriber || (s.playerName && (s.playerName.toLowerCase().startsWith('invité') || s.playerName.toLowerCase().startsWith('invite') || !s.playerName.includes('@')))).length}
                         </span>
-                        <span className="text-xs text-[#21463A] font-bold">👤 Voyageurs</span>
+                        <span className="text-[11px] sm:text-xs text-[#21463A] font-bold truncate">👤 Voyageurs</span>
                       </div>
                     </div>
-                    <div className="bg-white p-5 rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
-                      <p className="text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">Total Parties Jouées</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold text-[#B82E3D]">{activeScores.length}</span>
-                        <span className="text-xs text-[#B82E3D] font-bold">Total ✨</span>
+                    <div className="bg-white p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#C99A3B]/45 shadow-2xs">
+                      <p className="text-[10px] sm:text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Total Parties</p>
+                      <div className="flex items-baseline gap-1.5 sm:gap-2">
+                        <span className="text-2xl sm:text-3xl font-extrabold text-[#B82E3D] tabular-nums">{activeScores.length}</span>
+                        <span className="text-[11px] sm:text-xs text-[#B82E3D] font-bold truncate">Total ✨</span>
                       </div>
                     </div>
                   </div>
@@ -8046,49 +8046,63 @@ export default function App() {
             {(() => {
               const publishedAdventuresCount = adventures.filter((a) => !a.isDraft).length;
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5">
-                  <div className={`relative bg-gradient-to-br ${studioStatCard1Grad} p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden`}>
-                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-                    <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
-                      Jeux Actifs ({standaloneCatalogGames.length})
+                <div className="grid grid-cols-3 gap-2 sm:gap-4">
+                  <div className={`relative bg-gradient-to-br ${studioStatCard1Grad} p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-[#C99A3B]/50 shadow-2xs overflow-hidden`}>
+                    <HollySprigCorner className="hidden sm:block top-2 right-2 !w-7 !h-7 opacity-80" />
+                    <p className="text-[9px] sm:text-[11px] font-extrabold text-[#21463A] uppercase tracking-wide leading-tight truncate">
+                      <span className="sm:hidden">Jeux actifs</span>
+                      <span className="hidden sm:inline">Jeux Actifs ({standaloneCatalogGames.length})</span>
                     </p>
-                    <div className="flex items-baseline gap-1.5 sm:gap-2">
-                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#1D3B31] tabular-nums">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-0 sm:gap-2 mt-0.5 sm:mt-1">
+                      <span className="font-editorial text-xl sm:text-2xl font-extrabold text-[#1D3B31] tabular-nums leading-tight">
                         {standaloneCatalogGames.length}
                       </span>
-                      <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">Prêts à jouer</span>
+                      <span className="text-[10px] sm:text-xs text-[#21463A] font-bold truncate">
+                        Prêts à jouer
+                      </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab('adventures')}
-                    className={`relative bg-gradient-to-br ${studioStatCard2Grad} hover:border-[#21463A] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#21463A]/35 shadow-sm overflow-hidden text-left transition-colors cursor-pointer`}
+                    className={`relative bg-gradient-to-br ${studioStatCard2Grad} hover:border-[#21463A] p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-[#21463A]/40 shadow-2xs overflow-hidden text-left transition-colors cursor-pointer`}
                   >
-                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-                    <p className="text-[10px] sm:text-xs font-extrabold text-[#21463A] uppercase tracking-wider mb-1">
-                      Aventures Disponibles ({publishedAdventuresCount})
+                    <HollySprigCorner className="hidden sm:block top-2 right-2 !w-7 !h-7 opacity-80" />
+                    <p className="text-[9px] sm:text-[11px] font-extrabold text-[#21463A] uppercase tracking-wide leading-tight truncate">
+                      <span className="sm:hidden">Aventures</span>
+                      <span className="hidden sm:inline">Aventures Disponibles ({publishedAdventuresCount})</span>
                     </p>
-                    <div className="flex items-baseline gap-1.5 sm:gap-2">
-                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#21463A] tabular-nums">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-0 sm:gap-2 mt-0.5 sm:mt-1">
+                      <span className="font-editorial text-xl sm:text-2xl font-extrabold text-[#21463A] tabular-nums leading-tight">
                         {publishedAdventuresCount}
                       </span>
-                      <span className="text-[11px] sm:text-xs text-[#21463A] font-bold">
-                        {adventures.length > publishedAdventuresCount
-                          ? `En ligne (${adventures.length} au total)`
-                          : 'Parcours & enquêtes'}
+                      <span className="text-[10px] sm:text-xs text-[#21463A] font-bold truncate">
+                        <span className="sm:hidden">
+                          {adventures.length > publishedAdventuresCount
+                            ? `/${adventures.length} au total`
+                            : 'Parcours'}
+                        </span>
+                        <span className="hidden sm:inline">
+                          {adventures.length > publishedAdventuresCount
+                            ? `En ligne (${adventures.length} au total)`
+                            : 'Parcours & enquêtes'}
+                        </span>
                       </span>
                     </div>
                   </button>
-                  <div className={`relative bg-gradient-to-br ${studioStatCard3Grad} p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#C99A3B]/45 shadow-sm overflow-hidden`}>
-                    <HollySprigCorner className="top-2.5 right-2.5 opacity-80" />
-                    <p className="text-[10px] sm:text-xs font-extrabold text-[#B82E3D] uppercase tracking-wider mb-1">
-                      Parties Totales
+                  <div className={`relative bg-gradient-to-br ${studioStatCard3Grad} p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-[#C99A3B]/50 shadow-2xs overflow-hidden`}>
+                    <HollySprigCorner className="hidden sm:block top-2 right-2 !w-7 !h-7 opacity-80" />
+                    <p className="text-[9px] sm:text-[11px] font-extrabold text-[#B82E3D] uppercase tracking-wide leading-tight truncate">
+                      <span className="sm:hidden">Parties</span>
+                      <span className="hidden sm:inline">Parties Totales</span>
                     </p>
-                    <div className="flex items-baseline gap-1.5 sm:gap-2">
-                      <span className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#B82E3D] tabular-nums">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-0 sm:gap-2 mt-0.5 sm:mt-1">
+                      <span className="font-editorial text-xl sm:text-2xl font-extrabold text-[#B82E3D] tabular-nums leading-tight">
                         {scores.length}
                       </span>
-                      <span className="text-[11px] sm:text-xs text-[#8E202C] font-bold">Jouées</span>
+                      <span className="text-[10px] sm:text-xs text-[#8E202C] font-bold truncate">
+                        Jouées
+                      </span>
                     </div>
                   </div>
                 </div>

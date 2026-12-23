@@ -32,8 +32,6 @@ export const DEFAULT_POST_INTERACTIONS: PostInteraction[] = [
       headline: 'Le coffre de Janvier est ouvert !',
       subtitle: 'Courrier du Mail Club · Édition de Janvier',
       body: "Félicitations ! Tu as trouvé la bonne combinaison du coffre postal.\n\nVoici ton contenu exclusif réservé aux lecteurs attentifs du Mail Club.",
-      ctaLabel: 'Visiter la boutique Sticky & Kawaii',
-      ctaUrl: 'https://stickyandkawaii.eu',
       stampTitle: 'Bureau de Poste Sticky & Kawaii · Janvier',
     },
     stats: {

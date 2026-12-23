@@ -87,6 +87,8 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
   const [wantToSpeakOnExtract, setWantToSpeakOnExtract] = useState<boolean>(false);
 
   const pdfContainerRef = useRef<HTMLDivElement | null>(null);
+  const viewerScrollRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocusRef = useRef<{ rx: number; ry: number; reset?: boolean } | null>(null);
   const speechKeepAliveRef = useRef<number | null>(null);
   const isSpeakingRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
@@ -432,6 +434,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
       setPdfNumPages(0);
       setPdfExtractedText('');
       extractedTextRef.current = '';
+      setZoom(1);
       setRenderMode('canvas');
 
       try {
@@ -490,6 +493,47 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
     };
   }, [resultPage, extractPdfTextAsync]);
 
+  // Scroll helper to keep the tapped area centered after zooming
+  const applyPendingFocusScroll = useCallback(() => {
+    const focus = pendingFocusRef.current;
+    const scroller = viewerScrollRef.current;
+    if (!focus || !scroller) return;
+    pendingFocusRef.current = null;
+
+    if (focus.reset) {
+      scroller.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const targetLeft = Math.max(0, focus.rx * scroller.scrollWidth - scroller.clientWidth / 2);
+    const targetTop = Math.max(0, focus.ry * scroller.scrollHeight - scroller.clientHeight / 2);
+    scroller.scrollTo({ left: targetLeft, top: targetTop, behavior: 'auto' });
+  }, []);
+
+  // Toggle zoom smoothly when clicking/tapping directly on the document
+  const handleToggleTapZoom = useCallback(
+    (e?: React.MouseEvent<HTMLElement>) => {
+      const scroller = viewerScrollRef.current;
+      if (zoom > 1.05) {
+        pendingFocusRef.current = { rx: 0, ry: 0, reset: true };
+        setZoom(1);
+      } else {
+        if (e && scroller) {
+          const rect = scroller.getBoundingClientRect();
+          const clickX = e.clientX - rect.left + scroller.scrollLeft;
+          const clickY = e.clientY - rect.top + scroller.scrollTop;
+          const rx = scroller.scrollWidth > 0 ? clickX / scroller.scrollWidth : 0.5;
+          const ry = scroller.scrollHeight > 0 ? clickY / scroller.scrollHeight : 0.3;
+          pendingFocusRef.current = { rx, ry };
+        } else {
+          pendingFocusRef.current = { rx: 0.5, ry: 0.2 };
+        }
+        setZoom(1.85);
+      }
+    },
+    [zoom]
+  );
+
   // Render PDF pages onto crisp canvases via pdfjs-dist
   useEffect(() => {
     if (!pdfBytes || renderMode !== 'canvas') return;
@@ -502,7 +546,6 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
       try {
         const container = pdfContainerRef.current;
         if (!container) return;
-        container.innerHTML = '';
 
         loadingTask = pdfjsLib.getDocument({
           data: new Uint8Array(pdfBytes.slice(0)),
@@ -515,8 +558,15 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
 
         setPdfNumPages(pdfDoc.numPages);
 
-        const containerWidth = Math.max(280, Math.min(840, (container.clientWidth || 600) - 24));
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Measure the stable scroll viewport width (never inflated by zoomed child width)
+        const viewportClientWidth =
+          viewerScrollRef.current?.clientWidth ||
+          (typeof window !== 'undefined' ? window.innerWidth - 20 : 600);
+        const horizontalPadding = viewportClientWidth < 640 ? 20 : 40;
+        const baseWidth = Math.max(260, Math.min(840, viewportClientWidth - horizontalPadding));
+        const deviceDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const fragment = document.createDocumentFragment();
 
         for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
           if (cancelled) return;
@@ -524,12 +574,16 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
           if (cancelled) return;
 
           const baseViewport = page.getViewport({ scale: 1 });
-          const fitScale = (containerWidth / baseViewport.width) * zoom;
+          const fitScale = (baseWidth / baseViewport.width) * zoom;
           const viewport = page.getViewport({ scale: fitScale });
+
+          // Keep canvas backing store within mobile Safari safe memory bounds
+          const maxDim = Math.max(viewport.width, viewport.height, 1);
+          const effectiveDpr = Math.min(deviceDpr, 4096 / maxDim);
 
           const pageWrapper = document.createElement('div');
           pageWrapper.className =
-            'bg-white rounded-xl shadow-md border border-[#E5DDD0] overflow-hidden mx-auto transition-transform';
+            'bg-white rounded-xl shadow-md border border-[#E5DDD0] overflow-hidden mx-auto select-none';
           pageWrapper.style.width = `${Math.floor(viewport.width)}px`;
 
           // Add a subtle page number badge on multi-page docs
@@ -542,24 +596,28 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
           }
 
           const canvas = document.createElement('canvas');
-          canvas.width = Math.floor(viewport.width * dpr);
-          canvas.height = Math.floor(viewport.height * dpr);
+          canvas.width = Math.floor(viewport.width * effectiveDpr);
+          canvas.height = Math.floor(viewport.height * effectiveDpr);
           canvas.style.width = `${Math.floor(viewport.width)}px`;
           canvas.style.height = `${Math.floor(viewport.height)}px`;
           canvas.className = 'block';
 
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, 0, 0);
             await page.render({ canvasContext: ctx, viewport }).promise;
           }
 
           pageWrapper.appendChild(canvas);
-          container.appendChild(pageWrapper);
+          fragment.appendChild(pageWrapper);
         }
 
         if (!cancelled) {
+          container.replaceChildren(fragment);
           setIsRenderingCanvas(false);
+          requestAnimationFrame(() => {
+            applyPendingFocusScroll();
+          });
         }
       } catch (err: any) {
         console.warn('[PDF] Erreur rendu canvas, bascule automatique sur vue native:', err);
@@ -574,7 +632,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
     // Small delay to allow container dimensions to settle in modal animation
     const timer = setTimeout(() => {
       renderPdf();
-    }, 50);
+    }, 30);
 
     return () => {
       cancelled = true;
@@ -583,7 +641,16 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
         loadingTask.destroy().catch(() => {});
       }
     };
-  }, [pdfBytes, zoom, renderMode]);
+  }, [pdfBytes, zoom, renderMode, applyPendingFocusScroll]);
+
+  // Apply focal scroll after image zoom changes
+  useEffect(() => {
+    if (pdfBytes) return;
+    const raf = requestAnimationFrame(() => {
+      applyPendingFocusScroll();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [zoom, pdfBytes, applyPendingFocusScroll]);
 
   const isPdf =
     mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf');
@@ -592,6 +659,8 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
     /\.(png|jpe?g|webp|gif|svg)$/i.test(fileName);
   const isAudio =
     mimeType.startsWith('audio/') || /\.(mp3|wav|ogg)$/i.test(fileName);
+  const canZoom =
+    !loading && !error && Boolean(objectUrl) && ((isPdf && renderMode === 'canvas') || isImage);
 
   return (
     <div
@@ -702,25 +771,35 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
               </button>
             )}
 
-            {/* Zoom controls for canvas mode */}
-            {isPdf && renderMode === 'canvas' && !loading && !error && (
-              <div className="hidden sm:flex items-center bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg p-0.5">
+            {/* Zoom controls visible on smartphone and desktop for PDF canvas & images */}
+            {canZoom && (
+              <div className="flex items-center bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg p-0.5">
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
-                  className="p-1.5 rounded-md text-[#37322D] hover:bg-white cursor-pointer"
+                  onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.25).toFixed(2)))}
+                  disabled={zoom <= 0.75}
+                  className="p-1.5 rounded-md text-[#37322D] hover:bg-white disabled:opacity-40 cursor-pointer"
                   title="Dézoomer"
                   aria-label="Dézoomer"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-1.5 text-[11px] font-postal-mono font-semibold text-[#37322D]">
-                  {Math.round(zoom * 100)}%
-                </span>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.min(2, +(z + 0.15).toFixed(2)))}
-                  className="p-1.5 rounded-md text-[#37322D] hover:bg-white cursor-pointer"
+                  onClick={() => {
+                    pendingFocusRef.current = { rx: 0, ry: 0, reset: true };
+                    setZoom(1);
+                  }}
+                  className="px-1.5 py-0.5 text-[11px] font-postal-mono font-semibold text-[#37322D] hover:bg-white rounded cursor-pointer min-w-[40px] text-center"
+                  title="Réinitialiser le zoom à 100%"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
+                  disabled={zoom >= 2.5}
+                  className="p-1.5 rounded-md text-[#37322D] hover:bg-white disabled:opacity-40 cursor-pointer"
                   title="Zoomer"
                   aria-label="Zoomer"
                 >
@@ -799,8 +878,34 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
           </div>
         )}
 
+        {/* Quick tap-to-zoom hint strip for PDF & images */}
+        {canZoom && (
+          <div className="bg-[#F5EFE6] border-b border-[#E5DDD0] px-3 py-1.5 flex items-center justify-center shrink-0">
+            <button
+              type="button"
+              onClick={() => handleToggleTapZoom()}
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5C534A] hover:text-[#1E1B18] cursor-pointer"
+            >
+              {zoom > 1.05 ? (
+                <>
+                  <ZoomOut className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>Glisse pour parcourir · Touche le document pour revenir à 100%</span>
+                </>
+              ) : (
+                <>
+                  <ZoomIn className="w-3.5 h-3.5 text-[#C83E4D]" />
+                  <span>Touche le document pour zoomer et mieux lire</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {/* Viewer Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 bg-[#FAF7F2]">
+        <div
+          ref={viewerScrollRef}
+          className="flex-1 overflow-auto touch-pan-x touch-pan-y p-2.5 sm:p-5 md:p-6 bg-[#FAF7F2]"
+        >
           {loading ? (
             <div className="py-24 flex flex-col items-center justify-center gap-3 text-[#6E655B]">
               <Loader2 className="w-8 h-8 animate-spin text-[#C83E4D]" />
@@ -823,21 +928,25 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
               </button>
             </div>
           ) : isPdf && objectUrl ? (
-            <div className="w-full flex flex-col items-center min-h-[400px]">
+            <div className={renderMode === 'canvas' ? 'min-h-[400px] w-max min-w-full' : 'w-full min-h-[400px]'}>
               {renderMode === 'canvas' ? (
                 <>
                   {isRenderingCanvas && (
-                    <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#6E655B]">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#C83E4D]" />
-                      <span>Génération des pages en haute définition…</span>
+                    <div className="py-3 flex items-center justify-center gap-2 text-xs text-[#6E655B] sticky left-0">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C83E4D]" />
+                      <span>Ajustement de la netteté…</span>
                     </div>
                   )}
                   <div
                     ref={pdfContainerRef}
-                    className="space-y-4 flex flex-col items-center w-full"
+                    onClick={handleToggleTapZoom}
+                    title={zoom > 1.05 ? 'Cliquer pour revenir à 100%' : 'Cliquer pour zoomer'}
+                    className={`space-y-4 w-max min-w-full ${
+                      zoom > 1.05 ? 'cursor-zoom-out' : 'cursor-zoom-in'
+                    }`}
                   />
                   {/* Quick fallback toggle visible at bottom */}
-                  <div className="mt-6 text-center">
+                  <div className="mt-6 text-center sticky left-0">
                     <button
                       type="button"
                       onClick={() => setRenderMode('native')}
@@ -867,12 +976,32 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
               )}
             </div>
           ) : isImage && objectUrl ? (
-            <div className="flex items-center justify-center min-h-[300px]">
+            <div className={zoom !== 1 ? 'w-max min-w-full min-h-[300px]' : 'w-full min-h-[300px]'}>
               <img
                 src={objectUrl}
                 alt={fileName}
-                style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
-                className="max-w-full rounded-xl border border-[#E5DDD0] bg-white shadow-sm transition-transform"
+                onClick={handleToggleTapZoom}
+                title={zoom > 1.05 ? 'Cliquer pour revenir à 100%' : 'Cliquer pour zoomer'}
+                style={
+                  zoom !== 1
+                    ? {
+                        width: `${Math.round(
+                          Math.max(
+                            260,
+                            Math.min(
+                              840,
+                              (viewerScrollRef.current?.clientWidth ||
+                                (typeof window !== 'undefined' ? window.innerWidth - 20 : 600)) - 24
+                            )
+                          ) * zoom
+                        )}px`,
+                        maxWidth: 'none',
+                      }
+                    : undefined
+                }
+                className={`rounded-xl border border-[#E5DDD0] bg-white shadow-sm mx-auto block select-none ${
+                  zoom === 1 ? 'max-w-full h-auto' : 'h-auto'
+                } ${zoom > 1.05 ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
               />
             </div>
           ) : isAudio && objectUrl ? (

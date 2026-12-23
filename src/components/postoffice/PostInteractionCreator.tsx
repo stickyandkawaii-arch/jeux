@@ -14,6 +14,7 @@ import {
   Sparkles,
   FileDown,
   Upload,
+  Feather,
 } from 'lucide-react';
 import {
   PostInteraction,
@@ -21,7 +22,7 @@ import {
   PostResultPage,
   PostAlternateResult,
 } from '../../types';
-import { PostInteractionPlayer } from './PostInteractionPlayer';
+import { PostInteractionPlayer, PostalSignatureBlock } from './PostInteractionPlayer';
 import { getPublicBaseUrl } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { inferMimeType, saveRewardFileToFirestore } from '../../utils/rewardFiles';
@@ -123,6 +124,9 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
   const [vaultImageUrl, setVaultImageUrl] = useState<string>(
     initialInteraction?.config?.vaultImageUrl || ''
   );
+  const [hideVaultImage, setHideVaultImage] = useState<boolean>(
+    Boolean(initialInteraction?.config?.hideVaultImage)
+  );
   const [lockLabel, setLockLabel] = useState<string>(
     initialInteraction?.config?.lockLabel || ''
   );
@@ -159,6 +163,8 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
       ctaLabel: '',
       ctaUrl: '',
       stampTitle: 'Bureau de Poste · Mail Club',
+      signatureName: '',
+      signatureTitle: '',
     }
   );
 
@@ -270,6 +276,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 900, 0.86);
       setVaultImageUrl(dataUrl);
+      setHideVaultImage(false);
     } catch (err: any) {
       setFormError(err.message || 'Impossible de charger cette image.');
     }
@@ -307,6 +314,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
         maxAttempts: Number(maxAttempts) || 0,
         wrongCodeMessage: wrongCodeMessage.trim() || undefined,
         vaultImageUrl: vaultImageUrl.trim() || undefined,
+        hideVaultImage: hideVaultImage || undefined,
         lockLabel: lockLabel.trim() || undefined,
         submitLabel: submitLabel.trim() || undefined,
         sealColor,
@@ -330,8 +338,20 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
         ctaLabel: resultPage.ctaLabel?.trim() || undefined,
         ctaUrl: resultPage.ctaUrl?.trim() || undefined,
         stampTitle: resultPage.stampTitle?.trim() || undefined,
+        bodyFontStyle: resultPage.bodyFontStyle || undefined,
+        signatureName: resultPage.signatureName?.trim() || undefined,
+        signatureTitle: resultPage.signatureTitle?.trim() || undefined,
       },
-      alternateResults: alternateResults.filter((a) => a.code.trim() !== ''),
+      alternateResults: alternateResults
+        .filter((a) => a.code.trim() !== '')
+        .map((a) => ({
+          ...a,
+          resultPage: {
+            ...a.resultPage,
+            signatureName: a.resultPage.signatureName?.trim() || undefined,
+            signatureTitle: a.resultPage.signatureTitle?.trim() || undefined,
+          },
+        })),
       stats: initialInteraction?.stats || { visitsCount: 0, unlocksCount: 0 },
     };
   };
@@ -691,57 +711,77 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#EFEAE1]">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#37322D]">
-                    Image du coffre (URL ou fichier)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={vaultImageUrl}
-                      onChange={(e) => setVaultImageUrl(e.target.value)}
-                      placeholder="Par défaut : coffre en laiton"
-                      className="flex-1 min-w-0 px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
-                    />
-                    <label className="px-3 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#37322D] cursor-pointer whitespace-nowrap">
-                      Importer
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleVaultImageUpload}
-                        className="hidden"
-                      />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-[#37322D]">
+                      Image du coffre (URL ou fichier)
                     </label>
                   </div>
-                  {vaultImageUrl && (
-                    <div className="mt-1.5 flex items-center gap-2.5">
-                      <img
-                        src={vaultImageUrl}
-                        alt="Aperçu coffre"
-                        referrerPolicy="no-referrer"
-                        className="w-10 h-10 object-cover rounded-lg border border-[#E5DDD0]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setVaultImageUrl('')}
-                        className="text-xs font-semibold text-[#C83E4D] hover:underline cursor-pointer"
-                      >
-                        Remettre l’image par défaut
-                      </button>
-                    </div>
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] text-xs font-semibold text-[#37322D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hideVaultImage}
+                      onChange={(e) => setHideVaultImage(e.target.checked)}
+                      className="rounded border-[#D6CEC2] accent-[#C83E4D]"
+                    />
+                    <span>Désactiver l’image (masquer le bloc de gauche)</span>
+                  </label>
+                  {!hideVaultImage && (
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={vaultImageUrl}
+                          onChange={(e) => setVaultImageUrl(e.target.value)}
+                          placeholder="Par défaut : coffre en laiton"
+                          className="flex-1 min-w-0 px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                        />
+                        <label className="px-3 py-2 bg-white hover:bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold text-[#37322D] cursor-pointer whitespace-nowrap">
+                          Importer
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleVaultImageUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                      {vaultImageUrl && (
+                        <div className="mt-1.5 flex items-center gap-2.5">
+                          <img
+                            src={vaultImageUrl}
+                            alt="Aperçu coffre"
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 object-cover rounded-lg border border-[#E5DDD0]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setVaultImageUrl('')}
+                            className="text-xs font-semibold text-[#C83E4D] hover:underline cursor-pointer"
+                          >
+                            Remettre l’image par défaut
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className={`space-y-1.5 ${hideVaultImage ? 'opacity-50' : ''}`}>
                   <label className="block text-xs font-semibold text-[#37322D]">
                     Texte sous le coffre (optionnel)
                   </label>
                   <input
                     type="text"
                     value={lockLabel}
+                    disabled={hideVaultImage}
                     onChange={(e) => setLockLabel(e.target.value)}
-                    placeholder={`Combinaison à ${codeLength} chiffres`}
-                    className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18]"
+                    placeholder={
+                      hideVaultImage
+                        ? 'Masqué avec le bloc de gauche'
+                        : `Combinaison à ${codeLength} chiffres`
+                    }
+                    className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs text-[#1E1B18] disabled:cursor-not-allowed"
                   />
                 </div>
 
@@ -930,17 +970,148 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#37322D]">
-              Texte / Histoire / Révélation (optionnel si image ou fichier seul)
-            </label>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-[#37322D]">
+                Texte / Histoire / Révélation (optionnel si image ou fichier seul)
+              </label>
+              <div className="inline-flex items-center gap-1 bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg p-0.5">
+                {(
+                  [
+                    { id: 'handwritten', label: 'Manuscrit', fontClass: 'font-postal-handwritten text-[15px]' },
+                    { id: 'cursive', label: 'Plume cursive', fontClass: 'font-postal-cursive text-[14px]' },
+                    { id: 'standard', label: 'Classique', fontClass: 'text-[11px]' },
+                  ] as const
+                ).map((opt) => {
+                  const activeFont =
+                    resultPage.bodyFontStyle ||
+                    (resultPage.signatureName?.trim() ? 'handwritten' : 'standard');
+                  const isActive = activeFont === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setResultPage((prev) => ({ ...prev, bodyFontStyle: opt.id }))
+                      }
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer leading-tight ${
+                        opt.fontClass
+                      } ${
+                        isActive
+                          ? 'bg-[#122645] text-white shadow-2xs'
+                          : 'text-[#5C534A] hover:text-[#1E1B18]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <textarea
               rows={5}
               value={resultPage.body}
               onChange={(e) => setResultPage((prev) => ({ ...prev, body: e.target.value }))}
               placeholder="Écrivez ici le message, le chapitre bonus, la surprise ou les instructions..."
-              className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-sm text-[#1E1B18] leading-relaxed"
+              className={`w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-[#1E1B18] ${
+                (resultPage.bodyFontStyle ||
+                  (resultPage.signatureName?.trim() ? 'handwritten' : 'standard')) === 'handwritten'
+                  ? 'font-postal-handwritten text-[21px] leading-[1.45]'
+                  : (resultPage.bodyFontStyle ||
+                        (resultPage.signatureName?.trim() ? 'handwritten' : 'standard')) === 'cursive'
+                    ? 'font-postal-cursive text-[20px] leading-[1.55]'
+                    : 'text-sm leading-relaxed'
+              }`}
             />
+          </div>
+
+          {/* SIGNATURE MANUSCRITE SANS IMAGE */}
+          <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Feather className="w-4 h-4 text-[#1A2B4C]" />
+                <div>
+                  <h4 className="text-xs font-bold text-[#1E1B18]">
+                    Signature en bas du texte (optionnel, sans image)
+                  </h4>
+                  <p className="text-[11px] text-[#6E655B]">
+                    Ajoute une vraie signature calligraphiée et sa fonction directement sous ton texte.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setResultPage((prev) => ({
+                      ...prev,
+                      signatureName: 'Henri Delcourt',
+                      signatureTitle: 'Maire de Valbrume',
+                    }))
+                  }
+                  className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[11px] font-semibold text-[#1A2B4C] cursor-pointer"
+                >
+                  Henri Delcourt
+                </button>
+                {(resultPage.signatureName || resultPage.signatureTitle) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResultPage((prev) => ({
+                        ...prev,
+                        signatureName: '',
+                        signatureTitle: '',
+                      }))
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#FEF2F2] border border-[#E5DDD0] text-[11px] font-semibold text-[#C83E4D] cursor-pointer"
+                  >
+                    Effacer
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#5C534A]">
+                  Nom de la signature manuscrite
+                </label>
+                <input
+                  type="text"
+                  value={resultPage.signatureName || ''}
+                  onChange={(e) =>
+                    setResultPage((prev) => ({ ...prev, signatureName: e.target.value }))
+                  }
+                  placeholder="Ex : Henri Delcourt"
+                  className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#5C534A]">
+                  Fonction / Mention sous la signature (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={resultPage.signatureTitle || ''}
+                  onChange={(e) =>
+                    setResultPage((prev) => ({ ...prev, signatureTitle: e.target.value }))
+                  }
+                  placeholder="Ex : Maire de Valbrume"
+                  className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                />
+              </div>
+            </div>
+
+            {resultPage.signatureName?.trim() && (
+              <div className="pt-2 border-t border-[#E5DDD0]/80 bg-white/80 rounded-lg px-4 py-2">
+                <PostalSignatureBlock
+                  signatureName={resultPage.signatureName}
+                  signatureTitle={resultPage.signatureTitle}
+                  compact
+                />
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#EFEAE1]">
@@ -1285,6 +1456,40 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
                   placeholder="Message de cette page résultat alternative..."
                   className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs"
                 />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={alt.resultPage.signatureName || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAlternateResults((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, resultPage: { ...item.resultPage, signatureName: val } }
+                            : item
+                        )
+                      );
+                    }}
+                    placeholder="Signature en bas (ex : Henri Delcourt)"
+                    className="px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={alt.resultPage.signatureTitle || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAlternateResults((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, resultPage: { ...item.resultPage, signatureTitle: val } }
+                            : item
+                        )
+                      );
+                    }}
+                    placeholder="Mention (ex : Maire de Valbrume)"
+                    className="px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs"
+                  />
+                </div>
               </div>
             ))}
           </div>
