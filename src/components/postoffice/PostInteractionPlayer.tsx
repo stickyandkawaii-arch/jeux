@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Lock,
   Unlock,
@@ -696,81 +697,89 @@ export const PostInteractionPlayer: React.FC<PostInteractionPlayerProps> = ({
           />
         )}
 
-        {showImageLightbox && unlockedResult.imageUrl && (
-          <div
-            className="fixed inset-0 z-[100] bg-[#1E1B18]/92 backdrop-blur-xs flex flex-col"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Lecture agrandie de l’image"
-            onClick={() => {
-              setShowImageLightbox(false);
-              setLightboxZoomed(false);
-            }}
-          >
+        {showImageLightbox &&
+          unlockedResult.imageUrl &&
+          typeof document !== 'undefined' &&
+          createPortal(
             <div
-              className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/15 bg-[#1E1B18]/80 text-white shrink-0"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-[120] bg-[#1E1B18]/92 backdrop-blur-xs flex flex-col"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Lecture agrandie de l’image"
+              onClick={() => {
+                setShowImageLightbox(false);
+                setLightboxZoomed(false);
+              }}
             >
-              <p className="text-xs sm:text-sm font-semibold truncate">
-                {unlockedResult.headline || 'Aperçu du document'}
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setLightboxZoomed((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer transition-colors"
-                >
-                  {lightboxZoomed ? (
-                    <>
-                      <ZoomOut className="w-4 h-4" />
-                      <span>Ajuster</span>
-                    </>
-                  ) : (
-                    <>
-                      <ZoomIn className="w-4 h-4" />
-                      <span>Zoomer</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowImageLightbox(false);
-                    setLightboxZoomed(false);
-                  }}
-                  aria-label="Fermer l’aperçu agrandi"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold cursor-pointer transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                  <span>Fermer</span>
-                </button>
+              <div
+                className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/15 bg-[#1E1B18]/80 text-white shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="text-xs sm:text-sm font-semibold truncate">
+                  {unlockedResult.headline || 'Aperçu du document'}
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxZoomed((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    {lightboxZoomed ? (
+                      <>
+                        <ZoomOut className="w-4 h-4" />
+                        <span>Ajuster</span>
+                      </>
+                    ) : (
+                      <>
+                        <ZoomIn className="w-4 h-4" />
+                        <span>Zoomer</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowImageLightbox(false);
+                      setLightboxZoomed(false);
+                    }}
+                    aria-label="Fermer l’aperçu agrandi"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Fermer</span>
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="flex-1 overflow-auto p-3 sm:p-6 flex items-center justify-center touch-pan-x touch-pan-y">
-              <img
-                src={unlockedResult.imageUrl}
-                alt={unlockedResult.headline}
-                referrerPolicy="no-referrer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxZoomed((prev) => !prev);
-                }}
-                className={
-                  lightboxZoomed
-                    ? 'min-w-[165vw] sm:min-w-0 sm:w-[92vw] max-w-none h-auto rounded-lg shadow-2xl cursor-zoom-out select-none m-auto'
-                    : 'max-w-full max-h-[84vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-zoom-in select-none'
-                }
-              />
-            </div>
+              <div
+                className={`flex-1 overflow-auto p-3 sm:p-6 touch-pan-x touch-pan-y ${
+                  lightboxZoomed ? 'block' : 'flex items-center justify-center'
+                }`}
+              >
+                <img
+                  src={unlockedResult.imageUrl}
+                  alt={unlockedResult.headline}
+                  referrerPolicy="no-referrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxZoomed((prev) => !prev);
+                  }}
+                  className={
+                    lightboxZoomed
+                      ? 'min-w-[165vw] sm:min-w-0 sm:w-[92vw] max-w-none h-auto rounded-lg shadow-2xl cursor-zoom-out select-none mx-auto block'
+                      : 'max-w-full max-h-[84vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-zoom-in select-none'
+                  }
+                />
+              </div>
 
-            <p className="text-center text-[11px] text-white/75 pb-3 px-4 shrink-0 pointer-events-none">
-              {lightboxZoomed
-                ? 'Fais glisser pour lire ou touche l’image pour ajuster à l’écran.'
-                : 'Touche l’image pour zoomer encore plus près.'}
-            </p>
-          </div>
-        )}
+              <p className="text-center text-[11px] text-white/75 pb-3 px-4 shrink-0 pointer-events-none">
+                {lightboxZoomed
+                  ? 'Fais glisser pour lire ou touche l’image pour ajuster à l’écran.'
+                  : 'Touche l’image pour zoomer encore plus près.'}
+              </p>
+            </div>,
+            document.body
+          )}
       </div>
     );
   }
