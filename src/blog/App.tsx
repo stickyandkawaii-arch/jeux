@@ -28,8 +28,8 @@ import {
   isObsoleteDemoComment,
 } from './data/initialArticles';
 import { Sparkles, BookOpen, ShieldCheck, SlidersHorizontal, ArrowLeft } from 'lucide-react';
-import { testFirestoreConnection, db } from './lib/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from './lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
 import { BlogBackupData, createManualCloudBackup } from './lib/cloudBackupService';
 
 import { OfficialShopHeader } from '../components/OfficialShopHeader';
@@ -288,17 +288,28 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
     }
   }, [isSiteAdmin]);
 
-  // Real-time Firestore cloud sync with the user's real blog database
+  // One-time Firestore cloud read for blog_sync/latest with 5-minute TTL cache (avoids duplicate reads on reload or bootstrap)
   useEffect(() => {
-    testFirestoreConnection().catch((err) => {
-      console.warn('Initial Blog Firestore connectivity probe warning:', err);
-    });
+    let active = true;
+    try {
+      const lastSyncTs = Number(localStorage.getItem('sk_ttl_blog_sync') || '0');
+      const localRaw = localStorage.getItem(STORAGE_KEYS.ARTICLES);
+      if (lastSyncTs > 0 && Date.now() - lastSyncTs < 5 * 60 * 1000 && localRaw) {
+        setIsLoadingCloud(false);
+        return () => {
+          active = false;
+        };
+      }
+    } catch {}
 
     const syncDocRef = doc(db, 'blog_sync', 'latest');
-    const unsubscribe = onSnapshot(
-      syncDocRef,
-      (snapshot) => {
+    getDoc(syncDocRef)
+      .then((snapshot) => {
+        if (!active) return;
         setIsLoadingCloud(false);
+        try {
+          localStorage.setItem('sk_ttl_blog_sync', String(Date.now()));
+        } catch {}
         if (snapshot.exists()) {
           const cloudData = snapshot.data();
           const backupData = cloudData?.data;
@@ -357,22 +368,20 @@ export const BlogPortal: React.FC<BlogPortalProps> = ({
               localStorage.setItem(STORAGE_KEYS.LAST_SYNC_TIMESTAMP, cloudData.timestamp);
             }
           }
-        } else {
-          if (!isAdminLoggedIn) {
-            setArticles([]);
-          }
+        } else if (!isAdminLoggedIn) {
+          setArticles([]);
         }
-      },
-      (error) => {
-        console.warn('Real-time Blog Firestore sync notice:', error);
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.warn('Blog Firestore sync notice:', error);
         setIsLoadingCloud(false);
-      }
-    );
+      });
 
     return () => {
-      unsubscribe();
+      active = false;
     };
-  }, [isAdminLoggedIn]);
+  }, []);
 
   // Navigation & View state
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);

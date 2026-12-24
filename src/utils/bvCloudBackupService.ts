@@ -4,6 +4,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  query,
   setDoc,
 } from 'firebase/firestore';
 import { auth, db, sanitizeForFirestore } from '../firebase';
@@ -21,6 +23,7 @@ import {
   ShopSupportTicket,
 } from '../types';
 import { saveHomeSettingsToCloud } from './homeSettingsCloud';
+import { deepCompressEmbeddedImages } from './imageUpload';
 
 export interface BVCloudBackupSnapshotData {
   schemaVersion: number;
@@ -121,14 +124,19 @@ export const createBVCloudBackup = async (
     );
   }
 
-  onProgress?.(5, 'Préparation des données du BV et de la page d’accueil…');
+  onProgress?.(5, 'Compression & préparation des données du BV et de la page d’accueil…');
 
   const now = Date.now();
   const baseId = `bv_${now}`;
-  const serialized = JSON.stringify(snapshot);
+  const { data: slimSnapshot } = await deepCompressEmbeddedImages(snapshot, {
+    maxDimension: 720,
+    quality: 0.7,
+    targetMaxBytes: 58 * 1024,
+  });
+  const serialized = JSON.stringify(slimSnapshot);
   const totalBytes = utf8Bytes(serialized);
   const chunks = splitStringIntoChunks(serialized, CHUNK_CHAR_SIZE);
-  const counts = buildBVSnapshotCounts(snapshot);
+  const counts = buildBVSnapshotCounts(slimSnapshot);
   const cleanNote = (note || '').trim().slice(0, 480);
 
   // Also ensure live home_settings/default is pushed in sync!
@@ -244,9 +252,9 @@ export const listBVCloudBackups = async (): Promise<BVCloudBackupRecord[]> => {
   const results: BVCloudBackupRecord[] = [];
   const seenIds = new Set<string>();
 
-  // 1. Check native bv_cloud_backups
+  // 1. Check native bv_cloud_backups (bounded)
   try {
-    const snap = await getDocs(collection(db, 'bv_cloud_backups'));
+    const snap = await getDocs(query(collection(db, 'bv_cloud_backups'), limit(30)));
     snap.forEach((d) => {
       const data = d.data() as Record<string, unknown>;
       if (!data || !data.id) return;
@@ -269,9 +277,9 @@ export const listBVCloudBackups = async (): Promise<BVCloudBackupRecord[]> => {
     // Ignore if rules not deployed yet
   }
 
-  // 2. Check compat snapshots in blog_backups (admin-only)
+  // 2. Check compat snapshots in blog_backups (admin-only, bounded)
   try {
-    const snap = await getDocs(collection(db, 'blog_backups'));
+    const snap = await getDocs(query(collection(db, 'blog_backups'), limit(30)));
     snap.forEach((d) => {
       const docData = d.data() as Record<string, unknown>;
       const inner = (docData?.data || {}) as Record<string, unknown>;
@@ -408,27 +416,39 @@ export const pushLiveSiteSettingsToCloud = async (params: {
   }
 
   try {
+    const { data: slimShop } = await deepCompressEmbeddedImages(params.shopSettings, {
+      maxDimension: 720,
+      quality: 0.72,
+    });
     await setDoc(
       doc(db, 'shop_settings', 'default'),
-      sanitizeForFirestore({ ...params.shopSettings, updatedAt: Date.now() })
+      sanitizeForFirestore({ ...slimShop, updatedAt: Date.now() })
     );
   } catch (err) {
     errors.push(`Paramètres boutique : ${err instanceof Error ? err.message : String(err)}`);
   }
 
   try {
+    const { data: slimMailClub } = await deepCompressEmbeddedImages(params.mailClubSettings, {
+      maxDimension: 760,
+      quality: 0.72,
+    });
     await setDoc(
       doc(db, 'mail_club_settings', 'default'),
-      sanitizeForFirestore({ ...params.mailClubSettings, updatedAt: Date.now() })
+      sanitizeForFirestore({ ...slimMailClub, updatedAt: Date.now() })
     );
   } catch (err) {
     errors.push(`Mail Club : ${err instanceof Error ? err.message : String(err)}`);
   }
 
   try {
+    const { data: slimContact } = await deepCompressEmbeddedImages(params.contactSettings, {
+      maxDimension: 760,
+      quality: 0.72,
+    });
     await setDoc(
       doc(db, 'contact_settings', 'default'),
-      sanitizeForFirestore({ ...params.contactSettings, updatedAt: Date.now() })
+      sanitizeForFirestore({ ...slimContact, updatedAt: Date.now() })
     );
   } catch (err) {
     errors.push(`Page Contact : ${err instanceof Error ? err.message : String(err)}`);

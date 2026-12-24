@@ -752,7 +752,7 @@ export async function compressExclusiveImageFile(file: File): Promise<string> {
     image.src = dataUrl;
   });
 
-  const MAX_DIM = 1100;
+  const MAX_DIM = 820;
   let { width, height } = img;
   if (width > MAX_DIM || height > MAX_DIM) {
     if (width >= height) {
@@ -774,12 +774,15 @@ export async function compressExclusiveImageFile(file: File): Promise<string> {
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  let compressed = canvas.toDataURL('image/webp', 0.78);
+  let compressed = canvas.toDataURL('image/webp', 0.72);
   if (!compressed.startsWith('data:image/webp')) {
-    compressed = canvas.toDataURL('image/jpeg', 0.78);
+    compressed = canvas.toDataURL('image/jpeg', 0.72);
   }
-  if (compressed.length > 220_000) {
-    compressed = canvas.toDataURL('image/jpeg', 0.65);
+  if (compressed.length > 110_000) {
+    compressed = canvas.toDataURL('image/webp', 0.58);
+    if (!compressed.startsWith('data:image/webp')) {
+      compressed = canvas.toDataURL('image/jpeg', 0.58);
+    }
   }
   return compressed;
 }

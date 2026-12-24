@@ -19,6 +19,8 @@ import {
   deserializeFromFirestore,
   doc,
   getDocs,
+  limit,
+  query,
   setDoc,
   updateDoc,
 } from '../firebase';
@@ -931,7 +933,7 @@ export function saveAdventuresToStorage(adventures: AdventureItem[]): void {
 
 export async function fetchAdventuresFromFirestore(): Promise<AdventureItem[]> {
   try {
-    const snap = await getDocs(collection(db, 'adventures'));
+    const snap = await getDocs(query(collection(db, 'adventures'), limit(100)));
     const list: AdventureItem[] = [];
     snap.forEach((d) => {
       const raw = deserializeFromFirestore(d.data()) as AdventureItem;

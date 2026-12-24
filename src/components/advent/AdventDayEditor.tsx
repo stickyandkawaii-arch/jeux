@@ -698,31 +698,6 @@ export const AdventDayEditor: React.FC<AdventDayEditorProps> = ({
                   placeholder="Libellé du cadeau (ex : Coloriage d’hiver à imprimer)"
                   className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
                 />
-                <div className="flex items-center gap-3 pt-0.5 text-xs text-[#5C534A]">
-                  <span className="font-semibold text-[11px]">Voix de l’audio description :</span>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1E1B18]">
-                    <input
-                      type="radio"
-                      name="rewardVoiceGenderAdvent"
-                      value="female"
-                      checked={form.rewardVoiceGender !== 'male'}
-                      onChange={() => setForm((p) => ({ ...p, rewardVoiceGender: 'female' }))}
-                      className="text-[#C83E4D]"
-                    />
-                    <span>Féminine 👩</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1E1B18]">
-                    <input
-                      type="radio"
-                      name="rewardVoiceGenderAdvent"
-                      value="male"
-                      checked={form.rewardVoiceGender === 'male'}
-                      onChange={() => setForm((p) => ({ ...p, rewardVoiceGender: 'male' }))}
-                      className="text-[#C83E4D]"
-                    />
-                    <span>Masculine 👨</span>
-                  </label>
-                </div>
               </div>
             )}
           </div>

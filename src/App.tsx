@@ -190,7 +190,8 @@ import {
   ShopTabRoute,
   SubAppRoute,
 } from './utils/appRouter';
-import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDoc, getDocs, updateDoc, onSnapshot, query, where, limit, handleFirestoreError, OperationType, auth, onAuthStateChanged, deserializeFromFirestore, sanitizeForFirestore } from './firebase';
+import { deepCompressEmbeddedImages, inspectEmbeddedImages } from './utils/imageUpload';
 import {
   fetchFreshHomeSettingsFromCloud,
   fetchHomeDraftSettingsFromCloud,
@@ -245,7 +246,6 @@ import {
   syncGoogleAnalyticsTag,
   trackGaPageView,
 } from './utils/googleAnalyticsTag';
-import { shopAnalytics } from './utils/shopAnalytics';
 
 import { Play, Trophy, Sparkles, CheckCircle2, User, Gamepad2, PlusCircle, Search, BookOpen, Brain, Puzzle, HelpCircle, LayoutGrid, LogOut, Cloud, RefreshCw, Check, Heart, Crown, Filter, ChevronDown, Users, Upload, Download, FileJson, Compass } from 'lucide-react';
 
@@ -685,8 +685,15 @@ export default function App() {
     }
   }, [adventures]);
 
-  // Sync adventures from Firestore on mount
+  // Sync adventures from Firestore lazily (only when visiting Games / single game / BV, at most once)
+  const loadedAdventuresRef = useRef(false);
   useEffect(() => {
+    const needsAdventures =
+      subApp === 'games' ||
+      (subApp === 'shop' && shopTab === 'bv') ||
+      Boolean(resolveAppRoute().gameCode);
+    if (!needsAdventures || loadedAdventuresRef.current) return;
+    loadedAdventuresRef.current = true;
     let active = true;
     fetchAdventuresFromFirestore()
       .then((cloudAdvs) => {
@@ -710,11 +717,13 @@ export default function App() {
           return merged;
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        loadedAdventuresRef.current = false;
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [subApp, shopTab]);
 
   const [selectedCategoryFilters, setSelectedCategoryFilters] = useState<string[]>(['Toutes']);
   const [selectedGameTypeFilter, setSelectedGameTypeFilter] = useState<string>('all');
@@ -822,90 +831,127 @@ export default function App() {
     };
   }, [currentUserEmail, isFirebaseAuthed]);
 
-  // Hydrate shop CRM, newsletter, support tickets, return cases & Mail Club subscriptions
-  // Re-runs whenever Firebase Auth or user email changes so authenticated users/Admin immediately retrieve Firestore records!
+  // Hydrate shop CRM, newsletter, support tickets, return cases & Mail Club subscriptions lazily
+  // Only reads Firestore when authenticated AND on a view that actually displays these records (BV for admin, Account/MailClub/Checkout for customers).
+  const loadedShopCrmScopeRef = useRef<string>('');
   useEffect(() => {
+    if (!isFirebaseAuthed) return;
+    const cleanEmail = (auth.currentUser?.email || currentUserEmail || '').trim().toLowerCase();
+    if (!cleanEmail) return;
+    const isAdminUser = isAdminEmail(cleanEmail);
+    const needsAdminBvCrm = isAdminUser && subApp === 'shop' && shopTab === 'bv';
+    const needsCustomerCrm =
+      !isAdminUser &&
+      (subApp === 'account' ||
+        subApp === 'mailclub' ||
+        (subApp === 'shop' && (shopTab === 'checkout' || shopTab === 'cart')));
+    if (!needsAdminBvCrm && !needsCustomerCrm) return;
+
+    const scopeKey = `${cleanEmail}:${needsAdminBvCrm ? 'bv' : 'customer'}`;
+    if (loadedShopCrmScopeRef.current === scopeKey) return;
+    loadedShopCrmScopeRef.current = scopeKey;
+
     let active = true;
-    Promise.all([
-      loadShopCustomers(),
-      loadShopNewsletter(),
-      loadShopTickets(),
-      loadShopReturnCases(),
-      loadShopSubscriptions(),
-    ]).then(([custs, news, tkts, rets, subs]) => {
+    const promises = needsAdminBvCrm
+      ? Promise.all([
+          loadShopCustomers(),
+          loadShopNewsletter(),
+          loadShopTickets(),
+          loadShopReturnCases(),
+          loadShopSubscriptions(),
+        ])
+      : Promise.all([
+          loadShopCustomers(),
+          Promise.resolve([] as ShopNewsletterSubscriber[]),
+          Promise.resolve([] as ShopSupportTicket[]),
+          Promise.resolve([] as ShopReturnCase[]),
+          loadShopSubscriptions(),
+        ]);
+
+    promises.then(([custs, news, tkts, rets, subs]) => {
       if (!active) return;
-      setShopCustomers((prev) => {
-        const map = new Map<string, ShopCustomerProfile>();
-        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
-        custs.forEach((x) => {
-          if (x?.id) {
-            const cur = map.get(x.id);
-            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
-              map.set(x.id, x);
+      if (custs.length > 0) {
+        setShopCustomers((prev) => {
+          const map = new Map<string, ShopCustomerProfile>();
+          prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          custs.forEach((x) => {
+            if (x?.id) {
+              const cur = map.get(x.id);
+              if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+                map.set(x.id, x);
+              }
             }
-          }
+          });
+          return Array.from(map.values());
         });
-        return Array.from(map.values());
-      });
-      setShopNewsletter((prev) => {
-        const map = new Map<string, ShopNewsletterSubscriber>();
-        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
-        news.forEach((x) => {
-          if (x?.id) {
-            const cur = map.get(x.id);
-            if (!cur || (x.updatedAt || x.consentedAt || 0) >= (cur.updatedAt || cur.consentedAt || 0)) {
-              map.set(x.id, x);
+      }
+      if (news.length > 0) {
+        setShopNewsletter((prev) => {
+          const map = new Map<string, ShopNewsletterSubscriber>();
+          prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          news.forEach((x) => {
+            if (x?.id) {
+              const cur = map.get(x.id);
+              if (!cur || (x.updatedAt || x.consentedAt || 0) >= (cur.updatedAt || cur.consentedAt || 0)) {
+                map.set(x.id, x);
+              }
             }
-          }
+          });
+          return Array.from(map.values());
         });
-        return Array.from(map.values());
-      });
-      setShopSupportTickets((prev) => {
-        const map = new Map<string, ShopSupportTicket>();
-        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
-        tkts.forEach((x) => {
-          if (x?.id) {
-            const cur = map.get(x.id);
-            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
-              map.set(x.id, x);
+      }
+      if (tkts.length > 0) {
+        setShopSupportTickets((prev) => {
+          const map = new Map<string, ShopSupportTicket>();
+          prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          tkts.forEach((x) => {
+            if (x?.id) {
+              const cur = map.get(x.id);
+              if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+                map.set(x.id, x);
+              }
             }
-          }
+          });
+          return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         });
-        return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      });
-      setShopReturnCases((prev) => {
-        const map = new Map<string, ShopReturnCase>();
-        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
-        rets.forEach((x) => {
-          if (x?.id) {
-            const cur = map.get(x.id);
-            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
-              map.set(x.id, x);
+      }
+      if (rets.length > 0) {
+        setShopReturnCases((prev) => {
+          const map = new Map<string, ShopReturnCase>();
+          prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          rets.forEach((x) => {
+            if (x?.id) {
+              const cur = map.get(x.id);
+              if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+                map.set(x.id, x);
+              }
             }
-          }
+          });
+          return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         });
-        return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      });
-      setShopSubscriptions((prev) => {
-        const map = new Map<string, ShopSubscription>();
-        prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
-        subs.forEach((x) => {
-          if (x?.id) {
-            const cur = map.get(x.id);
-            if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
-              map.set(x.id, x);
+      }
+      if (subs.length > 0) {
+        setShopSubscriptions((prev) => {
+          const map = new Map<string, ShopSubscription>();
+          prev.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          subs.forEach((x) => {
+            if (x?.id) {
+              const cur = map.get(x.id);
+              if (!cur || (x.updatedAt || x.createdAt || 0) >= (cur.updatedAt || cur.createdAt || 0)) {
+                map.set(x.id, x);
+              }
             }
-          }
+          });
+          const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          try { localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(merged)); } catch (e) {}
+          return merged;
         });
-        const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        try { localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(merged)); } catch (e) {}
-        return merged;
-      });
+      }
     });
     return () => {
       active = false;
     };
-  }, [isFirebaseAuthed, currentUserEmail]);
+  }, [isFirebaseAuthed, currentUserEmail, subApp, shopTab]);
 
   const [userFirstName, setUserFirstName] = useState<string>('');
   const [hasCheckedName, setHasCheckedName] = useState(false);
@@ -1104,10 +1150,15 @@ export default function App() {
   });
 
   const handleSaveMailClubSettings = async (nextSettings: MailClubPageSettings) => {
-    const withTs: MailClubPageSettings = normalizeMailClubSettingsData({
+    const baseWithTs: MailClubPageSettings = normalizeMailClubSettingsData({
       ...nextSettings,
       updatedAt: Date.now(),
     });
+    const slimmed = await deepCompressEmbeddedImages(baseWithTs, {
+      maxDimension: 820,
+      quality: 0.74,
+    }).catch(() => ({ data: baseWithTs, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const withTs = slimmed.data;
     setMailClubSettings(withTs);
     try {
       localStorage.setItem('mailclub_page_settings', JSON.stringify(withTs));
@@ -1179,6 +1230,21 @@ export default function App() {
   // Never block rendering behind any loading screen or blank veil; used purely to schedule background prefetching right after first paint
   const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(true);
   const hasStartedBgPrefetchRef = useRef<boolean>(false);
+  const bootLoadedCloudRef = useRef<{
+    homeSettings: boolean;
+    shopSettings: boolean;
+    shopActiveProducts: boolean;
+    mailclub: boolean;
+    contact: boolean;
+    adventSettings: boolean;
+  }>({
+    homeSettings: false,
+    shopSettings: false,
+    shopActiveProducts: false,
+    mailclub: false,
+    contact: false,
+    adventSettings: false,
+  });
 
   // Silent live sync on mount: consumes the already-in-flight parallel <head> REST requests (0 duplicate traffic)
   useEffect(() => {
@@ -1229,9 +1295,60 @@ export default function App() {
         }
       })();
 
-      // 2. Fetch live public Firestore data in parallel via ultra-fast REST (~200-450ms) + local IndexedDB fallback
+      // 2. Route-aware + 5-minute TTL client cache to protect Firestore read quotas on F5 / quick reloads
+      const BOOT_TTL_MS = 5 * 60 * 1000;
+      const isFreshTtl = (ttlKey: string, dataKey?: string): boolean => {
+        try {
+          const ts = Number(localStorage.getItem(ttlKey) || '0');
+          if (!ts || Date.now() - ts >= BOOT_TTL_MS) return false;
+          if (dataKey && !localStorage.getItem(dataKey)) return false;
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const stampTtl = (ttlKey: string) => {
+        try {
+          localStorage.setItem(ttlKey, String(Date.now()));
+        } catch {}
+      };
+
+      const cachedProds = await idbGet<ShopProduct[]>('sticky_shop_products').catch(() => null);
+      if (!active) return;
+
+      const hasLocalShopProducts = Boolean(
+        (Array.isArray(cachedProds) && cachedProds.length > 0) ||
+          (() => {
+            try {
+              const raw = localStorage.getItem('sticky_shop_products');
+              if (!raw) return false;
+              const arr = JSON.parse(raw);
+              return Array.isArray(arr) && arr.length > 0;
+            } catch {
+              return false;
+            }
+          })()
+      );
+
+      const routeNeedsHome =
+        initRoute.subApp === 'home' || (initRoute.subApp === 'shop' && initRoute.shopTab === 'bv');
+      const routeNeedsProducts = initRoute.subApp === 'home' || initRoute.subApp === 'shop';
+
+      const homeCacheFresh = isFreshTtl('sk_ttl_home_settings', 'mailclub_home_settings');
+      const shopSetCacheFresh = isFreshTtl('sk_ttl_shop_settings', 'sticky_shop_settings');
+      const prodsCacheFresh = hasLocalShopProducts && isFreshTtl('sk_ttl_shop_products');
+      const mailClubCacheFresh = isFreshTtl('sk_ttl_mailclub_settings', 'mailclub_page_settings');
+      const contactCacheFresh = isFreshTtl('sk_ttl_contact_settings', 'sticky_contact_settings');
+      const adventCacheFresh = isFreshTtl('sk_ttl_advent_settings', 'mailclub_advent_settings');
+
+      if (homeCacheFresh) bootLoadedCloudRef.current.homeSettings = true;
+      if (shopSetCacheFresh) bootLoadedCloudRef.current.shopSettings = true;
+      if (prodsCacheFresh) bootLoadedCloudRef.current.shopActiveProducts = true;
+      if (mailClubCacheFresh) bootLoadedCloudRef.current.mailclub = true;
+      if (contactCacheFresh) bootLoadedCloudRef.current.contact = true;
+      if (adventCacheFresh) bootLoadedCloudRef.current.adventSettings = true;
+
       const [
-        cachedProds,
         fsHome,
         fsShopSettings,
         fsActiveProducts,
@@ -1240,18 +1357,23 @@ export default function App() {
         fsContact,
         fsAdventSettings,
       ] = await Promise.all([
-        idbGet<ShopProduct[]>('sticky_shop_products').catch(() => null),
-        fetchFreshHomeSettingsFromCloud().catch(() => null),
-        fetchFastShopSettingsViaRest(7000).catch(() => null),
-        fetchActiveShopProductsViaRest(7500).catch(() => null),
+        routeNeedsHome && !homeCacheFresh
+          ? fetchFreshHomeSettingsFromCloud().catch(() => null)
+          : Promise.resolve(null),
+        !shopSetCacheFresh
+          ? fetchFastShopSettingsViaRest(7000).catch(() => null)
+          : Promise.resolve(null),
+        routeNeedsProducts && !prodsCacheFresh
+          ? fetchActiveShopProductsViaRest(7500).catch(() => null)
+          : Promise.resolve(null),
         initRoute.subApp === 'blog' ? fetchBlogSyncViaRestAndCache(7000).catch(() => null) : Promise.resolve(null),
-        initRoute.subApp === 'mailclub'
+        initRoute.subApp === 'mailclub' && !mailClubCacheFresh
           ? fetchFirestoreDocViaRest<MailClubPageSettings>('mail_club_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
-        initRoute.subApp === 'contact'
+        initRoute.subApp === 'contact' && !contactCacheFresh
           ? fetchFirestoreDocViaRest<ContactPageSettings>('contact_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
-        initRoute.subApp === 'avent'
+        initRoute.subApp === 'avent' && !adventCacheFresh
           ? fetchFirestoreDocViaRest<AdventCalendarSettings>('advent_settings', 'global', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
       ]);
@@ -1260,6 +1382,8 @@ export default function App() {
 
       // 3. Apply site theme & shop settings FIRST so the exact themed logo & palette paint on frame 1
       if (fsShopSettings) {
+        bootLoadedCloudRef.current.shopSettings = true;
+        stampTtl('sk_ttl_shop_settings');
         setShopSettings((prev) => {
           const chosen =
             (fsShopSettings.updatedAt || 0) >= (prev.updatedAt || 0)
@@ -1279,6 +1403,8 @@ export default function App() {
       // 4. Resolve & apply Home settings
       let resolvedHome = homeSettings;
       if (fsHome) {
+        bootLoadedCloudRef.current.homeSettings = true;
+        stampTtl('sk_ttl_home_settings');
         setHomeSettings((prev) => {
           const chosen =
             (fsHome.updatedAt || 0) >= (prev.updatedAt || 0)
@@ -1298,6 +1424,8 @@ export default function App() {
       // 5. Resolve & apply Shop products (live REST wins over IndexedDB fallback)
       let resolvedProducts: ShopProduct[] = shopProducts;
       if (Array.isArray(fsActiveProducts) && fsActiveProducts.length > 0) {
+        bootLoadedCloudRef.current.shopActiveProducts = true;
+        stampTtl('sk_ttl_shop_products');
         const cleanedProds = dedupeAndSortShopProducts(fsActiveProducts);
         resolvedProducts = cleanedProds;
         setShopProducts(cleanedProds);
@@ -1318,6 +1446,8 @@ export default function App() {
       // 6. Apply route-specific settings immediately if fetched
       let resolvedMailClub = mailClubSettings;
       if (fsMailClub) {
+        bootLoadedCloudRef.current.mailclub = true;
+        stampTtl('sk_ttl_mailclub_settings');
         resolvedMailClub = normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...fsMailClub });
         setMailClubSettings((prev) => {
           const chosen =
@@ -1331,6 +1461,8 @@ export default function App() {
         });
       }
       if (fsContact) {
+        bootLoadedCloudRef.current.contact = true;
+        stampTtl('sk_ttl_contact_settings');
         setContactSettings((prev) => {
           const chosen =
             (fsContact.updatedAt || 0) >= (prev.updatedAt || 0)
@@ -1343,6 +1475,8 @@ export default function App() {
         });
       }
       if (fsAdventSettings) {
+        bootLoadedCloudRef.current.adventSettings = true;
+        stampTtl('sk_ttl_advent_settings');
         setAdventSettings((prev) => {
           const chosen =
             (fsAdventSettings.updatedAt || 0) >= (prev.updatedAt || 0)
@@ -1453,24 +1587,12 @@ export default function App() {
 
     const timers: number[] = [];
 
-    // Batch 1 (+100ms): Most-visited visitor pages + blog data cache
+    // Batch 1 (+100ms): Preload JS chunks only (zero extra Firestore reads on Home)
     timers.push(
       schedule(() => {
         loadShopPortal().catch(() => null);
         loadBlogPortal().catch(() => null);
         loadMailClubPage().catch(() => null);
-        fetchBlogSyncViaRestAndCache(4000)
-          .then((res) => {
-            if (cancelled || !res?.articles) return;
-            const blogCovers = res.articles
-              .slice(0, 8)
-              .map((a) => a.coverImage || a.imageUrl || '')
-              .filter(Boolean);
-            if (blogCovers.length > 0) {
-              preloadImagesInBackground(blogCovers, 4);
-            }
-          })
-          .catch(() => null);
       }, 100)
     );
 
@@ -1523,6 +1645,7 @@ export default function App() {
     setIsHomeSettingsHydrated(true);
     try {
       localStorage.setItem('mailclub_home_settings', JSON.stringify(withTs));
+      localStorage.setItem('sk_ttl_home_settings', String(Date.now()));
     } catch (e) {}
     try {
       await fetch('/api/home-settings', {
@@ -1647,11 +1770,16 @@ export default function App() {
   });
 
   const handleSaveContactSettings = async (nextSettings: ContactPageSettings) => {
-    const withTs: ContactPageSettings = {
+    const baseWithTs: ContactPageSettings = {
       ...DEFAULT_CONTACT_SETTINGS,
       ...nextSettings,
       updatedAt: Date.now(),
     };
+    const slimmed = await deepCompressEmbeddedImages(baseWithTs, {
+      maxDimension: 820,
+      quality: 0.74,
+    }).catch(() => ({ data: baseWithTs, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const withTs = slimmed.data;
     setContactSettings(withTs);
     try {
       localStorage.setItem('sticky_contact_settings', JSON.stringify(withTs));
@@ -1968,13 +2096,6 @@ export default function App() {
   }, [subApp, shopTab, playingGame, activePostInteraction, activeAdventDayNum, shopSettings.googleAnalytics, currentUserEmail]);
 
   useEffect(() => {
-    shopAnalytics.setCurrentUserEmail(currentUserEmail);
-    const hasGa = isValidGaMeasurementId(shopSettings.googleAnalytics?.measurementId);
-    const disableLocal = Boolean(
-      shopSettings.googleAnalytics?.disableLocalTracking ?? hasGa
-    );
-    shopAnalytics.setLocalTrackingDisabled(disableLocal);
-
     const runSync = () => {
       syncGoogleAnalyticsTag(shopSettings.googleAnalytics, currentUserEmail);
     };
@@ -2124,28 +2245,40 @@ export default function App() {
     const initialLocal = getUserUnlockedGameIds(cleanEmail);
     setUnlockedGameIds(initialLocal);
     
-    // Save/Ensure subscriber document exists in cloud
+    // Save/Ensure subscriber document exists in cloud — throttled to once per 24h per user to protect Firestore write quota
     if (isFirebaseAuthed) {
-      setDoc(doc(db, 'subscribers', cleanEmail), {
-        email: cleanEmail,
-        lastActive: Date.now()
-      }, { merge: true })
-        .then(() => {
-          // Update allSubscribers list locally
-          setAllSubscribers(prev => {
-            if (prev.some(s => s.email === cleanEmail)) {
-              return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now() } : s);
+      const lastActiveKey = `sk_sub_last_active_${cleanEmail}`;
+      let shouldTouchLastActive = true;
+      try {
+        const lastTouch = Number(localStorage.getItem(lastActiveKey) || '0');
+        if (lastTouch > 0 && Date.now() - lastTouch < 24 * 60 * 60 * 1000) {
+          shouldTouchLastActive = false;
+        }
+      } catch {}
+      if (shouldTouchLastActive) {
+        try {
+          localStorage.setItem(lastActiveKey, String(Date.now()));
+        } catch {}
+        setDoc(doc(db, 'subscribers', cleanEmail), {
+          email: cleanEmail,
+          lastActive: Date.now()
+        }, { merge: true })
+          .then(() => {
+            setAllSubscribers(prev => {
+              if (prev.some(s => s.email === cleanEmail)) {
+                return prev.map(s => s.email === cleanEmail ? { ...s, lastActive: Date.now() } : s);
+              }
+              return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [] }];
+            });
+          })
+          .catch((err) => {
+            if (err.code === 'permission-denied') {
+              console.warn("Permission denied for initial subscriber save (silent)");
+            } else {
+              console.error("Error saving subscriber to Firestore:", err);
             }
-            return [...prev, { email: cleanEmail, lastActive: Date.now(), unlockedGameIds: [] }];
           });
-        })
-        .catch((err) => {
-          if (err.code === 'permission-denied') {
-            console.warn("Permission denied for initial subscriber save (silent)");
-          } else {
-            console.error("Error saving subscriber to Firestore:", err);
-          }
-        });
+      }
     }
 
     const authedEmailForSub = (auth.currentUser?.email || '').trim().toLowerCase();
@@ -2159,8 +2292,21 @@ export default function App() {
       return;
     }
 
+    // 10-minute session cache for subscriber profile lookup (0 reads on F5 while signed in)
+    const subProfileTsKey = `sk_sub_profile_ts_${cleanEmail}`;
+    try {
+      const lastSubFetch = Number(sessionStorage.getItem(subProfileTsKey) || '0');
+      if (lastSubFetch > 0 && Date.now() - lastSubFetch < 10 * 60 * 1000) {
+        setHasCheckedName(true);
+        return;
+      }
+    } catch {}
+
     getDoc(doc(db, 'subscribers', cleanEmail))
       .then((docSnap) => {
+        try {
+          sessionStorage.setItem(subProfileTsKey, String(Date.now()));
+        } catch {}
         if (docSnap.exists()) {
           const data = docSnap.data();
           if (data?.firstName) {
@@ -2280,11 +2426,33 @@ export default function App() {
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [currentUserEmail, isFirebaseAuthed]);
 
-  const hasLoadedPublicCloudRef = useRef<boolean>(false);
+  const loadedCloudScopesRef = useRef<{
+    games: boolean;
+    post: boolean;
+    advent: boolean;
+    mailclub: boolean;
+    contact: boolean;
+    shopPublic: boolean;
+    shopAdminFull: boolean;
+    adminGameData: boolean;
+    adminShopData: boolean;
+    userPrivateEmail: string;
+  }>({
+    games: false,
+    post: false,
+    advent: false,
+    mailclub: false,
+    contact: false,
+    shopPublic: false,
+    shopAdminFull: false,
+    adminGameData: false,
+    adminShopData: false,
+    userPrivateEmail: '',
+  });
   const apiAvailableRef = useRef<boolean | null>(null);
 
-  // CLOUD FETCH IN BACKGROUND: Runs silently after the initial landing page is already revealed
-  // so secondary collections (games, post office, advent, mail club, contact, admin data) stay fresh in cache
+  // LAZY ROUTE-SCOPED CLOUD FETCH: Only reads the Firestore collections actually needed by the active page,
+  // never duplicates reads already satisfied by bootstrapFirstPage, and bounds every collection query with limit().
   useEffect(() => {
     if (!isInitialAppReady) return;
     let isMounted = true;
@@ -2310,18 +2478,63 @@ export default function App() {
     const loadCloudData = async () => {
       try {
         const isAdmin = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
-        const shouldLoadPublic = !hasLoadedPublicCloudRef.current;
+        const scopes = loadedCloudScopesRef.current;
+        const isBvView = subApp === 'shop' && shopTab === 'bv';
+        const needsGames =
+          subApp === 'games' ||
+          subApp === 'avent' ||
+          subApp === 'poste' ||
+          isBvView ||
+          Boolean(playingGame) ||
+          Boolean(resolvingGameCode);
+        const needsPost = subApp === 'poste' || subApp === 'mailclub' || isBvView;
+        const needsAdvent = subApp === 'avent' || isBvView;
+        const needsMailClub =
+          !bootLoadedCloudRef.current.mailclub &&
+          (subApp === 'mailclub' || isBvView);
+        const needsContact =
+          !bootLoadedCloudRef.current.contact &&
+          (subApp === 'contact' || isBvView);
+        const needsAdminFullShop = isAdmin && isFirebaseAuthed && isBvView;
+        const needsPublicShopFallback =
+          !needsAdminFullShop &&
+          !bootLoadedCloudRef.current.shopActiveProducts &&
+          (subApp === 'shop' || subApp === 'home');
+        const needsHomeSettings =
+          !bootLoadedCloudRef.current.homeSettings &&
+          (subApp === 'home' || isBvView);
 
         const tasks: Promise<void>[] = [];
-        const publicTasks: Promise<void>[] = [];
 
-        if (shouldLoadPublic) {
-          // 1. Games (Server API + Firestore in parallel — union merge, NEVER delete Firestore games absent from /api/games)
-          publicTasks.push((async () => {
+        if (needsHomeSettings) {
+          bootLoadedCloudRef.current.homeSettings = true;
+          tasks.push((async () => {
+            const fsHome = await fetchFreshHomeSettingsFromCloud().catch(() => null);
+            if (!isMounted || !fsHome) return;
+            try {
+              localStorage.setItem('sk_ttl_home_settings', String(Date.now()));
+            } catch {}
+            setHomeSettings((prev) => {
+              const chosen =
+                (fsHome.updatedAt || 0) >= (prev.updatedAt || 0)
+                  ? normalizeHomeSettingsData({ ...DEFAULT_HOME_SETTINGS, ...fsHome })
+                  : prev;
+              try {
+                localStorage.setItem('mailclub_home_settings', JSON.stringify(chosen));
+              } catch {}
+              return chosen;
+            });
+          })());
+        }
+
+        // 1. Games (lazy, bounded)
+        if (needsGames && !scopes.games) {
+          scopes.games = true;
+          tasks.push((async () => {
             if (!isMounted) return;
             const [dataServer, gamesSnap] = await Promise.all([
               fetchApiJson('/api/games'),
-              getDocs(collection(db, 'games')).catch(() => null),
+              getDocs(query(collection(db, 'games'), limit(200))).catch(() => null),
             ]);
             const existingMap = new Map<string, GameItem>();
             if (dataServer && Array.isArray(dataServer.games)) {
@@ -2363,8 +2576,8 @@ export default function App() {
             }
           })());
 
-          // 2. Server Subscribers
-          publicTasks.push((async () => {
+          // 2. Server Subscribers (local API only, 0 Firestore reads)
+          tasks.push((async () => {
             if (!isMounted) return;
             const dataSubs = await fetchApiJson('/api/subscribers');
             if (dataSubs && Array.isArray(dataSubs.subscribers) && dataSubs.subscribers.length > 0 && isMounted) {
@@ -2383,8 +2596,8 @@ export default function App() {
             }
           })());
 
-          // 3. Server Scores
-          publicTasks.push((async () => {
+          // 3. Server Scores (local API only, 0 Firestore reads)
+          tasks.push((async () => {
             if (!isMounted) return;
             const dataScores = await fetchApiJson('/api/scores');
             if (dataScores && Array.isArray(dataScores.scores) && dataScores.scores.length > 0 && isMounted) {
@@ -2401,9 +2614,12 @@ export default function App() {
               });
             }
           })());
+        }
 
-          // 4. Bureau de Poste (interactions, logs, settings in parallel)
-          publicTasks.push((async () => {
+        // 4. Bureau de Poste (lazy, bounded)
+        if (needsPost && !scopes.post) {
+          scopes.post = true;
+          tasks.push((async () => {
             if (!isMounted) return;
             const deletedSet = new Set(getDeletedPostIds());
             const postMap = new Map<string, PostInteraction>();
@@ -2415,7 +2631,7 @@ export default function App() {
 
             const [dataPost, fsPostSnap, dataLogs, dataSettings] = await Promise.all([
               fetchApiJson('/api/post-interactions'),
-              getDocs(collection(db, 'post_interactions')).catch(() => null),
+              getDocs(query(collection(db, 'post_interactions'), limit(150))).catch(() => null),
               fetchApiJson('/api/post-logs'),
               fetchApiJson('/api/post-settings'),
             ]);
@@ -2510,17 +2726,22 @@ export default function App() {
               });
             }
           })());
+        }
 
-          // 5. Calendrier de l'Avent (days, settings, logs in parallel)
-          publicTasks.push((async () => {
+        // 5. Calendrier de l'Avent (lazy, bounded)
+        if (needsAdvent && !scopes.advent) {
+          scopes.advent = true;
+          tasks.push((async () => {
             const adventMap = new Map<number, AdventDay>();
             DEFAULT_ADVENT_DAYS.forEach((d) => adventMap.set(d.day, d));
 
             const [dataAdvDays, fsAdvSnap, dataAdvSet, fsSetSnap, dataAdvLogs] = await Promise.all([
               fetchApiJson('/api/advent-days'),
-              getDocs(collection(db, 'advent_days')).catch(() => null),
+              getDocs(query(collection(db, 'advent_days'), limit(30))).catch(() => null),
               fetchApiJson('/api/advent-settings'),
-              getDoc(doc(db, 'advent_settings', 'global')).catch(() => null),
+              bootLoadedCloudRef.current.adventSettings
+                ? Promise.resolve(null)
+                : getDoc(doc(db, 'advent_settings', 'global')).catch(() => null),
               fetchApiJson('/api/advent-logs'),
             ]);
 
@@ -2594,70 +2815,88 @@ export default function App() {
           })());
         }
 
-        // 5b. Mail Club page settings sync
-        tasks.push((async () => {
-          const [dataMailClub, fsMailClubSnap] = await Promise.all([
-            fetchApiJson('/api/mailclub-settings'),
-            getDoc(doc(db, 'mail_club_settings', 'default')).catch(() => null),
-          ]);
-          let remoteSettings: MailClubPageSettings | null = dataMailClub?.settings || null;
-          if (fsMailClubSnap && fsMailClubSnap.exists()) {
-            const fsData = deserializeFromFirestore(fsMailClubSnap.data()) as MailClubPageSettings;
-            if (fsData && (fsData.updatedAt || 0) >= (remoteSettings?.updatedAt || 0)) {
-              remoteSettings = fsData;
+        // 5b. Mail Club page settings sync (lazy, only if not already loaded by bootstrap)
+        if (needsMailClub && !scopes.mailclub) {
+          scopes.mailclub = true;
+          tasks.push((async () => {
+            const [dataMailClub, fsMailClubSnap] = await Promise.all([
+              fetchApiJson('/api/mailclub-settings'),
+              getDoc(doc(db, 'mail_club_settings', 'default')).catch(() => null),
+            ]);
+            let remoteSettings: MailClubPageSettings | null = dataMailClub?.settings || null;
+            if (fsMailClubSnap && fsMailClubSnap.exists()) {
+              const fsData = deserializeFromFirestore(fsMailClubSnap.data()) as MailClubPageSettings;
+              if (fsData && (fsData.updatedAt || 0) >= (remoteSettings?.updatedAt || 0)) {
+                remoteSettings = fsData;
+              }
             }
-          }
-          if (remoteSettings && isMounted) {
-            setMailClubSettings((prev) => {
-              const chosen = (remoteSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...remoteSettings })
-                : prev;
-              try { localStorage.setItem('mailclub_page_settings', JSON.stringify(chosen)); } catch (e) {}
-              return chosen;
-            });
-          }
-        })());
+            if (remoteSettings && isMounted) {
+              setMailClubSettings((prev) => {
+                const chosen = (remoteSettings!.updatedAt || 0) >= (prev.updatedAt || 0)
+                  ? normalizeMailClubSettingsData({ ...DEFAULT_MAIL_CLUB_SETTINGS, ...remoteSettings })
+                  : prev;
+                try { localStorage.setItem('mailclub_page_settings', JSON.stringify(chosen)); } catch (e) {}
+                return chosen;
+              });
+            }
+          })());
+        }
 
         // 5c. Storefront Home page settings are already fetched fresh in the high-priority mount effect above.
 
-        // 5d. Contact page settings sync
-        tasks.push((async () => {
-          if (!isMounted) return;
-          const [dataContact, fsContactSnap] = await Promise.all([
-            fetchApiJson('/api/contact-settings'),
-            getDoc(doc(db, 'contact_settings', 'default')).catch(() => null),
-          ]);
-          let remoteContact: ContactPageSettings | null = dataContact?.settings || null;
-          if (fsContactSnap && fsContactSnap.exists()) {
-            const fsData = deserializeFromFirestore(fsContactSnap.data()) as ContactPageSettings;
-            if (fsData && (fsData.updatedAt || 0) >= (remoteContact?.updatedAt || 0)) {
-              remoteContact = fsData;
+        // 5d. Contact page settings sync (lazy, only if not already loaded by bootstrap)
+        if (needsContact && !scopes.contact) {
+          scopes.contact = true;
+          tasks.push((async () => {
+            if (!isMounted) return;
+            const [dataContact, fsContactSnap] = await Promise.all([
+              fetchApiJson('/api/contact-settings'),
+              getDoc(doc(db, 'contact_settings', 'default')).catch(() => null),
+            ]);
+            let remoteContact: ContactPageSettings | null = dataContact?.settings || null;
+            if (fsContactSnap && fsContactSnap.exists()) {
+              const fsData = deserializeFromFirestore(fsContactSnap.data()) as ContactPageSettings;
+              if (fsData && (fsData.updatedAt || 0) >= (remoteContact?.updatedAt || 0)) {
+                remoteContact = fsData;
+              }
             }
-          }
-          if (remoteContact && isMounted) {
-            setContactSettings((prev) => {
-              const chosen = (remoteContact!.updatedAt || 0) >= (prev.updatedAt || 0)
-                ? { ...DEFAULT_CONTACT_SETTINGS, ...remoteContact }
-                : prev;
-              try { localStorage.setItem('sticky_contact_settings', JSON.stringify(chosen)); } catch (e) {}
-              return chosen;
-            });
-          }
-        })());
+            if (remoteContact && isMounted) {
+              setContactSettings((prev) => {
+                const chosen = (remoteContact!.updatedAt || 0) >= (prev.updatedAt || 0)
+                  ? { ...DEFAULT_CONTACT_SETTINGS, ...remoteContact }
+                  : prev;
+                try { localStorage.setItem('sticky_contact_settings', JSON.stringify(chosen)); } catch (e) {}
+                return chosen;
+              });
+            }
+          })());
+        }
 
         // 5e. E-Commerce Shop products & settings sync
-        tasks.push((async () => {
-          const productsQuery =
-            isAdmin && isFirebaseAuthed
-              ? getDocs(collection(db, 'shop_products')).catch(() => null)
-              : getDocs(query(collection(db, 'shop_products'), where('status', '==', 'active'))).catch(() => null);
+        // Skip duplicate Firestore reads if bootstrapFirstPage already loaded public catalog & settings;
+        // load full catalog (including drafts/archived) once when Admin opens BV.
+        const shouldRunShopSync =
+          (needsAdminFullShop && !scopes.shopAdminFull) ||
+          (needsPublicShopFallback && !scopes.shopPublic);
 
-          const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap] = await Promise.all([
-            fetchApiJson('/api/shop/products'),
-            productsQuery,
-            fetchApiJson('/api/shop/settings'),
-            getDoc(doc(db, 'shop_settings', 'default')).catch(() => null),
-          ]);
+        if (shouldRunShopSync) {
+          if (needsAdminFullShop) scopes.shopAdminFull = true;
+          else scopes.shopPublic = true;
+
+          tasks.push((async () => {
+            const productsQuery =
+              needsAdminFullShop
+                ? getDocs(query(collection(db, 'shop_products'), limit(300))).catch(() => null)
+                : getDocs(query(collection(db, 'shop_products'), where('status', '==', 'active'), limit(300))).catch(() => null);
+
+            const [dataProds, fsProdsSnap, dataShopSet, fsShopSetSnap] = await Promise.all([
+              fetchApiJson('/api/shop/products'),
+              productsQuery,
+              fetchApiJson('/api/shop/settings'),
+              bootLoadedCloudRef.current.shopSettings && !needsAdminFullShop
+                ? Promise.resolve(null)
+                : getDoc(doc(db, 'shop_settings', 'default')).catch(() => null),
+            ]);
 
           const prodMap = new Map<string, ShopProduct>();
           if (dataProds && Array.isArray(dataProds.products)) {
@@ -3009,13 +3248,19 @@ export default function App() {
               } catch (e) {}
             }
           }
-        })());
+          })());
+        }
 
-        // 5b. Hydrate authenticated user's (or admin's all) loyalty accounts & customer orders/subscriptions from Firestore
-        if (isFirebaseAuthed) {
-          tasks.push(fetchCloudLoyaltyAccounts().then(() => undefined).catch(() => undefined));
-          const authedEmail = (auth.currentUser?.email || currentUserEmail || '').trim();
-          if (!isAdmin && authedEmail) {
+        // 5f. Hydrate authenticated customer's own loyalty, orders & subscriptions lazily (only on Account/MailClub/Cart/Checkout)
+        if (isFirebaseAuthed && !isAdmin) {
+          const authedEmail = (auth.currentUser?.email || currentUserEmail || '').trim().toLowerCase();
+          const needsCustomerPrivate =
+            subApp === 'account' ||
+            subApp === 'mailclub' ||
+            (subApp === 'shop' && (shopTab === 'checkout' || shopTab === 'cart'));
+          if (authedEmail && needsCustomerPrivate && scopes.userPrivateEmail !== authedEmail) {
+            scopes.userPrivateEmail = authedEmail;
+            tasks.push(fetchCloudLoyaltyAccounts().then(() => undefined).catch(() => undefined));
             tasks.push((async () => {
               const [userOrders, userSubs] = await Promise.all([
                 loadShopOrdersForUser(authedEmail).catch(() => []),
@@ -3057,15 +3302,14 @@ export default function App() {
           }
         }
 
-        // 6. Admin-only Firestore collections (only fetch when Admin AND Authenticated)
-        if (isAdmin && isFirebaseAuthed) {
+        // 6a. Admin-only Games/Advent logs & subscribers (only when Admin opens Games, Avent, or BV)
+        if (isAdmin && isFirebaseAuthed && !scopes.adminGameData && (subApp === 'games' || subApp === 'avent' || isBvView)) {
+          scopes.adminGameData = true;
           tasks.push((async () => {
-            const [playsSnap, subSnap, fsLogsSnap, dataOrders, fsOrdersSnap] = await Promise.all([
-              getDocs(collection(db, 'plays')).catch(() => null),
-              getDocs(collection(db, 'subscribers')).catch(() => null),
-              getDocs(collection(db, 'advent_logs')).catch(() => null),
-              fetchApiJson('/api/shop/orders'),
-              getDocs(collection(db, 'shop_orders')).catch(() => null),
+            const [playsSnap, subSnap, fsLogsSnap] = await Promise.all([
+              getDocs(query(collection(db, 'plays'), limit(250))).catch(() => null),
+              getDocs(query(collection(db, 'subscribers'), limit(250))).catch(() => null),
+              getDocs(query(collection(db, 'advent_logs'), limit(250))).catch(() => null),
             ]);
 
             if (playsSnap && !playsSnap.empty && isMounted) {
@@ -3109,6 +3353,18 @@ export default function App() {
                 return sorted;
               });
             }
+          })());
+        }
+
+        // 6b. Admin-only Shop orders & loyalty (only when Admin opens BV)
+        if (isAdmin && isFirebaseAuthed && isBvView && !scopes.adminShopData) {
+          scopes.adminShopData = true;
+          tasks.push(fetchCloudLoyaltyAccounts().then(() => undefined).catch(() => undefined));
+          tasks.push((async () => {
+            const [dataOrders, fsOrdersSnap] = await Promise.all([
+              fetchApiJson('/api/shop/orders'),
+              getDocs(query(collection(db, 'shop_orders'), limit(250))).catch(() => null),
+            ]);
 
             if (isMounted) {
               const ordMap = new Map<string, ShopOrder>();
@@ -3137,28 +3393,18 @@ export default function App() {
           })());
         }
 
-        if (publicTasks.length > 0) {
-          tasks.push(
-            Promise.allSettled(publicTasks).then(() => {
-              if (isMounted) {
-                hasLoadedPublicCloudRef.current = true;
-              }
-            })
-          );
-        }
-
         if (tasks.length > 0) {
           await Promise.allSettled(tasks);
         }
       } catch (e) {
-        console.warn("Error loading cloud data on startup:", e);
+        console.warn("Error loading cloud data:", e);
       }
     };
 
     loadCloudData();
 
     return () => { isMounted = false; };
-  }, [isInitialAppReady, isFirebaseAuthed, currentUserEmail]);
+  }, [isInitialAppReady, isFirebaseAuthed, currentUserEmail, subApp, shopTab, Boolean(playingGame), Boolean(resolvingGameCode)]);
 
   useEffect(() => {
     const cleanGames = games.filter(g => !isSampleGame(g));
@@ -3169,26 +3415,9 @@ export default function App() {
     localStorage.setItem('gamecraft_scores', JSON.stringify(scores));
   }, [scores]);
 
-  // One-time sanitization: purge sample placeholder games and ensure default admin accounts exist
+  // Ensure default admin accounts exist locally (no redundant Firestore collection scan)
   useEffect(() => {
     try {
-      const isAdmin = currentUserEmail && isAdminEmail(currentUserEmail);
-      if (isAdmin && isFirebaseAuthed) {
-        // Purge only true legacy sample placeholders from Firestore — NEVER touch adventure_only games
-        getDocs(collection(db, 'games')).then(snap => {
-          snap.docs.forEach(async (d) => {
-            const raw = d.data();
-            if (raw?.visibility === 'adventure_only') return;
-            if (d.id === 'sample' || d.id.startsWith('sample-') || isSampleGame(raw)) {
-              try {
-                await deleteDoc(doc(db, 'games', d.id));
-                await fetch(`/api/games/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
-              } catch (e) {}
-            }
-          });
-        }).catch(() => {});
-      }
-
       // Ensure default admin accounts exist without erasing subscriber accounts
       const savedUsers = localStorage.getItem('gazette_registered_users');
       let accounts: Record<string, string> = {
@@ -3495,43 +3724,38 @@ export default function App() {
     }
   };
 
-  // Scheduled Cloud Sync (Strictly 2 times per day: at 12:00 / 12h and 00:00 / 00h - Admin only)
+  // Scheduled local server backup (2 times per day: 12h & 00h) — never bulk-rewrites Firestore!
   useEffect(() => {
     const checkAndRunScheduledSync = async () => {
       const now = new Date();
       const { slotId } = getCurrentScheduledSlot(now);
       const lastSlot = localStorage.getItem(LAST_SYNC_SLOT_KEY);
 
-      // Only run scheduled backup if slot changed AND user is Admin
       if (lastSlot !== slotId) {
+        // Mark slot immediately before awaiting so concurrent ticks never re-trigger
+        try { localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId); } catch {}
         if (currentUserEmail && isAdminEmail(currentUserEmail)) {
           try {
-            const result = await performCloudSync(games, scores, allSubscribers);
-            setGames(result.games);
-            setScores(result.scores);
-            if (result.subscribers && result.subscribers.length > 0) {
-              setAllSubscribers(result.subscribers);
-            }
-            setLastSyncTime(result.timestamp);
-            localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
-            console.log(`[CloudSync] Synchronisation planifiée effectuée pour le créneau : ${slotId}`);
+            const cleanGames = games.filter(g => !isSampleGame(g) && !isGameDeleted(g));
+            await fetch('/api/backup/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ games: cleanGames, scores, subscribers: allSubscribers })
+            });
+            const ts = Date.now();
+            setLastSyncTime(ts);
+            try { localStorage.setItem('gamecraft_last_cloud_sync', String(ts)); } catch {}
           } catch (e) {
-            console.warn("[CloudSync] Erreur lors de la synchronisation planifiée :", e);
+            console.warn("[CloudSync] Erreur lors de la sauvegarde serveur planifiée :", e);
           }
-        } else {
-          // Mark as checked for guests/subscribers so they never overwrite Cloud
-          localStorage.setItem(LAST_SYNC_SLOT_KEY, slotId);
         }
       }
     };
 
-    // Check on startup
     checkAndRunScheduledSync();
-
-    // Re-check every minute to trigger precisely at 12:00 and 00:00
-    const interval = setInterval(checkAndRunScheduledSync, 60000);
+    const interval = setInterval(checkAndRunScheduledSync, 5 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [games, scores, currentUserEmail]);
+  }, [currentUserEmail]);
 
   const toggleFavorite = async (gameId: string) => {
     if (!currentUserEmail) return;
@@ -3891,20 +4115,19 @@ export default function App() {
       .filter(g => !isSampleGame(g) && !isGameDeleted(g))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-    // Immediate visual notification
-    setSyncToast({
-      message: '☁️ Synchronisation immédiate avec le Cloud...',
-      type: 'success'
-    });
-
-    // 1. If a game was deleted, notify server DELETE endpoint
+    // 1. If a game was deleted, notify server & Firestore single-doc delete (never bulk-rewrite all games/scores/subscribers!)
     if (deletedGameId) {
       try {
         await fetch(`/api/games/${encodeURIComponent(deletedGameId)}`, { method: 'DELETE' });
       } catch (e) {}
+      if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
+        try {
+          await deleteDoc(doc(db, 'games', deletedGameId));
+        } catch (e) {}
+      }
     }
 
-    // 2. Direct server save (so any new or private browsing visitors immediately get the fresh list)
+    // 2. Direct local server backup (0 Firestore quota cost; individual game doc was already written by handleSaveOrUpdateGame)
     try {
       await fetch('/api/backup/save', {
         method: 'POST',
@@ -3919,32 +4142,28 @@ export default function App() {
       console.warn("Immediate server save error:", e);
     }
 
-    // 3. Full Cloud Sync (including Firestore with deleted game cleanup)
-    try {
-      const result = await performCloudSync(cleanGames, scores, allSubscribers);
-      setLastSyncTime(result.timestamp);
-      setSyncToast({
-        message: `☁️ Sauvegardé dans le Cloud (${cleanGames.length} jeux synchronisés) !`,
-        type: 'success'
-      });
-      setTimeout(() => setSyncToast(null), 3000);
-    } catch (e) {
-      console.warn("performCloudSync error:", e);
-      setSyncToast({
-        message: '☁️ Données sauvegardées sur le serveur.',
-        type: 'success'
-      });
-      setTimeout(() => setSyncToast(null), 3000);
-    }
+    const nowTs = Date.now();
+    setLastSyncTime(nowTs);
+    try { localStorage.setItem('gamecraft_last_cloud_sync', String(nowTs)); } catch {}
+    setSyncToast({
+      message: '☁️ Jeu sauvegardé dans le Cloud !',
+      type: 'success'
+    });
+    setTimeout(() => setSyncToast(null), 2600);
   };
 
   const handleSaveOrUpdateGame = async (savedGame: GameItem) => {
     unmarkDeletedGameId(savedGame.id, savedGame.shortCode);
-    const gameWithTimestamp: GameItem = {
+    const baseGame: GameItem = {
       ...savedGame,
       createdAt: savedGame.createdAt || Date.now(),
       updatedAt: Date.now()
     } as any;
+    const slimmed = await deepCompressEmbeddedImages(baseGame, {
+      maxDimension: 800,
+      quality: 0.72,
+    }).catch(() => ({ data: baseGame, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const gameWithTimestamp: GameItem = slimmed.data;
 
     let updatedSortedList: GameItem[] = [];
     setGames(prev => {
@@ -3966,7 +4185,7 @@ export default function App() {
     setEditingGame(null);
     setActiveTab('games');
 
-    // Immediate sync to Firestore if Admin AND Authenticated
+    // Immediate single-doc sync to Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
         await setDoc(doc(db, 'games', gameWithTimestamp.id), gameWithTimestamp);
@@ -3987,7 +4206,7 @@ export default function App() {
       console.warn("Could not sync game to server:", e);
     }
 
-    // Trigger immediate cloud sync
+    // Update local server backup without bulk-rewriting Firestore
     triggerImmediateCloudSync(updatedSortedList.length > 0 ? updatedSortedList : [gameWithTimestamp, ...games]);
   };
 
@@ -4587,11 +4806,16 @@ export default function App() {
   // BUREAU DE POSTE VIRTUEL HANDLERS & VIEW 0
   // ==========================================
   const handleSavePostInteraction = async (saved: PostInteraction) => {
-    const withTs: PostInteraction = {
+    const baseWithTs: PostInteraction = {
       ...saved,
       createdAt: saved.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
+    const slimmed = await deepCompressEmbeddedImages(baseWithTs, {
+      maxDimension: 820,
+      quality: 0.74,
+    }).catch(() => ({ data: baseWithTs, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const withTs = slimmed.data;
 
     setPostInteractions((prev) => {
       const exists = prev.some((i) => i.id === withTs.id);
@@ -4626,57 +4850,14 @@ export default function App() {
     }
   };
 
+  // Migrate legacy /api/reward-files/ attachments only when Admin visits Bureau de Poste (zero full-collection Firestore scans)
   const migratedRewardIdsRef = useRef<Set<string>>(new Set());
-  const syncedPostVersionsRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
+    if (subApp !== 'poste') return;
     if (!isFirebaseAuthed || !currentUserEmail || !isAdminEmail(currentUserEmail)) return;
     let cancelled = false;
 
-    const migrateAndSyncPostInteractions = async () => {
-      try {
-        const fsSnap = await getDocs(collection(db, 'post_interactions'));
-        if (cancelled) return;
-        const fsMap = new Map<string, PostInteraction>();
-        const deletedSet = new Set(getDeletedPostIds());
-        for (const d of fsSnap.docs) {
-          const data = deserializeFromFirestore(d.data()) as PostInteraction;
-          if (
-            deletedSet.has(d.id.toLowerCase()) ||
-            (data?.shortCode && deletedSet.has(String(data.shortCode).toLowerCase()))
-          ) {
-            try {
-              await deleteDoc(doc(db, 'post_interactions', d.id));
-            } catch {}
-            continue;
-          }
-          fsMap.set(d.id, data);
-        }
-
-        for (const interaction of postInteractions) {
-          if (cancelled) return;
-          const version = interaction.updatedAt || interaction.createdAt || 0;
-          if (syncedPostVersionsRef.current.get(interaction.id) === version) continue;
-
-          const fsExisting = fsMap.get(interaction.id);
-          const fsTime = fsExisting ? (fsExisting.updatedAt || fsExisting.createdAt || 0) : -1;
-          const hasStaleRewardCode = Boolean(fsExisting?.resultPage?.rewardCode && !interaction.resultPage?.rewardCode);
-          const hasStaleRewardLabel = Boolean(fsExisting?.resultPage?.rewardLabel && !interaction.resultPage?.rewardLabel);
-
-          if (!fsExisting || version > fsTime || hasStaleRewardCode || hasStaleRewardLabel) {
-            syncedPostVersionsRef.current.set(interaction.id, version);
-            try {
-              await setDoc(doc(db, 'post_interactions', interaction.id), interaction);
-            } catch (syncErr) {
-              console.warn('Firestore post_interaction sync deferred:', syncErr);
-            }
-          } else {
-            syncedPostVersionsRef.current.set(interaction.id, version);
-          }
-        }
-      } catch (e) {
-        console.warn('Firestore post_interactions reconciliation error:', e);
-      }
-
+    const migrateLegacyRewardFiles = async () => {
       for (const interaction of postInteractions) {
         if (cancelled) return;
         const rp = interaction.resultPage;
@@ -4721,11 +4902,11 @@ export default function App() {
       }
     };
 
-    migrateAndSyncPostInteractions();
+    migrateLegacyRewardFiles();
     return () => {
       cancelled = true;
     };
-  }, [isFirebaseAuthed, currentUserEmail, postInteractions]);
+  }, [subApp, isFirebaseAuthed, currentUserEmail, postInteractions]);
 
   const handleDeletePostInteraction = async (id: string) => {
     const target = postInteractions.find((i) => i.id === id);
@@ -5387,7 +5568,12 @@ export default function App() {
   };
 
   const handleSaveShopProduct = async (product: ShopProduct) => {
-    const cleanProd = sanitizePublicProductForStorefront({ ...product, updatedAt: Date.now() });
+    const baseProd = sanitizePublicProductForStorefront({ ...product, updatedAt: Date.now() });
+    const slimmed = await deepCompressEmbeddedImages(baseProd, {
+      maxDimension: 820,
+      quality: 0.74,
+    }).catch(() => ({ data: baseProd, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const cleanProd = slimmed.data;
     const existingIdx = shopProducts.findIndex((p) => p.id === cleanProd.id);
     const computedNext =
       existingIdx >= 0
@@ -5397,7 +5583,10 @@ export default function App() {
     setShopProducts((prev) => {
       const idx = prev.findIndex((p) => p.id === cleanProd.id);
       const next = idx >= 0 ? prev.map((p, i) => (i === idx ? cleanProd : p)) : [cleanProd, ...prev];
-      try { localStorage.setItem('sticky_shop_products', JSON.stringify(next)); } catch (e) {}
+      try {
+        localStorage.setItem('sticky_shop_products', JSON.stringify(next));
+        localStorage.setItem('sk_ttl_shop_products', String(Date.now()));
+      } catch (e) {}
       idbSet('sticky_shop_products', next).catch(() => null);
       return next;
     });
@@ -5597,8 +5786,13 @@ export default function App() {
   };
 
   const saveShopSettingsToFirestoreSafe = async (settingsPayload: ShopStoreSettings) => {
+    const slimmed = await deepCompressEmbeddedImages(settingsPayload, {
+      maxDimension: 800,
+      quality: 0.72,
+    }).catch(() => ({ data: settingsPayload, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const payload = slimmed.data;
     try {
-      await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(settingsPayload), { merge: true });
+      await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(payload), { merge: true });
       return;
     } catch {
       try {
@@ -5606,7 +5800,7 @@ export default function App() {
           customSubCategories: _cs,
           subCategoriesMigratedToCollectionsAt: _sm,
           ...withoutMigrationKeys
-        } = settingsPayload;
+        } = payload;
         await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(withoutMigrationKeys), { merge: true });
         return;
       } catch {
@@ -5621,13 +5815,189 @@ export default function App() {
             customSubCategories: _cs,
             subCategoriesMigratedToCollectionsAt: _sm,
             ...coreSettings
-          } = settingsPayload;
+          } = payload;
           await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(coreSettings), { merge: true });
         } catch (innerErr) {
           console.warn('Could not save shop_settings to Firestore:', innerErr);
         }
       }
     }
+  };
+
+  // Compute total embedded image weight across all Firestore site documents (only when BV is open)
+  const allDocsWeightStats = useMemo(() => {
+    if (!(subApp === 'shop' && shopTab === 'bv')) return undefined;
+    const homeStats = inspectEmbeddedImages(homeSettings);
+    const shopSetStats = inspectEmbeddedImages(shopSettings);
+    const mailClubStats = inspectEmbeddedImages(mailClubSettings);
+    const contactStats = inspectEmbeddedImages(contactSettings);
+    const productsStats = inspectEmbeddedImages(shopProducts);
+    const gamesStats = inspectEmbeddedImages(games);
+    const postStats = inspectEmbeddedImages(postInteractions);
+    const adventStats = inspectEmbeddedImages(adventDays);
+    return {
+      totalBytes:
+        homeStats.totalBytes +
+        shopSetStats.totalBytes +
+        mailClubStats.totalBytes +
+        contactStats.totalBytes +
+        productsStats.totalBytes +
+        gamesStats.totalBytes +
+        postStats.totalBytes +
+        adventStats.totalBytes,
+      totalImages:
+        homeStats.count +
+        shopSetStats.count +
+        mailClubStats.count +
+        contactStats.count +
+        productsStats.count +
+        gamesStats.count +
+        postStats.count +
+        adventStats.count,
+      heavyImages:
+        homeStats.heavyCount +
+        shopSetStats.heavyCount +
+        mailClubStats.heavyCount +
+        contactStats.heavyCount +
+        productsStats.heavyCount +
+        gamesStats.heavyCount +
+        postStats.heavyCount +
+        adventStats.heavyCount,
+      breakdown: {
+        homeBytes: homeStats.totalBytes,
+        settingsBytes: shopSetStats.totalBytes + mailClubStats.totalBytes + contactStats.totalBytes,
+        productsBytes: productsStats.totalBytes,
+        gamesAndClubBytes: gamesStats.totalBytes + postStats.totalBytes + adventStats.totalBytes,
+      },
+    };
+  }, [subApp, shopTab, homeSettings, shopSettings, mailClubSettings, contactSettings, shopProducts, games, postInteractions, adventDays]);
+
+  // 1-click Firestore Document Slimming across ALL site collections (writes ONLY documents that actually shrank!)
+  const handleOptimizeAllFirestoreDocs = async (
+    onProgress?: (done: number, total: number, label: string, savedBytes: number) => void
+  ): Promise<{ updatedDocsCount: number; savedBytes: number; details: string[] }> => {
+    const opts = { maxDimension: 760, quality: 0.7, minBytesToCompress: 18 * 1024 };
+    const totalSteps =
+      4 +
+      shopProducts.length +
+      games.length +
+      postInteractions.length +
+      adventDays.length;
+    let done = 0;
+    let savedBytes = 0;
+    let updatedDocsCount = 0;
+    const details: string[] = [];
+
+    const tick = (label: string) => {
+      done += 1;
+      onProgress?.(done, Math.max(1, totalSteps), label, savedBytes);
+    };
+
+    // 1. Page d'accueil
+    const homeRes = await deepCompressEmbeddedImages(homeSettings, opts);
+    if (homeRes.changed && homeRes.savedBytes > 0) {
+      await handleSaveHomeSettings(homeRes.data);
+      savedBytes += homeRes.savedBytes;
+      updatedDocsCount += 1;
+      details.push('Page d’accueil');
+    }
+    tick('Page d’accueil');
+
+    // 2. Réglages boutique
+    const shopSetRes = await deepCompressEmbeddedImages(shopSettings, opts);
+    if (shopSetRes.changed && shopSetRes.savedBytes > 0) {
+      await handleSaveShopSettings(shopSetRes.data);
+      savedBytes += shopSetRes.savedBytes;
+      updatedDocsCount += 1;
+      details.push('Réglages boutique');
+    }
+    tick('Réglages boutique');
+
+    // 3. Page Mail Club
+    const mailClubRes = await deepCompressEmbeddedImages(mailClubSettings, opts);
+    if (mailClubRes.changed && mailClubRes.savedBytes > 0) {
+      await handleSaveMailClubSettings(mailClubRes.data);
+      savedBytes += mailClubRes.savedBytes;
+      updatedDocsCount += 1;
+      details.push('Page Mail Club');
+    }
+    tick('Page Mail Club');
+
+    // 4. Page Contact
+    const contactRes = await deepCompressEmbeddedImages(contactSettings, opts);
+    if (contactRes.changed && contactRes.savedBytes > 0) {
+      await handleSaveContactSettings(contactRes.data);
+      savedBytes += contactRes.savedBytes;
+      updatedDocsCount += 1;
+      details.push('Page Contact');
+    }
+    tick('Page Contact');
+
+    // 5. Fiches produits
+    let prodUpdated = 0;
+    for (const prod of shopProducts) {
+      const res = await deepCompressEmbeddedImages(prod, opts);
+      if (res.changed && res.savedBytes > 0) {
+        await handleSaveShopProduct(res.data);
+        savedBytes += res.savedBytes;
+        updatedDocsCount += 1;
+        prodUpdated += 1;
+      }
+      tick(`Produit : ${prod.name || prod.id}`);
+    }
+    if (prodUpdated > 0) details.push(`${prodUpdated} produit${prodUpdated > 1 ? 's' : ''}`);
+
+    // 6. Jeux
+    let gamesUpdated = 0;
+    for (const game of games) {
+      const res = await deepCompressEmbeddedImages(game, opts);
+      if (res.changed && res.savedBytes > 0) {
+        const nextGame = { ...res.data, updatedAt: Date.now() };
+        setGames((prev) => {
+          const next = prev.map((g) => (g.id === nextGame.id ? nextGame : g));
+          try { localStorage.setItem('gamecraft_games', JSON.stringify(next)); } catch {}
+          return next;
+        });
+        if (isFirebaseAuthed && isAdminEmail(currentUserEmail)) {
+          await setDoc(doc(db, 'games', nextGame.id), nextGame).catch(() => null);
+        }
+        savedBytes += res.savedBytes;
+        updatedDocsCount += 1;
+        gamesUpdated += 1;
+      }
+      tick(`Jeu : ${game.title || game.id}`);
+    }
+    if (gamesUpdated > 0) details.push(`${gamesUpdated} jeu${gamesUpdated > 1 ? 'x' : ''}`);
+
+    // 7. Bureau de Poste
+    let postUpdated = 0;
+    for (const inter of postInteractions) {
+      const res = await deepCompressEmbeddedImages(inter, opts);
+      if (res.changed && res.savedBytes > 0) {
+        await handleSavePostInteraction(res.data);
+        savedBytes += res.savedBytes;
+        updatedDocsCount += 1;
+        postUpdated += 1;
+      }
+      tick(`Bureau de Poste : ${inter.title || inter.id}`);
+    }
+    if (postUpdated > 0) details.push(`${postUpdated} courrier${postUpdated > 1 ? 's' : ''} Poste`);
+
+    // 8. Calendrier de l'Avent
+    let adventUpdated = 0;
+    for (const day of adventDays) {
+      const res = await deepCompressEmbeddedImages(day, opts);
+      if (res.changed && res.savedBytes > 0) {
+        await handleSaveAdventDay(res.data);
+        savedBytes += res.savedBytes;
+        updatedDocsCount += 1;
+        adventUpdated += 1;
+      }
+      tick(`Avent jour ${day.day}`);
+    }
+    if (adventUpdated > 0) details.push(`${adventUpdated} case${adventUpdated > 1 ? 's' : ''} Avent`);
+
+    return { updatedDocsCount, savedBytes, details };
   };
 
   const handleSaveShopSettings = async (next: ShopStoreSettings) => {
@@ -5662,7 +6032,10 @@ export default function App() {
       withTs.siteTheme || 'noel',
       getActiveCustomAmbianceFromSettings(withTs)
     );
-    try { localStorage.setItem('sticky_shop_settings', JSON.stringify(withTs)); } catch (e) {}
+    try {
+      localStorage.setItem('sticky_shop_settings', JSON.stringify(withTs));
+      localStorage.setItem('sk_ttl_shop_settings', String(Date.now()));
+    } catch (e) {}
     try {
       await fetch('/api/shop/settings', {
         method: 'POST',
@@ -5988,10 +6361,15 @@ export default function App() {
   };
 
   const handleSaveAdventDay = async (dayItem: AdventDay) => {
-    const withTs: AdventDay = stripUndefinedFields({
+    const baseWithTs: AdventDay = stripUndefinedFields({
       ...dayItem,
       updatedAt: Date.now(),
     });
+    const slimmed = await deepCompressEmbeddedImages(baseWithTs, {
+      maxDimension: 820,
+      quality: 0.74,
+    }).catch(() => ({ data: baseWithTs, changed: false, savedBytes: 0, compressedCount: 0 }));
+    const withTs = slimmed.data;
 
     setAdventDays((prev) => {
       const exists = prev.some((d) => d.day === withTs.day);
@@ -6793,6 +7171,8 @@ export default function App() {
         onDeleteSupportTicket={handleDeleteShopTicket}
         onSaveReturnCase={handleSaveShopReturnCase}
         onRestoreFromCloudBackup={handleRestoreFromCloudBackup}
+        allDocsWeightStats={allDocsWeightStats}
+        onOptimizeAllFirestoreDocs={handleOptimizeAllFirestoreDocs}
         lastSyncTime={lastSyncTime}
         isSyncingCloud={isSyncingCloud}
         isRestoringCloud={isRestoringCloud}

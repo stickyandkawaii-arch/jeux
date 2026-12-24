@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { WheelGameData, WheelSegment, PlayerSaveSnapshot } from '../../types';
 import confetti from 'canvas-confetti';
 import { Sparkles, Mail, Check, AlertCircle, Copy, Gift, Clock, RefreshCw, Volume2, VolumeX, ShieldCheck, CheckCircle2, ArrowRight, Lock } from 'lucide-react';
-import { db, collection, addDoc, getDocs, query, where, updateDoc, doc } from '../../firebase';
+import { db, collection, addDoc, getDocs, query, where, limit, updateDoc, doc } from '../../firebase';
 
 interface FortuneWheelPlayerProps {
   gameData?: WheelGameData;
@@ -195,10 +195,10 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
   useEffect(() => {
     const fetchHistory = async () => {
       try {
-        const snap = await getDocs(collection(db, 'wheel_spins'));
-        const matching = snap.docs
-          .map(d => d.data() as any)
-          .filter(d => d.gameId === gameId);
+        const snap = await getDocs(
+          query(collection(db, 'wheel_spins'), where('gameId', '==', gameId), limit(100))
+        );
+        const matching = snap.docs.map(d => d.data() as any);
         const labels: string[] = matching.map(d => d.prizeLabel);
         const wonCounts: Record<string, number> = {};
         matching.forEach(d => {

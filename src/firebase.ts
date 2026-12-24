@@ -129,7 +129,16 @@ export const db: Firestore = (firebaseConfig as any).firestoreDatabaseId
 
 async function testConnection() {
   try {
+    if (typeof localStorage !== 'undefined') {
+      const lastOk = Number(localStorage.getItem('sk_fs_conn_ok_ts') || '0');
+      if (lastOk > 0 && Date.now() - lastOk < 24 * 60 * 60 * 1000) {
+        return;
+      }
+    }
     await getDocFromServer(doc(db, 'test', 'connection'));
+    try {
+      localStorage.setItem('sk_fs_conn_ok_ts', String(Date.now()));
+    } catch {}
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error("Please check your Firebase configuration.");

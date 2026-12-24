@@ -7,6 +7,7 @@ import {
   deserializeFromFirestore,
   doc,
   getDocs,
+  limit,
   query,
   sanitizeForFirestore,
   setDoc,
@@ -125,8 +126,8 @@ export async function fetchCloudLoyaltyAccounts(): Promise<LoyaltyAccount[]> {
     const userEmail = (auth.currentUser?.email || '').trim().toLowerCase();
     if (userEmail) {
       const snap = isAdminEmail(userEmail)
-        ? await getDocs(collection(db, 'shop_loyalty'))
-        : await getDocs(query(collection(db, 'shop_loyalty'), where('email', '==', userEmail)));
+        ? await getDocs(query(collection(db, 'shop_loyalty'), limit(250)))
+        : await getDocs(query(collection(db, 'shop_loyalty'), where('email', '==', userEmail), limit(5)));
       snap.forEach((d) => {
         const val = deserializeFromFirestore(d.data()) as LoyaltyAccount;
         const key = (val?.email || '').trim().toLowerCase();

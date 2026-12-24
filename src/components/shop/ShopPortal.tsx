@@ -111,6 +111,20 @@ export interface ShopPortalProps {
     snapshot: BVCloudBackupSnapshotData,
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
+  allDocsWeightStats?: {
+    totalBytes: number;
+    totalImages: number;
+    heavyImages: number;
+    breakdown: {
+      homeBytes: number;
+      settingsBytes: number;
+      productsBytes: number;
+      gamesAndClubBytes: number;
+    };
+  };
+  onOptimizeAllFirestoreDocs?: (
+    onProgress?: (done: number, total: number, label: string, savedBytes: number) => void
+  ) => Promise<{ updatedDocsCount: number; savedBytes: number; details: string[] }>;
   lastSyncTime?: number | null;
   isSyncingCloud?: boolean;
   isRestoringCloud?: boolean;
@@ -178,6 +192,8 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
   onDeleteSupportTicket,
   onSaveReturnCase,
   onRestoreFromCloudBackup,
+  allDocsWeightStats,
+  onOptimizeAllFirestoreDocs,
   lastSyncTime = null,
   isSyncingCloud = false,
   isRestoringCloud = false,
@@ -618,6 +634,8 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
               onDeleteSupportTicket={onDeleteSupportTicket}
               onSaveReturnCase={onSaveReturnCase}
               onRestoreFromCloudBackup={onRestoreFromCloudBackup}
+              allDocsWeightStats={allDocsWeightStats}
+              onOptimizeAllFirestoreDocs={onOptimizeAllFirestoreDocs}
               lastSyncTime={lastSyncTime}
               isSyncingCloud={isSyncingCloud}
               isRestoringCloud={isRestoringCloud}

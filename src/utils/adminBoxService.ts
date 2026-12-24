@@ -6,6 +6,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  query,
   setDoc,
 } from '../firebase';
 import {
@@ -175,14 +177,32 @@ export async function loadAdminOrderSecretsMap(
   const result: Record<string, ShopOrderSecretRecord> = {};
 
   try {
-    const snap = await getDocs(collection(db, 'shop_order_secrets'));
-    snap.forEach((d) => {
-      const val = deserializeFromFirestore(d.data()) as ShopOrderSecretRecord;
-      if (val && (val.orderId || d.id)) {
-        const oid = val.orderId || d.id;
-        result[oid] = { ...val, orderId: oid };
-      }
-    });
+    const cleanIds = Array.isArray(orderIds)
+      ? Array.from(new Set(orderIds.map((id) => (id || '').trim()).filter(Boolean)))
+      : [];
+    if (cleanIds.length > 0 && cleanIds.length <= 25) {
+      const snaps = await Promise.all(
+        cleanIds.map((oid) => getDoc(doc(db, 'shop_order_secrets', oid)).catch(() => null))
+      );
+      snaps.forEach((snap) => {
+        if (snap && snap.exists()) {
+          const val = deserializeFromFirestore(snap.data()) as ShopOrderSecretRecord;
+          if (val) {
+            const oid = val.orderId || snap.id;
+            result[oid] = { ...val, orderId: oid };
+          }
+        }
+      });
+    } else {
+      const snap = await getDocs(query(collection(db, 'shop_order_secrets'), limit(150)));
+      snap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as ShopOrderSecretRecord;
+        if (val && (val.orderId || d.id)) {
+          const oid = val.orderId || d.id;
+          result[oid] = { ...val, orderId: oid };
+        }
+      });
+    }
   } catch {
     // Firestore optional
   }

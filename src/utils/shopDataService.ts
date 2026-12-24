@@ -37,22 +37,43 @@ import {
 } from '../data/defaultLegalContent';
 import { getActiveSiteTheme } from './siteTheme';
 
+import { isAdminEmail } from './categoriesAndUrls';
+
+const ADMIN_ONLY_FS_COLLECTIONS = new Set([
+  'shop_customers',
+  'shop_newsletter',
+  'shop_support_tickets',
+  'shop_return_cases',
+  'shop_subscriptions',
+  'shop_loyalty',
+  'shop_carts',
+  'shop_reminders',
+]);
+
 async function fetchCloudCollection<T extends { id: string }>(
   fsCollection: string,
   apiUrl: string,
-  apiListKey: string
+  apiListKey: string,
+  maxDocs: number = 250
 ): Promise<T[]> {
   const byId = new Map<string, T>();
-  try {
-    const snap = await getDocs(collection(db, fsCollection));
-    snap.forEach((d) => {
-      const val = deserializeFromFirestore(d.data()) as T;
-      if (val && (val.id || d.id)) {
-        byId.set(val.id || d.id, { ...val, id: val.id || d.id });
-      }
-    });
-  } catch {
-    // Firestore fallback to API
+  const authedEmail = (auth.currentUser?.email || '').trim().toLowerCase();
+  const isAuthedAdmin = Boolean(authedEmail && isAdminEmail(authedEmail));
+  const canQueryFirestore =
+    !ADMIN_ONLY_FS_COLLECTIONS.has(fsCollection) || isAuthedAdmin;
+
+  if (canQueryFirestore) {
+    try {
+      const snap = await getDocs(query(collection(db, fsCollection), limit(maxDocs)));
+      snap.forEach((d) => {
+        const val = deserializeFromFirestore(d.data()) as T;
+        if (val && (val.id || d.id)) {
+          byId.set(val.id || d.id, { ...val, id: val.id || d.id });
+        }
+      });
+    } catch {
+      // Firestore fallback to API
+    }
   }
   try {
     const res = await fetch(apiUrl);
@@ -139,6 +160,8 @@ export async function loadShopCustomerForUser(
 
   const candidates: ShopCustomerProfile[] = [];
 
+  let foundInFirestore = false;
+
   if (cleanEmail) {
     const localCached = readLocalCustomerProfile(cleanEmail);
     if (localCached) candidates.push(localCached);
@@ -148,29 +171,38 @@ export async function loadShopCustomerForUser(
       const snap = await getDoc(doc(db, 'shop_customers', expectedDocId));
       if (snap.exists()) {
         const val = deserializeFromFirestore(snap.data()) as ShopCustomerProfile;
-        if (val) candidates.push({ ...val, id: val.id || snap.id });
+        if (val) {
+          candidates.push({ ...val, id: val.id || snap.id });
+          foundInFirestore = true;
+        }
       }
     } catch {
       // ignore if permission or offline
     }
 
-    try {
-      const qSnap = await getDocs(
-        query(collection(db, 'shop_customers'), where('email', '==', cleanEmail))
-      );
-      qSnap.forEach((d) => {
-        const val = deserializeFromFirestore(d.data()) as ShopCustomerProfile;
-        if (val) candidates.push({ ...val, id: val.id || d.id });
-      });
-    } catch {
-      // ignore
+    // Only run fallback email query if direct doc ID lookup missed
+    if (!foundInFirestore) {
+      try {
+        const qSnap = await getDocs(
+          query(collection(db, 'shop_customers'), where('email', '==', cleanEmail), limit(5))
+        );
+        qSnap.forEach((d) => {
+          const val = deserializeFromFirestore(d.data()) as ShopCustomerProfile;
+          if (val) {
+            candidates.push({ ...val, id: val.id || d.id });
+            foundInFirestore = true;
+          }
+        });
+      } catch {
+        // ignore
+      }
     }
   }
 
-  if (cleanUid) {
+  if (cleanUid && !foundInFirestore) {
     try {
       const uSnap = await getDocs(
-        query(collection(db, 'shop_customers'), where('uid', '==', cleanUid))
+        query(collection(db, 'shop_customers'), where('uid', '==', cleanUid), limit(5))
       );
       uSnap.forEach((d) => {
         const val = deserializeFromFirestore(d.data()) as ShopCustomerProfile;
@@ -195,30 +227,24 @@ export async function loadShopCustomerForUser(
 }
 
 export const loadShopCustomers = async (): Promise<ShopCustomerProfile[]> => {
-  const list = await fetchCloudCollection<ShopCustomerProfile>(
-    'shop_customers',
-    '/api/shop/customers',
-    'customers'
-  );
   const currentUser = auth.currentUser;
+  const cleanEmail = (currentUser?.email || '').trim().toLowerCase();
+  const isAuthedAdmin = Boolean(cleanEmail && isAdminEmail(cleanEmail));
+
+  if (isAuthedAdmin) {
+    return fetchCloudCollection<ShopCustomerProfile>(
+      'shop_customers',
+      '/api/shop/customers',
+      'customers'
+    );
+  }
+
+  // Non-admin user: only fetch their own profile (1 read instead of full collection scan)
   if (currentUser?.email || currentUser?.uid) {
     const own = await loadShopCustomerForUser(currentUser.email, currentUser.uid);
-    if (own) {
-      const cleanOwnEmail = (own.email || '').trim().toLowerCase();
-      const idx = list.findIndex(
-        (c) => c.id === own.id || (cleanOwnEmail && c.email.trim().toLowerCase() === cleanOwnEmail)
-      );
-      if (idx >= 0) {
-        const existing = list[idx];
-        if (Number(own.updatedAt || 0) >= Number(existing.updatedAt || 0)) {
-          list[idx] = { ...existing, ...own };
-        }
-      } else {
-        list.push(own);
-      }
-    }
+    return own ? [own] : [];
   }
-  return list;
+  return [];
 };
 
 export const saveShopCustomer = (customer: ShopCustomerProfile) => {
@@ -247,11 +273,11 @@ export const loadShopReminderLogs = () =>
 export const saveShopReminderLog = (log: ShopReminderLog) =>
   upsertCloudRecord('shop_reminders', '/api/shop/reminders', 'reminderLog', log);
 
-export const loadShopAnalyticsDaily = () =>
-  fetchCloudCollection<ShopAnalyticsDailyDoc>('shop_analytics_daily', '/api/shop/analytics', 'analytics');
+export const loadShopAnalyticsDaily = async (): Promise<ShopAnalyticsDailyDoc[]> => [];
 
-export const saveShopAnalyticsDaily = (docItem: ShopAnalyticsDailyDoc) =>
-  upsertCloudRecord('shop_analytics_daily', '/api/shop/analytics', 'analyticsDoc', docItem);
+export const saveShopAnalyticsDaily = async (_docItem: ShopAnalyticsDailyDoc) => ({
+  synced: false,
+});
 
 export const loadShopNewsletter = () =>
   fetchCloudCollection<ShopNewsletterSubscriber>(
@@ -555,20 +581,21 @@ export async function loadShopOrdersForUser(email?: string | null): Promise<Shop
 }
 
 export const loadShopSubscriptions = async (): Promise<ShopSubscription[]> => {
-  const byId = new Map<string, ShopSubscription>();
-  const baseList = await fetchCloudCollection<ShopSubscription>(
-    'shop_subscriptions',
-    '/api/shop/subscriptions',
-    'subscriptions'
-  );
-  baseList.forEach((sub) => {
-    if (sub?.id) byId.set(sub.id, sub);
-  });
-
   const currentUser = auth.currentUser;
   const cleanEmail = (currentUser?.email || '').trim().toLowerCase();
   const cleanUid = (currentUser?.uid || '').trim();
+  const isAuthedAdmin = Boolean(cleanEmail && isAdminEmail(cleanEmail));
 
+  if (isAuthedAdmin) {
+    const baseList = await fetchCloudCollection<ShopSubscription>(
+      'shop_subscriptions',
+      '/api/shop/subscriptions',
+      'subscriptions'
+    );
+    return baseList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  const byId = new Map<string, ShopSubscription>();
   if (cleanEmail) {
     try {
       const snap = await getDocs(
@@ -589,7 +616,8 @@ export const loadShopSubscriptions = async (): Promise<ShopSubscription[]> => {
     }
   }
 
-  if (cleanUid) {
+  // Only query by UID if email query returned nothing
+  if (cleanUid && byId.size === 0) {
     try {
       const snap = await getDocs(
         query(collection(db, 'shop_subscriptions'), where('customerUid', '==', cleanUid), limit(25))

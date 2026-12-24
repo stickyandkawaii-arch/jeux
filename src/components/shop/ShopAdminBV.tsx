@@ -97,7 +97,6 @@ import {
 import {
   buildOrderEmailVariables,
   getEffectiveCompanySettings,
-  loadShopAnalyticsDaily,
   loadShopCarts,
   loadShopReminderLogs,
   saveShopCart,
@@ -130,19 +129,11 @@ import {
 } from '../../utils/adminBoxService';
 import { ShopAdminSubscriptionsTab } from './ShopAdminSubscriptionsTab';
 import { ShopInvoiceModal } from './ShopInvoiceModal';
-import { ShopBVAnalyticsTab } from './bv/ShopBVAnalyticsTab';
 import { ShopBVAbandonedCartsTab } from './bv/ShopBVAbandonedCartsTab';
 import { ShopBVLoyaltyTab } from './bv/ShopBVLoyaltyTab';
 import { ShopBVReviewsTab } from './bv/ShopBVReviewsTab';
 import { BulkDeleteVariantTarget, ShopBVStocksTab } from './bv/ShopBVStocksTab';
 import { loadAndPurgeMailClubExclusivesAdmin } from '../../utils/mailClubExclusivesService';
-import {
-  Ga4TodayVisitorsResult,
-  fetchGa4TodayVisitors,
-  isValidGaPropertyId,
-  normalizeGaPropertyId,
-} from '../../utils/googleAnalyticsDataApi';
-import { getParisDateKey } from '../../utils/shopAnalytics';
 import {
   BVCustomersTab,
   BVFlashSalesTab,
@@ -175,7 +166,6 @@ export type ShopBVTab =
   | 'returns'
   | 'reviews'
   | 'newsletter'
-  | 'analytics'
   | 'abandoned_carts'
   | 'loyalty'
   | 'legal_emails'
@@ -202,7 +192,6 @@ interface ShopAdminBVProps {
   currentUserEmail?: string;
   carts?: ShopCartRecord[];
   reminderLogs?: ShopReminderLog[];
-  analyticsDaily?: ShopAnalyticsDailyDoc[];
   onSaveProduct: (product: ShopProduct) => Promise<void> | void;
   onBulkImportProducts: (items: ShopProduct[]) => Promise<void> | void;
   onDeleteProduct: (productId: string) => Promise<void> | void;
@@ -227,6 +216,20 @@ interface ShopAdminBVProps {
     snapshot: BVCloudBackupSnapshotData,
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
+  allDocsWeightStats?: {
+    totalBytes: number;
+    totalImages: number;
+    heavyImages: number;
+    breakdown: {
+      homeBytes: number;
+      settingsBytes: number;
+      productsBytes: number;
+      gamesAndClubBytes: number;
+    };
+  };
+  onOptimizeAllFirestoreDocs?: (
+    onProgress?: (done: number, total: number, label: string, savedBytes: number) => void
+  ) => Promise<{ updatedDocsCount: number; savedBytes: number; details: string[] }>;
   lastSyncTime?: number | null;
   isSyncingCloud?: boolean;
   isRestoringCloud?: boolean;
@@ -269,7 +272,6 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   currentUserEmail,
   carts: initialCarts = [],
   reminderLogs: initialReminderLogs = [],
-  analyticsDaily: initialAnalyticsDaily = [],
   onSaveProduct,
   onBulkImportProducts,
   onDeleteProduct,
@@ -288,6 +290,8 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   onSaveCart,
   onSaveReminderLog,
   onRestoreFromCloudBackup,
+  allDocsWeightStats,
+  onOptimizeAllFirestoreDocs,
   lastSyncTime = null,
   isSyncingCloud = false,
   isRestoringCloud = false,
@@ -314,8 +318,6 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
 
   const [cartsList, setCartsList] = useState<ShopCartRecord[]>(initialCarts || []);
   const [reminderLogsList, setReminderLogsList] = useState<ShopReminderLog[]>(initialReminderLogs || []);
-  const [analyticsDailyList, setAnalyticsDailyList] = useState<ShopAnalyticsDailyDoc[]>(initialAnalyticsDaily || []);
-  const [ga4TodayReport, setGa4TodayReport] = useState<Ga4TodayVisitorsResult | null>(null);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -343,40 +345,35 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     }
   }, [initialTab, initialProductId, initialNavigationKey]);
 
-  useEffect(() => {
-    loadShopCarts()
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) setCartsList(data);
-      })
-      .catch(() => {});
-    loadShopReminderLogs()
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) setReminderLogsList(data);
-      })
-      .catch(() => {});
-    loadShopAnalyticsDaily()
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) setAnalyticsDailyList(data);
-      })
-      .catch(() => {});
-  }, []);
+  const bvAuxLoadedRef = useRef({
+    carts: false,
+    reminders: false,
+  });
 
   useEffect(() => {
-    const propId = normalizeGaPropertyId(settings.googleAnalytics?.propertyId);
-    const measId = settings.googleAnalytics?.measurementId;
-    const refreshGa4 = () => {
-      if (!isValidGaPropertyId(propId)) {
-        setGa4TodayReport(null);
-        return;
-      }
-      fetchGa4TodayVisitors(propId, false, measId)
-        .then((res) => setGa4TodayReport(res))
+    const needsCarts = activeTab === 'abandoned_carts';
+    const needsReminders =
+      activeTab === 'abandoned_carts' ||
+      activeTab === 'customers' ||
+      activeTab === 'reviews';
+
+    if (needsCarts && !bvAuxLoadedRef.current.carts) {
+      bvAuxLoadedRef.current.carts = true;
+      loadShopCarts()
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) setCartsList(data);
+        })
         .catch(() => {});
-    };
-    refreshGa4();
-    window.addEventListener('sk-ga4-refreshed', refreshGa4);
-    return () => window.removeEventListener('sk-ga4-refreshed', refreshGa4);
-  }, [settings.googleAnalytics?.propertyId, settings.googleAnalytics?.measurementId, settings.googleAnalytics?.updatedAt]);
+    }
+    if (needsReminders && !bvAuxLoadedRef.current.reminders) {
+      bvAuxLoadedRef.current.reminders = true;
+      loadShopReminderLogs()
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) setReminderLogsList(data);
+        })
+        .catch(() => {});
+    }
+  }, [activeTab]);
 
   const handleSaveReminderLog = async (log: ShopReminderLog) => {
     try {
@@ -593,44 +590,6 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     [orders]
   );
 
-  const todayParisKey = getParisDateKey();
-  const todayAnalyticsDoc = useMemo(
-    () => analyticsDailyList.find((d) => d.date === todayParisKey),
-    [analyticsDailyList, todayParisKey]
-  );
-
-  const todayUniqueVisitorsKpi = useMemo(() => {
-    if (ga4TodayReport?.ok) {
-      return {
-        value: String(ga4TodayReport.totalUsers),
-        sub: 'GA4 auj.',
-        hasValue: true,
-        tooltip: `Google Analytics 4 aujourd’hui : ${ga4TodayReport.totalUsers} visiteur(s) unique(s) · Cliquer pour Statistiques`,
-      };
-    }
-    if (typeof todayAnalyticsDoc?.uniqueVisitors === 'number') {
-      return {
-        value: String(todayAnalyticsDoc.uniqueVisitors),
-        sub: 'Ce jour',
-        hasValue: true,
-        tooltip: 'Visiteurs uniques consentants aujourd’hui · Cliquer pour Statistiques',
-      };
-    }
-    if (settings.googleAnalytics?.measurementId || settings.googleAnalytics?.propertyId) {
-      return {
-        value: '—',
-        sub: 'Config. GA4',
-        hasValue: false,
-        tooltip: 'Connecte Google Analytics dans Statistiques pour lire les visiteurs uniques du jour',
-      };
-    }
-    return {
-      value: '0',
-      sub: 'Ce jour',
-      hasValue: false,
-      tooltip: 'Statistiques & Google Analytics · Cliquer pour ouvrir',
-    };
-  }, [ga4TodayReport, todayAnalyticsDoc, settings.googleAnalytics?.measurementId, settings.googleAnalytics?.propertyId]);
   const lowStockCount = useMemo(() => {
     let count = 0;
     const nowMs = Date.now();
@@ -781,13 +740,14 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
     }
   }, [selectedOrder?.id]);
 
-  // Silently purge expired past-month Mail Club exclusives from Firestore when admin opens BV
+  // Silently purge expired past-month Mail Club exclusives only when admin opens the Subscriptions/Exclusives tab
   const exclusivePurgedRef = useRef(false);
   useEffect(() => {
     if (!isFirebaseAuthed || exclusivePurgedRef.current) return;
+    if (activeTab !== 'subscriptions') return;
     exclusivePurgedRef.current = true;
     void loadAndPurgeMailClubExclusivesAdmin().catch(() => {});
-  }, [isFirebaseAuthed]);
+  }, [isFirebaseAuthed, activeTab]);
 
   const handleSaveOrderDetails = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2063,12 +2023,6 @@ L'Atelier Sticky & Kawaii`;
       title: 'Configuration & Synchro',
       items: [
         {
-          id: 'analytics',
-          label: 'Statistiques',
-          shortDesc: 'Visites & provenance',
-          icon: <BarChart2 className="w-4 h-4" />,
-        },
-        {
           id: 'abandoned_carts',
           label: 'Abandonnés',
           shortDesc: 'Suivi & relances',
@@ -2127,11 +2081,11 @@ L'Atelier Sticky & Kawaii`;
             </h1>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 min-w-0 lg:shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 min-w-0 lg:shrink-0">
             <button
               type="button"
-              onClick={() => setActiveTab('analytics')}
-              title="Voir les statistiques de ventes et fréquentation"
+              onClick={() => setActiveTab('orders')}
+              title="Voir les commandes de la boutique"
               className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#21463A]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
             >
               <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
@@ -2156,20 +2110,6 @@ L'Atelier Sticky & Kawaii`;
               </span>
               <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#C83E4D] tabular-nums whitespace-nowrap">
                 {ordersToPrepareCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              title={todayUniqueVisitorsKpi.tooltip}
-              className="text-left bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#E5DDD0] hover:border-[#532989]/40 rounded-xl px-2.5 py-2 min-w-0 cursor-pointer transition-colors"
-            >
-              <span className="block text-[10px] font-semibold text-[#5C534A] whitespace-nowrap">
-                Visiteurs uniques
-              </span>
-              <span className="font-editorial text-sm sm:text-[15px] font-bold text-[#532989] tabular-nums whitespace-nowrap">
-                {todayUniqueVisitorsKpi.value}
               </span>
             </button>
 
@@ -6071,26 +6011,6 @@ npx wrangler secret put SUMUP_CURRENCY`}
       )}
 
       {/* =================================================================== */}
-      {/* TAB: STATISTIQUES & TRAFIC (VISITES, PROVENANCE, VENTES)            */}
-      {/* =================================================================== */}
-      {activeTab === 'analytics' && (
-        <ShopBVAnalyticsTab
-          products={products}
-          orders={orders}
-          carts={cartsList}
-          customers={customers}
-          newsletterSubs={newsletterSubscribers}
-          reminderLogs={reminderLogsList}
-          analyticsDaily={analyticsDailyList}
-          flashSales={settings.flashSales || []}
-          currency={currency}
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-          showToast={showToast}
-        />
-      )}
-
-      {/* =================================================================== */}
       {/* TAB: PANIERS ABANDONNÉS (SUIVI & RELANCES CLIENTS)                  */}
       {/* =================================================================== */}
       {activeTab === 'abandoned_carts' && (
@@ -6228,6 +6148,8 @@ npx wrangler secret put SUMUP_CURRENCY`}
             })
           }
           onNotify={showToast}
+          allDocsWeightStats={allDocsWeightStats}
+          onOptimizeAllFirestoreDocs={onOptimizeAllFirestoreDocs}
           lastSyncTime={lastSyncTime}
           isSyncingCloud={isSyncingCloud}
           isRestoringCloud={isRestoringCloud}

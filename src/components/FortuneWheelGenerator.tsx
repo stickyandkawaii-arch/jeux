@@ -6,7 +6,7 @@ import {
   Check, Eye, RefreshCw, Settings, Users, Edit3, 
   Sliders, Globe, Layers, Copy, Code, CheckCircle2, Lock
 } from 'lucide-react';
-import { db, collection, getDocs, setDoc, doc, deleteDoc } from '../firebase';
+import { db, collection, getDocs, setDoc, doc, deleteDoc, query, where, limit } from '../firebase';
 import { getPublicBaseUrl } from '../utils/categoriesAndUrls';
 import * as XLSX from 'xlsx';
 
@@ -152,10 +152,10 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
 
       let cloudGames: GameItem[] = [];
       try {
-        const snap = await getDocs(collection(db, 'games'));
-        cloudGames = snap.docs
-          .map(d => ({ id: d.id, ...(d.data() as any) }))
-          .filter((g: any) => g.gameType === 'fortune_wheel');
+        const snap = await getDocs(
+          query(collection(db, 'games'), where('gameType', '==', 'fortune_wheel'), limit(50))
+        );
+        cloudGames = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
       } catch (e) {}
 
       const map = new Map<string, GameItem>();
@@ -175,11 +175,11 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
     }
   };
 
-  // Load spins & stats from Firestore
+  // Load spins & stats from Firestore (bounded)
   const loadSpins = async () => {
     setIsLoadingSpins(true);
     try {
-      const snap = await getDocs(collection(db, 'wheel_spins'));
+      const snap = await getDocs(query(collection(db, 'wheel_spins'), limit(150)));
       const list: WheelSpinRecord[] = snap.docs.map(d => ({
         id: d.id,
         ...(d.data() as any)
@@ -195,8 +195,13 @@ export const FortuneWheelGenerator: React.FC<FortuneWheelGeneratorProps> = ({
 
   useEffect(() => {
     loadSavedWheels();
-    loadSpins();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'spins' && spinsList.length === 0 && !isLoadingSpins) {
+      loadSpins();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     setSelectedExportWheelId(currentWheelId);

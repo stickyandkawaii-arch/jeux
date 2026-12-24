@@ -11,10 +11,6 @@ import {
   Loader2,
   ExternalLink,
   Music,
-  Volume2,
-  Play,
-  Square,
-  Pause,
   Layers,
   Monitor,
 } from 'lucide-react';
@@ -31,30 +27,6 @@ interface RewardPreviewModalProps {
   onClose: () => void;
   onDownload: () => Promise<void> | void;
   isDownloading?: boolean;
-}
-
-// Split long text into natural sentences/chunks (~200 chars) so speech synthesis never times out
-function splitTextIntoSpeechChunks(text: string): string[] {
-  const normalized = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!normalized) return [];
-
-  // Match sentences ending in punctuation
-  const sentences = normalized.match(/[^.!?]+[.!?]*/g) || [normalized];
-  const chunks: string[] = [];
-  let buffer = '';
-
-  for (const sentence of sentences) {
-    const trimmed = sentence.trim();
-    if (!trimmed) continue;
-    if ((buffer + ' ' + trimmed).length < 220) {
-      buffer = buffer ? `${buffer} ${trimmed}` : trimmed;
-    } else {
-      if (buffer) chunks.push(buffer);
-      buffer = trimmed;
-    }
-  }
-  if (buffer) chunks.push(buffer);
-  return chunks.length > 0 ? chunks : [normalized];
 }
 
 export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
@@ -78,69 +50,9 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
   const [renderMode, setRenderMode] = useState<'canvas' | 'native'>('canvas');
   const [isRenderingCanvas, setIsRenderingCanvas] = useState<boolean>(false);
 
-  // Audio description state (voice gender comes strictly from admin config)
-  const [pdfExtractedText, setPdfExtractedText] = useState<string>('');
-  const [isExtractingText, setIsExtractingText] = useState<boolean>(false);
-  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
-  const [isPaused, setIsPaused] = useState<boolean>(false);
-  const [speechChunks, setSpeechChunks] = useState<string[]>([]);
-  const [currentChunkIndex, setCurrentChunkIndex] = useState<number>(0);
-  const [wantToSpeakOnExtract, setWantToSpeakOnExtract] = useState<boolean>(false);
-
   const pdfContainerRef = useRef<HTMLDivElement | null>(null);
   const viewerScrollRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusRef = useRef<{ rx: number; ry: number; reset?: boolean } | null>(null);
-  const speechKeepAliveRef = useRef<number | null>(null);
-  const isSpeakingRef = useRef<boolean>(false);
-  const isPausedRef = useRef<boolean>(false);
-  const chunksRef = useRef<string[]>([]);
-  const chunkIndexRef = useRef<number>(0);
-  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const isExtractingTextRef = useRef<boolean>(false);
-  const wantToSpeakOnExtractRef = useRef<boolean>(false);
-  const extractedTextRef = useRef<string>('');
-
-  // Sync refs for event handlers and intervals
-  useEffect(() => {
-    isSpeakingRef.current = isSpeaking;
-  }, [isSpeaking]);
-
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-  }, [isPaused]);
-
-  useEffect(() => {
-    chunksRef.current = speechChunks;
-  }, [speechChunks]);
-
-  useEffect(() => {
-    chunkIndexRef.current = currentChunkIndex;
-  }, [currentChunkIndex]);
-
-  // Stop speech synthesis and timers on unmount
-  const stopSpeech = useCallback(() => {
-    if (speechKeepAliveRef.current) {
-      clearInterval(speechKeepAliveRef.current);
-      speechKeepAliveRef.current = null;
-    }
-    activeUtteranceRef.current = null;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    isSpeakingRef.current = false;
-    isPausedRef.current = false;
-    setIsSpeaking(false);
-    setIsPaused(false);
-    setCurrentChunkIndex(0);
-    setWantToSpeakOnExtract(false);
-    wantToSpeakOnExtractRef.current = false;
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopSpeech();
-    };
-  }, [stopSpeech]);
 
   // Close on Escape
   useEffect(() => {
@@ -150,275 +62,6 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose]);
-
-  // Speak a specific chunk index sequentially with selected voice (female or male)
-  const speakChunk = useCallback((index: number, chunks: string[]) => {
-    if (index >= chunks.length || !isSpeakingRef.current) {
-      stopSpeech();
-      return;
-    }
-
-    setCurrentChunkIndex(index);
-    chunkIndexRef.current = index;
-
-    const synth = window.speechSynthesis;
-
-    // Ensure synth is active
-    if (synth.paused) {
-      synth.resume();
-    }
-
-    const text = chunks[index];
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'fr-FR';
-
-    const isMale = resultPage.rewardVoiceGender === 'male';
-
-    // Heuristics for matching French female or male voices
-    const voices = synth.getVoices();
-    if (voices && voices.length > 0) {
-      const frVoices = voices.filter(
-        (v) =>
-          v.lang === 'fr-FR' ||
-          v.lang.startsWith('fr') ||
-          v.lang.replace('_', '-').startsWith('fr')
-      );
-
-      let matchedVoice: SpeechSynthesisVoice | null = null;
-
-      if (isMale) {
-        matchedVoice =
-          frVoices.find((v) => {
-            const n = v.name.toLowerCase();
-            return (
-              n.includes('thomas') ||
-              n.includes('paul') ||
-              n.includes('claude') ||
-              n.includes('henri') ||
-              n.includes('nicolas') ||
-              n.includes('antoine') ||
-              n.includes('male') ||
-              n.includes('homme')
-            );
-          }) || null;
-      } else {
-        matchedVoice =
-          frVoices.find((v) => {
-            const n = v.name.toLowerCase();
-            return (
-              n.includes('hortense') ||
-              n.includes('audrey') ||
-              n.includes('amélie') ||
-              n.includes('aurélie') ||
-              n.includes('julie') ||
-              n.includes('marie') ||
-              n.includes('céline') ||
-              n.includes('virginie') ||
-              n.includes('female') ||
-              n.includes('femme') ||
-              n.includes('google français')
-            );
-          }) || null;
-      }
-
-      if (!matchedVoice && frVoices.length > 0) {
-        // Fallback: pick alternative French voice if multiple available
-        matchedVoice = isMale && frVoices.length > 1 ? frVoices[1] : frVoices[0];
-      }
-
-      if (matchedVoice) {
-        utter.voice = matchedVoice;
-      }
-    }
-
-    // Audible pitch & rate modulation ensuring unmistakable male/female distinction on every device
-    if (isMale) {
-      utter.pitch = 0.82; // Timbre grave masculin
-      utter.rate = 0.98;
-    } else {
-      utter.pitch = 1.18; // Timbre plus aigu mélodieux féminin
-      utter.rate = 1.02;
-    }
-
-    // Retain active utterance reference to defeat Chrome/Safari garbage collector bug
-    activeUtteranceRef.current = utter;
-
-    utter.onstart = () => {
-      isSpeakingRef.current = true;
-      setIsSpeaking(true);
-    };
-
-    utter.onend = () => {
-      activeUtteranceRef.current = null;
-      if (isSpeakingRef.current && !isPausedRef.current) {
-        speakChunk(index + 1, chunks);
-      }
-    };
-
-    utter.onerror = (e) => {
-      activeUtteranceRef.current = null;
-      if (e.error === 'canceled' || e.error === 'interrupted') return;
-      console.warn('Synthèse vocale (tronçon)', e.error);
-      if (isSpeakingRef.current && !isPausedRef.current) {
-        speakChunk(index + 1, chunks);
-      }
-    };
-
-    synth.speak(utter);
-  }, [stopSpeech, resultPage.rewardVoiceGender]);
-
-  // Start speech with provided full text
-  const startSpeechWithText = useCallback((fullText: string) => {
-    if (!('speechSynthesis' in window)) {
-      alert('La synthèse vocale n’est pas supportée par ton navigateur.');
-      return;
-    }
-
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    if (synth.paused) {
-      synth.resume();
-    }
-
-    const chunks = splitTextIntoSpeechChunks(fullText);
-    if (chunks.length === 0) return;
-
-    setSpeechChunks(chunks);
-    chunksRef.current = chunks;
-    setCurrentChunkIndex(0);
-    chunkIndexRef.current = 0;
-
-    // Immediately mark active in ref so speakChunk does not exit prematurely
-    isSpeakingRef.current = true;
-    isPausedRef.current = false;
-    setIsSpeaking(true);
-    setIsPaused(false);
-
-    // Keepalive to prevent Chrome/Safari 15-second speech synthesis garbage collection bug
-    if (speechKeepAliveRef.current) clearInterval(speechKeepAliveRef.current);
-    speechKeepAliveRef.current = window.setInterval(() => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const s = window.speechSynthesis;
-        if (s.speaking && !s.paused) {
-          s.pause();
-          s.resume();
-        }
-      }
-    }, 10000);
-
-    // Small delay ensures cancel() cleanly settled before next speak
-    setTimeout(() => {
-      if (isSpeakingRef.current) {
-        speakChunk(0, chunks);
-      }
-    }, 40);
-  }, [speakChunk]);
-
-  // Background text extraction for PDFs
-  const extractPdfTextAsync = useCallback(async (buffer: ArrayBuffer, docName: string) => {
-    isExtractingTextRef.current = true;
-    setIsExtractingText(true);
-    try {
-      const loadingTask = pdfjsLib.getDocument({
-        data: new Uint8Array(buffer.slice(0)),
-        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
-        cMapPacked: true,
-      });
-      const pdfDoc = await loadingTask.promise;
-      setPdfNumPages(pdfDoc.numPages);
-
-      let fullText = '';
-      for (let i = 1; i <= pdfDoc.numPages; i++) {
-        const page = await pdfDoc.getPage(i);
-        const textContentObj = await page.getTextContent();
-        const pageText = textContentObj.items
-          .map((item: any) => (item && item.str ? item.str : ''))
-          .filter(Boolean)
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        if (pageText) {
-          fullText += `${pdfDoc.numPages > 1 ? `Page ${i}. ` : ''}${pageText}. \n\n`;
-        }
-      }
-
-      const trimmed = fullText.trim();
-      extractedTextRef.current = trimmed;
-      setPdfExtractedText(trimmed);
-
-      // If user had clicked "Audio description" while extraction was underway, start speaking now
-      if (wantToSpeakOnExtractRef.current) {
-        wantToSpeakOnExtractRef.current = false;
-        setWantToSpeakOnExtract(false);
-        const header = `Document intitulé : ${docName}. `;
-        const toSpeak = trimmed.length > 0
-          ? header + trimmed
-          : header + 'Ce document PDF ne contient pas de texte numérisé directement lisible. Tu peux le consulter à l’écran ou le télécharger.';
-        startSpeechWithText(toSpeak);
-      }
-    } catch (err) {
-      console.warn('[PDF] Extraction de texte impossible:', err);
-    } finally {
-      isExtractingTextRef.current = false;
-      setIsExtractingText(false);
-    }
-  }, [startSpeechWithText]);
-
-  // Handle click on the Audio Description button
-  const handleToggleSpeech = () => {
-    if (!('speechSynthesis' in window)) {
-      alert('La synthèse vocale n’est pas supportée par ton navigateur.');
-      return;
-    }
-
-    const synth = window.speechSynthesis;
-
-    // Toggle pause/resume if already speaking
-    if (isSpeakingRef.current) {
-      if (isPausedRef.current) {
-        synth.resume();
-        isPausedRef.current = false;
-        setIsPaused(false);
-      } else {
-        synth.pause();
-        isPausedRef.current = true;
-        setIsPaused(true);
-      }
-      return;
-    }
-
-    const isPdfFile =
-      mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf');
-
-    // If PDF text is still extracting, mark intent and wait
-    if (isPdfFile && isExtractingTextRef.current) {
-      wantToSpeakOnExtractRef.current = true;
-      setWantToSpeakOnExtract(true);
-      return;
-    }
-
-    // Compose text to read
-    let textToRead = `Document intitulé : ${fileName}. `;
-    const availableText = extractedTextRef.current || pdfExtractedText;
-
-    if (isPdfFile) {
-      if (availableText && availableText.trim().length > 0) {
-        textToRead += availableText;
-      } else {
-        textToRead +=
-          'Ce document PDF ne contient pas de texte numérisé directement lisible (fichier image ou document scanné). Tu peux le consulter à l’écran ou le télécharger sur ton appareil.';
-      }
-    } else if (textContent) {
-      textToRead += textContent;
-    } else if (resultPage.headline) {
-      textToRead += `${resultPage.headline}. ${resultPage.body || ''}`;
-    } else {
-      textToRead += 'Ce document est un fichier à consulter ou à télécharger.';
-    }
-
-    startSpeechWithText(textToRead);
-  };
 
   // Load and resolve reward file binary cleanly
   useEffect(() => {
@@ -433,8 +76,6 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
       setTextContent(null);
       setPdfBytes(null);
       setPdfNumPages(0);
-      setPdfExtractedText('');
-      extractedTextRef.current = '';
       setZoom(1);
       setRenderMode('canvas');
 
@@ -468,13 +109,10 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
           const buf = await resolved.blob.arrayBuffer();
           if (!active) return;
           setPdfBytes(buf);
-          // Start background text extraction (non-blocking)
-          extractPdfTextAsync(buf, resolved.fileName);
         } else if (isText) {
           const txt = await resolved.blob.text();
           if (!active) return;
           setTextContent(txt);
-          extractedTextRef.current = txt;
         }
       } catch (err: any) {
         if (!active) return;
@@ -492,7 +130,7 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [resultPage, extractPdfTextAsync]);
+  }, [resultPage]);
 
   // Scroll helper to keep the tapped area centered after zooming
   const applyPendingFocusScroll = useCallback(() => {
@@ -714,55 +352,6 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
 
           {/* Action Toolbar */}
           <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 flex-wrap">
-            {/* Audio description button */}
-            <button
-              type="button"
-              onClick={handleToggleSpeech}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap border ${
-                isSpeaking && !isPaused
-                  ? 'bg-amber-100 border-amber-300 text-amber-900 animate-pulse'
-                  : wantToSpeakOnExtract
-                    ? 'bg-amber-50 border-amber-200 text-amber-800'
-                    : 'bg-[#FAF4EA] hover:bg-[#F3E6D0] border-[#DFC9AE] text-[#8F2432]'
-              }`}
-              title="Écouter la description audio complète du document"
-            >
-              {wantToSpeakOnExtract ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C83E4D]" />
-                  <span>Préparation…</span>
-                </>
-              ) : isSpeaking && !isPaused ? (
-                <>
-                  <Pause className="w-3.5 h-3.5" />
-                  <span>Pause</span>
-                </>
-              ) : isSpeaking && isPaused ? (
-                <>
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Reprendre</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Audio</span>
-                  <span className="hidden sm:inline">description</span>
-                </>
-              )}
-            </button>
-
-            {isSpeaking && (
-              <button
-                type="button"
-                onClick={stopSpeech}
-                className="p-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#991B1B] cursor-pointer"
-                title="Arrêter l'audio"
-                aria-label="Arrêter l'audio"
-              >
-                <Square className="w-3.5 h-3.5" />
-              </button>
-            )}
-
             {/* Mode switch for PDF (Canvas HD vs Native Viewer) */}
             {isPdf && objectUrl && !loading && !error && (
               <button
@@ -864,35 +453,6 @@ export const RewardPreviewModal: React.FC<RewardPreviewModalProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Live Audio Description Progress Banner */}
-        {isSpeaking && (
-          <div className="bg-[#FAF4EA] border-b border-[#DFC9AE] px-4 py-2 flex items-center justify-between text-xs text-[#5C534A] shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <Volume2 className="w-4 h-4 text-[#C83E4D] animate-pulse shrink-0" />
-              <span className="truncate">
-                {isPaused ? 'Lecture en pause' : 'Audio description en cours'}
-                {speechChunks.length > 1 && ` · Tronçon ${currentChunkIndex + 1} / ${speechChunks.length}`}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleToggleSpeech}
-                className="px-2.5 py-1 bg-white hover:bg-[#F3E6D0] border border-[#DFC9AE] rounded-md text-[#1E1B18] font-semibold text-[11px] cursor-pointer"
-              >
-                {isPaused ? 'Reprendre' : 'Mettre en pause'}
-              </button>
-              <button
-                type="button"
-                onClick={stopSpeech}
-                className="px-2.5 py-1 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-md text-[#991B1B] font-semibold text-[11px] cursor-pointer"
-              >
-                Arrêter
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Quick tap-to-zoom hint strip for PDF & images */}
         {canZoom && (

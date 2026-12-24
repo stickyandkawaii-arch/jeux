@@ -479,7 +479,7 @@ function scheduleCloudSync(email: string, record: UniversalGameSaveRecord) {
   const timer = window.setTimeout(() => {
     cloudSyncTimers.delete(record.id);
     void pushGameSaveToFirestore(email, record);
-  }, 1500);
+  }, 4000);
   cloudSyncTimers.set(record.id, timer);
 }
 
@@ -506,12 +506,12 @@ function pruneGameSavesMapForDocLimit(
     return Number(a[1]?.savedAt || 0) - Number(b[1]?.savedAt || 0);
   });
 
-  // Cap at 45 saves and ~650KB JSON footprint so subscribers/{email} stays well under Firestore's 1MB limit
-  while (keepOrder.length > 45) {
+  // Cap at 25 saves and ~240KB JSON footprint so subscribers/{email} stays lightweight on Firestore Enterprise
+  while (keepOrder.length > 25) {
     keepOrder.shift();
   }
   let result = Object.fromEntries(keepOrder);
-  while (keepOrder.length > 1 && JSON.stringify(result).length > 650000) {
+  while (keepOrder.length > 1 && JSON.stringify(result).length > 240000) {
     keepOrder.shift();
     result = Object.fromEntries(keepOrder);
   }

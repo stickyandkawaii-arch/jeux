@@ -73,6 +73,20 @@ export interface ShopBVCloudBackupTabProps {
     onProgress?: (percent: number, label: string) => void
   ) => Promise<void>;
   onNotify: (msg: string) => void;
+  allDocsWeightStats?: {
+    totalBytes: number;
+    totalImages: number;
+    heavyImages: number;
+    breakdown: {
+      homeBytes: number;
+      settingsBytes: number;
+      productsBytes: number;
+      gamesAndClubBytes: number;
+    };
+  };
+  onOptimizeAllFirestoreDocs?: (
+    onProgress?: (done: number, total: number, label: string, savedBytes: number) => void
+  ) => Promise<{ updatedDocsCount: number; savedBytes: number; details: string[] }>;
   lastSyncTime?: number | null;
   isSyncingCloud?: boolean;
   isRestoringCloud?: boolean;
@@ -115,6 +129,8 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
   onSaveProduct,
   onRestoreFromCloudBackup,
   onNotify,
+  allDocsWeightStats,
+  onOptimizeAllFirestoreDocs,
   lastSyncTime = null,
   isSyncingCloud = false,
   isRestoringCloud = false,
@@ -146,12 +162,13 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
   const [showChangelogModal, setShowChangelogModal] = useState(false);
   const gamesJsonFileRef = useRef<HTMLInputElement>(null);
 
-  // Image optimizer state
+  // Image & Firestore document slimming state
   const [isOptimizingImages, setIsOptimizingImages] = useState(false);
   const [optimizeProgress, setOptimizeProgress] = useState<{
     done: number;
     total: number;
     savedBytes: number;
+    label?: string;
   } | null>(null);
 
   const hasFirebaseUser = isFirebaseAuthed || Boolean(auth.currentUser);
@@ -456,6 +473,34 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Erreur lors de l’optimisation des images.'
+      );
+    } finally {
+      setIsOptimizingImages(false);
+    }
+  };
+
+  const handleOptimizeAllSiteDocs = async () => {
+    if (isOptimizingImages || !onOptimizeAllFirestoreDocs) return;
+    setIsOptimizingImages(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setOptimizeProgress({ done: 0, total: 1, savedBytes: 0, label: 'Analyse des documents…' });
+    try {
+      const res = await onOptimizeAllFirestoreDocs((done, total, label, savedBytes) => {
+        setOptimizeProgress({ done, total, savedBytes, label });
+      });
+      if (res.updatedDocsCount > 0) {
+        const detailText = res.details.length > 0 ? ` (${res.details.join(', ')})` : '';
+        setSuccessMsg(
+          `${res.updatedDocsCount} document${res.updatedDocsCount > 1 ? 's' : ''} Firestore allégé${res.updatedDocsCount > 1 ? 's' : ''}${detailText} : ${formatBytesCompact(res.savedBytes)} économisés ! Tes quotas Firestore et la vitesse du site sont protégés.`
+        );
+        onNotify(`⚡ ${res.updatedDocsCount} docs allégés (${formatBytesCompact(res.savedBytes)} économisés) !`);
+      } else {
+        setSuccessMsg('Tous tes documents Firestore sont déjà légers et optimisés !');
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Erreur lors de l’allègement des documents.'
       );
     } finally {
       setIsOptimizingImages(false);
@@ -771,40 +816,42 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
           </div>
         </section>
 
-        {/* SECTION 3: 1-CLICK PRODUCT IMAGE SPEED OPTIMIZER */}
+        {/* SECTION 3: 1-CLICK FIRESTORE DOCUMENT SLIMMER & IMAGE SPEED OPTIMIZER */}
         <section className="bg-white border border-[#E5DDD0] rounded-[22px] p-5 space-y-4 shadow-2xs">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#532989]">
               <Zap className="w-4 h-4" />
-              <span>Vitesse des photos produits</span>
+              <span>Poids des documents Firestore &amp; images</span>
             </div>
             <h2 className="font-editorial text-lg font-bold text-[#1E1B18]">
-              Accélérer le chargement des images
+              Alléger les documents &amp; économiser tes quotas
             </h2>
             <p className="text-xs text-[#5C534A] leading-relaxed">
-              Convertit vos anciennes photos produits trop lourdes au format <strong>WebP ultra-léger</strong> (qualité nette préservée, jusqu’à 5× plus rapide à charger sur mobile et ordinateur). Les nouvelles photos ajoutées sont déjà optimisées automatiquement.
+              Recompresse en <strong>WebP ultra-léger</strong> toutes les anciennes images intégrées (accueil, réglages, Mail Club, produits, jeux, Poste, Avent) et réécrit <strong>uniquement</strong> les documents allégés. Les nouvelles sauvegardes sont déjà allégées automatiquement.
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5">
               <span className="block text-[10px] font-semibold text-[#5C534A]">
-                Poids total photos
+                Poids total site
               </span>
               <span className="font-editorial text-base font-bold text-[#1E1B18] tabular-nums">
-                {formatBytesCompact(imageStats.totalImageBytes)}
+                {formatBytesCompact(allDocsWeightStats?.totalBytes ?? imageStats.totalImageBytes)}
               </span>
             </div>
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5">
               <span className="block text-[10px] font-semibold text-[#5C534A]">
-                Produits lourds
+                Images lourdes
               </span>
               <span
                 className={`font-editorial text-base font-bold tabular-nums ${
-                  imageStats.heavyProductsCount > 0 ? 'text-[#C83E4D]' : 'text-emerald-700'
+                  (allDocsWeightStats?.heavyImages ?? imageStats.heavyProductsCount) > 0
+                    ? 'text-[#C83E4D]'
+                    : 'text-emerald-700'
                 }`}
               >
-                {imageStats.heavyProductsCount}
+                {allDocsWeightStats?.heavyImages ?? imageStats.heavyProductsCount}
               </span>
             </div>
             <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5">
@@ -812,18 +859,32 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
                 Images intégrées
               </span>
               <span className="font-editorial text-base font-bold text-[#21463A] tabular-nums">
-                {imageStats.totalEmbeddedCount}
+                {allDocsWeightStats?.totalImages ?? imageStats.totalEmbeddedCount}
               </span>
             </div>
           </div>
 
+          {allDocsWeightStats && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C534A] bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl px-3 py-2">
+              <span>Accueil : <strong>{formatBytesCompact(allDocsWeightStats.breakdown.homeBytes)}</strong></span>
+              <span>·</span>
+              <span>Produits : <strong>{formatBytesCompact(allDocsWeightStats.breakdown.productsBytes)}</strong></span>
+              <span>·</span>
+              <span>Réglages/Club : <strong>{formatBytesCompact(allDocsWeightStats.breakdown.settingsBytes)}</strong></span>
+              <span>·</span>
+              <span>Jeux/Poste/Avent : <strong>{formatBytesCompact(allDocsWeightStats.breakdown.gamesAndClubBytes)}</strong></span>
+            </div>
+          )}
+
           {optimizeProgress && isOptimizingImages && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-bold text-[#532989]">
-                <span>
-                  Optimisation : {optimizeProgress.done}/{optimizeProgress.total} produits…
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#532989]">
+                <span className="truncate">
+                  {optimizeProgress.label
+                    ? `${optimizeProgress.label} (${optimizeProgress.done}/${optimizeProgress.total})`
+                    : `Optimisation : ${optimizeProgress.done}/${optimizeProgress.total}…`}
                 </span>
-                <span>{formatBytesCompact(optimizeProgress.savedBytes)} économisés</span>
+                <span className="shrink-0">{formatBytesCompact(optimizeProgress.savedBytes)} gagnés</span>
               </div>
               <div className="w-full h-2 rounded-full bg-[#EFEAE1] overflow-hidden">
                 <div
@@ -838,23 +899,35 @@ export const ShopBVCloudBackupTab: React.FC<ShopBVCloudBackupTabProps> = ({
             </div>
           )}
 
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {onOptimizeAllFirestoreDocs && (
+              <button
+                type="button"
+                onClick={handleOptimizeAllSiteDocs}
+                disabled={isOptimizingImages}
+                className="px-4 py-2.5 bg-[#532989] hover:bg-[#401E6D] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs transition-colors"
+              >
+                {isOptimizingImages ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Zap className="w-4 h-4 text-[#FBE192]" />
+                )}
+                <span>
+                  {isOptimizingImages
+                    ? 'Allègement en cours…'
+                    : 'Alléger tous les documents Firestore'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleOptimizeAllProductImages}
               disabled={isOptimizingImages || products.length === 0}
-              className="px-4 py-2.5 bg-[#532989] hover:bg-[#401E6D] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 shadow-2xs transition-colors"
+              className="px-3.5 py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] disabled:opacity-50 text-[#1E1B18] border border-[#D6CEC2] text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-2 transition-colors"
             >
-              {isOptimizingImages ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <ImageIcon className="w-4 h-4 text-[#FBE192]" />
-              )}
-              <span>
-                {isOptimizingImages
-                  ? 'Optimisation en cours…'
-                  : 'Optimiser toutes les images produits'}
-              </span>
+              <ImageIcon className="w-3.5 h-3.5 text-[#532989]" />
+              <span>Produits uniquement</span>
             </button>
           </div>
         </section>

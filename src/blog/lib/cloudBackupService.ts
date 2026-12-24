@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { Article, CategoryItem, Comment, NewsletterSubscriber, Poll, UserPollVotes, UserReactions } from '../types';
+import { deepCompressEmbeddedImages } from '../../utils/imageUpload';
 
 export interface BlogBackupData {
   articles: Article[];
@@ -71,7 +72,12 @@ export async function createManualCloudBackup(
     '0'
   )}${String(now.getSeconds()).padStart(2, '0')}`;
 
-  const cleanData = sanitizeBackupData(data);
+  const rawCleanData = sanitizeBackupData(data);
+  const { data: cleanData } = await deepCompressEmbeddedImages(rawCleanData, {
+    maxDimension: 720,
+    quality: 0.7,
+    targetMaxBytes: 58 * 1024,
+  });
 
   const payload: CloudBackupRecord = {
     id: backupId,

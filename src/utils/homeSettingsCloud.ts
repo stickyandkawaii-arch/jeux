@@ -351,33 +351,15 @@ const fetchHomeSettingsViaRest = async (): Promise<HomePageSettings | null> => {
 };
 
 /**
- * Fetches the freshest home_settings/default from Firestore server first
- * via direct HTTP REST (fast cold start ~150ms), falling back to SDK getDocFromServer/getDoc.
+ * Fetches home_settings/default from Firestore via single HTTP REST call (~150ms).
+ * Avoids cascading getDocFromServer + getDoc retries that would multiply read units on errors.
  */
 export const fetchFreshHomeSettingsFromCloud = async (): Promise<HomePageSettings | null> => {
   const viaRest = await fetchHomeSettingsViaRest();
   if (viaRest && typeof viaRest === 'object') {
     return viaRest;
   }
-
-  const ref = doc(db, 'home_settings', 'default');
-  try {
-    const snap = await getDocFromServer(ref);
-    if (snap.exists()) {
-      return deserializeFromFirestore(snap.data()) as HomePageSettings;
-    }
-    return null;
-  } catch {
-    try {
-      const snap = await getDoc(ref);
-      if (snap.exists()) {
-        return deserializeFromFirestore(snap.data()) as HomePageSettings;
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  }
+  return null;
 };
 
 export const HOME_DRAFT_DOC_ID = 'draft_v2';
@@ -401,23 +383,30 @@ const persistHomeSettingsDocToCloud = async (
     let payload = buildFirestoreSafeHomeSettings(working);
     let sizeBytes = utf8ByteLength(JSON.stringify(payload));
 
-    if (sizeBytes > 820_000) {
+    // Proactively compress embedded images whenever document exceeds 160 KB (saves Firestore Enterprise read/write units)
+    if (sizeBytes > 160_000) {
       working = await compressHomeSettingsImages(working, 760, 0.72);
       payload = buildFirestoreSafeHomeSettings(working);
       sizeBytes = utf8ByteLength(JSON.stringify(payload));
     }
 
-    if (sizeBytes > 920_000) {
-      working = await compressHomeSettingsImages(working, 540, 0.62);
+    if (sizeBytes > 360_000) {
+      working = await compressHomeSettingsImages(working, 600, 0.64);
       payload = buildFirestoreSafeHomeSettings(working);
       sizeBytes = utf8ByteLength(JSON.stringify(payload));
     }
 
-    if (sizeBytes > 980_000) {
+    if (sizeBytes > 640_000) {
+      working = await compressHomeSettingsImages(working, 480, 0.56);
+      payload = buildFirestoreSafeHomeSettings(working);
+      sizeBytes = utf8ByteLength(JSON.stringify(payload));
+    }
+
+    if (sizeBytes > 950_000) {
       return {
         cloudSaved: false,
         bytes: sizeBytes,
-        error: `La page d'accueil contient trop d'images lourdes (${Math.round(sizeBytes / 1024)} Ko / limite 980 Ko). Allégez une photo puis réessayez.`,
+        error: `La page d'accueil contient trop d'images lourdes (${Math.round(sizeBytes / 1024)} Ko / limite 950 Ko). Allégez une photo puis réessayez.`,
       };
     }
 

@@ -249,6 +249,7 @@ export async function fetchActiveShopProductsViaRest(
               value: { stringValue: 'active' },
             },
           },
+          limit: 200,
         },
       }),
     });
@@ -286,6 +287,18 @@ export function fetchBlogSyncViaRestAndCache(
 
   blogPrefetchPromise = (async () => {
     try {
+      // Skip Firestore read if blog cache was synced less than 5 minutes ago
+      try {
+        const lastTs = Number(localStorage.getItem('sk_ttl_blog_sync') || '0');
+        const cachedRaw = localStorage.getItem('sticky_kawaii_blog_articles_v2');
+        if (lastTs > 0 && Date.now() - lastTs < 5 * 60 * 1000 && cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed)) {
+            return { articles: parsed };
+          }
+        }
+      } catch {}
+
       const cloudData = await fetchFirestoreDocViaRest<any>('blog_sync', 'latest', {
         config: blogFirebaseConfig as FirebaseRestConfig,
         timeoutMs,
@@ -321,6 +334,7 @@ export function fetchBlogSyncViaRestAndCache(
         if (cloudData.timestamp) {
           localStorage.setItem('sticky_kawaii_blog_last_sync_timestamp_v2', String(cloudData.timestamp));
         }
+        localStorage.setItem('sk_ttl_blog_sync', String(Date.now()));
       } catch {
         // Ignore quota errors
       }

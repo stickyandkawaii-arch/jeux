@@ -1,6 +1,7 @@
-import { db, collection, doc, setDoc, deleteDoc, getDocs, deserializeFromFirestore } from '../firebase';
+import { db, collection, doc, setDoc, deleteDoc, getDocs, query, limit, deserializeFromFirestore } from '../firebase';
 import { GameItem, PlayerScore } from '../types';
 import { DEFAULT_GAMES } from '../data/defaultGames';
+import { deepCompressEmbeddedImages } from '../utils/imageUpload';
 
 export const LAST_SYNC_KEY = 'gamecraft_last_cloud_sync';
 export const LAST_SYNC_SLOT_KEY = 'gamecraft_last_sync_slot';
@@ -196,41 +197,40 @@ export async function performCloudSync(
     console.warn("Server backup save error:", e);
   }
 
-  // 2. Parallel Firestore Push & Cleanup (with timeout protection so it never freezes)
+  // 2. Parallel Firestore Push (with automatic image slimming and no redundant full-collection scan)
   try {
     const firestoreSyncPromise = (async () => {
-      const cleanIds = new Set(cleanGames.map(g => g.id));
+      // Compress any heavy embedded images before pushing to Firestore
+      const slimGames: GameItem[] = [];
+      for (const game of cleanGames) {
+        const res = await deepCompressEmbeddedImages(game, { maxDimension: 800, quality: 0.72 }).catch(() => ({
+          data: game,
+          changed: false,
+          savedBytes: 0,
+          compressedCount: 0,
+        }));
+        slimGames.push(res.data);
+      }
 
       // Push clean games
       await Promise.allSettled(
-        cleanGames.map(game => setDoc(doc(db, 'games', game.id), game))
+        slimGames.map(game => setDoc(doc(db, 'games', game.id), game))
       );
 
-      // Only delete Firestore docs that were explicitly marked as deleted (never prune games absent from a partial local list)
-      const gamesSnap = await getDocs(collection(db, 'games'));
-      if (!gamesSnap.empty) {
-        for (const d of gamesSnap.docs) {
-          const gData = deserializeFromFirestore(d.data()) as GameItem;
-          if (!cleanIds.has(d.id) && isGameDeleted(gData || { id: d.id })) {
-            try { await deleteDoc(doc(db, 'games', d.id)); } catch (e) {}
-          }
-        }
-      }
-
-      // Push scores
+      // Push scores (bounded)
       await Promise.allSettled(
-        cleanScores.map(score => setDoc(doc(db, 'plays', score.id), score, { merge: true }))
+        cleanScores.slice(0, 250).map(score => setDoc(doc(db, 'plays', score.id), score, { merge: true }))
       );
 
-      // Push subscribers
+      // Push subscribers (bounded)
       await Promise.allSettled(
-        cleanSubscribers.filter(s => s && s.email).map(sub => setDoc(doc(db, 'subscribers', sub.email.trim().toLowerCase()), sub, { merge: true }))
+        cleanSubscribers.filter(s => s && s.email).slice(0, 250).map(sub => setDoc(doc(db, 'subscribers', sub.email.trim().toLowerCase()), sub, { merge: true }))
       );
 
-      return cleanGames;
+      return slimGames;
     })();
 
-    await withTimeout(firestoreSyncPromise, 3500, cleanGames);
+    await withTimeout(firestoreSyncPromise, 5000, cleanGames);
   } catch (e) {
     console.warn("Firestore sync warning (fallback to server active):", e);
   }
@@ -299,7 +299,7 @@ export async function restoreFromCloud(): Promise<{
   // 2. Fetch from Firestore (with timeout)
   try {
     const firestoreFetchPromise = (async () => {
-      const gamesSnap = await getDocs(collection(db, 'games'));
+      const gamesSnap = await getDocs(query(collection(db, 'games'), limit(250)));
       if (!gamesSnap.empty) {
         const gameMap = new Map<string, GameItem>();
         cloudGames.forEach(g => { if (g && g.id) gameMap.set(g.id, g); });
@@ -340,12 +340,12 @@ export async function restoreFromCloud(): Promise<{
         cloudGames = Array.from(gameMap.values()).filter(g => !isGameDeleted(g)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       }
 
-      const playsSnap = await getDocs(collection(db, 'plays'));
+      const playsSnap = await getDocs(query(collection(db, 'plays'), limit(250)));
       if (!playsSnap.empty) {
         cloudScores = playsSnap.docs.map(d => d.data() as PlayerScore);
       }
 
-      const subSnap = await getDocs(collection(db, 'subscribers'));
+      const subSnap = await getDocs(query(collection(db, 'subscribers'), limit(250)));
       if (!subSnap.empty) {
         const subMap = new Map<string, any>();
         cloudSubscribers.forEach(s => {
