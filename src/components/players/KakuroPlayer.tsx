@@ -290,7 +290,7 @@ export const KakuroPlayer: React.FC<KakuroPlayerProps> = ({
           <Sparkles className="w-3.5 h-3.5" /> Kakuro Mathématique
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Remplis les cases avec des chiffres de 1 à 9 sans répétition pour atteindre chaque somme !"}</p>
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed whitespace-pre-line">{description?.trim() || "Remplis les cases avec des chiffres de 1 à 9 sans répétition pour atteindre chaque somme !"}</p>
       </div>
 
       {/* STATS */}

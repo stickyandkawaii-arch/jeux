@@ -318,7 +318,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
         {/* Clean Responsive Top Navigation Bar */}
         <div className="bg-white/95 border-b border-[#D4E0DC]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <button
               type="button"
               onClick={() => onSelectInteraction(null)}
@@ -517,39 +517,6 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
             >
               Guichet & Plis
             </button>
-
-            {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingInteraction(null);
-                    setAdminView('create');
-                  }}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
-                    adminView === 'create'
-                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                      : 'hover:text-[#1E1B18]'
-                  }`}
-                >
-                  Créer une interaction
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingInteraction(null);
-                    setAdminView('stats');
-                  }}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer py-0.5 transition-colors ${
-                    adminView === 'stats'
-                      ? 'text-[#C83E4D] font-semibold border-b-2 border-[#C83E4D]'
-                      : 'hover:text-[#1E1B18]'
-                  }`}
-                >
-                  Ouvertures ({logs.length})
-                </button>
-              </>
-            )}
 
             {onSwitchToMailClub && (
               <button

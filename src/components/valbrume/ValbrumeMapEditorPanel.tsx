@@ -97,6 +97,9 @@ export interface ValbrumeMapEditorPanelProps {
   onChangeStreetSnapAlignAngle?: (align: boolean) => void;
   onChangeStreetSnapTargetId?: (streetId: string) => void;
   onSnapSelectedToStreet?: () => void;
+  landmarkPreset?: 'building' | 'church';
+  onChangeLandmarkPreset?: (preset: 'building' | 'church') => void;
+  onQuickPlaceCurrentTool?: () => void;
 }
 
 const COLOR_SWATCHES = [
@@ -207,6 +210,9 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
   onChangeStreetSnapAlignAngle,
   onChangeStreetSnapTargetId,
   onSnapSelectedToStreet,
+  landmarkPreset = 'building',
+  onChangeLandmarkPreset,
+  onQuickPlaceCurrentTool,
 }) => {
   const [tab, setTab] = useState<'inspector' | 'layers' | 'settings'>('inspector');
   const [layersFilter, setLayersFilter] = useState<'notable' | 'streets' | 'habitation' | 'all'>('notable');
@@ -307,19 +313,87 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
     }
   };
 
-  const tools: { id: ValbrumeCanvasTool; label: string; icon: React.ReactNode }[] = [
-    { id: 'select', label: 'Sélection', icon: <MousePointer2 className="w-3.5 h-3.5" /> },
-    { id: 'add_landmark', label: 'Remarquable', icon: <Building2 className="w-3.5 h-3.5 text-[#7A2334]" /> },
-    { id: 'add_habitation', label: 'Habitation', icon: <Building2 className="w-3.5 h-3.5 text-[#C8785A]" /> },
-    { id: 'add_provisional', label: 'Provisoire', icon: <Clock className="w-3.5 h-3.5 text-[#475569]" /> },
-    { id: 'add_street', label: 'Rue', icon: <Route className="w-3.5 h-3.5" /> },
-    { id: 'add_square', label: 'Place', icon: <Square className="w-3.5 h-3.5 text-[#9D8B6E]" /> },
-    { id: 'add_garden', label: 'Jardin', icon: <Trees className="w-3.5 h-3.5 text-[#627E58]" /> },
-    { id: 'add_forest', label: 'Forêt', icon: <TreePine className="w-3.5 h-3.5 text-[#4F6E47]" /> },
-    { id: 'add_tree', label: 'Arbre', icon: <Trees className="w-3.5 h-3.5" /> },
-    { id: 'add_pine', label: 'Sapin', icon: <TreePine className="w-3.5 h-3.5 text-[#5D7A55]" /> },
-    { id: 'add_fountain', label: 'Fontaine', icon: <Droplets className="w-3.5 h-3.5 text-[#5D838A]" /> },
-    { id: 'add_label', label: 'Texte', icon: <Type className="w-3.5 h-3.5" /> },
+  const tools: {
+    id: ValbrumeCanvasTool;
+    label: string;
+    renderIcon: (active: boolean) => React.ReactNode;
+  }[] = [
+    {
+      id: 'select',
+      label: 'Sélection',
+      renderIcon: (a) => <MousePointer2 className={`w-3.5 h-3.5 ${a ? 'text-white' : ''}`} />,
+    },
+    {
+      id: 'add_landmark',
+      label: 'Remarquable',
+      renderIcon: (a) => (
+        <Building2 className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#7A2334]'}`} />
+      ),
+    },
+    {
+      id: 'add_habitation',
+      label: 'Habitation',
+      renderIcon: (a) => (
+        <Building2 className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#C8785A]'}`} />
+      ),
+    },
+    {
+      id: 'add_provisional',
+      label: 'Provisoire',
+      renderIcon: (a) => (
+        <Clock className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#475569]'}`} />
+      ),
+    },
+    {
+      id: 'add_street',
+      label: 'Rue',
+      renderIcon: (a) => <Route className={`w-3.5 h-3.5 ${a ? 'text-white' : ''}`} />,
+    },
+    {
+      id: 'add_square',
+      label: 'Place',
+      renderIcon: (a) => (
+        <Square className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#9D8B6E]'}`} />
+      ),
+    },
+    {
+      id: 'add_garden',
+      label: 'Jardin',
+      renderIcon: (a) => (
+        <Trees className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#627E58]'}`} />
+      ),
+    },
+    {
+      id: 'add_forest',
+      label: 'Forêt',
+      renderIcon: (a) => (
+        <TreePine className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#4F6E47]'}`} />
+      ),
+    },
+    {
+      id: 'add_tree',
+      label: 'Arbre',
+      renderIcon: (a) => <Trees className={`w-3.5 h-3.5 ${a ? 'text-white' : ''}`} />,
+    },
+    {
+      id: 'add_pine',
+      label: 'Sapin',
+      renderIcon: (a) => (
+        <TreePine className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#5D7A55]'}`} />
+      ),
+    },
+    {
+      id: 'add_fountain',
+      label: 'Fontaine',
+      renderIcon: (a) => (
+        <Droplets className={`w-3.5 h-3.5 ${a ? 'text-white' : 'text-[#5D838A]'}`} />
+      ),
+    },
+    {
+      id: 'add_label',
+      label: 'Texte',
+      renderIcon: (a) => <Type className={`w-3.5 h-3.5 ${a ? 'text-white' : ''}`} />,
+    },
   ];
 
   const errorCount = auditIssues.filter((i) => i.severity === 'error').length;
@@ -464,23 +538,101 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
       {!previewAsVisitor && (
         <div className="p-3 border-b border-[#E2D6BF] bg-[#F7F1E4]">
           <div className="grid grid-cols-4 gap-1.5">
-            {tools.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onChangeTool(t.id)}
-                title={t.label}
-                className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
-                  activeTool === t.id
-                    ? 'bg-[#7A2334] text-white border-[#7A2334]'
-                    : 'bg-[#FFFDF8] text-[#4C4035] border-[#DBD0BA] hover:bg-[#EFE6D4]'
-                }`}
-              >
-                {t.icon}
-                <span className="truncate max-w-full">{t.label}</span>
-              </button>
-            ))}
+            {tools.map((t) => {
+              const isActive = activeTool === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    onChangeTool(t.id);
+                    if (t.id !== 'select') setTab('inspector');
+                  }}
+                  title={t.label}
+                  className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#7A2334] text-white border-[#7A2334]'
+                      : 'bg-[#FFFDF8] text-[#4C4035] border-[#DBD0BA] hover:bg-[#EFE6D4]'
+                  }`}
+                >
+                  {t.renderIcon(isActive)}
+                  <span className="truncate max-w-full">{t.label}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {!isMultiPointTool && activeTool !== 'select' && (
+            <div className="mt-2.5 p-2.5 rounded-xl bg-[#FDF4F5] border border-[#DFB6BE] space-y-2 text-[11px] text-[#5E1D2A]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold">
+                  {activeTool === 'add_landmark'
+                    ? 'Ajout : Bâtiment remarquable'
+                    : activeTool === 'add_habitation'
+                      ? 'Ajout : Habitation'
+                      : activeTool === 'add_provisional'
+                        ? 'Ajout : Bâtiment provisoire'
+                        : activeTool === 'add_tree'
+                          ? 'Ajout : Arbre'
+                          : activeTool === 'add_pine'
+                            ? 'Ajout : Sapin'
+                            : activeTool === 'add_fountain'
+                              ? 'Ajout : Fontaine'
+                              : 'Ajout : Texte'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeTool('select')}
+                  className="p-0.5 rounded hover:bg-[#F5DCE0] text-[#7A2334] cursor-pointer"
+                  title="Quitter le mode ajout"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {activeTool === 'add_landmark' && onChangeLandmarkPreset && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeLandmarkPreset('building')}
+                    className={`py-1.5 px-2 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                      landmarkPreset === 'building'
+                        ? 'bg-[#7A2334] text-white border-[#7A2334]'
+                        : 'bg-white text-[#5E1D2A] border-[#DEC1C7] hover:bg-[#FAF0F2]'
+                    }`}
+                  >
+                    Bâtiment classique
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeLandmarkPreset('church')}
+                    className={`py-1.5 px-2 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                      landmarkPreset === 'church'
+                        ? 'bg-[#7A2334] text-white border-[#7A2334]'
+                        : 'bg-white text-[#5E1D2A] border-[#DEC1C7] hover:bg-[#FAF0F2]'
+                    }`}
+                  >
+                    Église (en croix)
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] leading-snug">
+                  Clique sur le plan pour le placer.
+                </span>
+                {onQuickPlaceCurrentTool && (
+                  <button
+                    type="button"
+                    onClick={onQuickPlaceCurrentTool}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-[#7A2334] hover:bg-[#611B29] text-white font-bold text-[10.5px] cursor-pointer transition-colors"
+                  >
+                    Poser au centre
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {isMultiPointTool && (
             <div className="mt-2.5 p-2 rounded-xl bg-[#EEF4FF] border border-[#BFD5FA] flex items-center justify-between gap-2 text-[11px] text-[#1E40AF]">
@@ -838,6 +990,7 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                       <option value="l_shape">En L</option>
                       <option value="u_shape">En U (cour)</option>
                       <option value="chamfered">Octogonal / Beffroi</option>
+                      <option value="cross">Église (plan en croix)</option>
                     </select>
                   </label>
                 </div>

@@ -326,7 +326,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (SALON DES JEUX / BUREAU DE POSTE / MON COMPTE) */}
       <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Salon des Jeux
           </span>
@@ -434,7 +434,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       <FestivePineGarland />
 
       {/* 2. CONTENU PRINCIPAL */}
-      <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 my-6 sm:my-10 space-y-10 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-8 my-6 sm:my-10 space-y-10 flex-1">
         {/* HERO ÉDITORIAL & JEU À LA UNE — CHALET DE NOËL */}
         <section className={`relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#FAF6EE] rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)] ${isDirectEditing ? 'border-2 border-[#C83E4D]' : 'border-2 border-[#C99A3B]/50'}`}>
           {/* Christmas Chalet Striped Awning (transparent scallops over card backgrounds) */}

@@ -203,12 +203,49 @@ export interface AdventureStep {
   endingId?: string; // If reaching/completing this step triggers a specific ending
 }
 
+export type MapHeaderIllustrationStyle =
+  | 'postal_valbrume'
+  | 'envelope_only'
+  | 'compass'
+  | 'ornate_line'
+  | 'none';
+
+export type MapDestinationStyle =
+  | 'wax_envelope_holly'
+  | 'wax_envelope'
+  | 'vintage_seal'
+  | 'flag_medallion';
+
+export type MapBackgroundDisplayMode = 'cover' | 'contain' | 'fill';
+export type MapMedallionSize = 'compact' | 'normal' | 'large';
+export type MapVerticalSpacing = 'compact' | 'normal' | 'spacious';
+
 export interface AdventureMapTheme {
+  // Legacy / base colors & desktop image
   backgroundColor?: string;
   primaryColor?: string;
   accentColor?: string;
   mapBackgroundImageUrl?: string;
   parchmentStyle?: 'notebook' | 'winter' | 'sepia' | 'emerald';
+
+  // Full "Apparence de la carte" visual customization (defaults match vintage mockup)
+  secondaryColor?: string;
+  pathColor?: string;
+  borderColor?: string;
+  medallionColor?: string;
+  paperColor?: string;
+  mobileBackgroundImageUrl?: string;
+  backgroundOpacity?: number; // 0..100
+  backgroundPosX?: number; // 0..100
+  backgroundPosY?: number; // 0..100
+  backgroundScale?: number; // 50..200
+  backgroundMode?: MapBackgroundDisplayMode;
+  headerIllustration?: MapHeaderIllustrationStyle;
+  headerStampText?: string;
+  destinationStyle?: MapDestinationStyle;
+  animationsEnabled?: boolean;
+  medallionSize?: MapMedallionSize;
+  verticalSpacing?: MapVerticalSpacing;
 }
 
 export interface AdventureEnding {

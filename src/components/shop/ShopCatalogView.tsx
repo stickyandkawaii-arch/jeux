@@ -633,7 +633,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
     );
 
     return (
-      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 space-y-8">
         {/* Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#5C534A]">
@@ -2027,7 +2027,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-3 sm:py-6 space-y-4 sm:space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 sm:py-6 space-y-4 sm:space-y-6">
       {/* Storefront Header Card — Chalet de Noël Sticky & Kawaii */}
       <section className="relative rounded-2xl sm:rounded-[26px] shadow-md border-2 border-[#C99A3B]/55 bg-gradient-to-b from-[#FFFDF9] via-[#FDF8EE] to-[#F7EFE0] overflow-visible">
         {/* Festive Chalet Roof Awning + Twinkling Pine Garland */}

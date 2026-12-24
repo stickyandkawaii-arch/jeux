@@ -234,7 +234,7 @@ export const ShopNewsletterBlock: React.FC<ShopNewsletterBlockProps> = ({
   return (
     <section
       aria-label="Inscription à la newsletter"
-      className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 pt-2 pb-10"
+      className="w-full max-w-7xl mx-auto px-4 sm:px-8 pt-2 pb-10"
     >
       <div
         className={`relative overflow-hidden rounded-3xl shadow-md ${

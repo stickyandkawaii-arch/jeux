@@ -20,8 +20,9 @@ import {
   GameVictoryAnimation,
 } from '../types';
 import { triggerMysteryWordConfetti } from '../utils/confetti';
-import { formatFrenchDateTime } from '../utils/adventureEngine';
+import { formatFrenchDateTime, normalizeRewardItem } from '../utils/adventureEngine';
 import { MazeAssetBadge } from '../utils/mazeAssets';
+import { ReadableDocumentCard } from './AdventureInventoryModal';
 import {
   ChaletAwningStrip,
   HollySprigCorner,
@@ -70,7 +71,7 @@ interface UniversalVictoryScreenProps {
   activeAdventure?: AdventureItem | null;
   activeAdventureStep?: AdventureStep | null;
   collectedItemsCount?: number;
-  onOpenInventory?: () => void;
+  onOpenInventory?: (itemId?: string) => void;
   onSelectBranchChoice?: (choice: AdventureBranchChoice) => void;
   onGoToNextGame?: (nextGame: GameItem) => void;
   onOpenAdventure?: (adventureId: string) => void;
@@ -152,15 +153,20 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
     victory.story?.trim() ||
     (game.gameType === 'who_am_i' && game.data?.successMessage?.trim()) ||
     (game.gameType === 'maze' && game.data?.victoryText?.trim()) ||
+    (game.gameType === 'logigramme' && game.data?.conclusion?.trim()) ||
     '';
 
   const displayImageUrl =
     victory.imageUrl?.trim() ||
     (game.gameType === 'who_am_i' && game.data?.revealImageUrl?.trim()) ||
+    (game.gameType === 'logigramme' && game.data?.revealImageUrl?.trim()) ||
     '';
 
   const hideStats =
-    Boolean(victory.hideStats) || Boolean(activeAdventure) || game.gameType === 'who_am_i';
+    Boolean(victory.hideStats) ||
+    Boolean(activeAdventure) ||
+    game.gameType === 'who_am_i' ||
+    game.gameType === 'logigramme';
   const replayLabel = victory.replayLabel?.trim() || 'Rejouer une partie';
   const returnLabel =
     victory.returnLabel?.trim() ||
@@ -179,16 +185,22 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
     game.sequel?.transitionText?.trim() ||
     '';
 
-  // Avoid showing identical narrative text twice (e.g., when victory.message === step.transitionText)
+  // Deduplication rules:
+  // 1. Always preserve the transition text inside « La suite de l’histoire » when it exists.
+  // 2. If victory message and transition text are identical, prioritize transition text in the story box and hide duplicate header message.
+  // 3. Avoid duplicating story text when identical to transition text or shown header message.
   const normText = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase();
-  const dedupedTransitionText =
-    resolvedTransitionText &&
-    normText(resolvedTransitionText) !== normText(displayMessage) &&
-    normText(resolvedTransitionText) !== normText(displayStory)
-      ? resolvedTransitionText
-      : '';
+  const finalTransitionText = resolvedTransitionText;
+  const isMessageDuplicateOfTransition = Boolean(
+    finalTransitionText &&
+      displayMessage &&
+      normText(displayMessage) === normText(finalTransitionText)
+  );
+  const headerMessage = isMessageDuplicateOfTransition ? '' : displayMessage;
   const dedupedStory =
-    displayStory && normText(displayStory) !== normText(displayMessage)
+    displayStory &&
+    (!finalTransitionText || normText(displayStory) !== normText(finalTransitionText)) &&
+    (!headerMessage || normText(displayStory) !== normText(headerMessage))
       ? displayStory
       : '';
 
@@ -198,12 +210,18 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
     game.sequel?.transitionImageUrl?.trim() ||
     '';
 
-  const rewardItem = activeAdventureStep?.rewardItem;
+  const hasNarrativeBoxContent = Boolean(
+    dedupedStory || finalTransitionText || resolvedTransitionImageUrl
+  );
+
+  const rewardItem = activeAdventureStep
+    ? normalizeRewardItem(activeAdventureStep.rewardItem, activeAdventureStep.id)
+    : undefined;
   const isFinalAdventureStep = Boolean(activeAdventure && !hasBranches && !nextGame && onOpenAdventure);
   const hasContinuationBlock = Boolean(
     hasBranches ||
     nextGame ||
-    dedupedTransitionText ||
+    finalTransitionText ||
     resolvedTransitionImageUrl ||
     isFinalAdventureStep
   );
@@ -214,6 +232,31 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
     rewardItem || !hideStats || (!currentUserEmail && onOpenSaveProgress)
   );
   const useTwoColumnDesktop = hasLeftColumnContent && hasRightColumnContent;
+
+  const renderNextStepCta = () => {
+    if (hasBranches || !nextGame || !onGoToNextGame) return null;
+    if (isScheduledFuture) {
+      return (
+        <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-black">
+          <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            La suite « {nextGame.title} » se débloquera le{' '}
+            {formatFrenchDateTime(nextGameScheduledAt!)}
+          </span>
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => onGoToNextGame(nextGame)}
+        className="w-full sm:w-auto px-7 py-3.5 bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border-2 border-[#C99A3B]/70 font-black rounded-2xl text-sm shadow-md cursor-pointer transition-all active:scale-95 inline-flex items-center justify-center gap-2"
+      >
+        <span>{resolvedNextLabel}</span>
+        <ArrowRight className="w-4 h-4 text-[#F3D27A]" />
+      </button>
+    );
+  };
 
   return (
     <div className="relative w-full max-w-5xl mx-auto overflow-hidden bg-gradient-to-b from-[#FAF6EE] via-white to-[#F7F1E5] border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)] animate-fade-in">
@@ -237,9 +280,11 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
             <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[#1D3B31] leading-tight">
               {displayTitle}
             </h2>
-            <p className="text-sm text-[#5C534A] font-semibold leading-relaxed text-pretty">
-              {displayMessage}
-            </p>
+            {headerMessage && (
+              <p className="text-sm text-[#5C534A] font-semibold leading-relaxed text-pretty whitespace-pre-line">
+                {headerMessage}
+              </p>
+            )}
           </div>
         </div>
 
@@ -268,19 +313,18 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
               {/* MODEL-SPECIFIC VISUAL REVEAL */}
               {gameRevealContent}
 
-              {/* NARRATIVE STORY + CONTINUATION CTA COMBINED COHESIVELY */}
-              {(dedupedStory || (!hasBranches && (nextGame || dedupedTransitionText || resolvedTransitionImageUrl))) && (
+              {/* NARRATIVE STORY + CONTINUATION CTA (NEVER RENDER EMPTY STORY CARD) */}
+              {hasNarrativeBoxContent ? (
                 <div className="bg-gradient-to-br from-[#FAF6EE] via-[#FDFBF7] to-[#EEF6F3] border-2 border-[#C99A3B]/45 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-[#8C641D]">
+                    <BookOpen className="w-4 h-4 text-[#B82E3D]" />
+                    <span>La suite de l’histoire</span>
+                  </div>
+
                   {dedupedStory && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-[#8C641D]">
-                        <BookOpen className="w-4 h-4 text-[#B82E3D]" />
-                        <span>La suite de l’histoire</span>
-                      </div>
-                      <p className="text-sm sm:text-base text-[#2C241E] font-medium leading-relaxed whitespace-pre-line">
-                        {dedupedStory}
-                      </p>
-                    </div>
+                    <p className="text-sm sm:text-base text-[#2C241E] font-medium leading-relaxed whitespace-pre-line">
+                      {dedupedStory}
+                    </p>
                   )}
 
                   {resolvedTransitionImageUrl && (
@@ -293,39 +337,24 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
                     </div>
                   )}
 
-                  {dedupedTransitionText && (
+                  {finalTransitionText && (
                     <p
-                      className={`text-sm text-[#1D3B31] font-medium leading-relaxed whitespace-pre-line ${
+                      className={`text-sm sm:text-base text-[#1D3B31] font-medium leading-relaxed whitespace-pre-line ${
                         dedupedStory ? 'pt-3 border-t border-[#C99A3B]/25' : ''
                       }`}
                     >
-                      {dedupedTransitionText}
+                      {finalTransitionText}
                     </p>
                   )}
 
                   {!hasBranches && nextGame && onGoToNextGame && (
-                    <div className={dedupedStory || dedupedTransitionText ? 'pt-2' : ''}>
-                      {isScheduledFuture ? (
-                        <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-black">
-                          <Clock className="w-4 h-4 text-amber-700 shrink-0" />
-                          <span>
-                            La suite « {nextGame.title} » se débloquera le{' '}
-                            {formatFrenchDateTime(nextGameScheduledAt!)}
-                          </span>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onGoToNextGame(nextGame)}
-                          className="w-full sm:w-auto px-7 py-3.5 bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border-2 border-[#C99A3B]/70 font-black rounded-2xl text-sm shadow-md cursor-pointer transition-all active:scale-95 inline-flex items-center justify-center gap-2"
-                        >
-                          <span>{resolvedNextLabel}</span>
-                          <ArrowRight className="w-4 h-4 text-[#F3D27A]" />
-                        </button>
-                      )}
-                    </div>
+                    <div className="pt-2">{renderNextStepCta()}</div>
                   )}
                 </div>
+              ) : (
+                !hasBranches && nextGame && onGoToNextGame && (
+                  <div className="pt-1">{renderNextStepCta()}</div>
+                )
               )}
 
               {/* BRANCHING CHOICES */}
@@ -422,11 +451,11 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
                     {onOpenInventory && (
                       <button
                         type="button"
-                        onClick={onOpenInventory}
+                        onClick={() => onOpenInventory(rewardItem.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] text-[11px] font-black cursor-pointer transition-colors"
                       >
                         <Backpack className="w-3.5 h-3.5 text-[#F3D27A]" />
-                        <span>Inventaire ({collectedItemsCount})</span>
+                        <span>Examiner · Inventaire ({collectedItemsCount})</span>
                       </button>
                     )}
                   </div>
@@ -455,11 +484,6 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
                           {rewardItem.description}
                         </p>
                       )}
-                      {rewardItem.readableContent && (
-                        <p className="text-xs text-[#2C241E] bg-white/85 border border-[#C99A3B]/30 rounded-xl p-2.5 mt-2 whitespace-pre-line leading-relaxed">
-                          {rewardItem.readableContent}
-                        </p>
-                      )}
                       {rewardItem.secretValue && (
                         <p className="text-xs font-mono font-black text-[#1D3B31] bg-[#EEF6F3] border border-[#21463A]/20 rounded-xl px-3 py-1.5 mt-2 inline-block">
                           Code / Indice : {rewardItem.secretValue}
@@ -467,6 +491,13 @@ export const UniversalVictoryScreen: React.FC<UniversalVictoryScreenProps> = ({
                       )}
                     </div>
                   </div>
+                  {rewardItem.readableContent && (
+                    <ReadableDocumentCard
+                      readableContent={rewardItem.readableContent}
+                      itemId={rewardItem.id}
+                      compact
+                    />
+                  )}
                 </div>
               )}
 

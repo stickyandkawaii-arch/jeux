@@ -10820,6 +10820,224 @@ Sticky & Kawaii`;
     }
   });
 
+  // =========================================================================
+  // SERVER-SIDE PUBLIC SITE SNAPSHOT CACHE (10-MIN TTL + DISK BACKUP FALLBACK)
+  // Shields Firestore from visitor read bursts and protects storefront if Firestore is unavailable
+  // =========================================================================
+  const PUBLIC_SNAPSHOT_FILE = path.join(process.cwd(), "shared_public_snapshot.json");
+  const PUBLIC_SNAPSHOT_TTL_MS = 10 * 60 * 1000;
+  let publicSnapshotMemCache: any = null;
+  let publicSnapshotFetchedAt = 0;
+  let publicSnapshotInFlight: Promise<any> | null = null;
+  let publicSnapshotLastInvalidatedAt = 0;
+
+  const decodeServerFsValue = (val: any): any => {
+    if (!val || typeof val !== "object") return null;
+    if ("stringValue" in val) return String(val.stringValue);
+    if ("booleanValue" in val) return Boolean(val.booleanValue);
+    if ("integerValue" in val) return Number(val.integerValue);
+    if ("doubleValue" in val) return Number(val.doubleValue);
+    if ("nullValue" in val) return null;
+    if ("timestampValue" in val) return String(val.timestampValue);
+    if ("arrayValue" in val) {
+      const items = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+      return items.map((item: any) => decodeServerFsValue(item));
+    }
+    if ("mapValue" in val) {
+      const fields = val.mapValue?.fields || {};
+      const obj: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        obj[k] = decodeServerFsValue(v);
+      }
+      return obj;
+    }
+    return null;
+  };
+
+  const deserializeServerFs = (obj: any): any => {
+    if (obj === null || obj === undefined || typeof obj !== "object") return obj;
+    if (typeof obj._fs_nested_array_ === "string") {
+      try {
+        return deserializeServerFs(JSON.parse(obj._fs_nested_array_));
+      } catch {
+        return obj._fs_nested_array_;
+      }
+    }
+    if (Array.isArray(obj)) return obj.map((item) => deserializeServerFs(item));
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = deserializeServerFs(v);
+    }
+    return out;
+  };
+
+  const decodeServerFsFields = (fields: any): any => {
+    if (!fields || typeof fields !== "object") return null;
+    const decoded: Record<string, any> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      decoded[k] = decodeServerFsValue(v);
+    }
+    return deserializeServerFs(decoded);
+  };
+
+  const loadDiskPublicSnapshot = (): any => {
+    try {
+      if (fs.existsSync(PUBLIC_SNAPSHOT_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(PUBLIC_SNAPSHOT_FILE, "utf-8"));
+        if (parsed && parsed.ok) return parsed;
+      }
+    } catch {}
+    return null;
+  };
+
+  const saveDiskPublicSnapshot = (snap: any) => {
+    try {
+      fs.writeFileSync(PUBLIC_SNAPSHOT_FILE, JSON.stringify(snap), "utf-8");
+    } catch {}
+  };
+
+  const fetchServerPublicSnapshotFromFirestore = async (): Promise<any> => {
+    let fbCfg: any = null;
+    try {
+      const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (fs.existsSync(cfgPath)) {
+        fbCfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+      }
+    } catch {}
+    if (!fbCfg?.projectId) return null;
+
+    const dbId = fbCfg.firestoreDatabaseId || "(default)";
+    const apiKey = fbCfg.apiKey || "";
+    const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fbCfg.projectId)}/databases/${encodeURIComponent(dbId)}/documents`;
+    const keyParam = apiKey ? `?key=${encodeURIComponent(apiKey)}` : "";
+
+    const fetchDoc = async (col: string, docId: string) => {
+      const res = await fetch(`${base}/${encodeURIComponent(col)}/${encodeURIComponent(docId)}${keyParam}`);
+      if (!res.ok) return null;
+      const json: any = await res.json().catch(() => null);
+      return decodeServerFsFields(json?.fields);
+    };
+
+    const fetchActiveProducts = async () => {
+      const res = await fetch(`${base}:runQuery${keyParam}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: "shop_products" }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: "status" },
+                op: "EQUAL",
+                value: { stringValue: "active" },
+              },
+            },
+            limit: 200,
+          },
+        }),
+      });
+      if (!res.ok) return null;
+      const rows: any = await res.json().catch(() => null);
+      if (!Array.isArray(rows)) return null;
+      const products: any[] = [];
+      for (const row of rows) {
+        if (row?.document?.fields) {
+          const parsed = decodeServerFsFields(row.document.fields);
+          if (parsed && parsed.id) products.push(parsed);
+        }
+      }
+      return products;
+    };
+
+    const [homeSettings, shopSettings, shopProducts, mailClubSettings, contactSettings, adventSettings] =
+      await Promise.all([
+        fetchDoc("home_settings", "default").catch(() => null),
+        fetchDoc("shop_settings", "default").catch(() => null),
+        fetchActiveProducts().catch(() => null),
+        fetchDoc("mail_club_settings", "default").catch(() => null),
+        fetchDoc("contact_settings", "default").catch(() => null),
+        fetchDoc("advent_settings", "global").catch(() => null),
+      ]);
+
+    const hasAnyRealData = Boolean(
+      homeSettings ||
+        shopSettings ||
+        (Array.isArray(shopProducts) && shopProducts.length > 0) ||
+        mailClubSettings
+    );
+    if (!hasAnyRealData) return null;
+
+    return {
+      ok: true,
+      fetchedAt: Date.now(),
+      stale: false,
+      homeSettings: homeSettings || null,
+      shopSettings: shopSettings || null,
+      shopProducts: Array.isArray(shopProducts) ? shopProducts : null,
+      mailClubSettings: mailClubSettings || null,
+      contactSettings: contactSettings || null,
+      adventSettings: adventSettings || null,
+    };
+  };
+
+  app.get("/api/public-snapshot", async (_req, res) => {
+    try {
+      const now = Date.now();
+      if (publicSnapshotMemCache && now - publicSnapshotFetchedAt < PUBLIC_SNAPSHOT_TTL_MS) {
+        res.setHeader("Cache-Control", "public, max-age=120");
+        res.setHeader("X-SK-Snapshot", "ram-fresh");
+        return res.json(publicSnapshotMemCache);
+      }
+
+      if (!publicSnapshotInFlight) {
+        publicSnapshotInFlight = fetchServerPublicSnapshotFromFirestore().finally(() => {
+          publicSnapshotInFlight = null;
+        });
+      }
+      const liveSnapshot = await publicSnapshotInFlight;
+
+      if (liveSnapshot && liveSnapshot.ok) {
+        publicSnapshotMemCache = liveSnapshot;
+        publicSnapshotFetchedAt = Date.now();
+        saveDiskPublicSnapshot(liveSnapshot);
+        res.setHeader("Cache-Control", "public, max-age=120");
+        res.setHeader("X-SK-Snapshot", "firestore-live");
+        return res.json(liveSnapshot);
+      }
+
+      // Firestore unavailable / quota exceeded: serve last known good RAM or disk backup!
+      const fallback = publicSnapshotMemCache || loadDiskPublicSnapshot();
+      if (fallback && fallback.ok) {
+        res.setHeader("Cache-Control", "public, max-age=60");
+        res.setHeader("X-SK-Snapshot", "disk-backup-stale");
+        return res.json({ ...fallback, stale: true });
+      }
+
+      return res.status(503).json({ ok: false, unavailable: true });
+    } catch {
+      const fallback = publicSnapshotMemCache || loadDiskPublicSnapshot();
+      if (fallback && fallback.ok) {
+        return res.json({ ...fallback, stale: true });
+      }
+      return res.status(503).json({ ok: false, unavailable: true });
+    }
+  });
+
+  app.post("/api/public-snapshot/invalidate", async (req, res) => {
+    const authUser = await verifyFirebaseAuthRequest(req);
+    if (!authUser || !authUser.isAdmin) {
+      return res.status(403).json({ ok: false, error: "Non autorisé." });
+    }
+    const now = Date.now();
+    if (now - publicSnapshotLastInvalidatedAt < 3000) {
+      return res.json({ ok: true, throttled: true });
+    }
+    publicSnapshotLastInvalidatedAt = now;
+    // Reset freshness timestamp only; keep publicSnapshotMemCache & disk file intact as fallback!
+    publicSnapshotFetchedAt = 0;
+    return res.json({ ok: true });
+  });
+
   registerTreasureHuntRoutes(app, {
     verifyFirebaseAuthRequest,
     loadSharedShopProducts,

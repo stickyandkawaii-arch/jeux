@@ -410,7 +410,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           <circle cx="910" cy="12" r="1.2" fill="#FFF4CF" opacity="0.45" />
         </svg>
 
-        <div className="relative z-10 max-w-6xl mx-auto flex items-center justify-center gap-2 sm:gap-2.5 text-center text-xs sm:text-[13px] font-semibold tracking-wide">
+        <div className="relative z-10 max-w-7xl mx-auto flex items-center justify-center gap-2 sm:gap-2.5 text-center text-xs sm:text-[13px] font-semibold tracking-wide">
           <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE192] shrink-0" />
           <span className="leading-snug text-[#FFFDF8]">{bannerText}</span>
           <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#FBE192] pl-1.5 border-l border-white/20 shrink-0">
@@ -421,7 +421,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       </a>
 
       {/* 2. MAIN HEADER BAR (CENTERED LOGO & RIGHT ACTION ICONS) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-12 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between gap-2 relative">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-3 pb-2 sm:pt-7 sm:pb-3 flex items-center justify-between gap-2 relative">
         
         {/* MOBILE MENU TOGGLE / LEFT SPACER */}
         <div className="flex-1 flex items-center justify-start min-w-0">

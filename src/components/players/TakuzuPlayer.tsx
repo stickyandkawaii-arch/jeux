@@ -281,7 +281,7 @@ export const TakuzuPlayer: React.FC<TakuzuPlayerProps> = ({
           <Sparkles className="w-3.5 h-3.5" /> Takuzu & Binero
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || `Remplis la grille avec autant de 0 que de 1 (ou ☀️ et 🌙), sans 3 identiques consécutifs !`}</p>
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed whitespace-pre-line">{description?.trim() || `Remplis la grille avec autant de 0 que de 1 (ou ☀️ et 🌙), sans 3 identiques consécutifs !`}</p>
       </div>
 
       {/* STATS & THEME TOGGLE */}

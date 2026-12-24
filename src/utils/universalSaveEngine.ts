@@ -742,15 +742,91 @@ export async function deleteUniversalGameSave(
 
 export async function deleteAllAdventureStepSaves(
   ownerKey: string,
-  adventureId: string
+  adventureId: string,
+  adventureSteps?: Array<{ id: string; gameId?: string }>
 ): Promise<void> {
   const cleanOwner = normalizeOwnerKey(ownerKey);
+  const stepGameIds = new Set<string>();
+  (adventureSteps || []).forEach((st) => {
+    const raw = String(st?.gameId || '').trim();
+    if (!raw) return;
+    stepGameIds.add(raw);
+    const lower = raw.toLowerCase();
+    stepGameIds.add(lower);
+    const bare = lower.replace(/^game-/, '');
+    if (bare) {
+      stepGameIds.add(bare);
+      stepGameIds.add(`game-${bare}`);
+    }
+  });
+
+  const matchesStepGame = (gid?: string) => {
+    if (!gid || stepGameIds.size === 0) return false;
+    const raw = String(gid).trim();
+    const lower = raw.toLowerCase();
+    return (
+      stepGameIds.has(raw) ||
+      stepGameIds.has(lower) ||
+      stepGameIds.has(lower.replace(/^game-/, ''))
+    );
+  };
+
+  // 1. Synchronously clear ALL matching saves from localStorage immediately so UI re-reads see 0 saves
   const map = readRawLocalSavesMap();
-  const toDelete = Object.values(map).filter(
-    (rec) => rec.ownerKey === cleanOwner && rec.adventureId === adventureId
-  );
-  for (const rec of toDelete) {
-    await deleteUniversalGameSave(cleanOwner, rec.gameId, rec.adventureId, rec.stepId);
+  const toDeleteIds = new Set<string>();
+  const cloudDocIdsToDelete = new Set<string>();
+
+  for (const [saveId, rec] of Object.entries(map)) {
+    if (!rec) continue;
+    const ownerMatches =
+      rec.ownerKey === cleanOwner || (cleanOwner !== 'guest' && rec.ownerKey === 'guest');
+    const isThisAdventure =
+      rec.adventureId === adventureId ||
+      (!rec.adventureId && matchesStepGame(rec.gameId));
+    if (ownerMatches && isThisAdventure) {
+      toDeleteIds.add(saveId);
+      if (rec.ownerKey === cleanOwner) {
+        cloudDocIdsToDelete.add(
+          rec.saveDocId || buildFirestoreSaveDocId(rec.gameId, rec.adventureId, rec.stepId)
+        );
+      }
+      delete map[saveId];
+    }
+  }
+  writeRawLocalSavesMap(map);
+
+  // Also include deterministic Firestore saveDocIds for every step of this adventure
+  for (const st of adventureSteps || []) {
+    if (!st?.gameId) continue;
+    cloudDocIdsToDelete.add(buildFirestoreSaveDocId(st.gameId, adventureId, st.id));
+    cloudDocIdsToDelete.add(buildFirestoreSaveDocId(st.gameId, adventureId, null));
+    cloudDocIdsToDelete.add(buildFirestoreSaveDocId(st.gameId, null, null));
+    if (typeof window !== 'undefined') {
+      ['facile', 'intermediaire', 'difficile', 'expert', 'easy', 'medium', 'hard'].forEach((d) => {
+        try {
+          window.localStorage.removeItem(`sk_maze_v2_${st.gameId}_${d}`);
+          window.localStorage.removeItem(`sk_logigramme_v2_${st.gameId}_${d}`);
+        } catch {}
+      });
+    }
+  }
+
+  // 2. Clean IndexedDB entries asynchronously
+  await Promise.allSettled(Array.from(toDeleteIds).map((id) => deleteFromIDB(id)));
+
+  // 3. Clean Firestore gameSaves entries in a single updateDoc batch
+  if (
+    cleanOwner !== 'guest' &&
+    cloudDocIdsToDelete.size > 0 &&
+    canAccessSubscriberCloudDoc(cleanOwner)
+  ) {
+    try {
+      const patch: Record<string, any> = { lastActive: Date.now() };
+      cloudDocIdsToDelete.forEach((docKey) => {
+        patch[`gameSaves.${docKey}`] = deleteField();
+      });
+      await updateDoc(doc(db, 'subscribers', cleanOwner), patch);
+    } catch {}
   }
 }
 

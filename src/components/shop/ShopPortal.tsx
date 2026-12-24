@@ -446,7 +446,7 @@ export const ShopPortal: React.FC<ShopPortalProps> = ({
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (BOUTIQUE / COLLECTIONS / BV) */}
       {activeTab !== 'checkout' && activeTab !== 'bv' && (
         <div className="bg-white/95 border-b border-[#D4E0DC] font-postal-sans sticky top-0 z-30">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
             <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
               <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate">
                 Boutique

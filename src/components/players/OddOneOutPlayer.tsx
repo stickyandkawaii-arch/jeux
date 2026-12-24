@@ -226,7 +226,7 @@ export const OddOneOutPlayer: React.FC<OddOneOutPlayerProps> = ({
           <HelpCircle className="w-3.5 h-3.5" /> Jeu de l'Intrus
         </div>
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-        <p className="text-xs text-slate-500">{description || "Repère l'élément qui n'a rien à faire dans la liste !"}</p>
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed whitespace-pre-line">{description?.trim() || "Repère l'élément qui n'a rien à faire dans la liste !"}</p>
       </div>
 
       {/* STATS & PROGRESS */}

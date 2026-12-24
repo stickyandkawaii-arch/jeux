@@ -228,7 +228,7 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
     : base.streets;
 
   const validCategories = new Set(['landmark', 'commerce', 'habitation', 'reserved', 'public_facility']);
-  const validShapes = new Set(['rect', 'l_shape', 'u_shape', 'chamfered', 'polygon']);
+  const validShapes = new Set(['rect', 'l_shape', 'u_shape', 'chamfered', 'cross', 'polygon']);
   const buildings: ValbrumeBuilding[] = Array.isArray(obj.buildings)
     ? obj.buildings
         .slice(0, 300)
@@ -517,6 +517,30 @@ export function buildBuildingLocalPath(b: ValbrumeBuilding): string {
     ].join(' ');
   }
 
+  if (b.shape === 'cross') {
+    // Classic French cadastral Latin-cross church plan (nave + transept + choir)
+    const nh = Math.max(4, hh * 0.4);
+    const tw = Math.max(4, hw * 0.24);
+    const tx = hw * 0.16;
+    const tLeft = Math.max(-hw + 3, tx - tw);
+    const tRight = Math.min(hw - 3, tx + tw);
+    return [
+      `M ${(-hw).toFixed(1)} ${(-nh).toFixed(1)}`,
+      `L ${tLeft.toFixed(1)} ${(-nh).toFixed(1)}`,
+      `L ${tLeft.toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${tRight.toFixed(1)} ${(-hh).toFixed(1)}`,
+      `L ${tRight.toFixed(1)} ${(-nh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${(-nh).toFixed(1)}`,
+      `L ${hw.toFixed(1)} ${nh.toFixed(1)}`,
+      `L ${tRight.toFixed(1)} ${nh.toFixed(1)}`,
+      `L ${tRight.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${tLeft.toFixed(1)} ${hh.toFixed(1)}`,
+      `L ${tLeft.toFixed(1)} ${nh.toFixed(1)}`,
+      `L ${(-hw).toFixed(1)} ${nh.toFixed(1)}`,
+      'Z',
+    ].join(' ');
+  }
+
   // Default: crisp architectural rectangle
   return [
     `M ${(-hw).toFixed(1)} ${(-hh).toFixed(1)}`,
@@ -553,6 +577,13 @@ export function buildBuildingPlanDetailPath(b: ValbrumeBuilding): string | null 
     const ratio = Math.max(0.28, Math.min(0.72, b.wingRatio ?? 0.46));
     const barMidY = -hh + (b.height * ratio) / 2;
     return `M ${(-hw + inset * 0.7).toFixed(1)} ${barMidY.toFixed(1)} L ${(hw - inset * 0.7).toFixed(1)} ${barMidY.toFixed(1)}`;
+  }
+
+  if (b.shape === 'cross') {
+    const tx = hw * 0.16;
+    const rx = Math.max(3, inset * 0.75);
+    const ry = Math.max(3, inset * 0.75);
+    return `M ${(-hw + rx).toFixed(1)} 0 L ${(hw - rx).toFixed(1)} 0 M ${tx.toFixed(1)} ${(-hh + ry).toFixed(1)} L ${tx.toFixed(1)} ${(hh - ry).toFixed(1)}`;
   }
 
   return null;

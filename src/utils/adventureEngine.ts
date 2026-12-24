@@ -16,6 +16,7 @@ import {
   collection,
   db,
   deleteDoc,
+  deleteField,
   deserializeFromFirestore,
   doc,
   getDocs,
@@ -162,16 +163,213 @@ export function getDefaultNextStepForStep(
   return adventure.steps[idx + 1];
 }
 
+export function normalizeRewardItem(
+  rawItem: any,
+  fallbackStepId?: string
+): AdventureVirtualItem | undefined {
+  if (!rawItem || typeof rawItem !== 'object') return undefined;
+  const name = String(rawItem.name ?? rawItem.title ?? '').trim();
+  const rawId = String(rawItem.id ?? '').trim();
+  const description = String(rawItem.description ?? '').trim();
+  const iconSvgId = String(rawItem.iconSvgId ?? rawItem.icon ?? '').trim() || undefined;
+  const imageUrl =
+    String(
+      rawItem.imageUrl ?? rawItem.illustrationUrl ?? rawItem.illustration ?? rawItem.image ?? ''
+    ).trim() || undefined;
+  const readableRaw =
+    rawItem.readableContent ?? rawItem.readable_content ?? rawItem.content ?? '';
+  const readableContent =
+    typeof readableRaw === 'string' && readableRaw.trim().length > 0 ? readableRaw : undefined;
+  const secretValue =
+    String(rawItem.secretValue ?? rawItem.secret_value ?? rawItem.code ?? '').trim() || undefined;
+
+  if (!name && !rawId && !description && !readableContent && !secretValue && !imageUrl) {
+    return undefined;
+  }
+
+  const id =
+    rawId ||
+    (fallbackStepId ? `item-${fallbackStepId}` : `item-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'reward'}`);
+
+  return {
+    id,
+    name: name || 'Objet mystérieux',
+    description,
+    ...(iconSvgId ? { iconSvgId } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(readableContent ? { readableContent } : {}),
+    ...(secretValue ? { secretValue } : {}),
+  };
+}
+
 export function findAllVirtualItemsInAdventure(adventure: AdventureItem): AdventureVirtualItem[] {
   const list: AdventureVirtualItem[] = [];
   const seen = new Set<string>();
-  for (const step of adventure.steps) {
-    if (step.rewardItem && step.rewardItem.id && !seen.has(step.rewardItem.id)) {
-      seen.add(step.rewardItem.id);
-      list.push(step.rewardItem);
+  for (const step of adventure.steps || []) {
+    const normalized = normalizeRewardItem(step.rewardItem, step.id);
+    if (normalized && normalized.id && !seen.has(normalized.id)) {
+      seen.add(normalized.id);
+      list.push(normalized);
     }
   }
   return list;
+}
+
+export interface ParsedReadableDocument {
+  hasVerso: boolean;
+  recto: string;
+  verso: string | null;
+}
+
+/**
+ * Parses a readableContent string to detect "Recto — ..." and "Verso — ..." sections
+ * (supporting em-dash, en-dash, hyphen, regular and non-breaking spaces).
+ * Remains 100% compatible with legacy single-sided readableContent strings.
+ */
+export function parseRectoVersoContent(readableContent?: string | null): ParsedReadableDocument {
+  const raw = typeof readableContent === 'string' ? readableContent.trim() : '';
+  if (!raw) {
+    return { hasVerso: false, recto: '', verso: null };
+  }
+
+  const rectoRegex = /(?:^|\n)[\s\u00A0]*recto[\s\u00A0]*[—–-][\s\u00A0]*/i;
+  const rectoMatch = rectoRegex.exec(raw);
+  if (!rectoMatch) {
+    return { hasVerso: false, recto: raw, verso: null };
+  }
+
+  const afterRectoIndex = rectoMatch.index + rectoMatch[0].length;
+  const restAfterRecto = raw.slice(afterRectoIndex);
+
+  const versoLineRegex = /(?:^|\n)[\s\u00A0]*verso[\s\u00A0]*[—–-][\s\u00A0]*/i;
+  const versoInlineRegex = /[\s\u00A0]+verso[\s\u00A0]*[—–-][\s\u00A0]*/i;
+  const versoMatch = versoLineRegex.exec(restAfterRecto) || versoInlineRegex.exec(restAfterRecto);
+
+  if (!versoMatch) {
+    return { hasVerso: false, recto: raw, verso: null };
+  }
+
+  const beforeRecto = raw.slice(0, rectoMatch.index).trim();
+  const rectoBody = restAfterRecto.slice(0, versoMatch.index).trim();
+  const versoBody = restAfterRecto.slice(versoMatch.index + versoMatch[0].length).trim();
+
+  if (!rectoBody || !versoBody) {
+    return { hasVerso: false, recto: raw, verso: null };
+  }
+
+  const fullRecto = beforeRecto ? `${beforeRecto}\n\n${rectoBody}` : rectoBody;
+  return {
+    hasVerso: true,
+    recto: fullRecto,
+    verso: versoBody,
+  };
+}
+
+/**
+ * Resolves the player's currently obtained inventory items for a given adventure.
+ * - ONLY returns items that the player has actually obtained (unobtained items stay invisible).
+ * - Hydrates each obtained item with the latest rewardItem definition from the adventure
+ *   so illustration (imageUrl / iconSvgId), name, description, readableContent, and secretValue
+ *   automatically reflect adventure updates without losing player progress.
+ */
+export function getResolvedCollectedItems(
+  adventure: AdventureItem | null | undefined,
+  progress: AdventureProgressEntry | null | undefined
+): AdventureVirtualItem[] {
+  if (!adventure || !progress) return [];
+
+  const completedStepSet = new Set<string>(progress.completedStepIds || []);
+  const completedGameSet = new Set<string>();
+  const addGameVariants = (id?: string) => {
+    const raw = String(id || '').trim().toLowerCase();
+    if (!raw) return;
+    completedGameSet.add(raw);
+    const bare = raw.replace(/^game-/, '');
+    if (bare) {
+      completedGameSet.add(bare);
+      completedGameSet.add(`game-${bare}`);
+    }
+  };
+  (progress.completedGameIds || []).forEach(addGameVariants);
+
+  const stepItemById = new Map<string, AdventureVirtualItem>();
+  const stepOrderById = new Map<string, number>();
+  const orderedResult = new Map<string, AdventureVirtualItem>();
+
+  (adventure.steps || []).forEach((step, idx) => {
+    const norm = normalizeRewardItem(step.rewardItem, step.id);
+    if (!norm) return;
+    stepItemById.set(norm.id, norm);
+    stepOrderById.set(norm.id, idx);
+
+    const stepGameLower = String(step.gameId || '').trim().toLowerCase();
+    const isCompleted =
+      completedStepSet.has(step.id) ||
+      (Boolean(stepGameLower) &&
+        (completedGameSet.has(stepGameLower) ||
+          completedGameSet.has(stepGameLower.replace(/^game-/, ''))));
+
+    if (isCompleted) {
+      orderedResult.set(norm.id, { ...norm });
+    }
+  });
+
+  // Merge any persisted items from progress.collectedItems:
+  // If an obtained item still exists in the updated adventure, always refresh its fields from latestDef!
+  for (const rawSaved of progress.collectedItems || []) {
+    const saved = normalizeRewardItem(rawSaved);
+    if (!saved) continue;
+    const latestDef = stepItemById.get(saved.id);
+    if (latestDef) {
+      orderedResult.set(saved.id, { ...latestDef });
+    } else if (!orderedResult.has(saved.id)) {
+      orderedResult.set(saved.id, saved);
+    }
+  }
+
+  return Array.from(orderedResult.values()).sort((a, b) => {
+    const oa = stepOrderById.has(a.id) ? stepOrderById.get(a.id)! : 9999;
+    const ob = stepOrderById.has(b.id) ? stepOrderById.get(b.id)! : 9999;
+    return oa - ob;
+  });
+}
+
+/**
+ * Refreshes already-obtained collectedItems in a player's progress map whenever an adventure
+ * definition is updated, strictly preserving all completed steps, choices, and timestamps
+ * and NEVER revealing or adding unobtained items.
+ */
+export function syncAdventureProgressItemsWithCatalog(
+  progressMap: Record<string, AdventureProgressEntry>,
+  adventures: AdventureItem[]
+): { nextMap: Record<string, AdventureProgressEntry>; changed: boolean } {
+  if (!progressMap || !adventures || adventures.length === 0) {
+    return { nextMap: progressMap, changed: false };
+  }
+  const advById = new Map<string, AdventureItem>();
+  adventures.forEach((a) => {
+    if (a?.id) advById.set(a.id, a);
+  });
+
+  let changed = false;
+  const nextMap: Record<string, AdventureProgressEntry> = { ...progressMap };
+
+  for (const [advId, entry] of Object.entries(progressMap)) {
+    const adv = advById.get(advId);
+    if (!adv || !entry) continue;
+    const refreshedItems = getResolvedCollectedItems(adv, entry);
+    const prevSerialized = JSON.stringify(entry.collectedItems || []);
+    const nextSerialized = JSON.stringify(refreshedItems);
+    if (prevSerialized !== nextSerialized) {
+      changed = true;
+      nextMap[advId] = {
+        ...entry,
+        collectedItems: refreshedItems,
+      };
+    }
+  }
+
+  return { nextMap: changed ? nextMap : progressMap, changed };
 }
 
 /**
@@ -187,43 +385,58 @@ export function evaluateStepUnlock(
   context: PlayerAccessContext
 ): StepUnlockResult {
   const now = context.now ?? Date.now();
-  const completedGameSet = new Set<string>();
-  const addCompletedGameVariants = (id?: string) => {
+  const adventureOwnGameSet = new Set<string>();
+  const adventureCompletedGameSet = new Set<string>();
+  const globalCompletedGameSet = new Set<string>();
+  const addVariantsTo = (target: Set<string>, id?: string) => {
     if (!id) return;
     const raw = String(id).trim();
     if (!raw) return;
-    completedGameSet.add(raw);
+    target.add(raw);
     const lower = raw.toLowerCase();
-    completedGameSet.add(lower);
+    target.add(lower);
     const stripped = lower.replace(/^game-/, '');
     if (stripped) {
-      completedGameSet.add(stripped);
-      completedGameSet.add(`game-${stripped}`);
+      target.add(stripped);
+      target.add(`game-${stripped}`);
     }
   };
   const completedStepSet = new Set<string>(progress?.completedStepIds || []);
-  (context.completedGameIds || []).forEach(addCompletedGameVariants);
-  (progress?.completedGameIds || []).forEach(addCompletedGameVariants);
   (adventure.steps || []).forEach((s) => {
+    if (s.gameId) addVariantsTo(adventureOwnGameSet, s.gameId);
     if (completedStepSet.has(s.id) && s.gameId) {
-      addCompletedGameVariants(s.gameId);
+      addVariantsTo(adventureCompletedGameSet, s.gameId);
     }
   });
+  (progress?.completedGameIds || []).forEach((id) => addVariantsTo(adventureCompletedGameSet, id));
+  (context.completedGameIds || []).forEach((id) => addVariantsTo(globalCompletedGameSet, id));
 
-  const hasCompletedGame = (gameId?: string): boolean => {
+  const setHasGame = (target: Set<string>, gameId?: string): boolean => {
     if (!gameId) return false;
     const raw = String(gameId).trim();
     const lower = raw.toLowerCase();
     const stripped = lower.replace(/^game-/, '');
     return (
-      completedGameSet.has(raw) ||
-      completedGameSet.has(lower) ||
-      (Boolean(stripped) && (completedGameSet.has(stripped) || completedGameSet.has(`game-${stripped}`)))
+      target.has(raw) ||
+      target.has(lower) ||
+      (Boolean(stripped) && (target.has(stripped) || target.has(`game-${stripped}`)))
     );
   };
 
+  // For steps belonging to THIS adventure, strictly require completion within THIS adventure's progress
+  // so resetting an adventure never gets overridden by historical standalone scores.
+  const hasCompletedAdventureGame = (gameId?: string): boolean =>
+    setHasGame(adventureCompletedGameSet, gameId);
+
+  const hasCompletedRequiredGame = (gameId?: string): boolean => {
+    if (setHasGame(adventureOwnGameSet, gameId)) {
+      return hasCompletedAdventureGame(gameId);
+    }
+    return hasCompletedAdventureGame(gameId) || setHasGame(globalCompletedGameSet, gameId);
+  };
+
   const collectedItemIds = new Set<string>(
-    (progress?.collectedItems || []).map((i) => i.id)
+    getResolvedCollectedItems(adventure, progress).map((i) => i.id)
   );
   const passwordUnlockedSet = new Set<string>(progress?.unlockedByPasswordStepIds || []);
 
@@ -283,7 +496,7 @@ export function evaluateStepUnlock(
         explicitPredecessors.length > 0 ? explicitPredecessors : [adventure.steps[stepIdx - 1]];
 
       const anyPredecessorDone = predecessors.some(
-        (p) => completedStepSet.has(p.id) || hasCompletedGame(p.gameId)
+        (p) => completedStepSet.has(p.id) || hasCompletedAdventureGame(p.gameId)
       );
       if (anyPredecessorDone) {
         return { unlocked: true };
@@ -299,7 +512,7 @@ export function evaluateStepUnlock(
 
     case 'required_games_won': {
       const reqIds = (cond.requiredGameIds || []).filter(Boolean);
-      const missing = reqIds.filter((id) => !hasCompletedGame(id));
+      const missing = reqIds.filter((id) => !hasCompletedRequiredGame(id));
       if (missing.length === 0) return { unlocked: true };
       return {
         unlocked: false,
@@ -687,14 +900,16 @@ export function markAdventureStepCompletedInMap(
   const completedStepIds = Array.from(new Set([...existing.completedStepIds, stepId]));
   const completedGameIds = Array.from(new Set([...existing.completedGameIds, gameId]));
 
-  // Award virtual item if step has one
+  // Award virtual item if step has one (always normalized so all rewardItem fields are preserved)
   const collectedItems = [...(existing.collectedItems || [])];
-  if (
-    step?.rewardItem &&
-    step.rewardItem.id &&
-    !collectedItems.some((i) => i.id === step.rewardItem!.id)
-  ) {
-    collectedItems.push({ ...step.rewardItem });
+  const normalizedReward = step ? normalizeRewardItem(step.rewardItem, step.id) : undefined;
+  if (normalizedReward && normalizedReward.id) {
+    const existingIdx = collectedItems.findIndex((i) => i.id === normalizedReward.id);
+    if (existingIdx === -1) {
+      collectedItems.push({ ...normalizedReward });
+    } else {
+      collectedItems[existingIdx] = { ...collectedItems[existingIdx], ...normalizedReward };
+    }
   }
 
   const chosenBranches = { ...(existing.chosenBranches || {}) };
@@ -806,7 +1021,51 @@ export function resetAdventureProgressInMap(
   const nextMap = { ...currentMap };
   delete nextMap[adventureId];
   saveAllAdventureProgress(nextMap, ownerKey);
+
+  // Also purge this adventureId from guest & legacy unscoped storage so nothing can resurrect it
+  try {
+    const cleanOwnerKey = getScopedAdventureStorageKey(ownerKey);
+    const guestKey = getScopedAdventureStorageKey('guest');
+    const keysToClean = [guestKey, ADVENTURE_PROGRESS_STORAGE_KEY].filter(
+      (k) => k !== cleanOwnerKey
+    );
+    for (const k of keysToClean) {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && adventureId in parsed) {
+        delete parsed[adventureId];
+        localStorage.setItem(k, JSON.stringify(parsed));
+      }
+    }
+  } catch {}
+
   return nextMap;
+}
+
+export async function deleteAdventureProgressInFirestore(
+  userEmail: string,
+  adventureId: string
+): Promise<void> {
+  if (!userEmail || !userEmail.includes('@') || !adventureId) return;
+  const cleanEmail = userEmail.trim().toLowerCase();
+  const authedEmail = (auth.currentUser?.email || '').trim().toLowerCase();
+  if (
+    !authedEmail ||
+    (authedEmail !== cleanEmail &&
+      authedEmail !== 'stickyandkawaii@gmail.com' &&
+      authedEmail !== 'gruyere59@gmail.com')
+  ) {
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'subscribers', cleanEmail), {
+      [`adventureProgress.${adventureId}`]: deleteField(),
+      lastActive: Date.now(),
+    });
+  } catch (e) {
+    console.warn('Suppression progression aventure Firestore ignorée:', e);
+  }
 }
 
 export async function pushAdventureProgressToFirestore(
@@ -970,7 +1229,8 @@ const LEGACY_ADVENTURE_FIRESTORE_KEYS = new Set([
   'difficulty', 'estimatedDuration', 'accessType', 'requiredClubFormulas',
   'isDraft', 'hideFutureStepTitles', 'prologue', 'epilogue', 'epilogueImageUrl',
   'finalRewardLabel', 'finalRewardCode', 'finalRewardImageUrl',
-  'startStepId', 'steps', 'endings', 'themeColor', 'createdAt', 'updatedAt',
+  'startStepId', 'steps', 'endings', 'themeColor', 'mapTheme',
+  'mapBackgroundImageUrl', 'mapBackgroundColor', 'createdAt', 'updatedAt',
 ]);
 
 export async function saveAdventureToFirestore(adventure: AdventureItem): Promise<void> {
@@ -1444,9 +1704,10 @@ export function validateAndPrepareAdventureImport(
   const itemAwardedByStep = new Map<string, string>(); // itemId -> stepId
   const virtualItemCountSet = new Set<string>();
   steps.forEach((s) => {
-    if (s.rewardItem?.id) {
-      virtualItemCountSet.add(s.rewardItem.id);
-      itemAwardedByStep.set(s.rewardItem.id, s.id);
+    const normItem = normalizeRewardItem(s.rewardItem, s.id);
+    if (normItem?.id) {
+      virtualItemCountSet.add(normItem.id);
+      itemAwardedByStep.set(normItem.id, s.id);
     }
   });
 
@@ -1829,19 +2090,23 @@ export function validateAndPrepareAdventureImport(
     });
   }
 
-  // Update all step gameId & requiredGameIds with remapped IDs
-  const preparedSteps: AdventureStep[] = steps.map((s) => ({
-    ...s,
-    gameId: gameIdRemap.get(s.gameId) || s.gameId,
-    unlockCondition: s.unlockCondition
-      ? {
-          ...s.unlockCondition,
-          requiredGameIds: s.unlockCondition.requiredGameIds?.map(
-            (id) => gameIdRemap.get(id) || id
-          ),
-        }
-      : undefined,
-  }));
+  // Update all step gameId & requiredGameIds with remapped IDs, and normalize rewardItem cleanly
+  const preparedSteps: AdventureStep[] = steps.map((s) => {
+    const normalizedReward = normalizeRewardItem(s.rewardItem, s.id);
+    return {
+      ...s,
+      gameId: gameIdRemap.get(s.gameId) || s.gameId,
+      ...(normalizedReward ? { rewardItem: normalizedReward } : { rewardItem: undefined }),
+      unlockCondition: s.unlockCondition
+        ? {
+            ...s.unlockCondition,
+            requiredGameIds: s.unlockCondition.requiredGameIds?.map(
+              (id) => gameIdRemap.get(id) || id
+            ),
+          }
+        : undefined,
+    };
+  });
 
   const preparedAdventure: AdventureItem = {
     id: finalAdvId,
@@ -1866,6 +2131,9 @@ export function validateAndPrepareAdventureImport(
     virtualRewardTitle: rawAdv.virtualRewardTitle || '',
     virtualRewardDescription: rawAdv.virtualRewardDescription || '',
     virtualRewardImageUrl: rawAdv.virtualRewardImageUrl || '',
+    ...(rawAdv.mapTheme && typeof rawAdv.mapTheme === 'object' ? { mapTheme: { ...rawAdv.mapTheme } } : {}),
+    ...(rawAdv.mapBackgroundImageUrl ? { mapBackgroundImageUrl: rawAdv.mapBackgroundImageUrl } : {}),
+    ...(rawAdv.mapBackgroundColor ? { mapBackgroundColor: rawAdv.mapBackgroundColor } : {}),
     createdAt: typeof rawAdv.createdAt === 'number' ? rawAdv.createdAt : Date.now(),
     updatedAt: Date.now(),
   };

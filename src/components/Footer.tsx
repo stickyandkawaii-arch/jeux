@@ -127,7 +127,7 @@ export const Footer: React.FC<FooterProps> = () => {
         </div>
       )}
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-4 pb-9 space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-6 md:gap-7 text-left items-start">
           {/* Colonne 1 : Informations */}
           <div className="space-y-2">

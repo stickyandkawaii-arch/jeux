@@ -159,7 +159,9 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
         <div className="flex justify-between items-center mb-6">
           <div>
             <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{description}</p>
+            {description?.trim() && (
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-relaxed whitespace-pre-line">{description}</p>
+            )}
           </div>
           <span className="text-xs font-semibold px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200">
             Question {currentIndex + 1} / {questions.length}

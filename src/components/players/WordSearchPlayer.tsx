@@ -1017,7 +1017,7 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-3">
         <div className="min-w-0">
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug truncate">{title}</h2>
-          {description && <p className="text-[11px] sm:text-sm text-slate-500 mt-0.5 font-medium line-clamp-1 sm:line-clamp-none">{description}</p>}
+          {description?.trim() && <p className="text-[11px] sm:text-sm text-slate-500 mt-0.5 font-medium leading-relaxed whitespace-pre-line">{description}</p>}
         </div>
 
         {/* CONTROLS: COMPTEUR FULL-WIDTH SUR MOBILE, BOUTON AMPOULE, REJOUER & ACTIONS SUR LA MÊME LIGNE */}
@@ -1342,8 +1342,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
             <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
               {title || 'Mots Mêlés'}
             </h2>
-            {description && (
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
+            {description?.trim() && (
+              <p className="text-xs text-slate-500 font-medium mt-0.5 leading-relaxed whitespace-pre-line">
                 {description}
               </p>
             )}
@@ -1662,8 +1662,8 @@ export const WordSearchPlayer: React.FC<WordSearchPlayerProps> = ({
               <span className="text-xs font-bold text-slate-500">
                 {gridData?.placedWords.length} mots à retrouver
               </span>
-              {description && (
-                <p className="text-xs font-medium text-slate-600 max-w-[220px] truncate mt-0.5">
+              {description?.trim() && (
+                <p className="text-xs font-medium text-slate-600 max-w-[260px] leading-relaxed whitespace-pre-line mt-0.5">
                   {description}
                 </p>
               )}

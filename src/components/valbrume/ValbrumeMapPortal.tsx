@@ -133,6 +133,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [editMode, setEditMode] = useState(false);
   const [previewAsVisitor, setPreviewAsVisitor] = useState(false);
   const [activeTool, setActiveTool] = useState<ValbrumeCanvasTool>('select');
+  const [landmarkPreset, setLandmarkPreset] = useState<'building' | 'church'>('building');
   const [selectedEntity, setSelectedEntity] = useState<ValbrumeSelectedEntity>(null);
   const [drawingPoints, setDrawingPoints] = useState<ValbrumePoint[]>([]);
   const [streetSnapMargin, setStreetSnapMargin] = useState<number>(4);
@@ -768,6 +769,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     ) {
       const id = makePermanentId('bldg');
       const isLm = activeTool === 'add_landmark';
+      const isChurch = isLm && landmarkPreset === 'church';
       const isProv = activeTool === 'add_provisional';
       const nextNum = isLm
         ? String(
@@ -776,17 +778,19 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         : undefined;
       const newBuilding: ValbrumeBuilding = {
         id,
-        name: isLm
-          ? 'Nouveau bâtiment remarquable'
-          : isProv
-            ? 'Nouveau lieu provisoire'
-            : 'Habitation',
+        name: isChurch
+          ? 'Église de Valbrume'
+          : isLm
+            ? 'Nouveau bâtiment remarquable'
+            : isProv
+              ? 'Nouveau lieu provisoire'
+              : 'Habitation',
         category: isLm ? 'landmark' : isProv ? 'commerce' : 'habitation',
-        shape: 'rect',
+        shape: isChurch ? 'cross' : 'rect',
         x: Math.round(pt.x),
         y: Math.round(pt.y),
-        width: isLm || isProv ? 44 : 22,
-        height: isLm || isProv ? 28 : 18,
+        width: isChurch ? 58 : isLm || isProv ? 44 : 22,
+        height: isChurch ? 40 : isLm || isProv ? 28 : 18,
         rotation: 0,
         color: isLm || isProv ? VALBRUME_PALETTE.burgundy : VALBRUME_PALETTE.terracotta,
         strokeColor:
@@ -796,11 +800,15 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         mapNumber: nextNum,
         showLabelOnMap: isLm || isProv,
         labelOffsetX: 0,
-        labelOffsetY: -26,
+        labelOffsetY: isChurch ? -32 : -26,
         isHidden: false,
         isProvisional: isProv,
         details: {
-          summary: isLm || isProv ? 'Description courte du lieu.' : '',
+          summary: isChurch
+            ? 'L’église du village et son clocher dominant les toits de Valbrume.'
+            : isLm || isProv
+              ? 'Description courte du lieu.'
+              : '',
           description: '',
         },
       };
@@ -1161,7 +1169,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       )}
 
       {isAdmin && directPageFeedback && (
-        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-3">
           <div
             className={`rounded-xl px-4 py-2.5 text-xs font-medium border flex flex-wrap items-center justify-between gap-2 ${
               directPageFeedback.tone === 'error'
@@ -1188,7 +1196,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
 
       {/* Themed Editorial Subheader & Controls */}
       <div className="border-b border-[#D4E0DC] bg-white/95 backdrop-blur-xs sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Title & Context */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#21463A] text-[#F3D27A] flex items-center justify-center shrink-0 shadow-xs">
@@ -1405,7 +1413,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           return (
             <section
               aria-labelledby="valbrume-mailclub-heading"
-              className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-4"
+              className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-3 sm:pt-4"
             >
               <DirectSectionFrame
                 editing={pageDirectEdit}
@@ -1521,7 +1529,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         })()}
 
       {/* Main Workspace: Interactive Map Stage + Place Sheet / Admin Panel */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-5 flex flex-col lg:flex-row gap-4 items-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-5 flex flex-col lg:flex-row gap-4 items-start">
         {/* Interactive Vector Map Stage */}
         <section className="flex-1 w-full min-w-0 flex flex-col gap-3">
           {/* Optional Municipal Announcement Card for a New Building */}
@@ -2012,6 +2020,17 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             onChangeTool={(tool) => {
               setActiveTool(tool);
               setDrawingPoints([]);
+              if (tool !== 'select') {
+                setSelectedEntity(null);
+              }
+            }}
+            landmarkPreset={landmarkPreset}
+            onChangeLandmarkPreset={setLandmarkPreset}
+            onQuickPlaceCurrentTool={() => {
+              handleCanvasClickInEditor({
+                x: Math.round((draftMap.meta.viewBoxWidth || 1200) / 2),
+                y: Math.round((draftMap.meta.viewBoxHeight || 840) / 2),
+              });
             }}
             onFinishDrawing={handleFinishDrawing}
             onCancelDrawing={() => {

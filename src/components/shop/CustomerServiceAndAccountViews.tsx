@@ -169,7 +169,7 @@ const PageShell: React.FC<
     />
     {/* SOUS-MENU ÉDITORIAL UNIFIÉ (NOM DE LA PAGE, RETOUR JEUX / BOUTIQUE & BV) */}
     <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
         <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
           {pageTitle || 'Espace Client'}
         </span>
@@ -207,7 +207,7 @@ const PageShell: React.FC<
     </div>
     {toolbar}
     <FestivePineGarland />
-    <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-8 py-5 sm:py-8">{children}</main>
+    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-5 sm:py-8">{children}</main>
     <Footer />
     <ScrollToTopButton />
   </div>
@@ -3471,7 +3471,7 @@ export const CustomerAccountView: React.FC<
           </section>
 
           {/* Profile & Addresses + Newsletter */}
-          <div id="compte-coordonnees" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div id="compte-coordonnees" className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
             <form
               onSubmit={handleSaveProfile}
               className="bg-white border border-[#E5DDD0] rounded-[24px] p-4 sm:p-6 space-y-3"
@@ -3538,43 +3538,44 @@ export const CustomerAccountView: React.FC<
               </button>
             </form>
 
-            <section className="bg-white border border-[#E5DDD0] rounded-2xl sm:rounded-[24px] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-              <div className="flex sm:flex-col items-center sm:items-start justify-between gap-2 min-w-0">
-                <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18] flex items-center gap-1.5 sm:gap-2 truncate">
-                  <ShieldCheck className="w-4 h-4 text-[#21463A] shrink-0" />
-                  <span className="truncate">Préférences newsletter</span>
-                </h2>
-                <p className="text-[11px] sm:text-xs text-[#5C534A] whitespace-nowrap shrink-0">
-                  <span className="hidden sm:inline">Statut actuel : </span>
-                  <strong
-                    className={
-                      existingNewsletter?.status === 'subscribed'
-                        ? 'text-[#21463A]'
-                        : 'text-[#5C534A]'
-                    }
+            <div className="space-y-6">
+              <section className="bg-white border border-[#E5DDD0] rounded-2xl sm:rounded-[24px] p-4 sm:p-6 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18] flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#21463A] shrink-0" />
+                    <span>Préférences newsletter</span>
+                  </h2>
+                  <p className="text-xs text-[#5C534A] whitespace-nowrap">
+                    <span>Statut actuel : </span>
+                    <strong
+                      className={
+                        existingNewsletter?.status === 'subscribed'
+                          ? 'text-[#21463A]'
+                          : 'text-[#5C534A]'
+                      }
+                    >
+                      {existingNewsletter?.status === 'subscribed' ? 'Inscrit(e)' : 'Non inscrit(e)'}
+                    </strong>
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2.5 w-full">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleNewsletter(true)}
+                    className="px-3 sm:px-4 py-2.5 rounded-full bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap text-center"
                   >
-                    {existingNewsletter?.status === 'subscribed' ? 'Inscrit(e)' : 'Non inscrit(e)'}
-                  </strong>
-                </p>
-              </div>
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleToggleNewsletter(true)}
-                  className="px-3 sm:px-4 py-2 rounded-full bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap text-center"
-                >
-                  <span className="sm:hidden">S’inscrire</span>
-                  <span className="hidden sm:inline">S’inscrire à la newsletter</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNewsletter(false)}
-                  className="px-3 sm:px-4 py-2 rounded-full border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#5C534A] cursor-pointer transition-colors whitespace-nowrap text-center"
-                >
-                  Me désinscrire
-                </button>
-              </div>
-            </section>
+                    <span className="sm:hidden">S’inscrire</span>
+                    <span className="hidden sm:inline">S’inscrire à la newsletter</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleNewsletter(false)}
+                    className="px-3 sm:px-4 py-2.5 rounded-full border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#5C534A] cursor-pointer transition-colors whitespace-nowrap text-center"
+                  >
+                    Me désinscrire
+                  </button>
+                </div>
+              </section>
 
             {/* RGPD ACCOUNT & DATA DELETION SECTION */}
             <section className="bg-white border border-rose-200 rounded-[24px] p-6 space-y-4">
@@ -3676,6 +3677,7 @@ export const CustomerAccountView: React.FC<
                 </form>
               )}
             </section>
+            </div>
           </div>
         </div>
       )}

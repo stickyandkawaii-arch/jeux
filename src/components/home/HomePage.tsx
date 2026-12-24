@@ -8050,7 +8050,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             : 'bg-white/95 border-[#D4E0DC]'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-6">
           <div className="min-w-0 flex-1 lg:flex-initial">
             {isDraftWorkspace ? (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -8200,7 +8200,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {isAdmin && ((isDraftWorkspace && !editMode) || (isDirectEditing && showAmbianceBar)) && (
         <div className="w-full bg-white/95 border-b border-[#E5DDD0] z-30">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-[#21463A] inline-flex items-center gap-1.5 mr-1">
                 <Palette className="w-3.5 h-3.5 shrink-0" />
@@ -8293,7 +8293,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {isWinter && <FestivePineGarland />}
 
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-5 sm:py-7 space-y-6 sm:space-y-8 relative z-30">
         {isSettingsLoading && !editMode ? (
           <div className="space-y-6 sm:space-y-8 animate-pulse" aria-busy="true">
             <div className="h-[420px] sm:h-[480px] rounded-[28px] bg-white/75 border border-[#D4E0DC]" />

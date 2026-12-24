@@ -1,4 +1,165 @@
+import firebaseConfig from '../firebase-applet-config.json';
+
 const FIREBASE_AUTH_HOST = 'gen-lang-client-0395852773.firebaseapp.com';
+const SNAPSHOT_FRESH_CACHE_URL = 'https://sticky-cache.internal/api/public-snapshot-fresh-v1';
+const SNAPSHOT_BACKUP_CACHE_URL = 'https://sticky-cache.internal/api/public-snapshot-backup-v1';
+const SNAPSHOT_ADMIN_EMAILS = new Set(['stickyandkawaii@gmail.com', 'gruyere59@gmail.com']);
+let workerInFlightSnapshotPromise = null;
+let workerLastInvalidatedAt = 0;
+
+function decodeWorkerFsValue(val) {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return String(val.stringValue);
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return String(val.timestampValue);
+  if ('arrayValue' in val) {
+    const items = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+    return items.map((item) => decodeWorkerFsValue(item));
+  }
+  if ('mapValue' in val) {
+    const fields = val.mapValue?.fields || {};
+    const obj = {};
+    for (const [k, v] of Object.entries(fields)) {
+      obj[k] = decodeWorkerFsValue(v);
+    }
+    return obj;
+  }
+  return null;
+}
+
+function deserializeWorkerFs(obj) {
+  if (obj === null || obj === undefined || typeof obj !== 'object') return obj;
+  if (typeof obj._fs_nested_array_ === 'string') {
+    try {
+      return deserializeWorkerFs(JSON.parse(obj._fs_nested_array_));
+    } catch {
+      return obj._fs_nested_array_;
+    }
+  }
+  if (Array.isArray(obj)) return obj.map((item) => deserializeWorkerFs(item));
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    out[k] = deserializeWorkerFs(v);
+  }
+  return out;
+}
+
+function decodeWorkerFsFields(fields) {
+  if (!fields || typeof fields !== 'object') return null;
+  const decoded = {};
+  for (const [k, v] of Object.entries(fields)) {
+    decoded[k] = decodeWorkerFsValue(v);
+  }
+  return deserializeWorkerFs(decoded);
+}
+
+async function fetchWorkerPublicSnapshotFromFirestore() {
+  const projectId = firebaseConfig?.projectId;
+  const dbId = firebaseConfig?.firestoreDatabaseId || '(default)';
+  const apiKey = firebaseConfig?.apiKey || '';
+  if (!projectId) return null;
+
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbId)}/documents`;
+  const keyParam = apiKey ? `?key=${encodeURIComponent(apiKey)}` : '';
+
+  const fetchDoc = async (col, docId) => {
+    const res = await fetch(`${base}/${encodeURIComponent(col)}/${encodeURIComponent(docId)}${keyParam}`, {
+      cf: { cacheTtl: 0 },
+    });
+    if (!res.ok) return { ok: false, status: res.status, data: null };
+    const json = await res.json().catch(() => null);
+    return { ok: true, status: res.status, data: decodeWorkerFsFields(json?.fields) };
+  };
+
+  const fetchActiveProducts = async () => {
+    const res = await fetch(`${base}:runQuery${keyParam}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'shop_products' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'active' },
+            },
+          },
+          limit: 200,
+        },
+      }),
+    });
+    if (!res.ok) return { ok: false, status: res.status, data: null };
+    const rows = await res.json().catch(() => null);
+    if (!Array.isArray(rows)) return { ok: false, status: 500, data: null };
+    const products = [];
+    for (const row of rows) {
+      if (row?.document?.fields) {
+        const parsed = decodeWorkerFsFields(row.document.fields);
+        if (parsed && parsed.id) products.push(parsed);
+      }
+    }
+    return { ok: true, status: 200, data: products };
+  };
+
+  const [homeRes, shopSetRes, prodsRes, mailClubRes, contactRes, adventRes] = await Promise.all([
+    fetchDoc('home_settings', 'default').catch(() => ({ ok: false, status: 0, data: null })),
+    fetchDoc('shop_settings', 'default').catch(() => ({ ok: false, status: 0, data: null })),
+    fetchActiveProducts().catch(() => ({ ok: false, status: 0, data: null })),
+    fetchDoc('mail_club_settings', 'default').catch(() => ({ ok: false, status: 0, data: null })),
+    fetchDoc('contact_settings', 'default').catch(() => ({ ok: false, status: 0, data: null })),
+    fetchDoc('advent_settings', 'global').catch(() => ({ ok: false, status: 0, data: null })),
+  ]);
+
+  const hasAnyRealData = Boolean(
+    homeRes.data ||
+      shopSetRes.data ||
+      (Array.isArray(prodsRes.data) && prodsRes.data.length > 0) ||
+      mailClubRes.data
+  );
+
+  if (!hasAnyRealData) return null;
+
+  return {
+    ok: true,
+    fetchedAt: Date.now(),
+    stale: false,
+    homeSettings: homeRes.data || null,
+    shopSettings: shopSetRes.data || null,
+    shopProducts: Array.isArray(prodsRes.data) ? prodsRes.data : null,
+    mailClubSettings: mailClubRes.data || null,
+    contactSettings: contactRes.data || null,
+    adventSettings: adventRes.data || null,
+  };
+}
+
+async function verifyWorkerAdminBearerToken(request) {
+  const authHeader = request.headers.get('Authorization') || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match || !match[1]) return false;
+  const idToken = match[1].trim();
+  const apiKey = firebaseConfig?.apiKey || '';
+  if (!apiKey || !idToken) return false;
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return false;
+    const data = await resp.json().catch(() => null);
+    const email = String(data?.users?.[0]?.email || '').trim().toLowerCase();
+    return Boolean(email && SNAPSHOT_ADMIN_EMAILS.has(email));
+  } catch {
+    return false;
+  }
+}
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -606,7 +767,7 @@ function extractSumupProductsFromHtml(html, sourceUrl) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // 1. SumUp Payment Status
@@ -2965,296 +3126,102 @@ export default {
       }
     }
 
-    if (
-      (url.pathname === '/api/ga4/today-visitors' || url.pathname === '/api/ga4/report') &&
-      request.method === 'POST'
-    ) {
+    if (url.pathname === '/api/public-snapshot' && request.method === 'GET') {
       try {
-        const body = await request.json().catch(() => ({}));
-        const rawPropId = String(body?.propertyId || env.GA4_PROPERTY_ID || '')
-          .trim()
-          .replace(/^properties\//i, '')
-          .replace(/[^\d]/g, '');
+        const edgeCache = caches.default;
+        const freshKey = new Request(SNAPSHOT_FRESH_CACHE_URL, { method: 'GET' });
+        const backupKey = new Request(SNAPSHOT_BACKUP_CACHE_URL, { method: 'GET' });
 
-        if (!/^\d{4,15}$/.test(rawPropId)) {
-          return jsonResponse(
-            {
-              success: false,
-              needsConnection: true,
-              error: 'ID de propriété GA4 numérique invalide ou manquant.',
-            },
-            400
-          );
-        }
-
-        const clientEmail = String(env.GA4_CLIENT_EMAIL || env.FIREBASE_CLIENT_EMAIL || '').trim();
-        const privateKeyRaw = String(env.GA4_PRIVATE_KEY || env.FIREBASE_PRIVATE_KEY || '').trim();
-        if (!clientEmail || !privateKeyRaw) {
-          return jsonResponse({
-            success: false,
-            needsConnection: true,
-            code: 'GA4_SERVER_NOT_CONFIGURED',
-            error: 'Clique sur « Connecter Google GA4 » pour afficher directement ici tes statistiques Google Analytics.',
-          });
-        }
-
-        const pemBody = privateKeyRaw
-          .replace(/\\n/g, '\n')
-          .replace(/-----BEGIN PRIVATE KEY-----/g, '')
-          .replace(/-----END PRIVATE KEY-----/g, '')
-          .replace(/\s+/g, '');
-        const keyBytes = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
-        const cryptoKey = await crypto.subtle.importKey(
-          'pkcs8',
-          keyBytes.buffer,
-          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-          false,
-          ['sign']
-        );
-
-        const toBase64Url = (input) => {
-          const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
-          let binary = '';
-          for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-          return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-        };
-
-        const nowSec = Math.floor(Date.now() / 1000);
-        const headerB64 = toBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-        const claimB64 = toBase64Url(
-          JSON.stringify({
-            iss: clientEmail,
-            scope: 'https://www.googleapis.com/auth/analytics.readonly',
-            aud: 'https://oauth2.googleapis.com/token',
-            exp: nowSec + 3600,
-            iat: nowSec,
-          })
-        );
-        const unsigned = `${headerB64}.${claimB64}`;
-        const sigBuf = await crypto.subtle.sign(
-          'RSASSA-PKCS1-v1_5',
-          cryptoKey,
-          new TextEncoder().encode(unsigned)
-        );
-        const assertion = `${unsigned}.${toBase64Url(sigBuf)}`;
-
-        const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            assertion,
-          }).toString(),
-        });
-        const tokenData = await tokenResp.json().catch(() => ({}));
-        if (!tokenResp.ok || !tokenData?.access_token) {
-          return jsonResponse({
-            success: false,
-            needsConnection: true,
-            error: tokenData?.error_description || tokenData?.error || 'Jeton Google OAuth impossible à obtenir.',
-          });
-        }
-
-        if (url.pathname === '/api/ga4/today-visitors') {
-          const reportResp = await fetch(
-            `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:runReport`,
-            {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${tokenData.access_token}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                dateRanges: [{ startDate: 'today', endDate: 'today' }],
-                metrics: [
-                  { name: 'totalUsers' },
-                  { name: 'activeUsers' },
-                  { name: 'screenPageViews' },
-                ],
-              }),
-            }
-          );
-          const reportData = await reportResp.json().catch(() => ({}));
-          if (!reportResp.ok) {
-            return jsonResponse({
-              success: false,
-              needsConnection: true,
-              error:
-                reportData?.error?.message ||
-                'Accès GA4 refusé au compte de service. Connecte Google Analytics dans Statistiques.',
-            });
-          }
-
-          const rowVals = Array.isArray(reportData?.rows) && reportData.rows[0]?.metricValues
-            ? reportData.rows[0].metricValues
-            : Array.isArray(reportData?.totals) && reportData.totals[0]?.metricValues
-            ? reportData.totals[0].metricValues
-            : [];
-
-          const totalUsers = Number(rowVals[0]?.value || 0);
-          const activeUsers = Number(rowVals[1]?.value || 0);
-          const screenPageViews = Number(rowVals[2]?.value || 0);
-
-          return jsonResponse({
-            success: true,
-            propertyId: rawPropId,
-            totalUsers: Number.isFinite(totalUsers) ? totalUsers : 0,
-            activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
-            screenPageViews: Number.isFinite(screenPageViews) ? screenPageViews : 0,
-          });
-        }
-
-        // Full period report (/api/ga4/report)
-        const startDate = String(body?.startDate || '30daysAgo').trim();
-        const endDate = String(body?.endDate || 'today').trim();
-        const dateRanges = [{ startDate, endDate }];
-        const batchResp = await fetch(
-          `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(rawPropId)}:batchRunReports`,
-          {
-            method: 'POST',
+        // 1. Serve immediately from 10-minute Cloudflare Edge Cache (0 Firestore reads!)
+        const cachedFresh = await edgeCache.match(freshKey);
+        if (cachedFresh) {
+          return new Response(cachedFresh.body, {
+            status: 200,
             headers: {
-              Authorization: `Bearer ${tokenData.access_token}`,
-              'Content-Type': 'application/json',
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=120, stale-while-revalidate=600',
+              'X-SK-Snapshot': 'edge-fresh',
             },
-            body: JSON.stringify({
-              requests: [
-                {
-                  dateRanges,
-                  dimensions: [{ name: 'date' }],
-                  metrics: [
-                    { name: 'totalUsers' },
-                    { name: 'activeUsers' },
-                    { name: 'sessions' },
-                    { name: 'screenPageViews' },
-                    { name: 'averageSessionDuration' },
-                    { name: 'bounceRate' },
-                    { name: 'engagementRate' },
-                  ],
-                  metricAggregations: ['TOTAL'],
-                  orderBys: [{ dimension: { dimensionName: 'date' } }],
-                  limit: 400,
-                },
-                {
-                  dateRanges,
-                  dimensions: [{ name: 'sessionSourceMedium' }],
-                  metrics: [{ name: 'sessions' }],
-                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-                  limit: 10,
-                },
-                {
-                  dateRanges,
-                  dimensions: [{ name: 'deviceCategory' }],
-                  metrics: [{ name: 'sessions' }],
-                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-                  limit: 6,
-                },
-                {
-                  dateRanges,
-                  dimensions: [{ name: 'browser' }],
-                  metrics: [{ name: 'sessions' }],
-                  orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-                  limit: 8,
-                },
-                {
-                  dateRanges,
-                  dimensions: [{ name: 'pagePath' }],
-                  metrics: [{ name: 'screenPageViews' }],
-                  orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-                  limit: 12,
-                },
-              ],
-            }),
-          }
-        );
-        const batchData = await batchResp.json().catch(() => ({}));
-        if (!batchResp.ok) {
-          return jsonResponse({
-            success: false,
-            needsConnection: true,
-            error:
-              batchData?.error?.message ||
-              'Accès GA4 refusé au compte de service. Connecte Google Analytics dans Statistiques.',
           });
         }
 
-        const reports = Array.isArray(batchData?.reports) ? batchData.reports : [];
-        const mainRep = reports[0] || {};
-        const fmtDate = (raw) =>
-          /^\d{8}$/.test(raw) ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw;
-        const byDate = (Array.isArray(mainRep?.rows) ? mainRep.rows : [])
-          .map((r) => ({
-            date: fmtDate(String(r?.dimensionValues?.[0]?.value || '')),
-            uniqueVisitors: Number(r?.metricValues?.[0]?.value || 0) || 0,
-            sessions: Number(r?.metricValues?.[2]?.value || 0) || 0,
-            pageViews: Number(r?.metricValues?.[3]?.value || 0) || 0,
-          }))
-          .filter((d) => Boolean(d.date))
-          .sort((a, b) => a.date.localeCompare(b.date));
+        // 2. Coalesce concurrent refreshes so Firestore is queried at most once
+        if (!workerInFlightSnapshotPromise) {
+          workerInFlightSnapshotPromise = fetchWorkerPublicSnapshotFromFirestore().finally(() => {
+            workerInFlightSnapshotPromise = null;
+          });
+        }
+        const liveSnapshot = await workerInFlightSnapshotPromise;
 
-        const totalsVals =
-          Array.isArray(mainRep?.totals) && mainRep.totals[0]?.metricValues
-            ? mainRep.totals[0].metricValues
-            : null;
-        const visitors = totalsVals
-          ? Number(totalsVals[0]?.value || 0)
-          : byDate.reduce((s, d) => s + d.uniqueVisitors, 0);
-        const activeUsers = totalsVals ? Number(totalsVals[1]?.value || 0) : visitors;
-        const sessions = totalsVals
-          ? Number(totalsVals[2]?.value || 0)
-          : byDate.reduce((s, d) => s + d.sessions, 0);
-        const pageViews = totalsVals
-          ? Number(totalsVals[3]?.value || 0)
-          : byDate.reduce((s, d) => s + d.pageViews, 0);
-        const avgDurationSec = totalsVals ? Math.round(Number(totalsVals[4]?.value || 0)) : 0;
-        const rawBounce = totalsVals ? Number(totalsVals[5]?.value || 0) : 0;
-        const rawEngaged = totalsVals ? Number(totalsVals[6]?.value || 0) : 0;
-
-        const parseMap = (rep, fn) => {
-          const out = {};
-          for (const r of Array.isArray(rep?.rows) ? rep.rows : []) {
-            const rawKey = String(r?.dimensionValues?.[0]?.value || '').trim();
-            const key = fn ? fn(rawKey) : rawKey || 'Autre';
-            const val = Number(r?.metricValues?.[0]?.value || 0);
-            if (Number.isFinite(val) && val > 0) out[key] = (out[key] || 0) + val;
+        if (liveSnapshot && liveSnapshot.ok) {
+          const bodyStr = JSON.stringify(liveSnapshot);
+          const freshResp = new Response(bodyStr, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=600',
+            },
+          });
+          const backupResp = new Response(JSON.stringify({ ...liveSnapshot, stale: true }), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=2592000',
+            },
+          });
+          const cacheWritePromise = Promise.all([
+            edgeCache.put(freshKey, freshResp.clone()),
+            edgeCache.put(backupKey, backupResp),
+          ]);
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(cacheWritePromise);
+          } else {
+            await cacheWritePromise.catch(() => {});
           }
-          return out;
-        };
+          return new Response(bodyStr, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=120, stale-while-revalidate=600',
+              'X-SK-Snapshot': 'firestore-live',
+            },
+          });
+        }
 
-        return jsonResponse({
-          success: true,
-          propertyId: rawPropId,
-          report: {
-            startDate,
-            endDate,
-            visitors: Number.isFinite(visitors) ? visitors : 0,
-            activeUsers: Number.isFinite(activeUsers) ? activeUsers : 0,
-            sessions: Number.isFinite(sessions) ? sessions : 0,
-            pageViews: Number.isFinite(pageViews) ? pageViews : 0,
-            avgDurationSec: Number.isFinite(avgDurationSec) ? avgDurationSec : 0,
-            bounceRate: Number.isFinite(rawBounce) ? (rawBounce <= 1 ? rawBounce * 100 : rawBounce) : 0,
-            engagedRate: Number.isFinite(rawEngaged) ? (rawEngaged <= 1 ? rawEngaged * 100 : rawEngaged) : 0,
-            byDate,
-            sources: parseMap(reports[1], (s) =>
-              !s || s === '(direct) / (none)' ? 'Accès direct' : s === '(not set)' ? 'Non renseigné' : s
-            ),
-            devices: parseMap(reports[2], (d) => {
-              const l = d.toLowerCase();
-              if (l === 'mobile') return 'Mobile';
-              if (l === 'desktop') return 'Ordinateur';
-              if (l === 'tablet') return 'Tablette';
-              return d || 'Autre';
-            }),
-            browserMap: parseMap(reports[3]),
-            pageCounts: parseMap(reports[4]),
-          },
-        });
-      } catch (err) {
-        return jsonResponse({
-          success: false,
-          needsConnection: true,
-          error: err?.message || 'Erreur lors de l’interrogation Google Analytics.',
-        });
+        // 3. Firestore unavailable / quota exceeded: serve 30-day disaster-recovery backup!
+        const cachedBackup = await edgeCache.match(backupKey);
+        if (cachedBackup) {
+          return new Response(cachedBackup.body, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=60',
+              'X-SK-Snapshot': 'edge-backup-stale',
+            },
+          });
+        }
+
+        return jsonResponse({ ok: false, unavailable: true }, 503);
+      } catch {
+        return jsonResponse({ ok: false, unavailable: true }, 503);
       }
+    }
+
+    if (url.pathname === '/api/public-snapshot/invalidate' && request.method === 'POST') {
+      const isAdminCaller = await verifyWorkerAdminBearerToken(request);
+      if (!isAdminCaller) {
+        return jsonResponse({ ok: false, error: 'Non autorisé.' }, 403);
+      }
+      const now = Date.now();
+      if (now - workerLastInvalidatedAt < 3000) {
+        return jsonResponse({ ok: true, throttled: true });
+      }
+      workerLastInvalidatedAt = now;
+      try {
+        // Delete ONLY the 10-minute fresh cache; keep the 30-day disaster-recovery backup intact!
+        await caches.default.delete(new Request(SNAPSHOT_FRESH_CACHE_URL, { method: 'GET' }));
+      } catch {}
+      return jsonResponse({ ok: true });
     }
 
     if (url.pathname.startsWith('/api/')) {

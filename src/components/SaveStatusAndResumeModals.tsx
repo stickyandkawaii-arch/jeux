@@ -101,6 +101,7 @@ interface ResumeGamePromptCardProps {
   isGuest?: boolean;
   onResume: () => void;
   onRestartConfirmed: () => void | Promise<void>;
+  restartButtonLabel?: string;
   confirmModalTitle?: string;
   confirmModalBody?: string;
 }
@@ -116,6 +117,7 @@ export const ResumeGamePromptCard: React.FC<ResumeGamePromptCardProps> = ({
   isGuest = false,
   onResume,
   onRestartConfirmed,
+  restartButtonLabel = 'Recommencer depuis le début',
   confirmModalTitle = 'Recommencer depuis le début ?',
   confirmModalBody = 'Attention : ta sauvegarde actuelle, tes réponses et ton avancement sur cette partie seront définitivement effacés.',
 }) => {
@@ -224,7 +226,7 @@ export const ResumeGamePromptCard: React.FC<ResumeGamePromptCardProps> = ({
             className="py-3.5 px-5 rounded-2xl bg-white hover:bg-rose-50 border-2 border-[#E5DDD0] hover:border-rose-300 text-[#5C534A] hover:text-[#B82E3D] font-bold text-xs sm:text-sm cursor-pointer transition-all inline-flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Recommencer depuis le début</span>
+            <span>{restartButtonLabel}</span>
           </button>
         </div>
       </div>

@@ -315,6 +315,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
         data-print-exclude={d.isHidden || d.isProvisional ? 'true' : undefined}
         transform={`translate(${d.x}, ${d.y}) rotate(${d.rotation || 0}) scale(${d.scale || 1})`}
         opacity={d.isHidden || d.isProvisional ? 0.42 : 1}
+        pointerEvents={editMode && activeTool !== 'select' ? 'none' : undefined}
         onPointerDown={handlePointerDown}
         className={editMode && activeTool === 'select' ? 'cursor-move' : undefined}
       >
@@ -1064,6 +1065,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               data-print-exclude={lbl.isHidden || lbl.isProvisional ? 'true' : undefined}
               transform={`translate(${lbl.x}, ${lbl.y}) rotate(${lbl.rotation || 0})`}
               opacity={lbl.isHidden || lbl.isProvisional ? 0.45 : 1}
+              pointerEvents={editMode && activeTool !== 'select' ? 'none' : undefined}
               className={editMode && activeTool === 'select' ? 'cursor-move' : undefined}
               onPointerDown={(e) => {
                 if (!editMode || activeTool !== 'select') return;

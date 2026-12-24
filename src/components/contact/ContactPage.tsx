@@ -805,7 +805,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
       {/* Unified 3-Zone Editorial Sub-Menu */}
       <div className="bg-white/95 border-b border-[#D4E0DC]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             Contact &amp; Atelier
           </span>
@@ -964,7 +964,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       <main className="flex-1 w-full">
         {activeView === 'inbox' && isAdmin ? (
           /* ADMIN INBOX VIEW */
-          <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-10 space-y-6">
+          <section className="max-w-7xl mx-auto px-4 sm:px-8 py-10 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold text-[#C83E4D] mb-1">
@@ -1118,7 +1118,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
           /* PUBLIC & DIRECT-EDIT EDITORIAL CONTACT PAGE */
           <>
             {(editorError || saveNotice) && (
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pt-5 space-y-2">
+              <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-5 space-y-2">
                 {editorError && (
                   <div
                     role="alert"
@@ -1138,7 +1138,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             )}
 
             {displaySettings.showHeroIntro !== false || editing ? (
-              <section className={`max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pt-10 pb-8 ${displaySettings.showHeroIntro === false ? 'opacity-65' : ''}`}>
+              <section className={`max-w-7xl mx-auto px-4 sm:px-8 pt-10 pb-8 ${displaySettings.showHeroIntro === false ? 'opacity-65' : ''}`}>
                 {displaySettings.showHeroIntro === false && editing && (
                   <div className="mb-3 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold">
                     <EyeOff className="w-3.5 h-3.5" />
@@ -1192,7 +1192,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             ) : (
               <div className="pt-8">
                 {isAdmin && !isDirectEditing && (
-                  <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-4 flex items-center justify-between gap-3">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-8 pb-4 flex items-center justify-between gap-3">
                     <span className="text-xs text-[#5C534A]">
                       L’introduction de la page est actuellement masquée pour les visiteurs.
                     </span>
@@ -1207,7 +1207,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             )}
 
             {/* Balanced 2-Column Workspace */}
-            <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <section className="max-w-7xl mx-auto px-4 sm:px-8 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* LEFT: CORRESPONDENCE FORM */}
               <div className="relative lg:col-span-7 bg-white border border-[#D4E0DC] rounded-2xl p-6 sm:p-8 shadow-2xs overflow-hidden">
                 <HollySprigCorner className="top-3 right-3 opacity-80" />
@@ -1772,7 +1772,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
             {/* FAQ ACCORDION (INLINE EDITABLE) */}
             {(hasVisibleFaq || editing) && (
-              <section id="contact-faq" className={`max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-16 ${displaySettings.showFaq === false && editing ? 'opacity-65' : ''}`}>
+              <section id="contact-faq" className={`max-w-7xl mx-auto px-4 sm:px-8 pb-16 ${displaySettings.showFaq === false && editing ? 'opacity-65' : ''}`}>
                 <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <DirectText

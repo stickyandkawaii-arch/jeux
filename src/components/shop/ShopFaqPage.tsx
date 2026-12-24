@@ -187,7 +187,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ (FAQ & BV) */}
       <div className="w-full bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             {faq.menuLabel || 'Foire Aux Questions'}
           </span>
@@ -265,7 +265,7 @@ export const ShopFaqPage: React.FC<ShopFaqPageProps> = ({
         />
       )}
 
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-5 sm:py-8 space-y-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-5 sm:py-8 space-y-6">
         {/* Admin draft preview banner when FAQ is still inactive */}
         {isAdmin && !faq.enabled && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">

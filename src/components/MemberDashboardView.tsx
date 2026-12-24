@@ -311,7 +311,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* SOUS-MENU ÉDITORIAL UNIFIÉ */}
       <div className="bg-white/95 border-b border-[#D4E0DC] font-postal-sans z-10 sticky top-0 sm:static">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 lg:py-3.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5 lg:gap-8">
           <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial lg:shrink-0">
             <span className="font-editorial text-base sm:text-lg font-semibold text-[#21463A] truncate">
               Salon des Jeux
@@ -384,7 +384,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
       <FestivePineGarland />
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10 space-y-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8">
         {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY */}
         <section className={`relative bg-gradient-to-b ${memberHeroGrad} border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden`}>
           <ChaletAwningStrip />

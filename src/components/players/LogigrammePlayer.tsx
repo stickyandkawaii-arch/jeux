@@ -15,11 +15,17 @@ import {
   StickyNote,
   Lightbulb,
   ArrowLeft,
+  ArrowRight,
   SlidersHorizontal,
   X,
   Feather,
   AlertCircle,
   EyeOff,
+  Maximize2,
+  Minimize2,
+  ListChecks,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import {
@@ -39,6 +45,10 @@ interface LogigrammePlayerProps {
   gameData?: any;
   title: string;
   description: string;
+  /** Optional text already shown outside the player (e.g. 'Informations pour ton enquête') to prevent duplicating data.storyIntro */
+  suppressDuplicateText?: string;
+  /** True when played inside an adventure or sequel chain so victory routes smoothly to the next step */
+  isInAdventure?: boolean;
   onComplete?: (
     score: number,
     maxScore: number,
@@ -65,6 +75,135 @@ interface SavedDifficultyProgress {
   moves: number;
 }
 
+export interface LogigrammeGridDimensions {
+  cellSize: number;
+  labelWidth: number;
+  headerHeight: number;
+  totalGridWidth: number;
+  fitsWithoutScroll: boolean;
+}
+
+/**
+ * Dynamically computes strictly square cell dimensions & adaptive label width
+ * so the triangular grid fits cleanly inside the available container width without overflow.
+ */
+export function computeLogigrammeDimensions(params: {
+  availableWidth: number;
+  categoriesCount: number;
+  itemsPerCategory: number;
+  maxRowLabelChars: number;
+  maxColLabelChars: number;
+  zoom?: number;
+}): LogigrammeGridDimensions {
+  const {
+    availableWidth,
+    categoriesCount,
+    itemsPerCategory,
+    maxRowLabelChars,
+    maxColLabelChars,
+    zoom = 1,
+  } = params;
+
+  const totalCols = Math.max(1, (categoriesCount - 1) * itemsPerCategory);
+  // Outer border (4px) + 2px dividers between left labels and each horizontal category block
+  const borderPx = 4 + categoriesCount * 2;
+  const safeWidth = Math.max(260, Math.floor(availableWidth));
+
+  // Ideal label width based on longest row label, capped cleanly
+  const idealLabel = Math.min(136, Math.max(90, Math.round(maxRowLabelChars * 7.2 + 24)));
+  // Minimum readable label width when space is tight
+  const minLabel = Math.min(
+    idealLabel,
+    Math.max(76, Math.min(104, Math.floor(safeWidth * 0.23)))
+  );
+
+  // Compute optimal base square cell size at 100% zoom
+  let baseLabelWidth = idealLabel;
+  let rawCell = Math.floor((safeWidth - baseLabelWidth - borderPx) / totalCols);
+
+  if (rawCell < 30 && baseLabelWidth > minLabel) {
+    const neededExtra = (30 - rawCell) * totalCols;
+    baseLabelWidth = Math.round(Math.max(minLabel, idealLabel - neededExtra));
+    rawCell = Math.floor((safeWidth - baseLabelWidth - borderPx) / totalCols);
+  }
+
+  // Keep square cells comfortably sized (24px min for readability, 44px max for balance)
+  const baseCell = Math.min(44, Math.max(24, rawCell));
+
+  // Apply user zoom directly to layout dimensions (no CSS transform ghost overflow)
+  const cellSize = Math.max(22, Math.min(56, Math.round(baseCell * zoom)));
+  const labelZoomFactor = Math.min(1.15, Math.max(0.88, zoom));
+  const labelWidth = Math.max(74, Math.min(156, Math.round(baseLabelWidth * labelZoomFactor)));
+
+  // Adaptive vertical header height so column labels stay crisp & readable
+  const headerHeight = Math.min(
+    132,
+    Math.max(88, Math.round(maxColLabelChars * 6.8 + 26))
+  );
+
+  const totalGridWidth = labelWidth + totalCols * cellSize + borderPx;
+  const fitsWithoutScroll = totalGridWidth <= safeWidth + 2;
+
+  return {
+    cellSize,
+    labelWidth,
+    headerHeight,
+    totalGridWidth,
+    fitsWithoutScroll,
+  };
+}
+
+/**
+ * Applies a cell toggle ('empty' -> 'X' -> 'O' -> 'empty') and, when placing 'O' with auto-exclude active,
+ * fills BOTH the entire row and the entire column of that sub-table simultaneously with 'X'.
+ */
+export function applyLogigrammeCellToggle(params: {
+  gridValues: Record<string, 'O' | 'X'>;
+  catV: number;
+  itemV: number;
+  catH: number;
+  itemH: number;
+  itemsPerCategory: number;
+  allowAutoExclude: boolean;
+}): Record<string, 'O' | 'X'> {
+  const { gridValues, catV, itemV, catH, itemH, itemsPerCategory, allowAutoExclude } = params;
+  const key = makeGridCellKey(catV, itemV, catH, itemH);
+  const current = gridValues[key];
+  const nextVal: 'X' | 'O' | undefined = !current ? 'X' : current === 'X' ? 'O' : undefined;
+
+  const nextGrid: Record<string, 'O' | 'X'> = { ...gridValues };
+  if (nextVal) {
+    nextGrid[key] = nextVal;
+  } else {
+    delete nextGrid[key];
+  }
+
+  if (nextVal === 'O' && allowAutoExclude) {
+    for (let k = 0; k < itemsPerCategory; k++) {
+      // Fill entire row in this sub-table
+      if (k !== itemH) {
+        const rKey = makeGridCellKey(catV, itemV, catH, k);
+        if (nextGrid[rKey] !== 'X') {
+          nextGrid[rKey] = 'X';
+        }
+      }
+      // Fill entire column in this sub-table simultaneously
+      if (k !== itemV) {
+        const cKey = makeGridCellKey(catV, k, catH, itemH);
+        if (nextGrid[cKey] !== 'X') {
+          nextGrid[cKey] = 'X';
+        }
+      }
+    }
+  }
+
+  return nextGrid;
+}
+
+function normCompareText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function getStorageKey(gameId: string, diff: LogigrammeDifficulty, userScope = 'guest'): string {
   const cleanScope = (userScope || 'guest').trim().toLowerCase() || 'guest';
   return `sk_logigramme_v2_${cleanScope}_${gameId}_${diff}`;
@@ -80,7 +219,9 @@ function loadSavedProgress(
   try {
     const raw =
       window.localStorage.getItem(getStorageKey(gameId, diff, userScope)) ||
-      (userScope === 'guest' ? window.localStorage.getItem(`sk_logigramme_v2_${gameId}_${diff}`) : null);
+      (userScope === 'guest'
+        ? window.localStorage.getItem(`sk_logigramme_v2_${gameId}_${diff}`)
+        : null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -123,7 +264,13 @@ const FourPointStar: React.FC<{ className?: string; style?: React.CSSProperties 
   className = '',
   style,
 }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className} style={style}>
+  <svg
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    className={className}
+    style={style}
+  >
     <path d="M12 1.5L14.3 9.7L22.5 12L14.3 14.3L12 22.5L9.7 14.3L1.5 12L9.7 9.7L12 1.5Z" />
   </svg>
 );
@@ -133,6 +280,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   gameData,
   title,
   description,
+  suppressDuplicateText = '',
+  isInAdventure = false,
   onComplete,
   onBackToPortal,
   isPaused = false,
@@ -153,27 +302,36 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
     [data]
   );
 
+  // Never let storyIntro hide complementary instructions, and never duplicate identical text
+  const primaryIntroText = (description || '').trim();
+  const extraStoryIntroText = useMemo(() => {
+    const rawStory = (data.storyIntro || '').trim();
+    if (!rawStory) return '';
+    const normStory = normCompareText(rawStory);
+    if (primaryIntroText && normStory === normCompareText(primaryIntroText)) return '';
+    if (suppressDuplicateText && normStory === normCompareText(suppressDuplicateText)) return '';
+    return rawStory;
+  }, [data.storyIntro, primaryIntroText, suppressDuplicateText]);
+
   const hydratedFromInitialRef = useRef(false);
 
-  // Determine initial screen: difficulty selector unless previewing a specific difficulty, resuming universal save, or legacy single-level game
-  const [selectedDifficulty, setSelectedDifficulty] = useState<LogigrammeDifficulty | null>(
-    () => {
-      if (
-        !isPreview &&
-        initialSavedState?.selectedDifficulty &&
-        data.difficulties[initialSavedState.selectedDifficulty as LogigrammeDifficulty]?.enabled
-      ) {
-        return initialSavedState.selectedDifficulty as LogigrammeDifficulty;
-      }
-      if (initialDifficulty && data.difficulties[initialDifficulty]?.enabled) {
-        return initialDifficulty;
-      }
-      if (data.isLegacy && enabledDifficulties.length === 1) {
-        return enabledDifficulties[0];
-      }
-      return null;
+  // Determine initial screen: difficulty selector unless previewing a specific difficulty, resuming universal save, or single-level game
+  const [selectedDifficulty, setSelectedDifficulty] = useState<LogigrammeDifficulty | null>(() => {
+    if (
+      !isPreview &&
+      initialSavedState?.selectedDifficulty &&
+      data.difficulties[initialSavedState.selectedDifficulty as LogigrammeDifficulty]?.enabled
+    ) {
+      return initialSavedState.selectedDifficulty as LogigrammeDifficulty;
     }
-  );
+    if (initialDifficulty && data.difficulties[initialDifficulty]?.enabled) {
+      return initialDifficulty;
+    }
+    if (data.isLegacy && enabledDifficulties.length === 1) {
+      return enabledDifficulties[0];
+    }
+    return null;
+  });
 
   // Sync if initialDifficulty prop changes (admin preview tab switch)
   useEffect(() => {
@@ -197,7 +355,12 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
 
   // UI controls
   const [zoom, setZoom] = useState<number>(1);
-  const [viewMode, setViewMode] = useState<'triangle' | 'single'>('triangle');
+  const [viewMode, setViewMode] = useState<'triangle' | 'single'>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 640 && (C - 1) * N > 6) {
+      return 'single';
+    }
+    return 'triangle';
+  });
   const [focusedTableIdx, setFocusedTableIdx] = useState<number>(0);
   const [hoveredCell, setHoveredCell] = useState<{
     catV: number;
@@ -214,8 +377,49 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   const [exportFormat, setExportFormat] = useState<'a4' | 'a5'>('a4');
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [imageLoadFailed, setImageLoadFailed] = useState<boolean>(false);
+  const [isFullScreenGrid, setIsFullScreenGrid] = useState<boolean>(false);
+  const [showMobileCluesDrawer, setShowMobileCluesDrawer] = useState<boolean>(false);
+
+  // Dynamic container width measurement for strictly square, zero-overflow sizing
+  const [gridSlotNode, setGridSlotNode] = useState<HTMLDivElement | null>(null);
+  const [gridContainerWidth, setGridContainerWidth] = useState<number>(720);
 
   const printableRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!gridSlotNode) return;
+    const measure = () => {
+      const nextWidth = Math.floor(gridSlotNode.clientWidth);
+      if (nextWidth > 0) {
+        setGridContainerWidth(nextWidth);
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(gridSlotNode);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [gridSlotNode, isFullScreenGrid, viewMode, selectedDifficulty]);
+
+  // Escape key exits fullscreen & lock background scroll while fullscreen is open
+  useEffect(() => {
+    if (!isFullScreenGrid) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullScreenGrid(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullScreenGrid]);
 
   // All unique unordered pairs (catA < catB) for single-table focus mode & mobile navigation
   const allSubTables = useMemo(() => {
@@ -248,6 +452,41 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
     }
     return list;
   }, [C]);
+
+  // Longest label character counts for adaptive sizing
+  const { maxRowLabelChars, maxColLabelChars } = useMemo(() => {
+    let maxRow = 6;
+    let maxCol = 6;
+    verticalCatIndices.forEach((vIdx) => {
+      const cat = categories[vIdx];
+      if (!cat) return;
+      maxRow = Math.max(maxRow, cat.name.length);
+      cat.items.forEach((it) => {
+        maxRow = Math.max(maxRow, it.length);
+      });
+    });
+    horizontalCatIndices.forEach((hIdx) => {
+      const cat = categories[hIdx];
+      if (!cat) return;
+      cat.items.forEach((it) => {
+        maxCol = Math.max(maxCol, it.length);
+      });
+    });
+    return { maxRowLabelChars: maxRow, maxColLabelChars: maxCol };
+  }, [categories, verticalCatIndices, horizontalCatIndices]);
+
+  const gridDims = useMemo(
+    () =>
+      computeLogigrammeDimensions({
+        availableWidth: gridContainerWidth,
+        categoriesCount: C,
+        itemsPerCategory: N,
+        maxRowLabelChars,
+        maxColLabelChars,
+        zoom,
+      }),
+    [gridContainerWidth, C, N, maxRowLabelChars, maxColLabelChars, zoom]
+  );
 
   // Load saved progress whenever selectedDifficulty changes
   useEffect(() => {
@@ -345,7 +584,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
     if (onSaveStateChange && !isPreview) {
       const filledCount = Object.keys(gridValues).length;
       const cluesChecked = Object.values(checkedClues).filter(Boolean).length;
-      const hasAnyAction = filledCount > 0 || cluesChecked > 0 || notes.trim().length > 0 || moves > 0 || seconds >= 2;
+      const hasAnyAction =
+        filledCount > 0 || cluesChecked > 0 || notes.trim().length > 0 || moves > 0 || seconds >= 2;
       if (hasAnyAction) {
         const totalExpectedO = C >= 2 ? ((C * (C - 1)) / 2) * Math.max(1, N) : 6;
         const confirmedO = Object.values(gridValues).filter((v) => v === 'O').length;
@@ -355,7 +595,10 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
               95,
               Math.max(
                 5,
-                Math.round((confirmedO / Math.max(1, totalExpectedO)) * 75 + Math.min(20, filledCount * 1.5))
+                Math.round(
+                  (confirmedO / Math.max(1, totalExpectedO)) * 75 +
+                    Math.min(20, filledCount * 1.5)
+                )
               )
             );
         const usedHintTexts = (
@@ -416,49 +659,30 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
     return () => clearInterval(interval);
   }, [selectedDifficulty, isCompleted, isPaused, timerEnabled]);
 
-  const activeMeta = selectedDifficulty
-    ? LOGIGRAMME_DIFFICULTY_META[selectedDifficulty]
-    : null;
-  const activeDiffConfig = selectedDifficulty
-    ? data.difficulties[selectedDifficulty]
-    : null;
+  const activeMeta = selectedDifficulty ? LOGIGRAMME_DIFFICULTY_META[selectedDifficulty] : null;
+  const activeDiffConfig = selectedDifficulty ? data.difficulties[selectedDifficulty] : null;
   const activeClues = activeDiffConfig?.clues || [];
   const activeHints = activeMeta?.allowHints ? activeDiffConfig?.hints || [] : [];
 
-  // Toggle cell (Empty -> X -> O -> Empty) with undo stack + optional auto-exclusion
+  // Toggle cell (Empty -> X -> O -> Empty) with undo stack + simultaneous row & column auto-exclusion
   const handleToggleCell = useCallback(
     (catV: number, itemV: number, catH: number, itemH: number) => {
       if (isCompleted || !selectedDifficulty) return;
-      const key = makeGridCellKey(catV, itemV, catH, itemH);
-      const current = gridValues[key];
-      const nextVal: 'X' | 'O' | undefined =
-        !current ? 'X' : current === 'X' ? 'O' : undefined;
+      const allowAuto =
+        LOGIGRAMME_DIFFICULTY_META[selectedDifficulty].allowAutoAssist && autoExclude;
 
       setHistoryPast((past) => [...past.slice(-60), gridValues]);
       setHistoryFuture([]);
 
-      const nextGrid: Record<string, 'O' | 'X'> = { ...gridValues };
-      if (nextVal) {
-        nextGrid[key] = nextVal;
-      } else {
-        delete nextGrid[key];
-      }
-
-      // Auto-exclude same row & column inside this sub-table when placing 'O' (never in Expert!)
-      const allowAuto =
-        LOGIGRAMME_DIFFICULTY_META[selectedDifficulty].allowAutoAssist && autoExclude;
-      if (nextVal === 'O' && allowAuto) {
-        for (let k = 0; k < N; k++) {
-          if (k !== itemH) {
-            const rKey = makeGridCellKey(catV, itemV, catH, k);
-            if (!nextGrid[rKey]) nextGrid[rKey] = 'X';
-          }
-          if (k !== itemV) {
-            const cKey = makeGridCellKey(catV, k, catH, itemH);
-            if (!nextGrid[cKey]) nextGrid[cKey] = 'X';
-          }
-        }
-      }
+      const nextGrid = applyLogigrammeCellToggle({
+        gridValues,
+        catV,
+        itemV,
+        catH,
+        itemH,
+        itemsPerCategory: N,
+        allowAutoExclude: allowAuto,
+      });
 
       setGridValues(nextGrid);
       setMoves((m) => m + 1);
@@ -498,6 +722,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
     const res = validatePlayerLogigrammeGrid(gridValues, data);
     if (res.isSolved) {
       setIsCompleted(true);
+      setIsFullScreenGrid(false);
       setFeedback(null);
       if (onComplete) {
         onComplete(0, 0, timerEnabled ? seconds : 0, { moves });
@@ -557,9 +782,14 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
             <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1D3B31] tracking-tight">
               {title || 'Logigramme'}
             </h2>
-            {(data.storyIntro.trim() || description?.trim()) && (
+            {primaryIntroText && (
               <p className="text-sm sm:text-[15px] text-[#395248] leading-relaxed max-w-2xl mx-auto whitespace-pre-line">
-                {data.storyIntro.trim() || description}
+                {primaryIntroText}
+              </p>
+            )}
+            {extraStoryIntroText && (
+              <p className="text-xs sm:text-sm text-[#4B6158] leading-relaxed max-w-2xl mx-auto whitespace-pre-line bg-white/80 border border-[#D4E0DC] rounded-xl px-4 py-3 text-left">
+                {extraStoryIntroText}
               </p>
             )}
           </header>
@@ -626,13 +856,17 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#EEF6F3] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#5B7269] font-medium">
-                        {cfg.clues.length} {cfg.clues.length > 1 ? 'indices' : 'indice'}
-                        {saved?.solved ? ' · Résolu' : hasProgress ? ' · En cours' : ''}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EEF6F3] text-xs font-semibold">
+                      <span className="text-[#5B7269]">
+                        {cfg.clues.length} indice{cfg.clues.length > 1 ? 's' : ''}
+                        {!meta.allowHints ? ' · Sans aide' : ''}
                       </span>
-                      <span className="font-bold text-[#21463A] group-hover:translate-x-0.5 transition-transform">
-                        {hasProgress ? 'Reprendre →' : 'Commencer →'}
+                      <span className="text-[#21463A] group-hover:underline">
+                        {saved?.solved
+                          ? 'Résolu · Revoir →'
+                          : hasProgress
+                          ? 'Reprendre →'
+                          : 'Commencer →'}
                       </span>
                     </div>
                   </button>
@@ -646,7 +880,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
               <button
                 type="button"
                 onClick={onBackToPortal}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-[#4B6158] hover:text-[#1D3B31] hover:bg-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B6158] hover:text-[#1D3B31] cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Retour au Salon de jeux</span>
@@ -659,36 +893,42 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   }
 
   // =========================================================================
-  // RENDER HELPER: TRIANGULAR STAIRCASE GRID (ALSO USED IN PNG EXPORT)
+  // RENDER HELPER: TRIANGULAR STAIRCASE GRID (RESPONSIVE SQUARE + PNG EXPORT)
   // =========================================================================
   const renderTriangularGrid = (interactive: boolean) => {
-    const cellSizeClass = interactive ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-7 h-7';
-    const labelWidthClass = interactive ? 'w-28 sm:w-36' : 'w-24';
+    const cellPx = interactive ? gridDims.cellSize : 28;
+    const labelPx = interactive ? gridDims.labelWidth : 96;
+    const headerPx = interactive ? gridDims.headerHeight : 84;
+    const compactIcons = cellPx < 32;
+    const compactLabels = labelPx < 100;
 
     return (
-      <div className="inline-block border border-[#B9CBC4] rounded-xl overflow-hidden bg-white">
+      <div className="inline-block border-2 border-[#21463A]/65 rounded-xl overflow-hidden bg-white shadow-2xs">
         {/* TOP HEADER ROW: Horizontal Categories (C_1 .. C_{C-1}) */}
         <div className="flex">
           <div
-            className={`${labelWidthClass} shrink-0 bg-[#FAF6EE] border-r-2 border-b-2 border-[#21463A]/35 p-2 flex flex-col justify-end`}
+            style={{ width: labelPx }}
+            className="shrink-0 bg-[#FAF6EE] border-r-2 border-b-2 border-[#21463A]/65 px-2.5 py-2 flex flex-col justify-end"
           >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#5B7269]">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[#21463A] leading-tight break-words">
               {categories[0]?.name}
             </span>
           </div>
 
           {horizontalCatIndices.map((hCatIdx, hPos) => {
             const catH = categories[hCatIdx];
+            const blockWidth = catH.items.length * cellPx;
             return (
               <div
                 key={`top-h-${hCatIdx}`}
-                className={`border-b-2 border-[#21463A]/35 ${
+                style={{ width: blockWidth }}
+                className={`shrink-0 border-b-2 border-[#21463A]/65 ${
                   hPos < horizontalCatIndices.length - 1
-                    ? 'border-r-2 border-[#21463A]/35'
+                    ? 'border-r-2 border-[#21463A]/65'
                     : ''
                 }`}
               >
-                <div className="bg-[#EEF6F3] text-[#1D3B31] font-bold text-[11px] py-1.5 px-2 text-center border-b border-[#D4E0DC] truncate">
+                <div className="bg-[#E7F1ED] text-[#1D3B31] font-extrabold text-[11px] sm:text-xs py-1.5 px-1.5 text-center border-b border-[#B9CBC4] truncate">
                   {catH.name}
                 </div>
                 <div className="flex">
@@ -701,13 +941,18 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                     return (
                       <div
                         key={`th-${hCatIdx}-${itemHIdx}`}
-                        className={`${
-                          interactive ? 'w-9 sm:w-10 h-24 sm:h-28' : 'w-7 h-20'
-                        } border-r border-[#D4E0DC] last:border-r-0 flex items-end justify-center pb-2 px-0.5 transition-colors ${
-                          isColHighlighted ? 'bg-[#FAF6EE]' : 'bg-white'
+                        style={{ width: cellPx, height: headerPx }}
+                        title={itemH}
+                        className={`shrink-0 border-r border-[#DCE6E1] last:border-r-0 flex items-end justify-center pb-2 px-0.5 transition-colors ${
+                          isColHighlighted ? 'bg-[#F7EFE0]' : 'bg-white'
                         }`}
                       >
-                        <span className="text-[11px] font-semibold text-[#1D3B31] [writing-mode:vertical-rl] rotate-180 leading-none truncate max-h-24">
+                        <span
+                          style={{ maxHeight: headerPx - 12 }}
+                          className={`font-semibold [writing-mode:vertical-rl] rotate-180 leading-tight truncate ${
+                            cellPx < 29 ? 'text-[10px]' : 'text-[11px] sm:text-xs'
+                          } ${isColHighlighted ? 'text-[#21463A] font-bold' : 'text-[#1D3B31]'}`}
+                        >
                           {itemH}
                         </span>
                       </div>
@@ -724,24 +969,59 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
           const catV = categories[vCatIdx];
           const visibleColCount = horizontalCatIndices.length - rowGroupPos;
           const visibleHorizontal = horizontalCatIndices.slice(0, visibleColCount);
+          const hiddenHorizontal = horizontalCatIndices.slice(visibleColCount);
+          const hasHiddenBlocks = hiddenHorizontal.length > 0;
 
           return (
             <div
               key={`row-grp-${vCatIdx}`}
               className={
                 rowGroupPos < verticalCatIndices.length - 1
-                  ? 'border-b-2 border-[#21463A]/35'
+                  ? 'border-b-2 border-[#21463A]/65'
                   : ''
               }
             >
               {/* Category band header for secondary row groups (vCatIdx !== 0) */}
               {rowGroupPos > 0 && (
-                <div className="flex">
+                <div className="flex border-b border-[#B9CBC4]">
                   <div
-                    className={`${labelWidthClass} shrink-0 bg-[#EEF6F3] border-r-2 border-b border-[#D4E0DC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#21463A]`}
+                    style={{ width: labelPx }}
+                    className="shrink-0 bg-[#E7F1ED] border-r-2 border-[#21463A]/65 px-2.5 py-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[#21463A] truncate"
+                    title={catV.name}
                   >
                     {catV.name}
                   </div>
+                  {visibleHorizontal.map((hCatIdx, colPos) => {
+                    const catH = categories[hCatIdx];
+                    const isLastVisible = colPos === visibleHorizontal.length - 1;
+                    return (
+                      <div
+                        key={`band-v-${vCatIdx}-${hCatIdx}`}
+                        style={{ width: catH.items.length * cellPx }}
+                        aria-hidden="true"
+                        className={`shrink-0 bg-[#F4F8F6] ${
+                          !isLastVisible || hasHiddenBlocks
+                            ? 'border-r-2 border-[#21463A]/65'
+                            : ''
+                        }`}
+                      />
+                    );
+                  })}
+                  {hiddenHorizontal.map((hCatIdx, hIdx) => {
+                    const catH = categories[hCatIdx];
+                    return (
+                      <div
+                        key={`band-np-${vCatIdx}-${hCatIdx}`}
+                        style={{ width: catH.items.length * cellPx }}
+                        aria-hidden="true"
+                        className={`shrink-0 bg-[#F5EFE4] ${
+                          hIdx < hiddenHorizontal.length - 1
+                            ? 'border-r border-[#E6DCCB]/70'
+                            : ''
+                        }`}
+                      />
+                    );
+                  })}
                 </div>
               )}
 
@@ -755,29 +1035,35 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                 return (
                   <div
                     key={`r-${vCatIdx}-${itemVIdx}`}
-                    className="flex items-stretch border-b border-[#E3ECE8] last:border-b-0"
+                    className="flex items-stretch border-b border-[#DCE6E1] last:border-b-0"
                   >
                     {/* Left Item Label */}
                     <div
-                      className={`${labelWidthClass} shrink-0 border-r-2 border-[#21463A]/35 px-2.5 flex items-center text-left text-xs font-semibold text-[#1D3B31] transition-colors ${
-                        isRowHighlighted ? 'bg-[#FAF6EE]' : 'bg-white'
+                      style={{ width: labelPx, minHeight: cellPx }}
+                      className={`shrink-0 border-r-2 border-[#21463A]/65 px-2 sm:px-2.5 flex items-center text-left font-semibold leading-tight transition-colors ${
+                        compactLabels ? 'text-[11px]' : 'text-xs'
+                      } ${
+                        isRowHighlighted
+                          ? 'bg-[#F7EFE0] text-[#21463A]'
+                          : 'bg-white text-[#1D3B31]'
                       }`}
                     >
-                      <span className="truncate" title={itemV}>
+                      <span className="line-clamp-2 break-words" title={itemV}>
                         {itemV}
                       </span>
                     </div>
 
-                    {/* Sub-table blocks for this row */}
+                    {/* Playable Sub-table blocks for this row */}
                     {visibleHorizontal.map((hCatIdx, colPos) => {
                       const catH = categories[hCatIdx];
+                      const isLastVisible = colPos === visibleHorizontal.length - 1;
                       return (
                         <div
                           key={`blk-${vCatIdx}-${hCatIdx}`}
-                          className={`flex ${
-                            colPos < visibleHorizontal.length - 1
-                              ? 'border-r-2 border-[#21463A]/35'
-                              : 'border-r border-[#D4E0DC]'
+                          className={`flex shrink-0 ${
+                            !isLastVisible || hasHiddenBlocks
+                              ? 'border-r-2 border-[#21463A]/65'
+                              : ''
                           }`}
                         >
                           {catH.items.map((itemH, itemHIdx) => {
@@ -797,7 +1083,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                               return (
                                 <div
                                   key={`pcell-${itemHIdx}`}
-                                  className={`${cellSizeClass} border-r border-[#E3ECE8] last:border-r-0 bg-white`}
+                                  style={{ width: cellPx, height: cellPx }}
+                                  className="shrink-0 border-r border-[#DCE6E1] last:border-r-0 bg-white"
                                 />
                               );
                             }
@@ -806,6 +1093,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                               <button
                                 key={`cell-${itemHIdx}`}
                                 type="button"
+                                style={{ width: cellPx, height: cellPx }}
                                 onMouseEnter={() =>
                                   setHoveredCell({
                                     catV: vCatIdx,
@@ -833,27 +1121,58 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                                     ? 'impossible'
                                     : 'indéterminé'
                                 }`}
-                                className={`${cellSizeClass} border-r border-[#E3ECE8] last:border-r-0 flex items-center justify-center transition-colors cursor-pointer select-none ${
+                                className={`shrink-0 border-r border-[#DCE6E1] last:border-r-0 flex items-center justify-center transition-colors cursor-pointer select-none ${
                                   val === 'O'
-                                    ? 'bg-[#EEF6F3]'
+                                    ? 'bg-[#E7F4EE]'
                                     : val === 'X'
-                                    ? 'bg-rose-50/70'
+                                    ? 'bg-rose-50/75'
                                     : isHighlighted
-                                    ? 'bg-[#FAF6EE]'
+                                    ? 'bg-[#F7EFE0]'
                                     : 'bg-white hover:bg-[#FAF6EE]'
                                 }`}
                               >
                                 {val === 'O' ? (
-                                  <span className="w-5 h-5 rounded-full bg-[#21463A] text-white flex items-center justify-center">
-                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  <span
+                                    className={`${
+                                      compactIcons ? 'w-4 h-4' : 'w-5 h-5'
+                                    } rounded-full bg-[#21463A] text-white flex items-center justify-center shadow-2xs`}
+                                  >
+                                    <Check
+                                      className={
+                                        compactIcons
+                                          ? 'w-2.5 h-2.5 stroke-[3]'
+                                          : 'w-3 h-3 stroke-[3]'
+                                      }
+                                    />
                                   </span>
                                 ) : val === 'X' ? (
-                                  <X className="w-4 h-4 text-[#B82E3D] stroke-[2.5]" />
+                                  <X
+                                    className={`${
+                                      compactIcons ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                                    } text-[#B82E3D] stroke-[2.5]`}
+                                  />
                                 ) : null}
                               </button>
                             );
                           })}
                         </div>
+                      );
+                    })}
+
+                    {/* Non-playable staircase zone: visually differentiated very light beige */}
+                    {hiddenHorizontal.map((hCatIdx, hIdx) => {
+                      const catH = categories[hCatIdx];
+                      return (
+                        <div
+                          key={`np-${vCatIdx}-${itemVIdx}-${hCatIdx}`}
+                          style={{ width: catH.items.length * cellPx, height: cellPx }}
+                          aria-hidden="true"
+                          className={`shrink-0 bg-[#F5EFE4] ${
+                            hIdx < hiddenHorizontal.length - 1
+                              ? 'border-r border-[#E6DCCB]/70'
+                              : ''
+                          }`}
+                        />
                       );
                     })}
                   </div>
@@ -867,13 +1186,21 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
   };
 
   // =========================================================================
-  // RENDER HELPER: SINGLE FOCUSED SUB-TABLE (MOBILE / TABLET FRIENDLY)
+  // RENDER HELPER: SINGLE FOCUSED SUB-TABLE (SMALL SCREENS & FOCUSED MODE)
   // =========================================================================
   const renderSingleSubTable = () => {
     const pair = allSubTables[Math.min(focusedTableIdx, allSubTables.length - 1)];
     if (!pair) return null;
     const catV = categories[pair.catA];
     const catH = categories[pair.catB];
+
+    // Compute clean square cells for this focused sub-table based on container width
+    const subLabelPx = Math.min(126, Math.max(82, Math.floor(gridContainerWidth * 0.28)));
+    const subCellPx = Math.min(
+      52,
+      Math.max(36, Math.floor((gridContainerWidth - subLabelPx - 12) / Math.max(1, N)))
+    );
+    const subFits = subLabelPx + subCellPx * N + 8 <= gridContainerWidth + 2;
 
     return (
       <div className="space-y-3">
@@ -894,81 +1221,449 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
           ))}
         </div>
 
-        <div className="overflow-x-auto pb-1">
-          <table className="w-full border-collapse border border-[#D4E0DC] rounded-xl overflow-hidden bg-white">
-            <thead>
-              <tr className="bg-[#EEF6F3]">
-                <th className="p-2.5 text-left text-xs font-bold text-[#1D3B31] border-b border-r border-[#D4E0DC] min-w-[110px]">
+        <div className={subFits ? 'overflow-x-hidden flex justify-center' : 'overflow-x-auto pb-1'}>
+          <div className="inline-block border-2 border-[#21463A]/65 rounded-xl overflow-hidden bg-white shadow-2xs">
+            {/* Header row */}
+            <div className="flex border-b-2 border-[#21463A]/65 bg-[#E7F1ED]">
+              <div
+                style={{ width: subLabelPx }}
+                className="shrink-0 px-2.5 py-2 text-left text-[11px] font-extrabold text-[#1D3B31] border-r-2 border-[#21463A]/65 flex items-center"
+              >
+                <span className="truncate">
                   {catV.name} \ {catH.name}
-                </th>
-                {catH.items.map((itemH, iH) => (
-                  <th
-                    key={iH}
-                    className="p-2 text-center text-xs font-bold text-[#1D3B31] border-b border-r border-[#D4E0DC] last:border-r-0 min-w-[68px]"
-                  >
-                    {itemH}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {catV.items.map((itemV, iV) => (
-                <tr key={iV} className="border-b border-[#E3ECE8] last:border-b-0">
-                  <td className="p-2.5 text-left text-xs font-semibold text-[#1D3B31] border-r border-[#D4E0DC] bg-[#FAF6EE]/50">
-                    {itemV}
-                  </td>
-                  {catH.items.map((itemH, iH) => {
-                    const key = makeGridCellKey(pair.catA, iV, pair.catB, iH);
-                    const val = gridValues[key];
-                    return (
-                      <td
-                        key={iH}
-                        className="p-1 border-r border-[#E3ECE8] last:border-r-0 text-center"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCell(pair.catA, iV, pair.catB, iH)}
-                          className={`w-full h-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                            val === 'O'
-                              ? 'bg-[#EEF6F3]'
-                              : val === 'X'
-                              ? 'bg-rose-50/75'
-                              : 'hover:bg-[#FAF6EE]'
-                          }`}
-                        >
-                          {val === 'O' ? (
-                            <span className="w-6 h-6 rounded-full bg-[#21463A] text-white flex items-center justify-center">
-                              <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            </span>
-                          ) : val === 'X' ? (
-                            <X className="w-4 h-4 text-[#B82E3D] stroke-[2.5]" />
-                          ) : null}
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
+                </span>
+              </div>
+              {catH.items.map((itemH, iH) => (
+                <div
+                  key={iH}
+                  style={{ width: subCellPx }}
+                  title={itemH}
+                  className="shrink-0 px-1 py-2 text-center text-[11px] font-bold text-[#1D3B31] border-r border-[#B9CBC4] last:border-r-0 flex items-center justify-center"
+                >
+                  <span className="line-clamp-2 break-words leading-tight">{itemH}</span>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Body rows */}
+            {catV.items.map((itemV, iV) => (
+              <div
+                key={iV}
+                className="flex border-b border-[#DCE6E1] last:border-b-0 items-stretch"
+              >
+                <div
+                  style={{ width: subLabelPx, minHeight: subCellPx }}
+                  className="shrink-0 px-2.5 py-1.5 text-left text-xs font-semibold text-[#1D3B31] border-r-2 border-[#21463A]/65 bg-[#FAF6EE]/65 flex items-center"
+                >
+                  <span className="line-clamp-2 break-words leading-tight" title={itemV}>
+                    {itemV}
+                  </span>
+                </div>
+                {catH.items.map((itemH, iH) => {
+                  const key = makeGridCellKey(pair.catA, iV, pair.catB, iH);
+                  const val = gridValues[key];
+                  return (
+                    <button
+                      key={iH}
+                      type="button"
+                      style={{ width: subCellPx, height: subCellPx }}
+                      onClick={() => handleToggleCell(pair.catA, iV, pair.catB, iH)}
+                      aria-label={`${itemV} avec ${itemH} : ${
+                        val === 'O' ? 'confirmé' : val === 'X' ? 'impossible' : 'indéterminé'
+                      }`}
+                      className={`shrink-0 border-r border-[#DCE6E1] last:border-r-0 flex items-center justify-center transition-colors cursor-pointer select-none ${
+                        val === 'O'
+                          ? 'bg-[#E7F4EE]'
+                          : val === 'X'
+                          ? 'bg-rose-50/75'
+                          : 'bg-white hover:bg-[#FAF6EE]'
+                      }`}
+                    >
+                      {val === 'O' ? (
+                        <span className="w-6 h-6 rounded-full bg-[#21463A] text-white flex items-center justify-center shadow-2xs">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </span>
+                      ) : val === 'X' ? (
+                        <X className="w-4 h-4 text-[#B82E3D] stroke-[2.5]" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
   };
 
   // =========================================================================
+  // RENDER HELPER: CLUES, HINTS & PERSONAL NOTES PANEL
+  // =========================================================================
+  const renderCluesSidebarContent = () => (
+    <div className="space-y-4">
+      {/* CLUES LIST */}
+      <div className="bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#21463A]">
+            Indices ({activeClues.length})
+          </h3>
+          <span className="text-[11px] text-[#5B7269]">
+            Clique pour cocher un indice exploité
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {activeClues.map((clue, idx) => {
+            const isChecked = Boolean(checkedClues[clue.id || String(idx)]);
+            return (
+              <button
+                key={clue.id || idx}
+                type="button"
+                onClick={() =>
+                  setCheckedClues((prev) => ({
+                    ...prev,
+                    [clue.id || String(idx)]: !isChecked,
+                  }))
+                }
+                className={`w-full text-left p-2.5 sm:p-3 rounded-xl border text-xs sm:text-[13px] flex items-start gap-2.5 transition-colors cursor-pointer ${
+                  isChecked
+                    ? 'bg-[#FAF6EE]/60 border-[#E3ECE8] text-[#8A9D95] line-through'
+                    : 'bg-[#FAF6EE]/40 hover:bg-[#EEF6F3]/70 border-[#D4E0DC] text-[#1D3B31]'
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 text-[11px] font-bold mt-0.5 ${
+                    isChecked
+                      ? 'bg-[#21463A] text-white'
+                      : 'bg-[#EEF6F3] text-[#21463A]'
+                  }`}
+                >
+                  {isChecked ? <Check className="w-3 h-3" /> : idx + 1}
+                </span>
+                <span className="flex-1 leading-relaxed">{clue.text}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* LEVEL HINTS (Unavailable in Expert mode!) */}
+      {activeHints.length > 0 && (
+        <div className="bg-[#FAF6EE] border border-[#D4E0DC] rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#21463A] flex items-center gap-1.5">
+              <Lightbulb className="w-3.5 h-3.5 text-[#C99A3B]" />
+              <span>
+                Aides ({revealedHintsCount}/{activeHints.length})
+              </span>
+            </span>
+            {revealedHintsCount < activeHints.length && (
+              <button
+                type="button"
+                onClick={() => setRevealedHintsCount((c) => c + 1)}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[11px] font-semibold text-[#1D3B31] cursor-pointer"
+              >
+                Révéler une aide
+              </button>
+            )}
+          </div>
+
+          {revealedHintsCount > 0 && (
+            <ul className="space-y-1.5 text-xs text-[#395248] leading-relaxed">
+              {activeHints.slice(0, revealedHintsCount).map((hint, hIdx) => (
+                <li key={hIdx} className="p-2.5 rounded-xl bg-white border border-[#D4E0DC]">
+                  {hint}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* PERSONAL NOTES SCRATCHPAD */}
+      <div className="bg-white border border-[#D4E0DC] rounded-2xl p-4 space-y-2.5">
+        <button
+          type="button"
+          onClick={() => setShowNotesPanel((v) => !v)}
+          className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-[0.14em] text-[#21463A] cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <StickyNote className="w-3.5 h-3.5 text-[#C99A3B]" />
+            <span>Notes personnelles</span>
+          </span>
+          <span className="text-[11px] font-medium normal-case text-[#5B7269]">
+            {showNotesPanel ? 'Masquer' : notes.trim() ? 'Afficher (remplies)' : 'Ouvrir'}
+          </span>
+        </button>
+        {showNotesPanel && (
+          <textarea
+            rows={4}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Note ici tes hypothèses, chaînes de déduction ou pistes d’élimination…"
+            className="w-full px-3 py-2.5 rounded-xl bg-[#FAF6EE]/60 border border-[#D4E0DC] focus:border-[#21463A] focus:bg-white focus:outline-none text-xs sm:text-sm text-[#1D3B31] leading-relaxed"
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  // =========================================================================
+  // RENDER HELPER: GRID WORKSPACE PANEL (SHARED BY NORMAL & FULLSCREEN MODES)
+  // =========================================================================
+  const renderGridWorkspace = () => (
+    <div className="space-y-4">
+      {/* GRID TOOLBAR */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#EEF6F3]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* View mode toggle: Full Triangle vs Single Sub-Table */}
+          <div className="inline-flex rounded-xl bg-[#FAF6EE] p-0.5 border border-[#D4E0DC]">
+            <button
+              type="button"
+              onClick={() => setViewMode('triangle')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                viewMode === 'triangle' ? 'bg-[#21463A] text-white' : 'text-[#395248]'
+              }`}
+            >
+              <Grid3X3 className="w-3.5 h-3.5" />
+              <span>Grille complète</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('single')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                viewMode === 'single' ? 'bg-[#21463A] text-white' : 'text-[#395248]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Par tableau</span>
+            </button>
+          </div>
+
+          {/* Zoom Controls (Triangle View) */}
+          {viewMode === 'triangle' && (
+            <div className="inline-flex items-center gap-1 bg-[#FAF6EE] px-1.5 py-1 rounded-xl border border-[#D4E0DC]">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))}
+                aria-label="Dézoomer"
+                className="p-1 rounded-lg hover:bg-white text-[#1D3B31] cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-semibold text-[#395248] tabular-nums w-9 text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(1.3, +(z + 0.1).toFixed(2)))}
+                aria-label="Zoomer"
+                className="p-1 rounded-lg hover:bg-white text-[#1D3B31] cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Fullscreen + Mobile Clues + Undo / Redo / Reset */}
+        <div className="flex items-center gap-1.5">
+          {!isFullScreenGrid && (
+            <button
+              type="button"
+              onClick={() => setShowMobileCluesDrawer((v) => !v)}
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DCECE5] border border-[#B9CBC4] text-xs font-semibold text-[#1D3B31] cursor-pointer"
+            >
+              <ListChecks className="w-3.5 h-3.5 text-[#21463A]" />
+              <span>Indices ({activeClues.length})</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsFullScreenGrid((v) => !v)}
+            title={isFullScreenGrid ? 'Quitter le plein écran' : 'Ouvrir en plein écran'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FAF6EE] hover:bg-[#EEF6F3] border border-[#D4E0DC] text-xs font-semibold text-[#1D3B31] cursor-pointer"
+          >
+            {isFullScreenGrid ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5 text-[#21463A]" />
+                <span className="hidden sm:inline">Réduire</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5 text-[#21463A]" />
+                <span className="hidden sm:inline">Plein écran</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={historyPast.length === 0 || isCompleted}
+            title="Annuler la dernière action"
+            className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#1D3B31] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={historyFuture.length === 0 || isCompleted}
+            title="Rétablir"
+            className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#1D3B31] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowResetConfirm(true)}
+            title="Réinitialiser la grille"
+            className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-rose-50 border border-[#D4E0DC] text-[#4B6158] hover:text-[#B82E3D] cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Mobile/Tablet Inline Clues Peek (Normal Mode) */}
+      {!isFullScreenGrid && showMobileCluesDrawer && (
+        <div className="lg:hidden max-h-60 overflow-y-auto rounded-xl border border-[#C99A3B]/45 bg-[#FAF6EE] p-3">
+          {renderCluesSidebarContent()}
+        </div>
+      )}
+
+      {/* Inline Reset Confirmation */}
+      {showResetConfirm && (
+        <div className="whoami-clue-enter p-3.5 bg-[#FAF6EE] border border-[#C99A3B]/50 rounded-xl flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[#1D3B31]">
+            Effacer toutes les marques de cette grille ?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowResetConfirm(false)}
+              className="px-3 py-1 rounded-lg bg-white border border-[#D4E0DC] text-xs font-semibold text-[#1D3B31] cursor-pointer"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmReset}
+              className="px-3 py-1 rounded-lg bg-[#B82E3D] text-white text-xs font-semibold cursor-pointer"
+            >
+              Réinitialiser
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Legend & Auto-Exclusion Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5B7269]">
+        <div className="flex flex-wrap items-center gap-3">
+          <span>Case vide : indéterminé</span>
+          <span className="text-[#B82E3D] font-semibold">✕ Impossible</span>
+          <span className="text-[#21463A] font-semibold">● Confirmé</span>
+          <span className="inline-flex items-center gap-1.5 text-[#7B6E5C]">
+            <span
+              aria-hidden="true"
+              className="w-3 h-3 rounded-xs bg-[#F5EFE4] border border-[#DDD2BF] inline-block"
+            />
+            <span>Zone inactive</span>
+          </span>
+        </div>
+
+        {activeMeta?.allowAutoAssist ? (
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1D3B31] font-medium">
+            <input
+              type="checkbox"
+              checked={autoExclude}
+              onChange={(e) => setAutoExclude(e.target.checked)}
+              className="accent-[#21463A] rounded"
+            />
+            <span>Auto-exclusions sur rond vert</span>
+          </label>
+        ) : (
+          <span className="text-[#7A8F86] italic">
+            Mode Expert : aucune assistance automatique
+          </span>
+        )}
+      </div>
+
+      {/* Active Hovered Pair Readout (reserved height avoids jumping) */}
+      <div className="min-h-[26px] flex items-center justify-between gap-2">
+        {hoveredCell && viewMode === 'triangle' ? (
+          <div className="text-xs font-semibold text-[#21463A] bg-[#EEF6F3] px-3 py-1 rounded-lg inline-block">
+            {categories[hoveredCell.catV]?.items[hoveredCell.itemV]} ×{' '}
+            {categories[hoveredCell.catH]?.items[hoveredCell.itemH]}
+          </div>
+        ) : (
+          <span className="text-[11px] text-[#7A8F86]">
+            1 clic : impossible (✕) · 2 clics : confirmé (●) · 3 clics : effacer
+          </span>
+        )}
+      </div>
+
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          role="status"
+          className={`p-3 rounded-xl border text-xs sm:text-sm flex items-start gap-2 ${
+            feedback.type === 'error'
+              ? 'bg-rose-50/70 border-[#B82E3D]/35 text-[#7A202B]'
+              : 'bg-[#EEF6F3] border-[#D4E0DC] text-[#1D3B31]'
+          }`}
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{feedback.message}</span>
+        </div>
+      )}
+
+      {/* THE DEDUCTION GRID (DYNAMICALLY MEASURED CONTAINER) */}
+      <div ref={setGridSlotNode} className="w-full">
+        {viewMode === 'triangle' ? (
+          <div
+            className={
+              gridDims.fitsWithoutScroll
+                ? 'w-full overflow-x-hidden flex justify-center'
+                : 'w-full overflow-x-auto pb-2'
+            }
+          >
+            {renderTriangularGrid(true)}
+          </div>
+        ) : (
+          renderSingleSubTable()
+        )}
+      </div>
+
+      {/* VALIDATE BUTTON */}
+      {!isCompleted && (
+        <div className="pt-2 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={handleValidateGrid}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#21463A] hover:bg-[#1D3B31] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer active:scale-[0.98]"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Valider ma grille</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  // =========================================================================
   // SCREEN 2: ACTIVE INVESTIGATION & VICTORY VIEW
   // =========================================================================
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-5 text-left">
+    <div className="w-full mx-auto space-y-5 text-left">
       {/* TOP HEADER BAR */}
       <div className="bg-[#FAF6EE] border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#5B7269]">
-              <span className="text-[#21463A] font-bold">
-                Niveau {activeMeta?.label}
-              </span>
+              <span className="text-[#21463A] font-bold">Niveau {activeMeta?.label}</span>
               <span aria-hidden="true">·</span>
               <span>{activeMeta?.timeEstimate}</span>
               <span aria-hidden="true">·</span>
@@ -979,9 +1674,14 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1D3B31] tracking-tight">
               {title || 'Logigramme'}
             </h2>
-            {(data.storyIntro.trim() || description?.trim()) && (
-              <p className="text-xs sm:text-sm text-[#4B6158] leading-relaxed">
-                {data.storyIntro.trim() || description}
+            {primaryIntroText && (
+              <p className="text-xs sm:text-sm text-[#4B6158] leading-relaxed whitespace-pre-line">
+                {primaryIntroText}
+              </p>
+            )}
+            {extraStoryIntroText && (
+              <p className="text-xs sm:text-sm text-[#395248] leading-relaxed whitespace-pre-line bg-white/80 border border-[#D4E0DC] rounded-xl px-3.5 py-2.5 mt-1">
+                {extraStoryIntroText}
               </p>
             )}
           </div>
@@ -992,19 +1692,14 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
             <button
               type="button"
               onClick={() => setTimerEnabled((v) => !v)}
-              title={
-                timerEnabled
-                  ? 'Désactiver le chronomètre'
-                  : 'Activer le chronomètre'
-              }
+              title={timerEnabled ? 'Désactiver le chronomètre' : 'Activer le chronomètre'}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-xs font-semibold text-[#1D3B31] cursor-pointer tabular-nums"
             >
               {timerEnabled ? (
                 <>
                   <Clock className="w-3.5 h-3.5 text-[#21463A]" />
                   <span>
-                    {Math.floor(seconds / 60)}:
-                    {String(seconds % 60).padStart(2, '0')}
+                    {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
                   </span>
                 </>
               ) : (
@@ -1032,9 +1727,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                   type="button"
                   onClick={() => setExportFormat('a4')}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                    exportFormat === 'a4'
-                      ? 'bg-[#21463A] text-white'
-                      : 'text-[#4B6158]'
+                    exportFormat === 'a4' ? 'bg-[#21463A] text-white' : 'text-[#4B6158]'
                   }`}
                 >
                   A4
@@ -1043,9 +1736,7 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
                   type="button"
                   onClick={() => setExportFormat('a5')}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                    exportFormat === 'a5'
-                      ? 'bg-[#21463A] text-white'
-                      : 'text-[#4B6158]'
+                    exportFormat === 'a5' ? 'bg-[#21463A] text-white' : 'text-[#4B6158]'
                   }`}
                 >
                   A5
@@ -1094,451 +1785,262 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
         )}
       </div>
 
-      {/* VICTORY PANEL (NO PERCENTAGE SCORE!) */}
+      {/* VICTORY PANEL (CLEAN FRAMING — ZERO BORDER OVERFLOW, ALIGNED LAYOUT) */}
       {isCompleted && (
-        <div className="relative overflow-hidden bg-[#FAF6EE] border border-[#D4E0DC] rounded-[28px] p-6 sm:p-8 shadow-sm space-y-6 text-center">
+        <div className="relative overflow-hidden bg-[#FAF6EE] border border-[#D4E0DC] rounded-[28px] shadow-sm">
+          {/* Decorative inner gold frame isolated from flex/space margins */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-3 rounded-[20px] border border-[#C99A3B]/40"
+            className="pointer-events-none absolute inset-3 sm:inset-4 rounded-[20px] border border-[#C99A3B]/45"
           />
 
-          <div className="relative z-10 space-y-2.5 pt-1">
-            <div className="relative inline-flex items-center justify-center w-24 h-20 mx-auto">
-              <FourPointStar
-                className="whoami-star-bloom whoami-star-twinkle w-5 h-5 text-[#C99A3B] absolute -top-1 left-2"
-                style={{ animationDelay: '0.05s' }}
-              />
-              <FourPointStar
-                className="whoami-star-bloom whoami-star-twinkle w-3.5 h-3.5 text-[#F3D27A] absolute top-2 right-1"
-                style={{ animationDelay: '0.25s' }}
-              />
-              <FourPointStar
-                className="whoami-star-bloom whoami-star-twinkle w-4 h-4 text-[#C99A3B] absolute bottom-1 right-3"
-                style={{ animationDelay: '0.42s' }}
-              />
-              <div className="whoami-star-bloom w-14 h-14 rounded-2xl bg-[#21463A] text-[#F3D27A] flex items-center justify-center border border-[#C99A3B]/45">
-                <Sparkles className="w-7 h-7" />
+          <div className="relative z-10 px-6 py-7 sm:px-10 sm:py-9 space-y-6 text-center">
+            {/* Celebration Header */}
+            <div className="space-y-2.5">
+              <div className="relative inline-flex items-center justify-center w-24 h-16 mx-auto">
+                <FourPointStar
+                  className="whoami-star-bloom whoami-star-twinkle w-5 h-5 text-[#C99A3B] absolute -top-1 left-2"
+                  style={{ animationDelay: '0.05s' }}
+                />
+                <FourPointStar
+                  className="whoami-star-bloom whoami-star-twinkle w-3.5 h-3.5 text-[#F3D27A] absolute top-1 right-1"
+                  style={{ animationDelay: '0.25s' }}
+                />
+                <FourPointStar
+                  className="whoami-star-bloom whoami-star-twinkle w-4 h-4 text-[#C99A3B] absolute bottom-0 right-3"
+                  style={{ animationDelay: '0.42s' }}
+                />
+                <div className="whoami-star-bloom w-14 h-14 rounded-2xl bg-[#21463A] text-[#F3D27A] flex items-center justify-center border border-[#C99A3B]/50 shadow-inner">
+                  <Sparkles className="w-7 h-7" />
+                </div>
               </div>
-            </div>
 
-            <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#1D3B31]">
-              Enquête résolue !
-            </h3>
-            <p className="text-xs sm:text-sm font-medium text-[#4B6158]">
-              Niveau <strong className="text-[#21463A]">{activeMeta?.label}</strong> terminé
-              {timerEnabled ? ` en ${formatDuration(seconds)}` : ''}.
-            </p>
-          </div>
-
-          {/* Optional Reveal Illustration */}
-          {data.revealImageUrl.trim() && !imageLoadFailed && (
-            <div className="relative z-10 max-w-lg mx-auto rounded-2xl overflow-hidden border border-[#D4E0DC] bg-white">
-              <img
-                src={data.revealImageUrl}
-                alt={`Illustration : ${title}`}
-                referrerPolicy="no-referrer"
-                onError={() => setImageLoadFailed(true)}
-                className="w-full max-h-72 object-cover block"
-              />
-            </div>
-          )}
-
-          {/* Narrative Conclusion */}
-          {data.conclusion.trim() && (
-            <div className="relative z-10 max-w-2xl mx-auto bg-[#EEF6F3] border border-[#D4E0DC] rounded-2xl p-5 text-left space-y-1.5">
-              <div className="flex items-center gap-2 text-[#21463A]">
-                <Feather className="w-4 h-4 shrink-0" />
-                <span className="text-xs font-bold uppercase tracking-[0.14em]">
-                  Conclusion de l’enquête
-                </span>
-              </div>
-              <p className="text-sm text-[#1D3B31] leading-relaxed whitespace-pre-line">
-                {data.conclusion}
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#1D3B31]">
+                Enquête résolue !
+              </h3>
+              <p className="text-xs sm:text-sm font-medium text-[#4B6158]">
+                Niveau <strong className="text-[#21463A]">{activeMeta?.label}</strong> terminé
+                {timerEnabled ? ` en ${formatDuration(seconds)}` : ''}.
               </p>
             </div>
-          )}
 
-          {/* Summary Solution Table */}
-          {!data.isLegacy && data.solution.length > 0 && (
-            <div className="relative z-10 max-w-3xl mx-auto bg-white border border-[#D4E0DC] rounded-2xl overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-[#EEF6F3] border-b border-[#D4E0DC]">
-                    {categories.map((cat, idx) => (
-                      <th
-                        key={idx}
-                        className="px-3.5 py-2.5 font-bold text-[#1D3B31] whitespace-nowrap"
-                      >
-                        {cat.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.solution.map((row, rIdx) => (
-                    <tr
-                      key={rIdx}
-                      className="border-b border-[#EEF6F3] last:border-b-0"
-                    >
-                      {categories.map((cat, cIdx) => (
-                        <td
-                          key={cIdx}
-                          className={`px-3.5 py-2.5 whitespace-nowrap ${
-                            cIdx === 0
-                              ? 'font-bold text-[#21463A]'
-                              : 'text-[#395248]'
-                          }`}
-                        >
-                          {row[cat.name]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* End Action Buttons */}
-          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 pt-1">
-            {enabledDifficulties.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setSelectedDifficulty(null)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#21463A] hover:bg-[#1D3B31] text-white text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Essayer une autre difficulté</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleConfirmReset}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-[#EEF6F3] text-[#1D3B31] border border-[#D4E0DC] text-xs sm:text-sm font-semibold cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Rejouer ce niveau</span>
-            </button>
-            {onBackToPortal && (
-              <button
-                type="button"
-                onClick={onBackToPortal}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-[#EEF6F3] text-[#1D3B31] border border-[#D4E0DC] text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Retour au Salon de jeux</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* MAIN TWO-ZONE WORKSPACE: CLUES & NOTES + INTERACTIVE TRIANGULAR GRID */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN: CLUES, HINTS & PERSONAL NOTES */}
-        <div className="xl:col-span-5 space-y-4">
-          {/* CLUES LIST */}
-          <div className="bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#21463A]">
-                Indices ({activeClues.length})
-              </h3>
-              <span className="text-[11px] text-[#5B7269]">
-                Clique pour cocher un indice exploité
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {activeClues.map((clue, idx) => {
-                const isChecked = Boolean(checkedClues[clue.id || String(idx)]);
-                return (
-                  <button
-                    key={clue.id || idx}
-                    type="button"
-                    onClick={() =>
-                      setCheckedClues((prev) => ({
-                        ...prev,
-                        [clue.id || String(idx)]: !isChecked,
-                      }))
-                    }
-                    className={`w-full text-left p-3 rounded-xl border text-xs sm:text-[13px] flex items-start gap-2.5 transition-colors cursor-pointer ${
-                      isChecked
-                        ? 'bg-[#FAF6EE]/60 border-[#E3ECE8] text-[#8A9D95] line-through'
-                        : 'bg-[#FAF6EE]/40 hover:bg-[#EEF6F3]/70 border-[#D4E0DC] text-[#1D3B31]'
-                    }`}
-                  >
-                    <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 text-[11px] font-bold mt-0.5 ${
-                        isChecked
-                          ? 'bg-[#21463A] text-white'
-                          : 'bg-[#EEF6F3] text-[#21463A]'
-                      }`}
-                    >
-                      {isChecked ? <Check className="w-3 h-3" /> : idx + 1}
-                    </span>
-                    <span className="flex-1 leading-relaxed">{clue.text}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* LEVEL HINTS (Unavailable in Expert mode!) */}
-          {activeHints.length > 0 && (
-            <div className="bg-[#FAF6EE] border border-[#D4E0DC] rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#21463A] flex items-center gap-1.5">
-                  <Lightbulb className="w-3.5 h-3.5 text-[#C99A3B]" />
-                  <span>Aides ({revealedHintsCount}/{activeHints.length})</span>
-                </span>
-                {revealedHintsCount < activeHints.length && (
-                  <button
-                    type="button"
-                    onClick={() => setRevealedHintsCount((c) => c + 1)}
-                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[11px] font-semibold text-[#1D3B31] cursor-pointer"
-                  >
-                    Révéler une aide
-                  </button>
-                )}
-              </div>
-
-              {revealedHintsCount > 0 && (
-                <ul className="space-y-1.5 text-xs text-[#395248] leading-relaxed">
-                  {activeHints.slice(0, revealedHintsCount).map((hint, hIdx) => (
-                    <li
-                      key={hIdx}
-                      className="p-2.5 rounded-xl bg-white border border-[#D4E0DC]"
-                    >
-                      {hint}
-                    </li>
-                  ))}
-                </ul>
+            {/* Aligned Content Column (Illustration + Conclusion + Recap Table) */}
+            <div className="max-w-3xl mx-auto space-y-4 text-left">
+              {data.revealImageUrl.trim() && !imageLoadFailed ? (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                  <div className="md:col-span-5 rounded-2xl overflow-hidden border border-[#D4E0DC] bg-white">
+                    <img
+                      src={data.revealImageUrl}
+                      alt={`Illustration : ${title}`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setImageLoadFailed(true)}
+                      className="w-full h-full max-h-60 object-cover block"
+                    />
+                  </div>
+                  {data.conclusion.trim() && (
+                    <div className="md:col-span-7 bg-[#EEF6F3] border border-[#D4E0DC] rounded-2xl p-5 flex flex-col justify-center space-y-2">
+                      <div className="flex items-center gap-2 text-[#21463A]">
+                        <Feather className="w-4 h-4 shrink-0" />
+                        <span className="text-xs font-bold uppercase tracking-[0.14em]">
+                          Conclusion de l’enquête
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#1D3B31] leading-relaxed whitespace-pre-line">
+                        {data.conclusion}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                data.conclusion.trim() && (
+                  <div className="bg-[#EEF6F3] border border-[#D4E0DC] rounded-2xl p-5 space-y-1.5">
+                    <div className="flex items-center gap-2 text-[#21463A]">
+                      <Feather className="w-4 h-4 shrink-0" />
+                      <span className="text-xs font-bold uppercase tracking-[0.14em]">
+                        Conclusion de l’enquête
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#1D3B31] leading-relaxed whitespace-pre-line">
+                      {data.conclusion}
+                    </p>
+                  </div>
+                )
               )}
-            </div>
-          )}
 
-          {/* PERSONAL NOTES SCRATCHPAD */}
-          <div className="bg-white border border-[#D4E0DC] rounded-2xl p-4 space-y-2.5">
-            <button
-              type="button"
-              onClick={() => setShowNotesPanel((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-[0.14em] text-[#21463A] cursor-pointer"
-            >
-              <span className="flex items-center gap-1.5">
-                <StickyNote className="w-3.5 h-3.5 text-[#C99A3B]" />
-                <span>Notes personnelles</span>
-              </span>
-              <span className="text-[11px] font-medium normal-case text-[#5B7269]">
-                {showNotesPanel ? 'Masquer' : notes.trim() ? 'Afficher (remplies)' : 'Ouvrir'}
-              </span>
-            </button>
-            {showNotesPanel && (
-              <textarea
-                rows={4}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Note ici tes hypothèses, chaînes de déduction ou pistes d’élimination…"
-                className="w-full px-3 py-2.5 rounded-xl bg-[#FAF6EE]/60 border border-[#D4E0DC] focus:border-[#21463A] focus:bg-white focus:outline-none text-xs sm:text-sm text-[#1D3B31] leading-relaxed"
-              />
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: TRIANGULAR GRID + TOOLBAR */}
-        <div className="xl:col-span-7 bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5 space-y-4">
-          {/* GRID TOOLBAR */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#EEF6F3]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* View mode toggle: Full Triangle vs Single Sub-Table */}
-              <div className="inline-flex rounded-xl bg-[#FAF6EE] p-0.5 border border-[#D4E0DC]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('triangle')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                    viewMode === 'triangle'
-                      ? 'bg-[#21463A] text-white'
-                      : 'text-[#395248]'
-                  }`}
-                >
-                  <Grid3X3 className="w-3.5 h-3.5" />
-                  <span>Grille complète</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('single')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                    viewMode === 'single'
-                      ? 'bg-[#21463A] text-white'
-                      : 'text-[#395248]'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Par tableau</span>
-                </button>
-              </div>
-
-              {/* Zoom Controls (Triangle View) */}
-              {viewMode === 'triangle' && (
-                <div className="inline-flex items-center gap-1 bg-[#FAF6EE] px-1.5 py-1 rounded-xl border border-[#D4E0DC]">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}
-                    aria-label="Dézoomer"
-                    className="p-1 rounded-lg hover:bg-white text-[#1D3B31] cursor-pointer"
-                  >
-                    <ZoomOut className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[11px] font-semibold text-[#395248] tabular-nums w-9 text-center">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(1.3, +(z + 0.1).toFixed(2)))}
-                    aria-label="Zoomer"
-                    className="p-1 rounded-lg hover:bg-white text-[#1D3B31] cursor-pointer"
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
+              {/* Summary Solution Table */}
+              {!data.isLegacy && data.solution.length > 0 && (
+                <div className="bg-white border border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="bg-[#EEF6F3] border-b border-[#D4E0DC]">
+                          {categories.map((cat, idx) => (
+                            <th
+                              key={idx}
+                              className="px-4 py-3 font-bold text-[#1D3B31] whitespace-nowrap"
+                            >
+                              {cat.name}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.solution.map((row, rIdx) => (
+                          <tr
+                            key={rIdx}
+                            className="border-b border-[#EEF6F3] last:border-b-0 odd:bg-white even:bg-[#FAF6EE]/35"
+                          >
+                            {categories.map((cat, cIdx) => (
+                              <td
+                                key={cIdx}
+                                className={`px-4 py-3 whitespace-nowrap ${
+                                  cIdx === 0
+                                    ? 'font-bold text-[#21463A]'
+                                    : 'text-[#395248]'
+                                }`}
+                              >
+                                {row[cat.name]}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Undo / Redo / Reset */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={historyPast.length === 0 || isCompleted}
-                title="Annuler la dernière action"
-                className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#1D3B31] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={historyFuture.length === 0 || isCompleted}
-                title="Rétablir"
-                className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#1D3B31] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowResetConfirm(true)}
-                title="Réinitialiser la grille"
-                className="p-2 rounded-xl bg-[#FAF6EE] hover:bg-rose-50 border border-[#D4E0DC] text-[#4B6158] hover:text-[#B82E3D] cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Inline Reset Confirmation */}
-          {showResetConfirm && (
-            <div className="whoami-clue-enter p-3.5 bg-[#FAF6EE] border border-[#C99A3B]/50 rounded-xl flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#1D3B31]">
-                Effacer toutes les marques de cette grille ?
-              </span>
-              <div className="flex items-center gap-2">
+            {/* End Action Buttons — cleanly inside the gold frame with generous padding */}
+            <div className="max-w-3xl mx-auto pt-4 border-t border-[#C99A3B]/25 flex flex-wrap items-center justify-center gap-3">
+              {isInAdventure && onComplete && (
                 <button
                   type="button"
-                  onClick={() => setShowResetConfirm(false)}
-                  className="px-3 py-1 rounded-lg bg-white border border-[#D4E0DC] text-xs font-semibold text-[#1D3B31] cursor-pointer"
+                  onClick={() => onComplete(0, 0, timerEnabled ? seconds : 0, { moves })}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border border-[#C99A3B]/70 text-xs sm:text-sm font-bold shadow-sm cursor-pointer transition-all active:scale-95"
                 >
-                  Annuler
+                  <span>Poursuivre l’enquête</span>
+                  <ArrowRight className="w-4 h-4 text-[#F3D27A]" />
                 </button>
+              )}
+              {!isInAdventure && enabledDifficulties.length > 1 && (
                 <button
                   type="button"
-                  onClick={handleConfirmReset}
-                  className="px-3 py-1 rounded-lg bg-[#B82E3D] text-white text-xs font-semibold cursor-pointer"
+                  onClick={() => setSelectedDifficulty(null)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#21463A] hover:bg-[#1D3B31] text-white text-xs sm:text-sm font-semibold cursor-pointer transition-colors"
                 >
-                  Réinitialiser
+                  <SlidersHorizontal className="w-4 h-4" />
+                  <span>Essayer une autre difficulté</span>
                 </button>
-              </div>
-            </div>
-          )}
-
-          {/* Legend & Auto-Exclusion Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5B7269]">
-            <div className="flex items-center gap-3">
-              <span>Case vide : indéterminé</span>
-              <span className="text-[#B82E3D] font-semibold">✕ Impossible</span>
-              <span className="text-[#21463A] font-semibold">● Confirmé</span>
-            </div>
-
-            {activeMeta?.allowAutoAssist ? (
-              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1D3B31] font-medium">
-                <input
-                  type="checkbox"
-                  checked={autoExclude}
-                  onChange={(e) => setAutoExclude(e.target.checked)}
-                  className="accent-[#21463A] rounded"
-                />
-                <span>Auto-exclusions sur rond vert</span>
-              </label>
-            ) : (
-              <span className="text-[#7A8F86] italic">
-                Mode Expert : aucune assistance automatique
-              </span>
-            )}
-          </div>
-
-          {/* Active Hovered Pair Readout */}
-          {hoveredCell && viewMode === 'triangle' && (
-            <div className="text-xs font-semibold text-[#21463A] bg-[#EEF6F3] px-3 py-1.5 rounded-lg inline-block">
-              {categories[hoveredCell.catV]?.items[hoveredCell.itemV]} ×{' '}
-              {categories[hoveredCell.catH]?.items[hoveredCell.itemH]}
-            </div>
-          )}
-
-          {/* FEEDBACK BANNER */}
-          {feedback && (
-            <div
-              role="status"
-              className={`p-3 rounded-xl border text-xs sm:text-sm flex items-start gap-2 ${
-                feedback.type === 'error'
-                  ? 'bg-rose-50/70 border-[#B82E3D]/35 text-[#7A202B]'
-                  : 'bg-[#EEF6F3] border-[#D4E0DC] text-[#1D3B31]'
-              }`}
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{feedback.message}</span>
-            </div>
-          )}
-
-          {/* THE DEDUCTION GRID */}
-          {viewMode === 'triangle' ? (
-            <div className="overflow-auto max-h-[68vh] pb-2">
-              <div
-                style={{
-                  transform: `scale(${zoom})`,
-                  transformOrigin: 'top left',
-                  width: 'fit-content',
-                }}
-              >
-                {renderTriangularGrid(true)}
-              </div>
-            </div>
-          ) : (
-            renderSingleSubTable()
-          )}
-
-          {/* VALIDATE BUTTON */}
-          {!isCompleted && (
-            <div className="pt-2 flex items-center justify-end">
+              )}
               <button
                 type="button"
-                onClick={handleValidateGrid}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#21463A] hover:bg-[#1D3B31] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer active:scale-[0.98]"
+                onClick={handleConfirmReset}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-[#EEF6F3] text-[#1D3B31] border border-[#D4E0DC] text-xs sm:text-sm font-semibold cursor-pointer transition-colors"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Valider ma grille</span>
+                <RotateCcw className="w-4 h-4" />
+                <span>Rejouer ce niveau</span>
               </button>
+              {!isInAdventure && onBackToPortal && (
+                <button
+                  type="button"
+                  onClick={onBackToPortal}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-[#EEF6F3] text-[#1D3B31] border border-[#D4E0DC] text-xs sm:text-sm font-semibold cursor-pointer transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Retour au Salon de jeux</span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* MAIN TWO-ZONE WORKSPACE (BALANCED 4/8 ON DESKTOP FOR ZERO-OVERFLOW GRID) */}
+      {!isFullScreenGrid && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT COLUMN: STICKY CLUES, HINTS & PERSONAL NOTES */}
+          <div className="lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
+            {renderCluesSidebarContent()}
+          </div>
+
+          {/* RIGHT COLUMN: TRIANGULAR GRID + TOOLBAR */}
+          <div className="lg:col-span-8 bg-white border border-[#D4E0DC] rounded-2xl p-4 sm:p-5">
+            {renderGridWorkspace()}
+          </div>
+        </div>
+      )}
+
+      {/* FULLSCREEN OVERLAY WORKSPACE (BELOW SingleGamePortal z-[130] FLOATING BUTTONS) */}
+      {isFullScreenGrid && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Logigramme en plein écran : ${title || 'Logigramme'}`}
+          className="fixed inset-0 z-[120] bg-[#FAF6EE] flex flex-col overflow-hidden"
+        >
+          {/* Fullscreen Top Bar */}
+          <div className="shrink-0 bg-white border-b border-[#D4E0DC] px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="font-serif font-bold text-sm sm:text-base text-[#1D3B31] truncate">
+                {title || 'Logigramme'}
+              </span>
+              <span className="hidden sm:inline-block text-xs font-semibold text-[#5B7269]">
+                · Niveau {activeMeta?.label}
+              </span>
+              {timerEnabled && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FAF6EE] border border-[#D4E0DC] text-[11px] font-semibold text-[#1D3B31] tabular-nums">
+                  <Clock className="w-3 h-3 text-[#21463A]" />
+                  {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Mobile/Tablet Clues Drawer Toggle inside Fullscreen */}
+              <button
+                type="button"
+                onClick={() => setShowMobileCluesDrawer((v) => !v)}
+                className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DCECE5] border border-[#B9CBC4] text-xs font-bold text-[#1D3B31] cursor-pointer"
+              >
+                <ListChecks className="w-3.5 h-3.5 text-[#21463A]" />
+                <span>Indices ({activeClues.length})</span>
+                {showMobileCluesDrawer ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsFullScreenGrid(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#17332A] text-white text-xs font-semibold cursor-pointer"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Quitter</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile/Tablet Collapsible Clues Drawer inside Fullscreen */}
+          {showMobileCluesDrawer && (
+            <div className="lg:hidden shrink-0 max-h-[42vh] overflow-y-auto bg-[#FAF6EE] border-b-2 border-[#C99A3B]/40 p-3">
+              {renderCluesSidebarContent()}
+            </div>
+          )}
+
+          {/* Fullscreen Body: Side-by-side on Desktop, Grid-focused on Mobile */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            <aside className="hidden lg:block lg:w-[340px] xl:w-[370px] shrink-0 border-r border-[#D4E0DC] bg-[#FAF6EE]/80 overflow-y-auto p-4">
+              {renderCluesSidebarContent()}
+            </aside>
+            <main className="flex-1 min-w-0 overflow-y-auto bg-white p-3 sm:p-5">
+              {renderGridWorkspace()}
+            </main>
+          </div>
+        </div>
+      )}
 
       {/* OFFSCREEN PRINTABLE / PNG EXPORT CONTAINER */}
       <div className="overflow-hidden h-0 w-0 opacity-0 pointer-events-none">
@@ -1554,7 +2056,8 @@ export const LogigrammePlayer: React.FC<LogigrammePlayerProps> = ({
           <div className="flex items-center justify-between border-b-2 border-[#21463A] pb-3">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#5B7269]">
-                Sticky & Kawaii · Logigramme · Niveau {activeMeta?.label} ({exportFormat.toUpperCase()})
+                Sticky & Kawaii · Logigramme · Niveau {activeMeta?.label} (
+                {exportFormat.toUpperCase()})
               </div>
               <h1 className="text-xl font-bold text-[#1D3B31] mt-0.5">
                 {title || 'Logigramme'}

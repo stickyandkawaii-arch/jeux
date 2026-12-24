@@ -42,6 +42,7 @@ import { downloadAdventureSpecificationJson } from './utils/adventureSpecificati
 import {
   collectAdventureGameIdSet,
   deleteAdventureFromFirestore,
+  deleteAdventureProgressInFirestore,
   fetchAdventuresFromFirestore,
   isGameInAdventureSet,
   isGameVisibleInCatalog,
@@ -54,6 +55,7 @@ import {
   saveAllAdventureProgress,
   saveAdventuresToStorage,
   saveAdventureToFirestore,
+  syncAdventureProgressItemsWithCatalog,
   touchAdventurePlayProgressInMap,
   unlockStepPasswordInMap,
 } from './utils/adventureEngine';
@@ -212,6 +214,8 @@ import {
   getOptimizedProductImageUrl,
   getPrimaryProductImage,
   preloadImagesAndDecode,
+  fetchPublicSnapshotFromServer,
+  invalidateServerPublicSnapshot,
   preloadImagesInBackground,
 } from './utils/fastBootstrapAndPreload';
 import { BVCloudBackupSnapshotData } from './utils/bvCloudBackupService';
@@ -831,6 +835,20 @@ export default function App() {
     };
   }, [currentUserEmail, isFirebaseAuthed]);
 
+  // Refresh already-obtained inventory items whenever an adventure is updated, without losing progression
+  useEffect(() => {
+    if (!adventures || adventures.length === 0) return;
+    setAdventureProgressMap((prev) => {
+      const { nextMap, changed } = syncAdventureProgressItemsWithCatalog(prev, adventures);
+      if (!changed) return prev;
+      saveAllAdventureProgress(nextMap, currentUserEmail);
+      if (currentUserEmail && currentUserEmail.includes('@')) {
+        pushAdventureProgressToFirestore(currentUserEmail, nextMap).catch(() => {});
+      }
+      return nextMap;
+    });
+  }, [adventures, currentUserEmail]);
+
   // Hydrate shop CRM, newsletter, support tickets, return cases & Mail Club subscriptions lazily
   // Only reads Firestore when authenticated AND on a view that actually displays these records (BV for admin, Account/MailClub/Checkout for customers).
   const loadedShopCrmScopeRef = useRef<string>('');
@@ -1173,6 +1191,7 @@ export default function App() {
     if (isFirebaseAuthed) {
       try {
         await setDoc(doc(db, 'mail_club_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       } catch (e) {
         console.warn("Could not save mail_club_settings to Firestore:", e);
       }
@@ -1227,6 +1246,39 @@ export default function App() {
   });
   const [isHomeDraftLoading, setIsHomeDraftLoading] = useState<boolean>(false);
 
+  // Track whether the browser has genuine published site data (from Edge/Server cache, Firestore, or localStorage)
+  // Prevents ever showing hardcoded demo defaults (9€/16€ Mail Club, unhidden sections, empty shop) during an outage
+  const [hasRealSiteData, setHasRealSiteData] = useState<boolean>(() => {
+    try {
+      if (getHydratedBootSnapshot()?.homeSettings || getHydratedBootSnapshot()?.shopSettings) return true;
+      if (localStorage.getItem('sk_has_real_cloud_data') === '1') {
+        const rawHome = localStorage.getItem('mailclub_home_settings');
+        const rawShop = localStorage.getItem('sticky_shop_settings');
+        if (rawHome || rawShop) return true;
+      }
+      const rawHome = localStorage.getItem('mailclub_home_settings');
+      if (rawHome) {
+        const parsed = JSON.parse(rawHome);
+        if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 0) return true;
+      }
+    } catch {}
+    return false;
+  });
+  const [isSiteBootstrapDone, setIsSiteBootstrapDone] = useState<boolean>(() => {
+    try {
+      if (getHydratedBootSnapshot()?.homeSettings) return true;
+      if (localStorage.getItem('sk_has_real_cloud_data') === '1' && localStorage.getItem('mailclub_home_settings')) {
+        return true;
+      }
+      const rawHome = localStorage.getItem('mailclub_home_settings');
+      if (rawHome) {
+        const parsed = JSON.parse(rawHome);
+        if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 0) return true;
+      }
+    } catch {}
+    return false;
+  });
+
   // Never block rendering behind any loading screen or blank veil; used purely to schedule background prefetching right after first paint
   const [isInitialAppReady, setIsInitialAppReady] = useState<boolean>(true);
   const hasStartedBgPrefetchRef = useRef<boolean>(false);
@@ -1246,14 +1298,15 @@ export default function App() {
     adventSettings: false,
   });
 
-  // Silent live sync on mount: consumes the already-in-flight parallel <head> REST requests (0 duplicate traffic)
+  // Silent live sync on mount: consumes shared Edge/Server snapshot FIRST (0 Firestore reads per visitor!)
   useEffect(() => {
     let active = true;
     const hardCapTimer = window.setTimeout(() => {
       if (active) {
         setIsHomeSettingsHydrated(true);
+        setIsSiteBootstrapDone(true);
       }
-    }, 2500);
+    }, 4500);
 
     const bootstrapFirstPage = async () => {
       const initRoute = resolveAppRoute();
@@ -1348,37 +1401,90 @@ export default function App() {
       if (contactCacheFresh) bootLoadedCloudRef.current.contact = true;
       if (adventCacheFresh) bootLoadedCloudRef.current.adventSettings = true;
 
+      const allCoreCachesFresh =
+        hasRealSiteData &&
+        homeCacheFresh &&
+        shopSetCacheFresh &&
+        prodsCacheFresh &&
+        (initRoute.subApp !== 'mailclub' || mailClubCacheFresh) &&
+        (initRoute.subApp !== 'contact' || contactCacheFresh) &&
+        (initRoute.subApp !== 'avent' || adventCacheFresh);
+
+      let fsHome: HomePageSettings | null = null;
+      let fsShopSettings: ShopStoreSettings | null = null;
+      let fsActiveProducts: ShopProduct[] | null = null;
+      let fsMailClub: MailClubPageSettings | null = null;
+      let fsContact: ContactPageSettings | null = null;
+      let fsAdventSettings: AdventCalendarSettings | null = null;
+
+      // 2a. Try shared Edge/Server Public Snapshot FIRST (protects Firestore quotas across all visitors
+      //     AND serves the 30-day disaster-recovery backup if Firestore is temporarily unavailable!)
+      let serverSnap = null;
+      if (!allCoreCachesFresh) {
+        serverSnap = await fetchPublicSnapshotFromServer(5500).catch(() => null);
+      }
+
+      if (serverSnap && serverSnap.ok) {
+        fsHome = (serverSnap.homeSettings as HomePageSettings | null) || null;
+        fsShopSettings = (serverSnap.shopSettings as ShopStoreSettings | null) || null;
+        fsActiveProducts = Array.isArray(serverSnap.shopProducts) ? serverSnap.shopProducts : null;
+        fsMailClub = (serverSnap.mailClubSettings as MailClubPageSettings | null) || null;
+        fsContact = (serverSnap.contactSettings as ContactPageSettings | null) || null;
+        fsAdventSettings = (serverSnap.adventSettings as AdventCalendarSettings | null) || null;
+      }
+
+      const needDirectFallback = !allCoreCachesFresh && !serverSnap?.ok;
       const [
-        fsHome,
-        fsShopSettings,
-        fsActiveProducts,
+        fbHome,
+        fbShopSettings,
+        fbActiveProducts,
         blogSyncRes,
-        fsMailClub,
-        fsContact,
-        fsAdventSettings,
+        fbMailClub,
+        fbContact,
+        fbAdventSettings,
       ] = await Promise.all([
-        routeNeedsHome && !homeCacheFresh
+        needDirectFallback && routeNeedsHome && !homeCacheFresh
           ? fetchFreshHomeSettingsFromCloud().catch(() => null)
           : Promise.resolve(null),
-        !shopSetCacheFresh
+        needDirectFallback && !shopSetCacheFresh
           ? fetchFastShopSettingsViaRest(7000).catch(() => null)
           : Promise.resolve(null),
-        routeNeedsProducts && !prodsCacheFresh
+        needDirectFallback && routeNeedsProducts && !prodsCacheFresh
           ? fetchActiveShopProductsViaRest(7500).catch(() => null)
           : Promise.resolve(null),
         initRoute.subApp === 'blog' ? fetchBlogSyncViaRestAndCache(7000).catch(() => null) : Promise.resolve(null),
-        initRoute.subApp === 'mailclub' && !mailClubCacheFresh
+        needDirectFallback && initRoute.subApp === 'mailclub' && !mailClubCacheFresh
           ? fetchFirestoreDocViaRest<MailClubPageSettings>('mail_club_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
-        initRoute.subApp === 'contact' && !contactCacheFresh
+        needDirectFallback && initRoute.subApp === 'contact' && !contactCacheFresh
           ? fetchFirestoreDocViaRest<ContactPageSettings>('contact_settings', 'default', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
-        initRoute.subApp === 'avent' && !adventCacheFresh
+        needDirectFallback && initRoute.subApp === 'avent' && !adventCacheFresh
           ? fetchFirestoreDocViaRest<AdventCalendarSettings>('advent_settings', 'global', { timeoutMs: 7000 }).catch(() => null)
           : Promise.resolve(null),
       ]);
 
+      if (!fsHome && fbHome) fsHome = fbHome;
+      if (!fsShopSettings && fbShopSettings) fsShopSettings = fbShopSettings;
+      if (!fsActiveProducts && fbActiveProducts) fsActiveProducts = fbActiveProducts;
+      if (!fsMailClub && fbMailClub) fsMailClub = fbMailClub;
+      if (!fsContact && fbContact) fsContact = fbContact;
+      if (!fsAdventSettings && fbAdventSettings) fsAdventSettings = fbAdventSettings;
+
       if (!active) return;
+
+      const gotRealRemoteData = Boolean(
+        fsHome ||
+          fsShopSettings ||
+          (Array.isArray(fsActiveProducts) && fsActiveProducts.length > 0) ||
+          fsMailClub
+      );
+      if (gotRealRemoteData) {
+        try {
+          localStorage.setItem('sk_has_real_cloud_data', '1');
+        } catch {}
+        setHasRealSiteData(true);
+      }
 
       // 3. Apply site theme & shop settings FIRST so the exact themed logo & palette paint on frame 1
       if (fsShopSettings) {
@@ -1516,6 +1622,7 @@ export default function App() {
       if (!active) return;
       window.clearTimeout(hardCapTimer);
       setIsHomeSettingsHydrated(true);
+      setIsSiteBootstrapDone(true);
       setIsInitialAppReady(true);
 
       // Background check for local dev /api/home-settings without blocking reveal
@@ -1528,6 +1635,10 @@ export default function App() {
         .then((apiData) => {
           const candidate = apiData?.settings as HomePageSettings | undefined;
           if (!candidate || !active) return;
+          try {
+            localStorage.setItem('sk_has_real_cloud_data', '1');
+          } catch {}
+          setHasRealSiteData(true);
           setHomeSettings((prev) => {
             const chosen =
               (candidate.updatedAt || 0) >= (prev.updatedAt || 0)
@@ -1546,6 +1657,7 @@ export default function App() {
       if (active) {
         window.clearTimeout(hardCapTimer);
         setIsHomeSettingsHydrated(true);
+        setIsSiteBootstrapDone(true);
         setIsInitialAppReady(true);
       }
     });
@@ -1657,6 +1769,8 @@ export default function App() {
     const cloudResult = await saveHomeSettingsToCloud(withTs);
     if (!cloudResult.cloudSaved) {
       console.warn('Could not save home_settings to Firestore:', cloudResult.error);
+    } else {
+      void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
     }
     return cloudResult;
   };
@@ -1794,6 +1908,7 @@ export default function App() {
     if (isFirebaseAuthed) {
       try {
         await setDoc(doc(db, 'contact_settings', 'default'), sanitizeForFirestore(withTs), { merge: true });
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       } catch (e) {
         console.warn("Could not save contact_settings to Firestore:", e);
       }
@@ -4509,15 +4624,27 @@ export default function App() {
     return isSuccess;
   };
 
-  const handleResetAdventureProgress = (adventureId: string) => {
-    void deleteAllAdventureStepSaves(currentUserEmail, adventureId);
-    setAdventureProgressMap((prev) => {
-      const nextMap = resetAdventureProgressInMap(prev, adventureId, currentUserEmail);
-      if (currentUserEmail && currentUserEmail.includes('@')) {
-        pushAdventureProgressToFirestore(currentUserEmail, nextMap).catch(() => {});
-      }
-      return nextMap;
-    });
+  const handleResetAdventureProgress = async (adventureId: string) => {
+    const adv = adventures.find((a) => a.id === adventureId);
+    try {
+      sessionStorage.removeItem('sticky_active_adventure_ctx');
+      sessionStorage.removeItem('sticky_direct_next_step_game_id');
+    } catch {}
+    if (activeAdventureId === adventureId) {
+      setActiveAdventureStepId(null);
+    }
+    const deleteSavesPromise = deleteAllAdventureStepSaves(
+      currentUserEmail,
+      adventureId,
+      adv?.steps
+    );
+    setAdventureProgressMap((prev) =>
+      resetAdventureProgressInMap(prev, adventureId, currentUserEmail)
+    );
+    await deleteSavesPromise;
+    if (currentUserEmail && currentUserEmail.includes('@')) {
+      await deleteAdventureProgressInFirestore(currentUserEmail, adventureId);
+    }
   };
 
   const handleEditGame = (game: GameItem) => {
@@ -5076,6 +5203,15 @@ export default function App() {
       setSharedImageViewing(null);
       setActivePostInteraction(null);
       setActiveAdventDayNum(null);
+      setViewingAdventurePortalId(null);
+      setActiveAdventureId(null);
+      setActiveAdventureStepId(null);
+      setEditingGame(null);
+      setActiveTab('games');
+      try {
+        sessionStorage.removeItem('sticky_viewing_adventure_id');
+        sessionStorage.removeItem('sticky_active_adventure_ctx');
+      } catch {}
       setSubApp('games');
       window.scrollTo({ top: 0, behavior: 'instant' as any });
     });
@@ -5600,6 +5736,7 @@ export default function App() {
     if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
       try {
         await setDoc(doc(db, 'shop_products', cleanProd.id), sanitizeForFirestore(cleanProd));
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       } catch (e) {
         console.warn('Could not save shop_product to Firestore:', e);
       }
@@ -5672,6 +5809,7 @@ export default function App() {
     if ((isFirebaseAuthed || Boolean(auth.currentUser)) && isAdminEmail(currentUserEmail)) {
       try {
         await deleteDoc(doc(db, 'shop_products', productId));
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       } catch (e) {}
     }
     await syncFormatsInSettingsIfNeeded(computedNext);
@@ -5793,6 +5931,7 @@ export default function App() {
     const payload = slimmed.data;
     try {
       await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(payload), { merge: true });
+      void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       return;
     } catch {
       try {
@@ -5802,6 +5941,7 @@ export default function App() {
           ...withoutMigrationKeys
         } = payload;
         await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(withoutMigrationKeys), { merge: true });
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
         return;
       } catch {
         try {
@@ -5817,6 +5957,7 @@ export default function App() {
             ...coreSettings
           } = payload;
           await setDoc(doc(db, 'shop_settings', 'default'), sanitizeForFirestore(coreSettings), { merge: true });
+          void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
         } catch (innerErr) {
           console.warn('Could not save shop_settings to Firestore:', innerErr);
         }
@@ -6422,6 +6563,7 @@ export default function App() {
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
         await setDoc(doc(db, 'advent_settings', 'global'), withTs);
+        void invalidateServerPublicSnapshot(() => auth.currentUser?.getIdToken());
       } catch (e) {
         console.warn('Firestore advent_settings save error:', e);
       }
@@ -6643,6 +6785,98 @@ export default function App() {
       </>
     );
   };
+
+  // Fail-closed storefront shield: NEVER show hardcoded demo defaults (9€/16€ Mail Club,
+  // unhidden modules, empty catalog) to public visitors if neither Edge/Server cache nor Firestore
+  // nor localStorage has real published site data. Admins can always log in to bypass.
+  const isProtectedPublicStorefrontRoute =
+    subApp === 'home' ||
+    subApp === 'shop' ||
+    subApp === 'mailclub' ||
+    subApp === 'contact' ||
+    subApp === 'avent';
+  const isAuthedAdminBypass = Boolean(currentUserEmail && isAdminEmail(currentUserEmail));
+
+  if (isProtectedPublicStorefrontRoute && !hasRealSiteData && !isAuthedAdminBypass) {
+    if (!isSiteBootstrapDone) {
+      return (
+        <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-10 h-10 rounded-full border-2 border-[#E5DDD0] border-t-[#B82E3D] animate-spin mb-4" />
+          <p className="font-editorial text-lg font-bold text-[#1D3B31]">Sticky &amp; Kawaii</p>
+          <p className="text-xs text-[#6E6258] mt-1">Chargement de l’atelier…</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-md w-full bg-white border border-[#E5DDD0] rounded-3xl p-8 shadow-sm space-y-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#B82E3D]">
+            Sticky &amp; Kawaii
+          </p>
+          <h1 className="font-editorial text-2xl font-bold text-[#1D3B31]">
+            L’atelier fait une courte pause technique
+          </h1>
+          <p className="text-sm text-[#5C534A] leading-relaxed">
+            Notre boutique, nos créations illustrées et le Mail Club reviennent d’ici quelques instants.
+            Merci beaucoup pour ta patience !
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#9E2432] text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              Actualiser la page
+            </button>
+            <a
+              href="mailto:contact@stickyandkawaii.eu"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1D3B31] border border-[#E5DDD0] text-xs font-semibold transition-colors"
+            >
+              Nous écrire
+            </a>
+          </div>
+          <div className="pt-4 border-t border-[#F0E9DE]">
+            <button
+              type="button"
+              onClick={() => setShowPostLoginModal(true)}
+              className="text-[11px] text-[#8A7E72] hover:text-[#1D3B31] underline cursor-pointer"
+            >
+              Accès administratrice
+            </button>
+          </div>
+        </div>
+
+        {showPostLoginModal && (
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 cursor-pointer"
+            onClick={() => setShowPostLoginModal(false)}
+          >
+            <div className="w-full max-w-md cursor-default" onClick={(e) => e.stopPropagation()}>
+              <Suspense fallback={null}>
+                <LoginScreen
+                  initialMode="login"
+                  onLogin={(email, _isNew, firstName) => {
+                    const cleanEmail = email.trim().toLowerCase();
+                    setCurrentUserEmail(cleanEmail);
+                    try {
+                      localStorage.setItem('gazette_user_email', cleanEmail);
+                      if (firstName) {
+                        setUserFirstName(firstName);
+                        localStorage.setItem(`gazette_user_first_name_${cleanEmail}`, firstName);
+                      }
+                    } catch {}
+                    setShowPostLoginModal(false);
+                  }}
+                  onClose={() => setShowPostLoginModal(false)}
+                />
+              </Suspense>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (subApp === 'avent') {
     return (
@@ -8073,11 +8307,7 @@ export default function App() {
         />
       )}
 
-      <main className={`flex-1 w-full py-6 md:py-8 space-y-8 transition-all ${
-        activeTab === 'create' || activeTab === 'adventures'
-          ? 'w-full max-w-[99vw] xl:max-w-[98%] 2xl:max-w-[1920px] mx-auto px-2 sm:px-4 md:px-6'
-          : 'max-w-7xl mx-auto px-4 sm:px-8'
-      }`}>
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-6 md:py-8 space-y-8 transition-all">
         {activeTab === 'create' ? (
           <GameCreator
             initialGame={editingGame}

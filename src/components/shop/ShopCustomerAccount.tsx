@@ -693,7 +693,7 @@ export const ShopCustomerAccount: React.FC<ShopCustomerAccountProps> = ({
   const isCartOptIn = Boolean(customerProfile?.abandonedCartEmailOptIn);
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 py-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-6">
       {/* Header Card */}
       <div className="bg-white border border-[#E5DDD0] rounded-[26px] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div className="space-y-1">
@@ -1270,7 +1270,7 @@ export const ShopNewsletterPublicBox: React.FC<{
   };
 
   return (
-    <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10 pb-8">
+    <section className="max-w-7xl mx-auto px-4 sm:px-8 pb-8">
       <div className="bg-white border border-[#E5DDD0] rounded-[26px] p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-2xs">
         <div className="space-y-1 max-w-xl">
           <p className="text-xs font-bold uppercase tracking-wider text-[#C83E4D] inline-flex items-center gap-1.5">

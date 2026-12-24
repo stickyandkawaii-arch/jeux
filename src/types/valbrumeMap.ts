@@ -10,6 +10,7 @@ export type ValbrumeBuildingShape =
   | 'l_shape'
   | 'u_shape'
   | 'chamfered'
+  | 'cross'
   | 'polygon';
 
 export type ValbrumeZoneKind =

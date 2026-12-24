@@ -395,7 +395,7 @@ export const NonogramPlayer: React.FC<NonogramPlayerProps> = ({
             <Sparkles className="w-3.5 h-3.5" /> Nonogramme Kawaii
           </div>
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-          <p className="text-xs text-slate-500">{description || "Noircis les bonnes cases selon les indices numériques !"}</p>
+          <p className="text-xs sm:text-sm text-slate-500 leading-relaxed whitespace-pre-line">{description?.trim() || "Noircis les bonnes cases selon les indices numériques !"}</p>
         </div>
       )}
 

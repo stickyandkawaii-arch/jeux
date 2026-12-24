@@ -181,7 +181,9 @@ export const HashiPlayer: React.FC<HashiPlayerProps> = ({
         <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug flex items-center justify-center gap-2">
           <span>🌉</span> {title}
         </h2>
-        <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">{description}</p>
+        {description?.trim() && (
+          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed whitespace-pre-line">{description}</p>
+        )}
       </div>
 
       {/* Rules */}

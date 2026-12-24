@@ -635,3 +635,69 @@ export async function fetchFastShopSettingsViaRest(
 ): Promise<ShopStoreSettings | null> {
   return fetchFirestoreDocViaRest<ShopStoreSettings>('shop_settings', 'default', { timeoutMs });
 }
+
+export interface PublicSiteSnapshotResponse {
+  ok: boolean;
+  fetchedAt?: number;
+  stale?: boolean;
+  homeSettings?: HomePageSettings | null;
+  shopSettings?: ShopStoreSettings | null;
+  shopProducts?: ShopProduct[] | null;
+  mailClubSettings?: any | null;
+  contactSettings?: any | null;
+  adventSettings?: any | null;
+}
+
+/**
+ * Fetches the shared Edge/Server-cached public storefront snapshot (/api/public-snapshot).
+ * Protects Firestore read quotas across all visitors AND automatically serves the last known
+ * good published storefront if Firestore is temporarily unreachable or over quota.
+ */
+export async function fetchPublicSnapshotFromServer(
+  timeoutMs: number = 5500
+): Promise<PublicSiteSnapshotResponse | null> {
+  if (typeof window === 'undefined') return null;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch('/api/public-snapshot', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller?.signal,
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return null;
+    const json = (await res.json()) as PublicSiteSnapshotResponse;
+    if (!json || !json.ok) return null;
+    return json;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+/**
+ * Notifies the server/Edge cache to refresh its public snapshot after an admin save.
+ * Requires a valid admin Firebase ID token; silently ignored if unavailable.
+ */
+export async function invalidateServerPublicSnapshot(
+  getIdToken: () => Promise<string | null | undefined>
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch('/api/public-snapshot/invalidate', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+

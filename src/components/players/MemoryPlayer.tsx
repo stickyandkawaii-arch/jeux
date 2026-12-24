@@ -205,7 +205,9 @@ export const MemoryPlayer: React.FC<MemoryPlayerProps> = ({
       {!isFullScreen && (
         <div className="text-center mb-6">
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">{description}</p>
+          {description?.trim() && (
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed whitespace-pre-line">{description}</p>
+          )}
           <div className="mt-3 flex justify-center items-center gap-6 text-sm font-medium text-slate-500">
             <span className="flex items-center gap-1 bg-slate-50 px-3 py-1 rounded-full border border-slate-200">
               <Clock className="w-4 h-4 text-violet-500" /> {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s

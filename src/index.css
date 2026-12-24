@@ -77,6 +77,13 @@ img {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.font-map-serif {
+  font-family: 'Fraunces', 'Lora', Georgia, 'Times New Roman', serif;
+  font-variation-settings: 'SOFT' 45, 'WONK' 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 .font-postal-handwritten {
   font-family: 'Caveat', 'Marck Script', cursive;
   font-weight: 500;
@@ -1661,6 +1668,127 @@ html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-
   will-change: transform, opacity;
 }
 
+/* Adventure Progression Map — Vintage Stationery Animations */
+@keyframes sk-map-medallion-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.16;
+  }
+}
+
+@keyframes sk-map-step-unlock {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.45;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sk-map-path-draw {
+  0% {
+    stroke-dashoffset: 240;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sk-map-medallion-pulse {
+  animation: sk-map-medallion-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.sk-map-step-unlock {
+  animation: sk-map-step-unlock 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.sk-map-path-draw {
+  animation: sk-map-path-draw 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sk-map-envelope-open {
+  0% {
+    transform: translateY(4px) scale(0.95);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.sk-map-envelope-open {
+  animation: sk-map-envelope-open 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sk-padlock-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  18% {
+    transform: translate3d(-7px, 0, 0) rotate(-1.6deg);
+  }
+  38% {
+    transform: translate3d(6px, 0, 0) rotate(1.4deg);
+  }
+  58% {
+    transform: translate3d(-4px, 0, 0) rotate(-0.9deg);
+  }
+  78% {
+    transform: translate3d(3px, 0, 0) rotate(0.5deg);
+  }
+}
+
+@keyframes sk-padlock-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  55% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+}
+
+@keyframes sk-padlock-digit-tick {
+  0% {
+    transform: translateY(-22%);
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sk-padlock-shake {
+  animation: sk-padlock-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.sk-padlock-glow {
+  animation: sk-padlock-glow 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sk-padlock-digit-tick {
+  animation: sk-padlock-digit-tick 0.16s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sk-box-modal-enter,
   .sk-box-card-deal,
@@ -1681,11 +1809,19 @@ html:not([data-sk-theme="hiver"]):not([data-sk-theme="classique"]):not([data-sk-
   .sk-treasure-chest-ready,
   .sk-treasure-discover-pop,
   .sk-chest-lid-open,
-  .sk-treasure-rays-spin {
+  .sk-treasure-rays-spin,
+  .sk-map-medallion-pulse,
+  .sk-map-step-unlock,
+  .sk-map-path-draw,
+  .sk-map-envelope-open,
+  .sk-padlock-shake,
+  .sk-padlock-glow,
+  .sk-padlock-digit-tick {
     animation: none !important;
   }
   .sk-adv-gift-lid,
-  .sk-booster-flip-inner {
+  .sk-booster-flip-inner,
+  .sk-padlock-shackle {
     transition: none !important;
   }
 }

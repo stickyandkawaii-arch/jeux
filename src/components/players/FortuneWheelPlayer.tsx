@@ -742,8 +742,8 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
                 {title}
               </h4>
             )}
-            {description && (
-              <p className="text-xs text-[#5C534A] max-w-lg mx-auto">
+            {description?.trim() && (
+              <p className="text-xs text-[#5C534A] max-w-lg mx-auto leading-relaxed whitespace-pre-line">
                 {description}
               </p>
             )}
@@ -758,9 +758,11 @@ export const FortuneWheelPlayer: React.FC<FortuneWheelPlayerProps> = ({
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
             {title}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto mt-2 font-medium">
-            {description}
-          </p>
+          {description?.trim() && (
+            <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto mt-2 font-medium leading-relaxed whitespace-pre-line">
+              {description}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 mt-4 pt-3 border-t border-[#FFE3E8]/60 text-xs font-bold text-slate-500">
             <span className="flex items-center gap-1.5">

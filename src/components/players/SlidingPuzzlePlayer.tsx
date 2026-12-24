@@ -192,7 +192,9 @@ export const SlidingPuzzlePlayer: React.FC<SlidingPuzzlePlayerProps> = ({
             Puzzle Coulissant 🧩✨
           </span>
           <h2 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">{title}</h2>
-          <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl mx-auto font-medium">{description}</p>
+          {description?.trim() && (
+            <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl mx-auto font-medium leading-relaxed whitespace-pre-line">{description}</p>
+          )}
         </div>
       )}
 

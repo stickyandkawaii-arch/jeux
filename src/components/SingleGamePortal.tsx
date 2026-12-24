@@ -14,6 +14,7 @@ import { getGameCategory, getGameTypeLabel, isAdminEmail } from '../utils/catego
 import {
   checkStandaloneGameAccess,
   getDefaultNextStepForStep,
+  getResolvedCollectedItems,
 } from '../utils/adventureEngine';
 import {
   computeGameSchemaFingerprint,
@@ -31,6 +32,12 @@ import {
 } from './SaveStatusAndResumeModals';
 import { UniversalVictoryScreen } from './UniversalVictoryScreen';
 import { AdventureInventoryModal } from './AdventureInventoryModal';
+import {
+  AdventureStepReadingCard,
+  InvestigationBriefingModal,
+  InvestigationInfoPanel,
+  resolveAdventureGameTexts,
+} from './adventure/AdventureInvestigationBriefing';
 import { navigateToPath } from '../utils/appRouter';
 import { GameThumbnailVignette } from './GameCard';
 import { WordSearchPlayer } from './players/WordSearchPlayer';
@@ -47,6 +54,7 @@ import { LogigrammePlayer } from './players/LogigrammePlayer';
 import { TakuzuPlayer } from './players/TakuzuPlayer';
 import { KakuroPlayer } from './players/KakuroPlayer';
 import { SecretCodePlayer } from './players/SecretCodePlayer';
+import { DigitalLockPlayer } from './players/DigitalLockPlayer';
 import { MazePlayer } from './players/MazePlayer';
 import { OddOneOutPlayer } from './players/OddOneOutPlayer';
 import { HiddenObjectsPlayer } from './players/HiddenObjectsPlayer';
@@ -66,7 +74,7 @@ import { FutoshikiPlayer } from './players/FutoshikiPlayer';
 import { HashiPlayer } from './players/HashiPlayer';
 import { SlitherlinkPlayer } from './players/SlitherlinkPlayer';
 import { ShadowMatchPlayer } from './players/ShadowMatchPlayer';
-import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X, Home, ArrowLeft, MoreVertical, Backpack, Compass, KeyRound } from 'lucide-react';
+import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X, Home, ArrowLeft, MoreVertical, Backpack, Compass, KeyRound, FileText } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
@@ -254,10 +262,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [totalPausedMs, setTotalPausedMs] = useState(0);
 
-  // Adventure inventory & password lock states
+  // Adventure inventory, briefing & password lock states
   const [showInventoryModal, setShowInventoryModal] = useState(false);
+  const [inventoryFocusItemId, setInventoryFocusItemId] = useState<string | null>(null);
+  const [isReadingBriefing, setIsReadingBriefing] = useState(false);
+  const [showBriefingModal, setShowBriefingModal] = useState(false);
   const [lockPasswordInput, setLockPasswordInput] = useState('');
   const [lockPasswordError, setLockPasswordError] = useState<string | null>(null);
+
+  const openInventoryModal = (itemId?: string) => {
+    setInventoryFocusItemId(itemId || null);
+    setShowInventoryModal(true);
+  };
 
   const effectiveIsAdmin = isAdmin || isAdminEmail(currentUserEmail);
 
@@ -284,13 +300,24 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     return game.title;
   }, [activeAdventure, activeAdventureStep?.titleOverride, game.title]);
 
-  const effectiveGameDescription = useMemo(() => {
-    if (activeAdventure) {
-      const stepDesc = activeAdventureStep?.introText?.trim() || activeAdventureStep?.description?.trim();
-      if (stepDesc) return stepDesc;
-    }
-    return game.description || (game.data as any)?.introText || '';
-  }, [activeAdventure, activeAdventureStep?.introText, activeAdventureStep?.description, game.description, game.data]);
+  const resolvedGameTexts = useMemo(
+    () => resolveAdventureGameTexts(game, activeAdventure, activeAdventureStep),
+    [game, activeAdventure, activeAdventureStep]
+  );
+
+  const effectiveGameDescription = resolvedGameTexts.playerDescription;
+
+  const hasBriefingModalContent = Boolean(
+    resolvedGameTexts.narrativeIntro || resolvedGameTexts.investigationInfo
+  );
+
+  const shouldOfferReadingPhase = useMemo(
+    () =>
+      Boolean(activeAdventure) &&
+      resolvedGameTexts.showInvestigationInfoBox &&
+      !['maze', 'logigramme'].includes(game.gameType),
+    [activeAdventure, resolvedGameTexts.showInvestigationInfoBox, game.gameType]
+  );
 
   // Universal auto-save, exact state restore & effective play-time tracking
   const ownerKey = useMemo(() => normalizeOwnerKey(currentUserEmail), [currentUserEmail]);
@@ -322,6 +349,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const unsyncedAdventureDeltaRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
   const resumePromptVisibleRef = useRef(resumePromptVisible);
+  const isReadingBriefingRef = useRef(isReadingBriefing);
   const gameResultRef = useRef(gameResult);
   const directNextStepGameIdRef = useRef<string | null>(null);
 
@@ -332,6 +360,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     resumePromptVisibleRef.current = resumePromptVisible;
   }, [resumePromptVisible]);
   useEffect(() => {
+    isReadingBriefingRef.current = isReadingBriefing;
+  }, [isReadingBriefing]);
+  useEffect(() => {
     gameResultRef.current = gameResult;
   }, [gameResult]);
 
@@ -340,6 +371,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     let active = true;
     setGameResult(null);
     setIsGamePaused(false);
+    setShowBriefingModal(false);
     setPauseStart(null);
     setTotalPausedMs(0);
     setLockPasswordInput('');
@@ -390,16 +422,19 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
         setActiveInitialSavedState({ ...syncSave.gameState });
         setEffectivePlaySeconds(syncSave.effectivePlaySeconds || 0);
         effectivePlaySecondsRef.current = syncSave.effectivePlaySeconds || 0;
+        setIsReadingBriefing(false);
       } else {
         setActiveInitialSavedState(null);
         setEffectivePlaySeconds(0);
         effectivePlaySecondsRef.current = 0;
+        setIsReadingBriefing(shouldOfferReadingPhase);
       }
       setIsPlaying(true);
       setResetKey((prev) => prev + 1);
     } else if (isUsableUnfinishedSave(syncSave)) {
       setPendingResumeRecord(syncSave);
       setResumePromptVisible(true);
+      setIsReadingBriefing(false);
       setActiveInitialSavedState(null);
       setEffectivePlaySeconds(syncSave.effectivePlaySeconds || 0);
       effectivePlaySecondsRef.current = syncSave.effectivePlaySeconds || 0;
@@ -411,6 +446,9 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       effectivePlaySecondsRef.current = 0;
       if (activeAdventure || currentUserEmail) {
         setIsPlaying(true);
+        setIsReadingBriefing(shouldOfferReadingPhase);
+      } else {
+        setIsReadingBriefing(false);
       }
     }
 
@@ -434,6 +472,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               return prev;
             }
             setResumePromptVisible(true);
+            setIsReadingBriefing(false);
             setActiveInitialSavedState(null);
             setEffectivePlaySeconds(asyncRec.effectivePlaySeconds || 0);
             effectivePlaySecondsRef.current = asyncRec.effectivePlaySeconds || 0;
@@ -446,11 +485,16 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     return () => {
       active = false;
     };
-  }, [game.id, activeAdventure?.id, activeAdventureStep?.id, ownerKey, schemaFingerprint, currentUserEmail]);
+  }, [game.id, activeAdventure?.id, activeAdventureStep?.id, ownerKey, schemaFingerprint, currentUserEmail, shouldOfferReadingPhase]);
 
   const activeAdventureProgress = activeAdventure
     ? allAdventureProgress[activeAdventure.id] || null
     : null;
+
+  const resolvedAdventureItems = useMemo(
+    () => getResolvedCollectedItems(activeAdventure, activeAdventureProgress),
+    [activeAdventure, activeAdventureProgress]
+  );
 
   const playerCompletedGameIds = useMemo(() => {
     const ids = new Set<string>();
@@ -546,7 +590,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const [mobileGameMenuOpen, setMobileGameMenuOpen] = useState(false);
 
   const effectiveGamePaused =
-    isGamePaused || resumePromptVisible || Boolean(gameResult) || !isPageVisible || !isWindowFocused;
+    isGamePaused ||
+    isReadingBriefing ||
+    showBriefingModal ||
+    showInventoryModal ||
+    resumePromptVisible ||
+    Boolean(gameResult) ||
+    !isPageVisible ||
+    !isWindowFocused;
 
   const flushCurrentSave = useCallback(
     (immediateCloudSync = false) => {
@@ -557,6 +608,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       if (
         isPlayingRef.current &&
         !resumePromptVisibleRef.current &&
+        !isReadingBriefingRef.current &&
         !gameResultRef.current &&
         latestSnapshotRef.current
       ) {
@@ -661,7 +713,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const handlePlayerSaveSnapshot = useCallback(
     (snapshot: PlayerSaveSnapshot) => {
       latestSnapshotRef.current = snapshot;
-      if (!isPlayingRef.current || resumePromptVisibleRef.current || gameResultRef.current) {
+      if (
+        !isPlayingRef.current ||
+        resumePromptVisibleRef.current ||
+        isReadingBriefingRef.current ||
+        gameResultRef.current
+      ) {
         return;
       }
       if (saveDebounceRef.current) {
@@ -669,7 +726,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
       }
       saveDebounceRef.current = window.setTimeout(() => {
         saveDebounceRef.current = null;
-        if (!isPlayingRef.current || resumePromptVisibleRef.current || gameResultRef.current) {
+        if (
+          !isPlayingRef.current ||
+          resumePromptVisibleRef.current ||
+          isReadingBriefingRef.current ||
+          gameResultRef.current
+        ) {
           return;
         }
         saveUniversalGameProgress(
@@ -720,6 +782,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     setEffectivePlaySeconds(pendingResumeRecord.effectivePlaySeconds || 0);
     effectivePlaySecondsRef.current = pendingResumeRecord.effectivePlaySeconds || 0;
     setResumePromptVisible(false);
+    setIsReadingBriefing(false);
     setIsPlaying(true);
     setGameResult(null);
     setResetKey((prev) => prev + 1);
@@ -735,6 +798,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
     await deleteUniversalGameSave(ownerKey, game.id, activeAdventure?.id, activeAdventureStep?.id);
     setPendingResumeRecord(null);
     setResumePromptVisible(false);
+    setIsReadingBriefing(false);
+    setShowBriefingModal(false);
     setActiveInitialSavedState(null);
     setEffectivePlaySeconds(0);
     effectivePlaySecondsRef.current = 0;
@@ -792,6 +857,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   const handleStartGuest = () => {
     const finalName = playerGuestName.trim() || 'Invité';
     setPlayerGuestName(finalName);
+    setIsReadingBriefing(false);
     setIsPlaying(true);
     setGameResult(null);
   };
@@ -1083,6 +1149,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
   // Move-based game detection (user preference: games without score, only moves)
   const isMoveBasedGame = 
     game.gameType === 'secret_code' ||
+    game.gameType === 'digital_lock' ||
     game.gameType === 'nonogram' ||
     game.gameType === 'logigramme' ||
     game.gameType === 'slidingpuzzle' ||
@@ -1694,6 +1761,13 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
               isGuest={!currentUserEmail}
               onResume={handleResumeSavedGame}
               onRestartConfirmed={handleRestartFromBeginning}
+              restartButtonLabel={activeAdventure ? 'Recommencer cette étape' : 'Recommencer depuis le début'}
+              confirmModalTitle={activeAdventure ? 'Recommencer cette étape ?' : 'Recommencer depuis le début ?'}
+              confirmModalBody={
+                activeAdventure
+                  ? 'Attention : ta progression en cours sur ce mini-jeu sera effacée. Tes autres étapes et ton inventaire d’aventure restent conservés.'
+                  : 'Attention : ta sauvegarde actuelle, tes réponses et ton avancement sur cette partie seront définitivement effacés.'
+              }
             />
             <SaveStatusBadgeAndWarning
               isLoggedIn={Boolean(currentUserEmail)}
@@ -1714,9 +1788,18 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   <span>{category}</span> • <span>{game.gameType.toUpperCase()}</span>
                 </div>
                 <h1 className="text-2xl font-black text-[#1D3B31] leading-tight">{effectiveGameTitle}</h1>
-                <p className="text-[#5C534A] text-xs sm:text-sm font-medium leading-relaxed bg-[#FAF6EE] p-3.5 rounded-2xl border border-[#C99A3B]/35">
-                  {effectiveGameDescription || "Jeu interactif exclusif du Club Sticky. Choisis ton mode de jeu ci-dessous pour démarrer !"}
-                </p>
+                {(effectiveGameDescription || !resolvedGameTexts.showInvestigationInfoBox) && (
+                  <p className="text-[#5C534A] text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-line bg-[#FAF6EE] p-3.5 rounded-2xl border border-[#C99A3B]/35">
+                    {effectiveGameDescription || "Jeu interactif exclusif du Club Sticky. Choisis ton mode de jeu ci-dessous pour démarrer !"}
+                  </p>
+                )}
+                {resolvedGameTexts.showInvestigationInfoBox && (
+                  <InvestigationInfoPanel
+                    content={resolvedGameTexts.investigationInfo}
+                    compact
+                    collapsible={false}
+                  />
+                )}
 
                 {/* Game Thumbnail Vignette */}
                 <div className="pt-1">
@@ -1921,11 +2004,11 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowInventoryModal(true)}
+                    onClick={() => openInventoryModal()}
                     className="px-3.5 py-2 rounded-xl bg-[#FAF6EE]/15 hover:bg-[#FAF6EE]/25 border border-[#F3D27A]/40 text-[#FAF6EE] text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Backpack className="w-4 h-4 text-[#F3D27A]" />
-                    <span>Inventaire ({activeAdventureProgress?.collectedItems?.length || 0})</span>
+                    <span>Inventaire ({resolvedAdventureItems.length})</span>
                   </button>
                   {handleOpenAdventureWithFlush && (
                     <button
@@ -2164,6 +2247,57 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       )}
                     </div>
                   )}
+
+                  {/* 6. LOGIGRAMME SOLUTION RECAP TABLE */}
+                  {game.gameType === 'logigramme' &&
+                    Array.isArray(game.data?.categories) &&
+                    Array.isArray(game.data?.solution) &&
+                    game.data.solution.length > 0 && (
+                      <div className="bg-white border-2 border-[#D4E0DC] rounded-2xl overflow-hidden shadow-2xs">
+                        <div className="px-4 py-2.5 bg-[#EEF6F3] border-b border-[#D4E0DC] flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-[#21463A]">
+                            Tableau récapitulatif de l’enquête
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                            <thead>
+                              <tr className="bg-[#FAF6EE] border-b border-[#D4E0DC]">
+                                {game.data.categories.map((cat: any, cIdx: number) => (
+                                  <th
+                                    key={cIdx}
+                                    className="px-3.5 py-2.5 font-bold text-[#1D3B31] whitespace-nowrap"
+                                  >
+                                    {cat.name}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {game.data.solution.map((row: Record<string, string>, rIdx: number) => (
+                                <tr
+                                  key={rIdx}
+                                  className="border-b border-[#EEF6F3] last:border-b-0 odd:bg-white even:bg-[#FAF6EE]/35"
+                                >
+                                  {game.data.categories.map((cat: any, cIdx: number) => (
+                                    <td
+                                      key={cIdx}
+                                      className={`px-3.5 py-2.5 whitespace-nowrap ${
+                                        cIdx === 0
+                                          ? 'font-bold text-[#21463A]'
+                                          : 'text-[#395248]'
+                                      }`}
+                                    >
+                                      {row[cat.name]}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                 </>
               );
 
@@ -2201,8 +2335,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   nextGameScheduledAt={nextScheduledAt}
                   activeAdventure={activeAdventure}
                   activeAdventureStep={activeAdventureStep}
-                  collectedItemsCount={activeAdventureProgress?.collectedItems?.length || 0}
-                  onOpenInventory={activeAdventure ? () => setShowInventoryModal(true) : undefined}
+                  collectedItemsCount={resolvedAdventureItems.length}
+                  onOpenInventory={activeAdventure ? openInventoryModal : undefined}
                   onSelectBranchChoice={(choice: AdventureBranchChoice) => {
                     if (!activeAdventure || !activeAdventureStep) return;
                     if (onAdventureStepCompleted) {
@@ -2260,12 +2394,41 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                 {/* MAIN GAME AREA */}
                 <div className={`w-full mx-auto space-y-4 ${isFullScreen ? `fixed inset-0 z-[100] ${fullScreenBg} backdrop-blur-md p-4 overflow-auto flex flex-col items-center justify-center max-w-none` : 'max-w-7xl'}`}>
               {isFullScreen && (
-                <button 
-                  onClick={() => setIsFullScreen(false)}
-                  className="fixed top-6 right-6 p-4 bg-[#21463A]/85 hover:bg-[#B82E3D] backdrop-blur-xl rounded-full transition-all shadow-2xl z-[110] active:scale-95 group border border-[#C99A3B]/60"
-                >
-                  <X className="w-8 h-8 text-[#FAF6EE] group-hover:rotate-90 transition-transform" strokeWidth={3} />
-                </button>
+                <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[130] flex items-center gap-2 sm:gap-2.5">
+                  {hasBriefingModalContent && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBriefingModal(true)}
+                      className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 bg-[#FAF6EE]/95 hover:bg-[#F3EBD8] backdrop-blur-xl text-[#1D3B31] rounded-full transition-all shadow-2xl active:scale-95 border-2 border-[#C99A3B] text-xs sm:text-sm font-black cursor-pointer"
+                      aria-label="Afficher les informations pour ton enquête"
+                    >
+                      <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#21463A]" />
+                      <span className="hidden sm:inline">Infos enquête</span>
+                      <span className="sm:hidden">Infos</span>
+                    </button>
+                  )}
+                  {activeAdventure && (
+                    <button
+                      type="button"
+                      onClick={() => openInventoryModal()}
+                      className="inline-flex items-center gap-2 px-4 py-3 bg-[#21463A]/90 hover:bg-[#17332A] backdrop-blur-xl text-[#FAF6EE] rounded-full transition-all shadow-2xl active:scale-95 border-2 border-[#C99A3B]/80 text-xs sm:text-sm font-black cursor-pointer"
+                    >
+                      <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-[#F3D27A]" />
+                      <span>Inventaire</span>
+                      <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#F3D27A] text-[#1D3B31] text-[11px] font-black tabular-nums">
+                        {resolvedAdventureItems.length}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsFullScreen(false)}
+                    className="p-3.5 sm:p-4 bg-[#21463A]/85 hover:bg-[#B82E3D] backdrop-blur-xl rounded-full transition-all shadow-2xl active:scale-95 group border border-[#C99A3B]/60 cursor-pointer"
+                    aria-label="Quitter le plein écran"
+                  >
+                    <X className="w-7 h-7 sm:w-8 sm:h-8 text-[#FAF6EE] group-hover:rotate-90 transition-transform" strokeWidth={3} />
+                  </button>
+                </div>
               )}
 
               {/* BEST RECORD / OBJECTIVE BADGE INTEGRATED INTO GAME BLOCK */}
@@ -2299,7 +2462,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       <div className="flex items-center gap-2.5 bg-[#21463A] border-2 border-[#C99A3B]/70 px-5 py-2 rounded-full shadow-sm">
                         <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">👑 Meilleur record :</span>
                         <span className="bg-[#B82E3D] text-white font-black text-xs sm:text-sm px-3.5 py-0.5 rounded-full shadow-xs border border-[#F3D27A]/40">
-                          {previousBestMoves} {game.gameType === 'secret_code' ? 'tentative(s)' : game.gameType === 'maze' ? 'pas' : 'coups'}
+                          {previousBestMoves} {game.gameType === 'secret_code' || game.gameType === 'digital_lock' ? 'tentative(s)' : game.gameType === 'maze' ? 'pas' : 'coups'}
                         </span>
                       </div>
                     ) : (
@@ -2307,6 +2470,8 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         <span className="text-[#FAF6EE] font-black text-xs sm:text-sm">
                           {game.gameType === 'maze'
                             ? '🧭 Objectif : Atteindre la sortie en un minimum de pas !'
+                            : game.gameType === 'digital_lock'
+                            ? '🔐 Objectif : Retrouve la combinaison pour ouvrir le cadenas !'
                             : game.gameType === 'logigramme'
                             ? '🧩 Objectif : Résoudre la grille logique sans erreur !'
                             : game.gameType === 'nonogram'
@@ -2360,6 +2525,33 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     </>
                   )}
                   <div className={isFullScreen ? 'w-full' : 'px-2 sm:px-6 pb-5 sm:pb-7 pt-2'}>
+                  {isReadingBriefing && activeAdventure ? (
+                    <AdventureStepReadingCard
+                      adventureTitle={activeAdventure.title}
+                      stepTitle={effectiveGameTitle}
+                      gameTypeLabel={getGameTypeLabel(game.gameType)}
+                      stepIndex={
+                        activeAdventureStep
+                          ? activeAdventure.steps.findIndex((s) => s.id === activeAdventureStep.id)
+                          : undefined
+                      }
+                      totalSteps={activeAdventure.steps.length}
+                      narrativeIntro={resolvedGameTexts.narrativeIntro}
+                      investigationInfo={resolvedGameTexts.investigationInfo}
+                      inventoryCount={resolvedAdventureItems.length}
+                      onStartStep={() => setIsReadingBriefing(false)}
+                      onOpenInventory={() => openInventoryModal()}
+                    />
+                  ) : (
+                  <>
+                  {resolvedGameTexts.showInvestigationInfoBox && (
+                    <div className={isFullScreen ? 'mb-3 sm:mb-4 max-w-3xl mx-auto' : 'mb-4 max-w-4xl mx-auto'}>
+                      <InvestigationInfoPanel
+                        content={resolvedGameTexts.investigationInfo}
+                        compact={isFullScreen}
+                      />
+                    </div>
+                  )}
                   {game.gameType === 'wordsearch' && (
                     <WordSearchPlayer
                       gameData={game.data}
@@ -2487,17 +2679,24 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       gameData={game.data}
                       title={effectiveGameTitle}
                       description={effectiveGameDescription}
+                      suppressDuplicateText={
+                        resolvedGameTexts.showInvestigationInfoBox
+                          ? resolvedGameTexts.investigationInfo
+                          : ''
+                      }
+                      isInAdventure={Boolean(
+                        activeAdventure || game.sequel?.nextGameId || game.victory?.nextGameId
+                      )}
                       onComplete={(score, maxScore, timeSpent, extraStats) => {
+                        if (activeAdventure || game.sequel?.nextGameId || game.victory?.nextGameId) {
+                          handleComplete(score, maxScore, timeSpent, extraStats);
+                          return;
+                        }
                         const pausedSec = Math.floor(totalPausedMs / 1000);
                         const adjustedTimeSpent = timeSpent > 0 ? Math.max(1, timeSpent - pausedSec) : 0;
                         if (saveDebounceRef.current) {
                           window.clearTimeout(saveDebounceRef.current);
                           saveDebounceRef.current = null;
-                        }
-                        if (activeAdventure && onTouchAdventurePlay && unsyncedAdventureDeltaRef.current > 0) {
-                          const delta = unsyncedAdventureDeltaRef.current;
-                          unsyncedAdventureDeltaRef.current = 0;
-                          onTouchAdventurePlay(activeAdventure.id, activeAdventureStep?.id, delta);
                         }
                         const snap = latestSnapshotRef.current;
                         saveUniversalGameProgress(
@@ -2506,9 +2705,6 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                             gameId: game.id,
                             gameType: game.gameType,
                             gameTitle: game.title,
-                            adventureId: activeAdventure?.id,
-                            stepId: activeAdventureStep?.id,
-                            stepTitle: activeAdventureStep?.titleOverride,
                             selectedDifficulty: snap?.selectedDifficulty,
                             effectivePlaySeconds: Math.max(effectivePlaySecondsRef.current, adjustedTimeSpent),
                             progressPercent: 100,
@@ -2517,22 +2713,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                             discoveredHints: snap?.discoveredHints,
                             usedHints: snap?.usedHints,
                             collectedItems: snap?.collectedItems,
-                            narrativeChoices: activeAdventureProgress?.chosenBranches,
                             gameState: snap?.gameState || {},
                             schemaFingerprint,
                           },
                           { immediateCloudSync: true }
                         );
                         onGameCompleted(score, maxScore, adjustedTimeSpent, extraStats?.moves);
-                        if (activeAdventure && activeAdventureStep && onAdventureStepCompleted) {
-                          onAdventureStepCompleted(
-                            activeAdventure.id,
-                            activeAdventureStep.id,
-                            game.id,
-                            undefined,
-                            activeAdventureStep.endingId
-                          );
-                        }
                       }}
                       onBackToPortal={handleBackToPortalWithFlush}
                       isPaused={effectiveGamePaused}
@@ -2564,7 +2750,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       onSaveStateChange={handlePlayerSaveSnapshot}
                     />
                   )}
-                  {(game.gameType === 'secret_code' || game.gameType === 'digital_lock') && (
+                  {game.gameType === 'secret_code' && (
                     <SecretCodePlayer
                       gameData={game.data}
                       title={effectiveGameTitle}
@@ -2573,6 +2759,20 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       isPaused={effectiveGamePaused}
                       initialSavedState={activeInitialSavedState}
                       onSaveStateChange={handlePlayerSaveSnapshot}
+                    />
+                  )}
+                  {game.gameType === 'digital_lock' && (
+                    <DigitalLockPlayer
+                      gameData={game.data}
+                      title={effectiveGameTitle}
+                      description={effectiveGameDescription}
+                      onComplete={handleComplete}
+                      isPaused={effectiveGamePaused}
+                      isFullScreen={isFullScreen}
+                      initialSavedState={activeInitialSavedState}
+                      onSaveStateChange={handlePlayerSaveSnapshot}
+                      onOpenInventory={activeAdventure ? () => openInventoryModal() : undefined}
+                      inventoryCount={resolvedAdventureItems.length}
                     />
                   )}
                   {(game.gameType === 'maze' || game.gameType === 'maze_quiz') && (
@@ -2662,10 +2862,20 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     />
                   )}
                   {game.gameType === 'text_ajoure' && (
-                    <TextAjoureEditor
-                      data={game.data}
-                      setData={() => {}}
-                    />
+                    <div className="space-y-4">
+                      {effectiveGameDescription?.trim() && (
+                        <div className="max-w-3xl mx-auto text-center space-y-1">
+                          <h2 className="text-xl sm:text-2xl font-black text-[#1D3B31]">{effectiveGameTitle}</h2>
+                          <p className="text-xs sm:text-sm text-[#4A4138] leading-relaxed whitespace-pre-line">
+                            {effectiveGameDescription}
+                          </p>
+                        </div>
+                      )}
+                      <TextAjoureEditor
+                        data={game.data}
+                        setData={() => {}}
+                      />
+                    </div>
                   )}
                   {game.gameType === 'logical_sequence' && (
                     <LogicSequencePlayer
@@ -2809,12 +3019,14 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                       onSaveStateChange={handlePlayerSaveSnapshot}
                     />
                   )}
+                  </>
+                  )}
                   </div>
                   {!isFullScreen && <CandyCaneRibbonTrim />}
                 </div>
 
                 {/* TOOLBAR DESSOUS DE JEU : Recommencer, Accueil, Plein écran, Sauvegarder */}
-                {!gameResult && (
+                {!gameResult && !isReadingBriefing && (
                   <div className="mt-5 w-full flex flex-wrap items-center justify-between gap-3 p-3.5 sm:px-5 bg-[#FAF6EE] border border-[#C99A3B]/45 rounded-2xl shadow-2xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -3178,12 +3390,56 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
           </div>
         </div>
       )}
+      {/* PERMANENT FLOATING ADVENTURE CONTROLS (ACCESSIBLE AT ALL TIMES, INCLUDING MAZE LOCAL FULLSCREEN) */}
+      {activeAdventure && !showInventoryModal && !showBriefingModal && !isFullScreen && (
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[130] flex items-center gap-2">
+          {hasBriefingModalContent && isPlaying && !isReadingBriefing && !gameResult && (
+            <button
+              type="button"
+              onClick={() => setShowBriefingModal(true)}
+              className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 rounded-full bg-[#FAF6EE] hover:bg-[#F3EBD8] text-[#1D3B31] border-2 border-[#C99A3B] text-xs sm:text-sm font-black shadow-[0_10px_28px_rgba(20,40,32,0.28)] cursor-pointer transition-all active:scale-95"
+              aria-label="Ouvrir les informations pour ton enquête"
+              title="Informations pour ton enquête"
+            >
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#21463A]" />
+              <span className="hidden sm:inline">Infos enquête</span>
+              <span className="sm:hidden">Infos</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openInventoryModal()}
+            className="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border-2 border-[#C99A3B] text-xs sm:text-sm font-black shadow-[0_10px_28px_rgba(20,40,32,0.35)] cursor-pointer transition-all active:scale-95"
+            aria-label={`Ouvrir l’inventaire (${resolvedAdventureItems.length} objets)`}
+          >
+            <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-[#F3D27A]" />
+            <span>Inventaire</span>
+            <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#F3D27A] text-[#1D3B31] text-[11px] font-black tabular-nums">
+              {resolvedAdventureItems.length}
+            </span>
+          </button>
+        </div>
+      )}
+      {/* ADVENTURE INVESTIGATION BRIEFING MODAL */}
+      {showBriefingModal && hasBriefingModalContent && (
+        <InvestigationBriefingModal
+          title={effectiveGameTitle}
+          narrativeIntro={resolvedGameTexts.narrativeIntro}
+          investigationInfo={resolvedGameTexts.investigationInfo}
+          areIdentical={resolvedGameTexts.areIdentical}
+          onClose={() => setShowBriefingModal(false)}
+        />
+      )}
       {/* ADVENTURE INVENTORY MODAL */}
       {showInventoryModal && activeAdventure && (
         <AdventureInventoryModal
           adventureTitle={activeAdventure.title}
-          items={activeAdventureProgress?.collectedItems || []}
-          onClose={() => setShowInventoryModal(false)}
+          items={resolvedAdventureItems}
+          initialSelectedItemId={inventoryFocusItemId}
+          onClose={() => {
+            setShowInventoryModal(false);
+            setInventoryFocusItemId(null);
+          }}
         />
       )}
     </div>

@@ -574,8 +574,8 @@ export const CodedPhrasePlayer: React.FC<CodedPhrasePlayerProps> = ({
             <h2 className="font-serif text-xl sm:text-2xl md:text-3xl font-bold text-[#1D3B31] tracking-tight leading-snug">
               {title || 'Phrase Codée'}
             </h2>
-            {description && (
-              <p className="text-xs sm:text-sm text-[#4B6158] mt-1 leading-relaxed">
+            {description?.trim() && (
+              <p className="text-xs sm:text-sm text-[#4B6158] mt-1 leading-relaxed whitespace-pre-line">
                 {description}
               </p>
             )}

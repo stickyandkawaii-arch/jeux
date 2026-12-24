@@ -279,7 +279,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   const mechanics = config.mechanics;
 
   const effectiveDescription = useMemo(() => {
-    return description?.trim() || config.introText?.trim() || '';
+    return (description !== undefined ? description : config.introText || '').trim();
   }, [description, config.introText]);
 
   const hasValidInitialSave = Boolean(
@@ -1789,7 +1789,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
   // ============================================================================
 
   if (phase === 'SELECT') {
-    const story = config.introText || description;
+    const story = effectiveDescription;
 
     return (
       <div className="w-full max-w-4xl mx-auto bg-white border-2 border-[#C99A3B]/45 rounded-[28px] overflow-hidden shadow-[0_12px_30px_rgba(29,59,49,0.08)]">
@@ -1808,7 +1808,7 @@ export const MazePlayer: React.FC<MazePlayerProps> = ({
                 {title}
               </h2>
               {story && (
-                <p className="text-xs sm:text-sm text-[#4A5A54] leading-relaxed max-w-2xl">
+                <p className="text-xs sm:text-sm text-[#4A5A54] leading-relaxed max-w-2xl whitespace-pre-line">
                   {story}
                 </p>
               )}

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Eye,
   GitBranch,
   KeyRound,
   Lock,
@@ -13,6 +14,7 @@ import {
   RotateCcw,
   Sparkles,
   Trophy,
+  Unlock,
 } from 'lucide-react';
 import {
   AdventureEnding,
@@ -25,20 +27,20 @@ import {
 import {
   evaluateStepUnlock,
   getAdventureStartStepId,
+  getResolvedCollectedItems,
 } from '../utils/adventureEngine';
 import {
+  formatPlayDurationFrench,
+  formatSavedDateTimeFrench,
   loadAllLocalSavesForOwner,
   normalizeOwnerKey,
   subscribeSaveStorageStatus,
   syncCloudSavesForUser,
 } from '../utils/universalSaveEngine';
-import {
-  ResumeGamePromptCard,
-  SaveStatusBadgeAndWarning,
-} from './SaveStatusAndResumeModals';
+import { SaveStatusBadgeAndWarning } from './SaveStatusAndResumeModals';
 import { AdventureInventoryModal } from './AdventureInventoryModal';
 import { AdventureInvestigationMap } from './adventure/AdventureInvestigationMap';
-import { AdventureSatchelModal } from './adventure/AdventureSatchelModal';
+import { computeAdventureProgressMetrics } from './adventure/adventureMapGraph';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import {
@@ -71,7 +73,7 @@ interface AdventurePortalViewProps {
   onBack: () => void;
   onPlayStep: (adventure: AdventureItem, step: AdventureStep, game: GameItem) => void;
   onUnlockStepPassword: (adventureId: string, stepId: string, password: string) => boolean;
-  onResetAdventure: (adventureId: string) => void;
+  onResetAdventure: (adventureId: string) => void | Promise<void>;
   onRecoveredGames?: (recovered: GameItem[]) => void;
 }
 
@@ -97,7 +99,9 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
   onRecoveredGames,
 }) => {
   const [showInventory, setShowInventory] = useState(false);
+  const [inventoryFocusItemId, setInventoryFocusItemId] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
   const [fetchedStepGames, setFetchedStepGames] = useState<Record<string, GameItem>>({});
   const [isLoadingMissingGames, setIsLoadingMissingGames] = useState(false);
   const siteTheme = useSiteTheme();
@@ -128,6 +132,14 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
       ? 'bg-[#36204E]/70'
       : 'bg-[#142820]/70';
 
+  const [adminTestMode, setAdminTestMode] = useState<boolean>(Boolean(isAdmin));
+  const [showCompletedMapForAdmin, setShowCompletedMapForAdmin] = useState<boolean>(false);
+  useEffect(() => {
+    setAdminTestMode(Boolean(isAdmin));
+    if (!isAdmin) setShowCompletedMapForAdmin(false);
+  }, [isAdmin]);
+  const effectiveAdminTestMode = Boolean(isAdmin && adminTestMode);
+
   const ownerKey = useMemo(() => normalizeOwnerKey(currentUserEmail), [currentUserEmail]);
   const [saveStatus, setSaveStatus] = useState<SaveStorageStatus>({
     localError: null,
@@ -140,8 +152,23 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
 
   const stepSaves = useMemo(
     () => loadAllLocalSavesForOwner(ownerKey).filter((s) => s.adventureId === adventure.id),
-    [ownerKey, adventure.id, progress?.updatedAt]
+    [ownerKey, adventure.id, progress?.updatedAt, resetNonce]
   );
+
+  const resolvedCollectedItems = useMemo(
+    () => getResolvedCollectedItems(adventure, progress),
+    [adventure, progress]
+  );
+
+  const handleOpenInventory = (itemId?: string) => {
+    setInventoryFocusItemId(itemId || null);
+    setShowInventory(true);
+  };
+
+  const handlePerformReset = async () => {
+    await Promise.resolve(onResetAdventure(adventure.id));
+    setResetNonce((n) => n + 1);
+  };
 
   // Build normalized lookup across allGames, adventure embedded games, and on-demand fetched step games
   const resolveGameForStepId = useMemo(() => {
@@ -292,6 +319,8 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
     return set;
   }, [progress?.completedStepIds, stepSaves]);
 
+  // Strictly scope completed games to THIS adventure's progress & active stepSaves
+  // so resetting an adventure never inherits old global scores from previous runs.
   const completedGameSet = useMemo(() => {
     const set = new Set<string>();
     const addVariants = (id?: string) => {
@@ -305,13 +334,12 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
         set.add(`game-${stripped}`);
       }
     };
-    completedGameIds.forEach(addVariants);
     (progress?.completedGameIds || []).forEach(addVariants);
     stepSaves.forEach((s) => {
       if (s.completed && s.gameId) addVariants(s.gameId);
     });
     return set;
-  }, [completedGameIds, progress?.completedGameIds, stepSaves]);
+  }, [progress?.completedGameIds, stepSaves]);
 
   const isStepCompleted = (step: AdventureStep) => {
     if (completedStepIds.has(step.id)) return true;
@@ -320,11 +348,22 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
     return completedGameSet.has(lower) || completedGameSet.has(lower.replace(/^game-/, ''));
   };
 
-  const totalSteps = adventure.steps.length;
-  const completedCount = adventure.steps.filter(isStepCompleted).length;
+  const resolvedCompletedStepIdSet = useMemo(() => {
+    const set = new Set<string>();
+    adventure.steps.forEach((step) => {
+      if (isStepCompleted(step)) set.add(step.id);
+    });
+    return set;
+  }, [adventure.steps, completedStepIds, completedGameSet]);
 
-  const percent =
-    totalSteps > 0 ? Math.min(100, Math.round((completedCount / totalSteps) * 100)) : 0;
+  const progressMetrics = useMemo(
+    () => computeAdventureProgressMetrics(adventure, resolvedCompletedStepIdSet, progress),
+    [adventure, resolvedCompletedStepIdSet, progress]
+  );
+
+  const totalSteps = progressMetrics.totalSteps;
+  const completedCount = progressMetrics.completedCount;
+  const percent = progressMetrics.percent;
   const totalEffectiveSeconds = Math.max(
     progress?.effectivePlaySeconds || 0,
     stepSaves.reduce((acc, s) => acc + (s.effectivePlaySeconds || 0), 0)
@@ -336,10 +375,10 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
   const hasStarted = Boolean(
     (progress &&
       (progress.completedStepIds.length > 0 ||
-        progress.collectedItems.length > 0 ||
+        resolvedCollectedItems.length > 0 ||
         progress.currentStepId ||
         (progress.effectivePlaySeconds || 0) > 0)) ||
-      stepSaves.some((s) => s.progressPercent > 0 || s.effectivePlaySeconds > 0)
+      stepSaves.some((s) => s.progressPercent > 0 || s.effectivePlaySeconds > 0 || s.completed)
   );
 
   const stepStatuses = useMemo(() => {
@@ -390,13 +429,13 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
       const found = adventure.endings.find((e) => e.id === progress.reachedEndingId);
       if (found) return found;
     }
-    if (progress?.completedAt) {
+    if (progress?.completedAt || progressMetrics.isCompleted) {
       return {
         id: '__default__',
-        title: 'Aventure accomplie !',
+        title: 'Enquête résolue avec succès !',
         epilogue:
           adventure.epilogue ||
-          'Bravo, tu es arrivé au bout de cette aventure ! Merci d’avoir relevé tous les défis.',
+          'Bravo, tu as résolu cette enquête et mené l’aventure jusqu’à son dénouement !',
         imageUrl: adventure.endingImageUrl,
         rewardTitle: adventure.virtualRewardTitle,
         rewardDescription: adventure.virtualRewardDescription,
@@ -404,14 +443,21 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
       };
     }
     return null;
-  }, [progress?.reachedEndingId, progress?.completedAt, adventure]);
+  }, [progress?.reachedEndingId, progress?.completedAt, progressMetrics.isCompleted, adventure]);
+
+  const isAdventureCompleted = Boolean(
+    reachedEnding || progress?.completedAt || progress?.reachedEndingId || progressMetrics.isCompleted
+  );
+  const canExploreOtherEndings = Boolean(
+    progressMetrics.hasMultipleEndings || progressMetrics.hasBranches
+  );
 
   return (
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} text-[#1E1B18] flex flex-col font-sans`}>
       <OfficialShopHeader currentUserEmail={currentUserEmail} isSubscriber={isSubscriber} />
       <FestivePineGarland />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
@@ -423,227 +469,363 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
             <span>Retour au Salon de jeux</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && isAdventureCompleted && reachedEnding && (
+              <button
+                type="button"
+                onClick={() => setShowCompletedMapForAdmin((prev) => !prev)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-black shadow-2xs cursor-pointer transition-all ${
+                  showCompletedMapForAdmin
+                    ? 'bg-[#FFF5D6] hover:bg-[#FDEBC0] border-[#C99A3B] text-[#7A4F0B]'
+                    : 'bg-white hover:bg-[#FAF6EE] border-[#C99A3B]/45 text-[#5C534A]'
+                }`}
+                title="Afficher ou masquer la carte des étapes pour tester les mini-jeux en tant qu’administrateur"
+              >
+                <Unlock className="w-3.5 h-3.5 text-[#8B232B]" />
+                <span>
+                  {showCompletedMapForAdmin
+                    ? 'Masquer la carte (test)'
+                    : 'Mode test admin · Étapes libres'}
+                </span>
+              </button>
+            )}
+
+            {isAdmin && !(isAdventureCompleted && reachedEnding) && (
+              <button
+                type="button"
+                onClick={() => setAdminTestMode((prev) => !prev)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-black shadow-2xs cursor-pointer transition-all ${
+                  effectiveAdminTestMode
+                    ? 'bg-[#FFF5D6] hover:bg-[#FDEBC0] border-[#C99A3B] text-[#7A4F0B]'
+                    : 'bg-white hover:bg-[#FAF6EE] border-[#C99A3B]/45 text-[#5C534A]'
+                }`}
+                title={
+                  effectiveAdminTestMode
+                    ? 'Mode test admin actif : toutes les étapes sont testables sans prérequis. Clique pour voir le comportement joueur.'
+                    : 'Vue joueur active : les verrous réels s’appliquent. Clique pour activer le mode test admin.'
+                }
+              >
+                {effectiveAdminTestMode ? (
+                  <>
+                    <Unlock className="w-3.5 h-3.5 text-[#8B232B]" />
+                    <span>Mode test admin · Étapes libres</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5 text-[#21463A]" />
+                    <span>Vue joueur · Activer mode test</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setShowInventory(true)}
+              onClick={() => handleOpenInventory()}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border border-[#C99A3B]/60 text-xs font-black shadow-xs cursor-pointer transition-all"
             >
               <Backpack className="w-4 h-4 text-[#F3D27A]" />
-              <span>Mon inventaire ({progress?.collectedItems?.length || 0})</span>
+              <span>Inventaire ({resolvedCollectedItems.length})</span>
             </button>
-
-            {hasStarted && (
-              <button
-                type="button"
-                onClick={() => setShowResetConfirm(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 border border-rose-200 text-[#B82E3D] text-xs font-black cursor-pointer transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Recommencer</span>
-              </button>
-            )}
           </div>
         </div>
 
-        <SaveStatusBadgeAndWarning
-          isLoggedIn={Boolean(currentUserEmail)}
-          status={saveStatus}
-          onRetrySync={ownerKey !== 'guest' ? () => void syncCloudSavesForUser(ownerKey) : undefined}
-        />
+        {/* =====================================================================
+            STATE 1: ADVENTURE COMPLETED — CRYSTAL-CLEAR VICTORY & EPILOGUE HERO
+            (No Prologue, no 'Reprendre', no clutter, direct replay for other endings)
+            ===================================================================== */}
+        {isAdventureCompleted && reachedEnding ? (
+          <section
+            className={`relative overflow-hidden bg-gradient-to-br ${endingGrad} text-[#FAF6EE] border-2 border-[#C99A3B] rounded-[28px] shadow-[0_18px_44px_rgba(20,40,32,0.22)]`}
+          >
+            <ChaletAwningStrip />
+            <HollySprigCorner className="top-11 right-4 opacity-90" />
 
-        {hasStarted && !progress?.completedAt && resumeEntry?.game && (
-          <ResumeGamePromptCard
-            adventureTitle={adventure.title}
-            currentStepName={resumeEntry.step.titleOverride?.trim() || resumeEntry.game.title}
-            completedStepsCount={completedCount}
-            totalStepsCount={totalSteps}
-            progressPercent={percent}
-            savedAt={lastSavedAt || undefined}
-            effectivePlaySeconds={totalEffectiveSeconds}
-            isGuest={!currentUserEmail}
-            onResume={() => onPlayStep(adventure, resumeEntry.step, resumeEntry.game!)}
-            onRestartConfirmed={() => onResetAdventure(adventure.id)}
-          />
-        )}
-
-        {/* Adventure Hero Card */}
-        <section className={`relative overflow-hidden bg-gradient-to-b ${heroGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)]`}>
-          <ChaletAwningStrip />
-          <HollySprigCorner className="top-11 right-4 opacity-85" />
-
-          <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-5 gap-6 items-center">
-            {adventure.coverImageUrl && (
-              <div className="md:col-span-2">
-                <div className="rounded-3xl overflow-hidden border-2 border-[#C99A3B]/50 shadow-md bg-white aspect-[4/3]">
-                  <img
-                    src={adventure.coverImageUrl}
-                    alt={adventure.title}
-                    className="w-full h-full object-cover"
-                  />
+            <div className="relative z-10 p-6 sm:p-8 lg:p-10 space-y-6 text-left">
+              {/* Unmistakable Victory Celebration Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-5 border-b border-[#F3D27A]/25">
+                <div
+                  className="w-16 h-16 rounded-2xl text-[#1D3B31] flex items-center justify-center shrink-0 shadow-lg border-2 border-[#FAF6EE]/40"
+                  style={{ backgroundColor: tokens.highlightHex }}
+                >
+                  <Trophy className="w-8 h-8" />
                 </div>
-              </div>
-            )}
-
-            <div className={`${adventure.coverImageUrl ? 'md:col-span-3' : 'md:col-span-5'} space-y-4 text-left`}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#F3D27A] text-[11px] font-black uppercase tracking-wider">
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Aventure interactive</span>
-                </span>
-                {adventure.difficulty && (
-                  <span className="px-3 py-1 rounded-full bg-[#FAF6EE] border border-[#C99A3B]/45 text-[#1D3B31] text-[11px] font-black">
-                    Difficulté : {DIFFICULTY_LABEL[adventure.difficulty] || adventure.difficulty}
-                  </span>
-                )}
-                {adventure.estimatedDuration && (
-                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EEF6F3] text-[#1D3B31] text-[11px] font-bold">
-                    <Clock className="w-3.5 h-3.5 text-[#21463A]" />
-                    <span>{adventure.estimatedDuration}</span>
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-black text-[#1D3B31] leading-tight">
-                {adventure.title}
-              </h1>
-
-              {adventure.description && (
-                <p className="text-sm sm:text-base text-[#5C534A] font-medium leading-relaxed whitespace-pre-line">
-                  {adventure.description}
-                </p>
-              )}
-
-              {/* Progress bar */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs font-black text-[#1D3B31]">
-                  <span>Ta progression</span>
-                  <span>
-                    {completedCount} / {totalSteps} étape{totalSteps > 1 ? 's' : ''} ({percent}%)
-                  </span>
-                </div>
-                <div className="w-full h-3 rounded-full bg-[#E8DFD0] overflow-hidden border border-[#C99A3B]/35">
-                  <div
-                    className={`h-full bg-gradient-to-r ${progressGrad} transition-all duration-500 rounded-full`}
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Primary CTA */}
-              {resumeEntry && resumeEntry.game && (
-                <div className="pt-2 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => onPlayStep(adventure, resumeEntry.step, resumeEntry.game!)}
-                    className="px-6 py-3.5 rounded-2xl bg-[#B82E3D] hover:bg-[#9C2331] text-white font-black text-sm shadow-md cursor-pointer transition-all active:scale-95 inline-flex items-center gap-2"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>{hasStarted ? 'Reprendre mon aventure' : 'Commencer l’aventure'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-          <CandyCaneRibbonTrim />
-        </section>
-
-        {/* Prologue */}
-        {adventure.prologue && (
-          <section className="bg-[#FAF6EE] border-2 border-[#C99A3B]/45 rounded-3xl p-6 sm:p-7 space-y-2.5 shadow-xs">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#8C641D]">
-              <BookOpen className="w-4 h-4 text-[#B82E3D]" />
-              <span>Prologue</span>
-            </div>
-            <p className="text-sm sm:text-base text-[#2C241E] font-medium leading-relaxed whitespace-pre-line">
-              {adventure.prologue}
-            </p>
-          </section>
-        )}
-
-        {/* Reached Ending / Epilogue Celebration Card */}
-        {reachedEnding && (
-          <section className={`relative overflow-hidden bg-gradient-to-br ${endingGrad} text-[#FAF6EE] border-2 border-[#C99A3B] rounded-[28px] p-6 sm:p-8 shadow-xl space-y-5`}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl text-[#1D3B31] flex items-center justify-center shrink-0 shadow-md" style={{ backgroundColor: tokens.highlightHex }}>
-                <Trophy className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-widest text-[#F3D27A]">
-                  Épilogue débloqué
-                </p>
-                <h2 className="text-xl sm:text-2xl font-black">{reachedEnding.title}</h2>
-              </div>
-            </div>
-
-            {reachedEnding.imageUrl && (
-              <div className="rounded-2xl overflow-hidden border-2 border-[#F3D27A]/50 max-w-lg">
-                <img
-                  src={reachedEnding.imageUrl}
-                  alt={reachedEnding.title}
-                  className="w-full max-h-72 object-cover"
-                />
-              </div>
-            )}
-
-            <p className="text-sm sm:text-base text-[#FAF6EE]/95 leading-relaxed whitespace-pre-line">
-              {reachedEnding.epilogue}
-            </p>
-
-            {(reachedEnding.rewardTitle || reachedEnding.rewardDescription || reachedEnding.rewardCode) && (
-              <div className="bg-[#FAF6EE]/12 border border-[#F3D27A]/45 rounded-2xl p-4 sm:p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#F3D27A]">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Ta récompense finale</span>
-                </div>
-                {reachedEnding.rewardTitle && (
-                  <h3 className="text-base font-black text-white">{reachedEnding.rewardTitle}</h3>
-                )}
-                {reachedEnding.rewardDescription && (
-                  <p className="text-xs sm:text-sm text-[#FAF6EE]/85 whitespace-pre-line">
-                    {reachedEnding.rewardDescription}
+                <div className="space-y-1.5 min-w-0 flex-1 pr-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F3D27A] text-[#1D3B31] text-[11px] font-black uppercase tracking-wider">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Enquête résolue !</span>
+                    </span>
+                    <span className="text-xs font-bold text-[#F3D27A]/90">
+                      {adventure.title}
+                    </span>
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                    {reachedEnding.title}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#FAF6EE]/80 font-medium">
+                    Bravo ! Tu as mené ton enquête jusqu’au bout et débloqué ce dénouement.
                   </p>
-                )}
-                {reachedEnding.rewardCode && (
-                  <div className="inline-block mt-1 px-4 py-2 rounded-xl bg-[#F3D27A] text-[#1D3B31] font-mono font-black text-sm">
-                    {reachedEnding.rewardCode}
+                </div>
+              </div>
+
+              {/* Epilogue Narrative + Optional Ending Illustration */}
+              <div
+                className={
+                  reachedEnding.imageUrl
+                    ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start'
+                    : 'space-y-4'
+                }
+              >
+                {reachedEnding.imageUrl && (
+                  <div className="lg:col-span-5 rounded-2xl overflow-hidden border-2 border-[#F3D27A]/50 bg-black/15 shadow-md">
+                    <img
+                      src={reachedEnding.imageUrl}
+                      alt={reachedEnding.title}
+                      className="w-full max-h-72 object-cover block"
+                    />
                   </div>
                 )}
-                {reachedEnding.rewardImageUrl && (
-                  <img
-                    src={reachedEnding.rewardImageUrl}
-                    alt={reachedEnding.rewardTitle || 'Récompense'}
-                    className="mt-2 max-h-48 rounded-xl border border-[#F3D27A]/40"
-                  />
-                )}
+
+                <div className={reachedEnding.imageUrl ? 'lg:col-span-7 space-y-4' : 'space-y-4'}>
+                  <div className="bg-[#FAF6EE]/10 border border-[#F3D27A]/35 rounded-2xl p-5 sm:p-6 space-y-2.5">
+                    <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#F3D27A]">
+                      <BookOpen className="w-4 h-4" />
+                      <span>Épilogue de ton enquête</span>
+                    </div>
+                    <p className="text-sm sm:text-base text-[#FAF6EE] leading-relaxed whitespace-pre-line">
+                      {reachedEnding.epilogue}
+                    </p>
+                  </div>
+
+                  {/* Final Reward Box (if any) */}
+                  {(reachedEnding.rewardTitle ||
+                    reachedEnding.rewardDescription ||
+                    reachedEnding.rewardCode ||
+                    reachedEnding.rewardImageUrl) && (
+                    <div className="bg-[#FAF6EE]/14 border border-[#F3D27A]/55 rounded-2xl p-4 sm:p-5 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#F3D27A]">
+                        <Sparkles className="w-4 h-4" />
+                        <span>Ta récompense finale</span>
+                      </div>
+                      {reachedEnding.rewardTitle && (
+                        <h3 className="text-base font-black text-white">
+                          {reachedEnding.rewardTitle}
+                        </h3>
+                      )}
+                      {reachedEnding.rewardDescription && (
+                        <p className="text-xs sm:text-sm text-[#FAF6EE]/90 whitespace-pre-line">
+                          {reachedEnding.rewardDescription}
+                        </p>
+                      )}
+                      {reachedEnding.rewardCode && (
+                        <div className="inline-block mt-1 px-4 py-2 rounded-xl bg-[#F3D27A] text-[#1D3B31] font-mono font-black text-sm">
+                          {reachedEnding.rewardCode}
+                        </div>
+                      )}
+                      {reachedEnding.rewardImageUrl && (
+                        <img
+                          src={reachedEnding.rewardImageUrl}
+                          alt={reachedEnding.rewardTitle || 'Récompense'}
+                          className="mt-2 max-h-48 rounded-xl border border-[#F3D27A]/40"
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
+
+              {/* Compact Run Summary + Replay for Another Ending CTA */}
+              <div className="pt-4 border-t border-[#F3D27A]/25 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#FAF6EE]/85 font-semibold">
+                  {totalEffectiveSeconds > 0 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-[#F3D27A]" />
+                      <span>Temps d’enquête : {formatPlayDurationFrench(totalEffectiveSeconds)}</span>
+                    </span>
+                  )}
+                  {resolvedCollectedItems.length > 0 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Backpack className="w-4 h-4 text-[#F3D27A]" />
+                      <span>
+                        {resolvedCollectedItems.length} indice
+                        {resolvedCollectedItems.length > 1 ? 's' : ''} collecté
+                        {resolvedCollectedItems.length > 1 ? 's' : ''}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowResetConfirm(true)}
+                    className="px-6 py-3 rounded-2xl bg-[#F3D27A] hover:bg-[#EAC25E] text-[#1D3B31] font-black text-xs sm:text-sm shadow-md cursor-pointer transition-all active:scale-95 inline-flex items-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>
+                      {canExploreOtherEndings
+                        ? 'Recommencer pour essayer une autre fin'
+                        : 'Refaire l’aventure depuis le début'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="px-5 py-3 rounded-2xl bg-white/12 hover:bg-white/20 border border-[#FAF6EE]/35 text-[#FAF6EE] font-bold text-xs sm:text-sm cursor-pointer transition-all inline-flex items-center gap-2"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Salon de jeux</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <CandyCaneRibbonTrim />
+          </section>
+        ) : null}
+
+        {/* CARTE D'ENQUÊTE IMMERSIVE + EN-TÊTE FUSIONNÉ EN UN SEUL BLOC (masquée une fois l'enquête terminée ; affichable à la demande en test admin) */}
+        {(!(isAdventureCompleted && reachedEnding) || (isAdmin && showCompletedMapForAdmin)) && (
+          <section className="space-y-4">
+            <AdventureInvestigationMap
+              adventure={adventure}
+              stepStatuses={stepStatuses}
+              progress={progress}
+              collectedItemsCount={resolvedCollectedItems.length}
+              onPlayStep={onPlayStep}
+              onUnlockStepPassword={onUnlockStepPassword}
+              onOpenInventory={handleOpenInventory}
+              currentStepId={isAdventureCompleted ? undefined : progress?.currentStepId || resumeEntry?.step.id}
+              isAdventureCompleted={isAdventureCompleted}
+              isLoadingGames={isLoadingMissingGames}
+              adminTestMode={
+                isAdventureCompleted && reachedEnding
+                  ? Boolean(isAdmin && showCompletedMapForAdmin)
+                  : effectiveAdminTestMode
+              }
+              onRequestResetAdventure={
+                !(isAdventureCompleted && reachedEnding) ? () => setShowResetConfirm(true) : undefined
+              }
+              unifiedCardChrome={
+                !(isAdventureCompleted && reachedEnding)
+                  ? {
+                      cardClassName: `relative overflow-hidden bg-gradient-to-b ${heroGrad} border-2 border-[#C99A3B]/55 rounded-[28px] shadow-[0_14px_34px_rgba(29,59,49,0.10)]`,
+                      topTrim: (
+                        <>
+                          <ChaletAwningStrip />
+                          <HollySprigCorner className="top-11 right-4 opacity-85" />
+                        </>
+                      ),
+                      bottomTrim: <CandyCaneRibbonTrim />,
+                    }
+                  : undefined
+              }
+              unifiedHeroHeader={
+                !(isAdventureCompleted && reachedEnding) ? (
+                  <div className="space-y-4 pb-4 border-b border-[#C49A45]/30">
+                    <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center">
+                      {adventure.coverImageUrl && (
+                        <div className="md:col-span-2">
+                          <div className="rounded-3xl overflow-hidden border-2 border-[#C99A3B]/50 shadow-md bg-white aspect-[4/3]">
+                            <img
+                              src={adventure.coverImageUrl}
+                              alt={adventure.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={`${adventure.coverImageUrl ? 'md:col-span-3' : 'md:col-span-5'} space-y-3 text-left`}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21463A] text-[#F3D27A] text-[11px] font-black uppercase tracking-wider">
+                            <Compass className="w-3.5 h-3.5" />
+                            <span>Aventure interactive</span>
+                          </span>
+                          {adventure.difficulty && (
+                            <span className="px-3 py-1 rounded-full bg-[#FAF6EE] border border-[#C99A3B]/45 text-[#1D3B31] text-[11px] font-black">
+                              Difficulté : {DIFFICULTY_LABEL[adventure.difficulty] || adventure.difficulty}
+                            </span>
+                          )}
+                          {adventure.estimatedDuration && (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EEF6F3] text-[#1D3B31] text-[11px] font-bold">
+                              <Clock className="w-3.5 h-3.5 text-[#21463A]" />
+                              <span>{adventure.estimatedDuration}</span>
+                            </span>
+                          )}
+                          {hasStarted && (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#B82E3D]/10 border border-[#B82E3D]/25 text-[#B82E3D] text-[11px] font-black">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Partie sauvegardée retrouvée</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <h1 className="text-2xl sm:text-3xl font-black text-[#1D3B31] leading-tight">
+                          {adventure.title}
+                        </h1>
+                      </div>
+                    </div>
+
+                    {adventure.prologue && (
+                      <div className="bg-[#FAF6EE]/90 border border-[#C99A3B]/40 rounded-2xl p-4 sm:p-5 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#8C641D]">
+                          <BookOpen className="w-4 h-4 text-[#B82E3D]" />
+                          <span>Prologue</span>
+                        </div>
+                        <p className="text-sm sm:text-base text-[#2C241E] font-medium leading-relaxed whitespace-pre-line">
+                          {adventure.prologue}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : undefined
+              }
+              unifiedHeroFooter={
+                !(isAdventureCompleted && reachedEnding) ? (
+                  <div className="pt-1">
+                    <SaveStatusBadgeAndWarning
+                      isLoggedIn={Boolean(currentUserEmail)}
+                      status={saveStatus}
+                      onRetrySync={ownerKey !== 'guest' ? () => void syncCloudSavesForUser(ownerKey) : undefined}
+                    />
+                  </div>
+                ) : undefined
+              }
+            />
           </section>
         )}
-
-        {/* CARTE D'ENQUÊTE IMMERSIVE & CHEMIN SINUEUX EN POINTILLÉS */}
-        <section className="space-y-4">
-          <AdventureInvestigationMap
-            adventure={adventure}
-            stepStatuses={stepStatuses}
-            progress={progress}
-            onPlayStep={onPlayStep}
-            onUnlockStepPassword={onUnlockStepPassword}
-            onOpenInventory={() => setShowInventory(true)}
-            currentStepId={progress?.currentStepId || resumeEntry?.step.id}
-            isLoadingGames={isLoadingMissingGames}
-          />
-        </section>
       </main>
 
       <Footer />
 
-      {/* SATCHEL INVENTORY MODAL (BESACE D'ENQUÊTEUR) */}
+      {/* PERMANENT FLOATING INVENTORY BUTTON (MOBILE & DESKTOP, hidden on clean completed victory screen) */}
+      {!showInventory && !(isAdventureCompleted && reachedEnding) && (
+        <button
+          type="button"
+          onClick={() => handleOpenInventory()}
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[130] inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border-2 border-[#C99A3B] text-xs sm:text-sm font-black shadow-[0_10px_28px_rgba(20,40,32,0.35)] cursor-pointer transition-all active:scale-95"
+          aria-label={`Ouvrir l’inventaire (${resolvedCollectedItems.length} objets)`}
+        >
+          <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-[#F3D27A]" />
+          <span>Inventaire</span>
+          <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#F3D27A] text-[#1D3B31] text-[11px] font-black tabular-nums">
+            {resolvedCollectedItems.length}
+          </span>
+        </button>
+      )}
+
+      {/* UNIFIED INVENTORY MODAL */}
       {showInventory && (
-        <AdventureSatchelModal
+        <AdventureInventoryModal
           adventureTitle={adventure.title}
-          items={progress?.collectedItems || []}
-          onClose={() => setShowInventory(false)}
+          items={resolvedCollectedItems}
+          initialSelectedItemId={inventoryFocusItemId}
+          onClose={() => {
+            setShowInventory(false);
+            setInventoryFocusItemId(null);
+          }}
         />
       )}
 
@@ -673,8 +855,8 @@ export const AdventurePortalView: React.FC<AdventurePortalViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onResetAdventure(adventure.id);
+                onClick={async () => {
+                  await handlePerformReset();
                   setShowResetConfirm(false);
                 }}
                 className="px-5 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-black cursor-pointer"

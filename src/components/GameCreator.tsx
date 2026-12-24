@@ -34,6 +34,7 @@ import { SpotDifferenceEditor } from './editors/SpotDifferenceEditor';
 import { TakuzuEditor } from './editors/TakuzuEditor';
 import { KakuroEditor } from './editors/KakuroEditor';
 import { SecretCodeEditor } from './editors/SecretCodeEditor';
+import { DigitalLockEditor } from './editors/DigitalLockEditor';
 import { MazeEditor } from './editors/MazeEditor';
 import { CodedPhraseEditor } from './editors/CodedPhraseEditor';
 import { TextAjoureEditor } from './editors/TextAjoureEditor';
@@ -561,7 +562,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     else if (gameType === 'nonogram') {
        gameData = nonogramData;
     }
-    else if (['takuzu', 'kakuro', 'secret_code', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase', 'text_ajoure'].includes(gameType)) {
+    else if (['takuzu', 'kakuro', 'secret_code', 'digital_lock', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase', 'text_ajoure'].includes(gameType)) {
        gameData = customGameData || initialGame?.data || {};
     }
     return gameData;
@@ -943,6 +944,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     { type: 'memory', label: 'Jeu de Mémoire', icon: Sparkles, category: 'reflexion', tag: 'Cartes mémoires' },
 
     // Mystère & Mini-jeux
+    { type: 'digital_lock', label: 'Cadenas Numérique', icon: Lock, category: 'aventure', tag: 'Molettes' },
     { type: 'secret_code', label: 'Code Secret', icon: Lock, category: 'aventure', tag: 'Mastermind' },
     { type: 'maze', label: 'Labyrinthe', icon: Compass, category: 'aventure', tag: 'Trouver la sortie' },
     { type: 'battleship', label: 'Bataille Navale', icon: Compass, category: 'aventure', tag: 'Touché Coulé' },
@@ -1740,6 +1742,14 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   )}
                   {gameType === 'secret_code' && (
                     <SecretCodeEditor data={customGameData} setData={setCustomGameData} />
+                  )}
+                  {gameType === 'digital_lock' && (
+                    <DigitalLockEditor
+                      data={customGameData}
+                      setData={setCustomGameData}
+                      title={title}
+                      description={description}
+                    />
                   )}
                   {gameType === 'maze' && (
                     <MazeEditor data={customGameData} setData={setCustomGameData} title={title} />
