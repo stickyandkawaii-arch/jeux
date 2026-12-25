@@ -27,6 +27,8 @@ import {
   CheckCircle2,
   Megaphone,
   Magnet,
+  Smile,
+  Cross,
 } from 'lucide-react';
 import type {
   ValbrumeAnnouncement,
@@ -562,6 +564,48 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
             })}
           </div>
 
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onChangeTool('add_playground');
+                setTab('inspector');
+              }}
+              className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                activeTool === 'add_playground'
+                  ? 'bg-[#7A2334] text-white border-[#7A2334]'
+                  : 'bg-[#FFF9ED] text-[#6B4F32] border-[#D8BFA0] hover:bg-[#F7E8CF]'
+              }`}
+            >
+              <Smile
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTool === 'add_playground' ? 'text-white' : 'text-[#BA544B]'
+                }`}
+              />
+              <span className="truncate">Square de jeux</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onChangeTool('add_cemetery');
+                setTab('inspector');
+              }}
+              className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                activeTool === 'add_cemetery'
+                  ? 'bg-[#7A2334] text-white border-[#7A2334]'
+                  : 'bg-[#F3F4F0] text-[#4F4942] border-[#BEB8AC] hover:bg-[#E7E5DF]'
+              }`}
+            >
+              <Cross
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTool === 'add_cemetery' ? 'text-white' : 'text-[#5C7357]'
+                }`}
+              />
+              <span className="truncate">Cimetière</span>
+            </button>
+          </div>
+
           {!isMultiPointTool && activeTool !== 'select' && (
             <div className="mt-2.5 p-2.5 rounded-xl bg-[#FDF4F5] border border-[#DFB6BE] space-y-2 text-[11px] text-[#5E1D2A]">
               <div className="flex items-center justify-between gap-2">
@@ -578,7 +622,11 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                             ? 'Ajout : Sapin'
                             : activeTool === 'add_fountain'
                               ? 'Ajout : Fontaine'
-                              : 'Ajout : Texte'}
+                              : activeTool === 'add_playground'
+                                ? 'Ajout : Square de jeux (enfants)'
+                                : activeTool === 'add_cemetery'
+                                  ? 'Ajout : Cimetière'
+                                  : 'Ajout : Texte'}
                 </span>
                 <button
                   type="button"
@@ -1499,9 +1547,25 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                     <span className="font-semibold text-[#5A4D41]">Nature</span>
                     <select
                       value={selectedZone.kind}
-                      onChange={(e) =>
-                        onUpdateZone(selectedZone.id, { kind: e.target.value as ValbrumeZoneKind })
-                      }
+                      onChange={(e) => {
+                        const nextKind = e.target.value as ValbrumeZoneKind;
+                        onUpdateZone(selectedZone.id, {
+                          kind: nextKind,
+                          ...(nextKind === 'playground'
+                            ? {
+                                fillColor: '#F1E2C1',
+                                strokeColor: '#AE8657',
+                                showLabel: true,
+                              }
+                            : nextKind === 'cemetery'
+                              ? {
+                                  fillColor: '#DFE6D7',
+                                  strokeColor: '#7A7368',
+                                  showLabel: true,
+                                }
+                              : {}),
+                        });
+                      }}
                       className="mt-1 w-full px-2 py-1.5 rounded-lg border border-[#D4C5AA] bg-[#FFFDF8]"
                     >
                       <option value="garden">Jardin</option>
@@ -1509,6 +1573,8 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                       <option value="courtyard">Cour intérieure</option>
                       <option value="park">Parc arboré</option>
                       <option value="square">Place publique</option>
+                      <option value="playground">Square de jeux (enfants)</option>
+                      <option value="cemetery">Cimetière</option>
                       <option value="parcel">Parcelle</option>
                       <option value="water">Point d’eau</option>
                     </select>
@@ -1562,7 +1628,13 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
             {selectedDecoration && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E5DAC4]">
-                  <span className="font-bold text-sm">Élément décoratif</span>
+                  <span className="font-bold text-sm">
+                    {selectedDecoration.kind === 'playground'
+                      ? 'Square de jeux (enfants)'
+                      : selectedDecoration.kind === 'cemetery'
+                        ? 'Cimetière'
+                        : 'Élément décoratif'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => onDeleteDecoration(selectedDecoration.id)}
@@ -1575,11 +1647,17 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                   <span className="font-semibold text-[#5A4D41]">Type</span>
                   <select
                     value={selectedDecoration.kind}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextKind = e.target.value as ValbrumeDecorationKind;
                       onUpdateDecoration(selectedDecoration.id, {
-                        kind: e.target.value as ValbrumeDecorationKind,
-                      })
-                    }
+                        kind: nextKind,
+                        ...(nextKind === 'playground' && !selectedDecoration.label
+                          ? { label: 'Square de jeux' }
+                          : nextKind === 'cemetery' && !selectedDecoration.label
+                            ? { label: 'Cimetière' }
+                            : {}),
+                      });
+                    }}
                     className="mt-1 w-full px-2.5 py-1.5 rounded-lg border border-[#D4C5AA] bg-[#FFFDF8]"
                   >
                     <option value="tree">Arbre isolé</option>
@@ -1587,11 +1665,36 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                     <option value="pine">Sapin isolé</option>
                     <option value="pine_cluster">Bosquet de sapins</option>
                     <option value="fountain">Fontaine</option>
+                    <option value="playground">Square de jeux (enfants)</option>
+                    <option value="cemetery">Cimetière</option>
                     <option value="bench">Banc</option>
                     <option value="hedge">Haie végétale</option>
                     <option value="plaza_circle">Cercle pavé</option>
                   </select>
                 </label>
+                {(selectedDecoration.kind === 'playground' ||
+                  selectedDecoration.kind === 'cemetery') && (
+                  <label className="block">
+                    <span className="font-semibold text-[#5A4D41]">
+                      {selectedDecoration.kind === 'cemetery'
+                        ? 'Nom affiché sous le cimetière (optionnel)'
+                        : 'Nom affiché sous le square (optionnel)'}
+                    </span>
+                    <input
+                      type="text"
+                      placeholder={
+                        selectedDecoration.kind === 'cemetery'
+                          ? 'Ex: Cimetière de Valbrume'
+                          : 'Ex: Square des Enfants'
+                      }
+                      value={selectedDecoration.label || ''}
+                      onChange={(e) =>
+                        onUpdateDecoration(selectedDecoration.id, { label: e.target.value })
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 rounded-lg border border-[#D4C5AA] bg-[#FFFDF8]"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="font-semibold text-[#5A4D41]">
                     Échelle ({selectedDecoration.scale.toFixed(2)})
@@ -1604,6 +1707,22 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                     value={selectedDecoration.scale}
                     onChange={(e) =>
                       onUpdateDecoration(selectedDecoration.id, { scale: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#7A2334]"
+                  />
+                </label>
+                <label className="block">
+                  <div className="flex justify-between font-semibold text-[#5A4D41]">
+                    <span>Rotation</span>
+                    <span>{Math.round(selectedDecoration.rotation || 0)}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    value={selectedDecoration.rotation || 0}
+                    onChange={(e) =>
+                      onUpdateDecoration(selectedDecoration.id, { rotation: Number(e.target.value) })
                     }
                     className="w-full accent-[#7A2334]"
                   />

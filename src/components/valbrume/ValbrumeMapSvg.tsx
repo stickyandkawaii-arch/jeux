@@ -33,6 +33,8 @@ export type ValbrumeCanvasTool =
   | 'add_tree'
   | 'add_pine'
   | 'add_fountain'
+  | 'add_playground'
+  | 'add_cemetery'
   | 'add_label';
 
 export interface ValbrumeMapSvgProps {
@@ -125,6 +127,45 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
   const resolvedRef = svgRef || internalSvgRef;
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragAction | null>(null);
+  const [legendFilter, setLegendFilter] = useState<
+    'public' | 'commerce' | 'habitation' | 'playground' | 'cemetery' | null
+  >(null);
+
+  const activeLegendFilter = !editMode || activeTool === 'select' ? legendFilter : null;
+
+  const toggleLegendFilter = (
+    kind: 'public' | 'commerce' | 'habitation' | 'playground' | 'cemetery',
+    e: React.MouseEvent
+  ) => {
+    e.stopPropagation();
+    setLegendFilter((prev) => (prev === kind ? null : kind));
+  };
+
+  const matchesLegendBuilding = (b: ValbrumeBuilding) => {
+    if (!activeLegendFilter) return true;
+    if (activeLegendFilter === 'public') {
+      return b.category === 'landmark' || b.category === 'public_facility';
+    }
+    if (activeLegendFilter === 'commerce') return b.category === 'commerce';
+    if (activeLegendFilter === 'habitation') {
+      return b.category === 'habitation' || b.category === 'reserved';
+    }
+    return false;
+  };
+
+  const matchesLegendDecoration = (d: ValbrumeDecoration) => {
+    if (!activeLegendFilter) return true;
+    if (activeLegendFilter === 'playground') return d.kind === 'playground';
+    if (activeLegendFilter === 'cemetery') return d.kind === 'cemetery';
+    return false;
+  };
+
+  const matchesLegendZone = (z: ValbrumeZone) => {
+    if (!activeLegendFilter) return true;
+    if (activeLegendFilter === 'playground') return z.kind === 'playground';
+    if (activeLegendFilter === 'cemetery') return z.kind === 'cemetery';
+    return false;
+  };
 
   const vw = mapData.meta.viewBoxWidth || 1200;
   const vh = mapData.meta.viewBoxHeight || 848;
@@ -205,6 +246,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
 
   const handleBackgroundClick = (e: React.MouseEvent<SVGRectElement>) => {
     if (!editMode) {
+      if (legendFilter) setLegendFilter(null);
       onSelectEntity?.(null);
       return;
     }
@@ -309,12 +351,23 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       setDrag({ kind: 'move_decoration', id: d.id, startSvg: pt, origX: d.x, origY: d.y });
     };
 
+    const baseDecoOpacity = d.isHidden || d.isProvisional ? 0.42 : 1;
+    const isSpecialPlaceDeco = d.kind === 'playground' || d.kind === 'cemetery';
+    const decoOpacity = activeLegendFilter
+      ? matchesLegendDecoration(d)
+        ? baseDecoOpacity
+        : isSpecialPlaceDeco
+          ? 0.16
+          : 0.38
+      : baseDecoOpacity;
+
     return (
       <g
         key={d.id}
         data-print-exclude={d.isHidden || d.isProvisional ? 'true' : undefined}
         transform={`translate(${d.x}, ${d.y}) rotate(${d.rotation || 0}) scale(${d.scale || 1})`}
-        opacity={d.isHidden || d.isProvisional ? 0.42 : 1}
+        opacity={decoOpacity}
+        style={{ transition: 'opacity 180ms ease' }}
         pointerEvents={editMode && activeTool !== 'select' ? 'none' : undefined}
         onPointerDown={handlePointerDown}
         className={editMode && activeTool === 'select' ? 'cursor-move' : undefined}
@@ -426,17 +479,338 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           </g>
         )}
 
+        {d.kind === 'playground' && (
+          <g>
+            {/* Soft contact shadow */}
+            <rect x="-34.5" y="-23.5" width="72" height="50" rx="9" fill="#5D6B55" opacity="0.14" />
+            {/* Fenced warm sand clearing */}
+            <rect
+              x="-36"
+              y="-25"
+              width="72"
+              height="50"
+              rx="8.5"
+              fill={d.color || '#F1E2C1'}
+              stroke="#AE8657"
+              strokeWidth="1.25"
+              strokeDasharray="3.8 2.2"
+            />
+            {/* Inner sandy stipple */}
+            <rect
+              x="-33.5"
+              y="-22.5"
+              width="67"
+              height="45"
+              rx="6.5"
+              fill="url(#valbrume-playground-pattern)"
+              pointerEvents="none"
+            />
+            {/* Corner wooden fence posts */}
+            {[
+              [-32, -21],
+              [32, -21],
+              [-32, 21],
+              [32, 21],
+            ].map(([px, py], idx) => (
+              <circle key={idx} cx={px} cy={py} r="1.6" fill="#8C643C" stroke="#F8EEDB" strokeWidth="0.4" />
+            ))}
+
+            {/* Mini bench along top edge */}
+            <g transform="translate(0, -20.2)">
+              <rect x="-6.5" y="-1.7" width="13" height="3.4" rx="1" fill="#A68265" stroke="#6E523D" strokeWidth="0.55" />
+              <line x1="-4.8" y1="0" x2="4.8" y2="0" stroke="#DFCBB8" strokeWidth="0.45" opacity="0.8" />
+            </g>
+
+            {/* 1. Wooden sandbox (top-left) */}
+            <g transform="translate(-17, -8)">
+              <rect x="-11" y="-8.5" width="22" height="17" rx="1.6" fill="#B88D63" stroke="#7A5738" strokeWidth="0.85" />
+              <rect x="-8.4" y="-6" width="16.8" height="12" rx="0.8" fill="#FAF2E0" stroke="#D9C398" strokeWidth="0.55" />
+              {/* Tiny bucket & shovel */}
+              <circle cx="-3.5" cy="-1.2" r="2.3" fill="#C45C4F" stroke="#7A3229" strokeWidth="0.5" />
+              <circle cx="-3.5" cy="-1.2" r="1" fill="#E8A298" opacity="0.8" />
+              <line x1="1.5" y1="2.2" x2="5.4" y2="-2.2" stroke="#5D838A" strokeWidth="1.2" strokeLinecap="round" />
+              <ellipse cx="1.2" cy="2.6" rx="1.8" ry="1.2" transform="rotate(-38 1.2 2.6)" fill="#6C959C" stroke="#3F6066" strokeWidth="0.45" />
+            </g>
+
+            {/* 2. Slide / Toboggan (top-right) */}
+            <g transform="translate(17, -8)">
+              {/* Landing pad */}
+              <ellipse cx="4.5" cy="6.8" rx="7.5" ry="3.6" fill="#E5D0A8" stroke="#C7AE80" strokeWidth="0.55" />
+              {/* Ladder */}
+              <line x1="-11.5" y1="-4.8" x2="-6.5" y2="-4.8" stroke="#7A5738" strokeWidth="0.95" />
+              <line x1="-11.5" y1="1" x2="-6.5" y2="1" stroke="#7A5738" strokeWidth="0.95" />
+              <line x1="-10.2" y1="-4.8" x2="-10.2" y2="1" stroke="#8C643C" strokeWidth="0.8" />
+              <line x1="-8.2" y1="-4.8" x2="-8.2" y2="1" stroke="#8C643C" strokeWidth="0.8" />
+              {/* Platform tower */}
+              <rect x="-6.5" y="-6.5" width="9.5" height="9.5" rx="1" fill="#B88D63" stroke="#6E4F34" strokeWidth="0.85" />
+              <rect x="-4.5" y="-4.5" width="5.5" height="5.5" rx="0.5" fill="#D9BA93" opacity="0.65" />
+              {/* Terracotta chute */}
+              <path
+                d="M 2.5 -4.2 L 10.5 5.2 L 6.2 8.2 L -1.8 -1.2 Z"
+                fill="#BA544B"
+                stroke="#7A2F29"
+                strokeWidth="0.8"
+                strokeLinejoin="round"
+              />
+              <line x1="1.2" y1="-2.2" x2="8" y2="6.2" stroke="#E0948B" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+            </g>
+
+            {/* 3. Swing set / Balançoire (bottom-left) */}
+            <g transform="translate(-16.5, 11.5)">
+              {/* Ground shadow */}
+              <line x1="-12" y1="2.8" x2="12" y2="2.8" stroke="#B69C72" strokeWidth="2.8" strokeLinecap="round" opacity="0.42" />
+              {/* Top horizontal beam */}
+              <line x1="-11.5" y1="0" x2="11.5" y2="0" stroke="#7A5738" strokeWidth="2.3" strokeLinecap="round" />
+              {/* A-frame end supports */}
+              <line x1="-11" y1="-5.2" x2="-11" y2="5.2" stroke="#8C643C" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="11" y1="-5.2" x2="11" y2="5.2" stroke="#8C643C" strokeWidth="1.5" strokeLinecap="round" />
+              {/* Two hanging wooden swing seats */}
+              <rect x="-6.4" y="-3.4" width="4.4" height="6.8" rx="0.9" fill="#D9BA93" stroke="#6E4F34" strokeWidth="0.65" />
+              <line x1="-4.2" y1="-3.4" x2="-4.2" y2="3.4" stroke="#8C643C" strokeWidth="0.55" opacity="0.6" />
+              <rect x="2" y="-3.4" width="4.4" height="6.8" rx="0.9" fill="#D9BA93" stroke="#6E4F34" strokeWidth="0.65" />
+              <line x1="4.2" y1="-3.4" x2="4.2" y2="3.4" stroke="#8C643C" strokeWidth="0.55" opacity="0.6" />
+            </g>
+
+            {/* 4. Vintage merry-go-round / Tourniquet (bottom-right) */}
+            <g transform="translate(17, 11)">
+              <circle cx="0.8" cy="1.2" r="9.4" fill="#9E8762" opacity="0.22" />
+              {/* 4 pastel heritage quadrants */}
+              <path d="M 0 0 L 0 -9 A 9 9 0 0 1 9 0 Z" fill="#7C9A70" />
+              <path d="M 0 0 L 9 0 A 9 9 0 0 1 0 9 Z" fill="#C8785A" />
+              <path d="M 0 0 L 0 9 A 9 9 0 0 1 -9 0 Z" fill="#DAB668" />
+              <path d="M 0 0 L -9 0 A 9 9 0 0 1 0 -9 Z" fill="#6D9399" />
+              <circle cx="0" cy="0" r="9" fill="none" stroke="#6E523D" strokeWidth="0.95" />
+              <line x1="-8.8" y1="0" x2="8.8" y2="0" stroke="#F6ECE0" strokeWidth="0.9" opacity="0.85" />
+              <line x1="0" y1="-8.8" x2="0" y2="8.8" stroke="#F6ECE0" strokeWidth="0.9" opacity="0.85" />
+              <circle cx="0" cy="0" r="2.2" fill="#F2E1B4" stroke="#6E523D" strokeWidth="0.7" />
+            </g>
+
+            {/* Optional label underneath */}
+            {d.label && (
+              <text
+                x="0"
+                y="34.5"
+                textAnchor="middle"
+                fontSize="8.2"
+                fontWeight="700"
+                letterSpacing="0.09em"
+                fill="#6B4F32"
+                paintOrder="stroke"
+                stroke={VALBRUME_PALETTE.creamGround}
+                strokeWidth="3"
+                strokeOpacity="0.92"
+                pointerEvents="none"
+              >
+                {d.label.toUpperCase()}
+              </text>
+            )}
+          </g>
+        )}
+
+        {d.kind === 'cemetery' && (
+          <g>
+            {/* Soft contact shadow */}
+            <rect x="-34.5" y="-23.5" width="72" height="50" rx="4" fill="#4A4A42" opacity="0.14" />
+            {/* Stone-walled muted sage cemetery ground */}
+            <rect
+              x="-36"
+              y="-25"
+              width="72"
+              height="50"
+              rx="3.5"
+              fill={d.color || '#DFE6D7'}
+              stroke="#7A7368"
+              strokeWidth="1.6"
+            />
+            {/* Inner low masonry rim */}
+            <rect
+              x="-33.2"
+              y="-22.2"
+              width="66.4"
+              height="44.4"
+              rx="2"
+              fill="url(#valbrume-cemetery-pattern)"
+              stroke="#A39B8F"
+              strokeWidth="0.65"
+              strokeDasharray="3.5 2"
+              pointerEvents="none"
+            />
+            {/* Central gravel cross pathways */}
+            <rect x="-33" y="-3.2" width="66" height="6.4" fill="#ECE5D6" stroke="#C9BFA9" strokeWidth="0.45" />
+            <rect x="-3.4" y="-22" width="6.8" height="44" fill="#ECE5D6" stroke="#C9BFA9" strokeWidth="0.45" />
+            {/* Central circular gravel rond-point */}
+            <circle cx="0" cy="0" r="6.8" fill="#ECE5D6" stroke="#C2B8A3" strokeWidth="0.55" />
+
+            {/* Wrought-iron gate gap at bottom center */}
+            <rect x="-6.5" y="23.2" width="13" height="3.6" fill={VALBRUME_PALETTE.creamGround} />
+            <line x1="-5" y1="25" x2="5" y2="25" stroke="#4D4842" strokeWidth="0.9" strokeDasharray="2 1.2" />
+            <rect x="-7.4" y="23.3" width="2.4" height="3.4" rx="0.4" fill="#635D54" />
+            <rect x="5" y="23.3" width="2.4" height="3.4" rx="0.4" fill="#635D54" />
+
+            {/* Corner stone piers */}
+            {[
+              [-36, -25],
+              [36, -25],
+              [-36, 25],
+              [36, 25],
+            ].map(([px, py], idx) => (
+              <rect
+                key={idx}
+                x={px - 2.1}
+                y={py - 2.1}
+                width="4.2"
+                height="4.2"
+                rx="0.6"
+                fill="#70695F"
+                stroke="#F5F0E6"
+                strokeWidth="0.4"
+              />
+            ))}
+
+            {/* 4 quadrants of neat French stone graves / dalles funéraires */}
+            {[
+              // Top-left quadrant
+              { x: -24.5, y: -15.5, w: 6.2, h: 4.2, flower: '#BA6E72' },
+              { x: -16, y: -15.5, w: 6.2, h: 4.2 },
+              { x: -24.5, y: -9.5, w: 6.2, h: 4.2 },
+              { x: -16, y: -9.5, w: 6.2, h: 4.2, flower: '#D6B46C' },
+              // Top-right quadrant
+              { x: 9.8, y: -15.5, w: 6.2, h: 4.2 },
+              { x: 18.3, y: -15.5, w: 6.2, h: 4.2, flower: '#D6B46C' },
+              { x: 9.8, y: -9.5, w: 6.2, h: 4.2 },
+              { x: 18.3, y: -9.5, w: 6.2, h: 4.2 },
+              // Bottom-left quadrant
+              { x: -24.5, y: 6.2, w: 6.2, h: 4.2 },
+              { x: -16, y: 6.2, w: 6.2, h: 4.2 },
+              { x: -24.5, y: 12.2, w: 6.2, h: 4.2, flower: '#BA6E72' },
+              { x: -16, y: 12.2, w: 6.2, h: 4.2 },
+              // Bottom-right quadrant
+              { x: 9.8, y: 6.2, w: 6.2, h: 4.2, flower: '#BA6E72' },
+              { x: 18.3, y: 6.2, w: 6.2, h: 4.2 },
+              { x: 9.8, y: 12.2, w: 6.2, h: 4.2 },
+              { x: 18.3, y: 12.2, w: 6.2, h: 4.2 },
+            ].map((g, idx) => (
+              <g key={idx}>
+                <rect
+                  x={g.x + 0.5}
+                  y={g.y + 0.6}
+                  width={g.w}
+                  height={g.h}
+                  rx="0.8"
+                  fill="#6E6B61"
+                  opacity="0.18"
+                />
+                <rect
+                  x={g.x}
+                  y={g.y}
+                  width={g.w}
+                  height={g.h}
+                  rx="0.7"
+                  fill={idx % 3 === 0 ? '#CCC5B9' : '#BEB7AA'}
+                  stroke="#726B61"
+                  strokeWidth="0.55"
+                />
+                {/* Fine cross engraving on slab */}
+                <line
+                  x1={g.x + 1.6}
+                  y1={g.y + g.h / 2}
+                  x2={g.x + g.w - 1.6}
+                  y2={g.y + g.h / 2}
+                  stroke="#787166"
+                  strokeWidth="0.45"
+                  opacity="0.75"
+                />
+                <line
+                  x1={g.x + 2.8}
+                  y1={g.y + 0.9}
+                  x2={g.x + 2.8}
+                  y2={g.y + g.h - 0.9}
+                  stroke="#787166"
+                  strokeWidth="0.45"
+                  opacity="0.75"
+                />
+                {g.flower && (
+                  <circle cx={g.x + g.w - 1.4} cy={g.y + g.h / 2} r="0.85" fill={g.flower} />
+                )}
+              </g>
+            ))}
+
+            {/* Slender French cypress trees flanking corners */}
+            {[
+              [-29.5, -18.5, 3.2],
+              [29.5, -18.5, 3.1],
+              [-29.5, 18.2, 3.1],
+              [29.5, 18.2, 3.2],
+              [-10.2, -18.8, 2.3],
+              [10.2, -18.8, 2.3],
+            ].map(([cx, cy, r], idx) => (
+              <g key={`cyp-${idx}`}>
+                <circle cx={cx + 0.8} cy={cy + 0.9} r={r} fill="#3E4D3B" opacity="0.2" />
+                <circle cx={cx} cy={cy} r={r} fill="#5C7357" stroke="#3F523B" strokeWidth="0.6" />
+                <circle cx={cx - r * 0.25} cy={cy - r * 0.25} r={r * 0.42} fill="#7B9474" opacity="0.65" />
+              </g>
+            ))}
+
+            {/* Central stone memorial cross */}
+            <g>
+              <circle cx="0.6" cy="0.7" r="3.6" fill="#635D54" opacity="0.2" />
+              <circle cx="0" cy="0" r="3.4" fill="#CFC7B8" stroke="#6E675D" strokeWidth="0.65" />
+              <path
+                d="M -2.5 0 L 2.5 0 M 0 -2.5 L 0 2.5"
+                stroke="#4F4942"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+              />
+            </g>
+
+            {/* Optional label underneath */}
+            {d.label && (
+              <text
+                x="0"
+                y="34.5"
+                textAnchor="middle"
+                fontSize="8.2"
+                fontWeight="700"
+                letterSpacing="0.11em"
+                fill="#544E46"
+                paintOrder="stroke"
+                stroke={VALBRUME_PALETTE.creamGround}
+                strokeWidth="3"
+                strokeOpacity="0.92"
+                pointerEvents="none"
+              >
+                {d.label.toUpperCase()}
+              </text>
+            )}
+          </g>
+        )}
+
         {editMode && isSelected && (
-          <circle
-            data-print-exclude="true"
-            cx="0"
-            cy="0"
-            r="22"
-            fill="none"
-            stroke="#2563EB"
-            strokeWidth="1.6"
-            strokeDasharray="3 2"
-          />
+          d.kind === 'playground' || d.kind === 'cemetery' ? (
+            <rect
+              data-print-exclude="true"
+              x="-40"
+              y="-29"
+              width="80"
+              height="58"
+              rx={d.kind === 'cemetery' ? '6' : '10'}
+              fill="none"
+              stroke="#2563EB"
+              strokeWidth="1.6"
+              strokeDasharray="4 2.5"
+            />
+          ) : (
+            <circle
+              data-print-exclude="true"
+              cx="0"
+              cy="0"
+              r="22"
+              fill="none"
+              stroke="#2563EB"
+              strokeWidth="1.6"
+              strokeDasharray="3 2"
+            />
+          )
         )}
       </g>
     );
@@ -468,6 +842,18 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           <circle cx="5" cy="6" r="1.1" fill="#6F8A64" opacity="0.34" />
           <circle cx="16" cy="15" r="0.95" fill="#6F8A64" opacity="0.28" />
           <path d="M 15 4 L 17 7 L 13 7 Z" fill="#5F7955" opacity="0.25" />
+        </pattern>
+        {/* Warm fine-sand stipple for children's playground squares */}
+        <pattern id="valbrume-playground-pattern" width="14" height="14" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="4" r="0.7" fill="#C29A63" opacity="0.38" />
+          <circle cx="10" cy="9" r="0.65" fill="#B68B55" opacity="0.3" />
+          <circle cx="7" cy="2" r="0.5" fill="#FFF9EE" opacity="0.5" />
+        </pattern>
+        {/* Subtle stone & cross texture for village cemetery zones */}
+        <pattern id="valbrume-cemetery-pattern" width="18" height="18" patternUnits="userSpaceOnUse">
+          <path d="M 9 5.5 L 9 11.5 M 6.5 8 L 11.5 8" fill="none" stroke="#858176" strokeWidth="0.65" opacity="0.34" />
+          <circle cx="3" cy="14" r="0.6" fill="#7D8C75" opacity="0.32" />
+          <circle cx="15" cy="4" r="0.55" fill="#7D8C75" opacity="0.28" />
         </pattern>
         {/* Clip path for custom coat of arms */}
         <clipPath id="valbrume-coat-clip">
@@ -571,11 +957,22 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           const ly = z.labelY ?? centroid.y;
           const clickable = editMode ? activeTool === 'select' : Boolean(z.isClickable);
 
+          const baseZoneOpacity = z.isHidden || z.isProvisional ? 0.45 : 1;
+          const isSpecialZone = z.kind === 'playground' || z.kind === 'cemetery';
+          const zoneOpacity = activeLegendFilter
+            ? matchesLegendZone(z)
+              ? baseZoneOpacity
+              : isSpecialZone
+                ? 0.16
+                : 0.55
+            : baseZoneOpacity;
+
           return (
             <g
               key={z.id}
               data-print-exclude={z.isHidden || z.isProvisional ? 'true' : undefined}
-              opacity={z.isHidden || z.isProvisional ? 0.45 : 1}
+              opacity={zoneOpacity}
+              style={{ transition: 'opacity 180ms ease' }}
               className={clickable ? 'cursor-pointer' : undefined}
               onClick={(e) => {
                 if (editMode && activeTool !== 'select') {
@@ -613,20 +1010,62 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                         ? VALBRUME_PALETTE.burgundy
                         : z.strokeColor || VALBRUME_PALETTE.parcelStroke
                 }
-                strokeWidth={
-                  hasAuditIssue
-                    ? 2.2
-                    : isSelected
-                      ? 2
-                      : z.kind === 'square'
-                        ? 1.5
-                        : z.kind === 'courtyard'
-                          ? 0.85
-                          : 0.9
+                  strokeWidth={
+                    hasAuditIssue
+                      ? 2.2
+                      : isSelected
+                        ? 2
+                        : z.kind === 'square' || z.kind === 'playground' || z.kind === 'cemetery'
+                          ? 1.5
+                          : z.kind === 'courtyard'
+                            ? 0.85
+                            : 0.9
+                  }
+                strokeDasharray={
+                  z.isHidden || z.isProvisional
+                    ? '5 3'
+                    : z.kind === 'playground'
+                      ? '4 2.5'
+                      : undefined
                 }
-                strokeDasharray={z.isHidden || z.isProvisional ? '5 3' : undefined}
               />
               {z.kind === 'square' && <path d={pathD} fill="url(#valbrume-plaza-pattern)" pointerEvents="none" />}
+              {z.kind === 'playground' && (
+                <>
+                  <path d={pathD} fill="url(#valbrume-playground-pattern)" pointerEvents="none" />
+                  {/* Recognizable miniature top-down playground emblem at the zone center */}
+                  <g transform={`translate(${lx}, ${ly + (z.showLabel && z.name ? -11 : 0)}) scale(0.72)`} pointerEvents="none">
+                    {/* Mini roundabout */}
+                    <g transform="translate(-14, 0)">
+                      <path d="M 0 0 L 0 -8 A 8 8 0 0 1 8 0 Z" fill="#7C9A70" />
+                      <path d="M 0 0 L 8 0 A 8 8 0 0 1 0 8 Z" fill="#C8785A" />
+                      <path d="M 0 0 L 0 8 A 8 8 0 0 1 -8 0 Z" fill="#DAB668" />
+                      <path d="M 0 0 L -8 0 A 8 8 0 0 1 0 -8 Z" fill="#6D9399" />
+                      <circle cx="0" cy="0" r="8" fill="none" stroke="#6E523D" strokeWidth="0.9" />
+                      <circle cx="0" cy="0" r="1.9" fill="#F2E1B4" stroke="#6E523D" strokeWidth="0.65" />
+                    </g>
+                    {/* Mini slide */}
+                    <g transform="translate(8, 0)">
+                      <rect x="-7" y="-6.5" width="7.5" height="7.5" rx="0.9" fill="#B88D63" stroke="#6E4F34" strokeWidth="0.8" />
+                      <path d="M 0.2 -4.2 L 8.5 4.8 L 4.8 7.5 L -3.5 -1.4 Z" fill="#BA544B" stroke="#7A2F29" strokeWidth="0.75" />
+                    </g>
+                  </g>
+                </>
+              )}
+              {z.kind === 'cemetery' && (
+                <>
+                  <path d={pathD} fill="url(#valbrume-cemetery-pattern)" pointerEvents="none" />
+                  {/* Recognizable miniature top-down cemetery emblem at the zone center */}
+                  <g transform={`translate(${lx}, ${ly + (z.showLabel && z.name ? -11 : 0)}) scale(0.85)`} pointerEvents="none">
+                    <rect x="-15" y="-4" width="6.2" height="4.4" rx="0.7" fill="#C8C1B4" stroke="#6F685E" strokeWidth="0.6" />
+                    <rect x="8.8" y="-4" width="6.2" height="4.4" rx="0.7" fill="#C8C1B4" stroke="#6F685E" strokeWidth="0.6" />
+                    <rect x="-15" y="2" width="6.2" height="4.4" rx="0.7" fill="#BEB7AA" stroke="#6F685E" strokeWidth="0.6" />
+                    <rect x="8.8" y="2" width="6.2" height="4.4" rx="0.7" fill="#BEB7AA" stroke="#6F685E" strokeWidth="0.6" />
+                    <circle cx="0" cy="1" r="4.5" fill="#ECE5D6" stroke="#7A7368" strokeWidth="0.7" />
+                    <path d="M -3 1 L 3 1 M 0 -2 L 0 4" stroke="#4F4942" strokeWidth="1.2" strokeLinecap="round" />
+                  </g>
+                </>
+              )}
               {z.kind === 'forest' && <path d={pathD} fill="url(#valbrume-forest-pattern)" pointerEvents="none" />}
               {(z.kind === 'park' || z.kind === 'garden') && (
                 <path d={pathD} fill="url(#valbrume-garden-pattern)" pointerEvents="none" />
@@ -634,12 +1073,20 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               {z.showLabel && z.name && (
                 <text
                   x={lx}
-                  y={ly}
+                  y={z.kind === 'playground' || z.kind === 'cemetery' ? ly + 10 : ly}
                   textAnchor="middle"
                   fontSize={z.kind === 'square' ? '10.8' : '9'}
                   fontWeight="700"
                   letterSpacing="0.11em"
-                  fill={z.kind === 'square' ? '#584838' : '#4E6346'}
+                  fill={
+                    z.kind === 'square'
+                      ? '#584838'
+                      : z.kind === 'playground'
+                        ? '#6B4F32'
+                        : z.kind === 'cemetery'
+                          ? '#4F4942'
+                          : '#4E6346'
+                  }
                   paintOrder="stroke"
                   stroke={VALBRUME_PALETTE.creamGround}
                   strokeWidth="3.2"
@@ -887,11 +1334,20 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
             }
           };
 
+          const baseBldgOpacity = isNonPublic ? 0.45 : 1;
+          const bldgMatches = matchesLegendBuilding(b);
+          const bldgOpacity = activeLegendFilter
+            ? bldgMatches
+              ? baseBldgOpacity
+              : 0.15
+            : baseBldgOpacity;
+
           return (
             <g
               key={b.id}
               data-print-exclude={isNonPublic ? 'true' : undefined}
-              opacity={isNonPublic ? 0.45 : 1}
+              opacity={bldgOpacity}
+              style={{ transition: 'opacity 180ms ease' }}
               className={
                 editMode && activeTool === 'select'
                   ? 'cursor-move'
@@ -1288,17 +1744,58 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       {/* 10. BOTTOM-LEFT MUNICIPAL LEGEND (LÉGENDE — High A5 print legibility, zero truncation) */}
       {mapData.meta.showLegend &&
         (() => {
+          const hasPlaygroundOnMap =
+            visibleDecorations.some((d) => d.kind === 'playground') ||
+            orderedBaseZones.some((z) => z.kind === 'playground');
+          const hasCemeteryOnMap =
+            visibleDecorations.some((d) => d.kind === 'cemetery') ||
+            orderedBaseZones.some((z) => z.kind === 'cemetery');
+          const hasExtraRow = hasPlaygroundOnMap && hasCemeteryOnMap;
           const legWidth = 276;
           const rowStep = legendLandmarks.length > 13 ? 14.5 : 16.5;
-          const headerAndSwatchesHeight = 80;
+          const headerAndSwatchesHeight = hasExtraRow ? 95 : 80;
           const legHeight = Math.max(
-            122,
+            hasExtraRow ? 137 : 122,
             headerAndSwatchesHeight + legendLandmarks.length * rowStep + 14
           );
           const legY = Math.max(166, vh - 44 - legHeight);
 
+          const renderLegendItem = (
+            kind: 'public' | 'commerce' | 'habitation' | 'playground' | 'cemetery',
+            x: number,
+            y: number,
+            hitWidth: number,
+            children: React.ReactNode
+          ) => {
+            const isActive = activeLegendFilter === kind;
+            const isDimmed = Boolean(activeLegendFilter && !isActive);
+            return (
+              <g
+                transform={`translate(${x}, ${y})`}
+                opacity={isDimmed ? 0.42 : 1}
+                style={{ cursor: 'pointer', transition: 'opacity 160ms ease' }}
+                onClick={(e) => toggleLegendFilter(kind, e)}
+                role="button"
+                aria-pressed={isActive}
+                aria-label={`Filtrer la carte : ${kind}`}
+              >
+                <rect
+                  x="-4"
+                  y="-3.5"
+                  width={hitWidth}
+                  height="15.5"
+                  rx="3"
+                  fill={isActive ? '#EFE4CE' : 'transparent'}
+                  stroke={isActive ? VALBRUME_PALETTE.burgundy : 'transparent'}
+                  strokeWidth="0.9"
+                />
+                {children}
+              </g>
+            );
+          };
+
           return (
-            <g transform={`translate(46, ${legY})`} pointerEvents="none">
+            <g transform={`translate(46, ${legY})`}>
               <rect
                 x="0"
                 y="0"
@@ -1319,6 +1816,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                 fill="none"
                 stroke="#D9CCB4"
                 strokeWidth="0.7"
+                pointerEvents="none"
               />
               <text
                 x="14"
@@ -1327,66 +1825,168 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                 fontWeight="700"
                 letterSpacing="0.15em"
                 fill={VALBRUME_PALETTE.inkPrimary}
+                pointerEvents="none"
               >
                 LÉGENDE
               </text>
+              {activeLegendFilter && (
+                <g
+                  data-print-exclude="true"
+                  style={{ cursor: 'pointer' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLegendFilter(null);
+                  }}
+                >
+                  <rect
+                    x={legWidth - 68}
+                    y="10.5"
+                    width="54"
+                    height="13"
+                    rx="3"
+                    fill="#EFE4CE"
+                    stroke={VALBRUME_PALETTE.burgundy}
+                    strokeWidth="0.75"
+                  />
+                  <text
+                    x={legWidth - 41}
+                    y="19.5"
+                    textAnchor="middle"
+                    fontSize="7.4"
+                    fontWeight="700"
+                    fill={VALBRUME_PALETTE.burgundy}
+                  >
+                    Tout voir
+                  </text>
+                </g>
+              )}
               <line x1="14" y1="26" x2={legWidth - 14} y2="26" stroke="#D5C6AA" strokeWidth="0.8" />
 
-              {/* Compact 2x2 Cartographic Symbol Swatches */}
+              {/* Compact Interactive Cartographic Symbol Swatches */}
               <g transform="translate(14, 34)" fontSize="8.8" fill={VALBRUME_PALETTE.inkSecondary}>
-                <rect
-                  x="0"
-                  y="0"
-                  width="13"
-                  height="8.5"
-                  fill={VALBRUME_PALETTE.burgundy}
-                  stroke={VALBRUME_PALETTE.burgundyStroke}
-                  strokeWidth="0.8"
-                />
-                <text x="17" y="7.5" fontWeight="600">Lieux remarquables</text>
+                {renderLegendItem(
+                  'public',
+                  0,
+                  0,
+                  118,
+                  <>
+                    <rect
+                      x="0"
+                      y="0"
+                      width="13"
+                      height="8.5"
+                      fill={VALBRUME_PALETTE.burgundy}
+                      stroke={VALBRUME_PALETTE.burgundyStroke}
+                      strokeWidth="0.8"
+                    />
+                    <text x="17" y="7.5" fontWeight="600">Lieux publics</text>
+                  </>
+                )}
 
-                <rect
-                  x="130"
-                  y="0"
-                  width="13"
-                  height="8.5"
-                  fill={VALBRUME_PALETTE.terracotta}
-                  stroke={VALBRUME_PALETTE.terracottaStroke}
-                  strokeWidth="0.8"
-                />
-                <text x="147" y="7.5">Habitations</text>
+                {renderLegendItem(
+                  'commerce',
+                  130,
+                  0,
+                  118,
+                  <>
+                    <rect
+                      x="0"
+                      y="0"
+                      width="13"
+                      height="8.5"
+                      fill={VALBRUME_PALETTE.burgundy}
+                      stroke={VALBRUME_PALETTE.burgundyStroke}
+                      strokeWidth="0.8"
+                    />
+                    <text x="17" y="7.5" fontWeight="600">Commerces</text>
+                  </>
+                )}
 
-                <rect
-                  x="0"
-                  y="15"
-                  width="13"
-                  height="8.5"
-                  fill={VALBRUME_PALETTE.sageForest}
-                  stroke={VALBRUME_PALETTE.sageForestEdge}
-                  strokeWidth="0.8"
-                />
-                <text x="17" y="22.5">Forêt &amp; jardins</text>
+                {renderLegendItem(
+                  'habitation',
+                  0,
+                  15,
+                  118,
+                  <>
+                    <rect
+                      x="0"
+                      y="0"
+                      width="13"
+                      height="8.5"
+                      fill={VALBRUME_PALETTE.terracotta}
+                      stroke={VALBRUME_PALETTE.terracottaStroke}
+                      strokeWidth="0.8"
+                    />
+                    <text x="17" y="7.5">Habitations</text>
+                  </>
+                )}
 
-                <rect
-                  x="130"
-                  y="15"
-                  width="13"
-                  height="8.5"
-                  fill={VALBRUME_PALETTE.squareStone}
-                  stroke={VALBRUME_PALETTE.squareStroke}
-                  strokeWidth="0.8"
-                />
-                <text x="147" y="22.5">Places publiques</text>
+                {hasPlaygroundOnMap &&
+                  renderLegendItem(
+                    'playground',
+                    130,
+                    15,
+                    118,
+                    <>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="13"
+                        height="8.5"
+                        rx="1.5"
+                        fill="#F1E2C1"
+                        stroke="#AE8657"
+                        strokeWidth="0.9"
+                        strokeDasharray="2 1.2"
+                      />
+                      <circle cx="4" cy="4.25" r="1.8" fill="#7C9A70" />
+                      <circle cx="8.8" cy="4.25" r="1.8" fill="#BA544B" />
+                      <text x="17" y="7.5">Square de jeux</text>
+                    </>
+                  )}
+
+                {hasCemeteryOnMap &&
+                  renderLegendItem(
+                    'cemetery',
+                    hasPlaygroundOnMap ? 0 : 130,
+                    hasPlaygroundOnMap ? 30 : 15,
+                    118,
+                    <>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="13"
+                        height="8.5"
+                        rx="1"
+                        fill="#DFE6D7"
+                        stroke="#7A7368"
+                        strokeWidth="0.9"
+                      />
+                      <path
+                        d="M 4.4 4.25 L 8.6 4.25 M 6.5 1.8 L 6.5 6.7"
+                        stroke="#4F4942"
+                        strokeWidth="1"
+                        strokeLinecap="round"
+                      />
+                      <text x="17" y="7.5">Cimetière</text>
+                    </>
+                  )}
               </g>
 
               {/* Full Numbered Landmarks Index — Single column, crisp A5 typography, ZERO truncation */}
               {legendLandmarks.length > 0 && (
-                <g transform="translate(14, 71)">
+                <g transform={`translate(14, ${hasExtraRow ? 86 : 71})`} pointerEvents="none">
                   <line x1="0" y1="0" x2={legWidth - 28} y2="0" stroke="#DDD0B8" strokeWidth="0.7" />
                   {legendLandmarks.map((lm, i) => {
                     const yOff = 14.5 + i * rowStep;
+                    const rowMatches = matchesLegendBuilding(lm);
                     return (
-                      <g key={`leg-${lm.id}`} transform={`translate(0, ${yOff})`}>
+                      <g
+                        key={`leg-${lm.id}`}
+                        transform={`translate(0, ${yOff})`}
+                        opacity={activeLegendFilter && !rowMatches ? 0.28 : 1}
+                        style={{ transition: 'opacity 160ms ease' }}
+                      >
                         <circle
                           cx="6"
                           cy="-2.8"

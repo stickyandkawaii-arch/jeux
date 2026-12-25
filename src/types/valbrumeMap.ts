@@ -20,6 +20,8 @@ export type ValbrumeZoneKind =
   | 'park'
   | 'forest'
   | 'square'
+  | 'playground'
+  | 'cemetery'
   | 'water'
   | 'reserved_zone';
 
@@ -31,6 +33,8 @@ export type ValbrumeDecorationKind =
   | 'pine'
   | 'pine_cluster'
   | 'fountain'
+  | 'playground'
+  | 'cemetery'
   | 'plaza_circle'
   | 'hedge'
   | 'bench'

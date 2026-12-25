@@ -818,19 +818,33 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       return;
     }
 
-    if (activeTool === 'add_tree' || activeTool === 'add_pine' || activeTool === 'add_fountain') {
+    if (
+      activeTool === 'add_tree' ||
+      activeTool === 'add_pine' ||
+      activeTool === 'add_fountain' ||
+      activeTool === 'add_playground' ||
+      activeTool === 'add_cemetery'
+    ) {
       const id = makePermanentId('deco');
+      const isPlayground = activeTool === 'add_playground';
+      const isCemetery = activeTool === 'add_cemetery';
       const newDeco: ValbrumeDecoration = {
         id,
-        kind:
-          activeTool === 'add_fountain'
-            ? 'fountain'
-            : activeTool === 'add_pine'
-              ? 'pine_cluster'
-              : 'tree_cluster',
+        kind: isPlayground
+          ? 'playground'
+          : isCemetery
+            ? 'cemetery'
+            : activeTool === 'add_fountain'
+              ? 'fountain'
+              : activeTool === 'add_pine'
+                ? 'pine_cluster'
+                : 'tree_cluster',
         x: Math.round(pt.x),
         y: Math.round(pt.y),
         scale: activeTool === 'add_fountain' ? 0.95 : 1,
+        rotation: 0,
+        ...(isPlayground ? { label: 'Square de jeux' } : {}),
+        ...(isCemetery ? { label: 'Cimetière' } : {}),
       };
       mutateDraft((prev) => ({ ...prev, decorations: [...prev.decorations, newDeco] }));
       setSelectedEntity({ type: 'decoration', id });

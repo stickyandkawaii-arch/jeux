@@ -165,6 +165,8 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
     'park',
     'forest',
     'square',
+    'playground',
+    'cemetery',
     'water',
     'reserved_zone',
   ]);
@@ -294,6 +296,8 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
     'pine',
     'pine_cluster',
     'fountain',
+    'playground',
+    'cemetery',
     'plaza_circle',
     'hedge',
     'bench',
