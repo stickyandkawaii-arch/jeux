@@ -742,6 +742,9 @@
         "lastError": { "type": "string" },
         "billingHistory": { "type": "array", "required": true },
         "adminNotes": { "type": "string" },
+        "valbrumeBuildingId": { "type": "string" },
+        "valbrumeAddress": { "type": "string" },
+        "valbrumeAssignedAt": { "type": "number" },
         "createdAt": { "type": "number", "required": true },
         "updatedAt": { "type": "number", "required": true }
       },

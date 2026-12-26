@@ -856,14 +856,16 @@ export default function App() {
     if (!cleanEmail) return;
     const isAdminUser = isAdminEmail(cleanEmail);
     const needsAdminBvCrm = isAdminUser && subApp === 'shop' && shopTab === 'bv';
+    const needsAdminValbrumeSubs = isAdminUser && subApp === 'valbrume';
     const needsCustomerCrm =
       !isAdminUser &&
       (subApp === 'account' ||
         subApp === 'mailclub' ||
+        subApp === 'valbrume' ||
         (subApp === 'shop' && (shopTab === 'checkout' || shopTab === 'cart')));
-    if (!needsAdminBvCrm && !needsCustomerCrm) return;
+    if (!needsAdminBvCrm && !needsAdminValbrumeSubs && !needsCustomerCrm) return;
 
-    const scopeKey = `${cleanEmail}:${needsAdminBvCrm ? 'bv' : 'customer'}`;
+    const scopeKey = `${cleanEmail}:${needsAdminBvCrm ? 'bv' : needsAdminValbrumeSubs ? 'valbrume_admin' : 'customer'}`;
     if (loadedShopCrmScopeRef.current === scopeKey) return;
     loadedShopCrmScopeRef.current = scopeKey;
 
@@ -874,6 +876,14 @@ export default function App() {
           loadShopNewsletter(),
           loadShopTickets(),
           loadShopReturnCases(),
+          loadShopSubscriptions(),
+        ])
+      : needsAdminValbrumeSubs
+      ? Promise.all([
+          Promise.resolve([] as ShopCustomerProfile[]),
+          Promise.resolve([] as ShopNewsletterSubscriber[]),
+          Promise.resolve([] as ShopSupportTicket[]),
+          Promise.resolve([] as ShopReturnCase[]),
           loadShopSubscriptions(),
         ])
       : Promise.all([
@@ -3380,6 +3390,7 @@ export default function App() {
           const needsCustomerPrivate =
             subApp === 'account' ||
             subApp === 'mailclub' ||
+            subApp === 'valbrume' ||
             (subApp === 'shop' && (shopTab === 'checkout' || shopTab === 'cart'));
           if (authedEmail && needsCustomerPrivate && scopes.userPrivateEmail !== authedEmail) {
             scopes.userPrivateEmail = authedEmail;
@@ -5635,13 +5646,25 @@ export default function App() {
   };
 
   const handleSaveShopSubscription = async (sub: ShopSubscription) => {
-    const exists = shopSubscriptions.some((s) => s.id === sub.id);
+    const cleanSub: ShopSubscription = { ...sub };
+    if (
+      Object.prototype.hasOwnProperty.call(sub, 'valbrumeBuildingId') &&
+      !sub.valbrumeBuildingId
+    ) {
+      delete cleanSub.valbrumeBuildingId;
+      delete cleanSub.valbrumeAddress;
+      delete cleanSub.valbrumeAssignedAt;
+    }
+    const exists = shopSubscriptions.some((s) => s.id === cleanSub.id);
     const nextList = exists
-      ? shopSubscriptions.map((s) => (s.id === sub.id ? sub : s))
-      : [sub, ...shopSubscriptions];
+      ? shopSubscriptions.map((s) => (s.id === cleanSub.id ? cleanSub : s))
+      : [cleanSub, ...shopSubscriptions];
     setShopSubscriptions(nextList);
+    try {
+      localStorage.setItem('sticky_shop_subscriptions', JSON.stringify(nextList));
+    } catch {}
     await saveShopSubscription(sub);
-    await syncSubscriberAccessFromSubscription(sub, nextList);
+    await syncSubscriberAccessFromSubscription(cleanSub, nextList);
 
     const cleanEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
     if (cleanEmail) {
@@ -7126,6 +7149,8 @@ export default function App() {
           <ValbrumeMapPortal
             currentUserEmail={currentUserEmail}
             isSubscriber={isUserSubscriber(currentUserEmail)}
+            subscriptions={shopSubscriptions}
+            onSaveSubscription={handleSaveShopSubscription}
             onOpenMailClub={handleOpenMailClub}
             onOpenGames={handleOpenGames}
             onOpenPostOffice={handleOpenPostOffice}

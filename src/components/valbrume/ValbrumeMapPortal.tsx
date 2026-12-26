@@ -18,6 +18,7 @@ import {
   Calendar,
   Megaphone,
   ArrowRight,
+  Home,
 } from 'lucide-react';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { DEFAULT_VALBRUME_MAP, VALBRUME_PALETTE } from '../../data/defaultValbrumeMap';
@@ -42,13 +43,16 @@ import {
   revertValbrumeDraft,
   saveValbrumeDraft,
 } from '../../utils/valbrumeMapService';
+import type { ShopSubscription } from '../../types';
 import {
   DEFAULT_VALBRUME_INTRO_BANNER,
   computeSnapBuildingToStreet,
   computeSnapPointElementToStreet,
   computeSnapZoneToStreet,
   getPolygonCentroid,
+  isValbrumeHabitationUsed,
   stripHiddenValbrumeEntities,
+  suggestValbrumeStreetAddress,
 } from '../../utils/valbrumeMapGeometry';
 import { auditValbrumeMap } from '../../utils/valbrumeMapAudit';
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
@@ -72,10 +76,13 @@ import { useSiteTheme } from '../../utils/siteTheme';
 import { ValbrumeCanvasTool, ValbrumeMapSvg } from './ValbrumeMapSvg';
 import { ValbrumePlaceDrawer } from './ValbrumePlaceDrawer';
 import { ValbrumeMapEditorPanel } from './ValbrumeMapEditorPanel';
+import { ValbrumeHabitationAssignCard } from './ValbrumeHabitationAssignCard';
 
 export interface ValbrumeMapPortalProps {
   currentUserEmail?: string | null;
   isSubscriber?: boolean;
+  subscriptions?: ShopSubscription[];
+  onSaveSubscription?: (sub: ShopSubscription) => Promise<void> | void;
   onOpenMailClub?: () => void;
   onOpenGames?: () => void;
   onOpenPostOffice?: () => void;
@@ -106,6 +113,8 @@ function makePermanentId(prefix: string): string {
 export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   currentUserEmail,
   isSubscriber,
+  subscriptions = [],
+  onSaveSubscription,
   onOpenMailClub,
   onOpenGames,
   onOpenPostOffice,
@@ -132,6 +141,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   // Admin editing state
   const [editMode, setEditMode] = useState(false);
   const [previewAsVisitor, setPreviewAsVisitor] = useState(false);
+  const [adminHabOverlay, setAdminHabOverlay] = useState<'off' | 'used' | 'free' | 'both'>('off');
   const [activeTool, setActiveTool] = useState<ValbrumeCanvasTool>('select');
   const [landmarkPreset, setLandmarkPreset] = useState<'building' | 'church'>('building');
   const [selectedEntity, setSelectedEntity] = useState<ValbrumeSelectedEntity>(null);
@@ -182,6 +192,14 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const printMenuRef = useRef<HTMLDivElement | null>(null);
+  const autoFocusedUrlRef = useRef(false);
+  const [assignToast, setAssignToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!assignToast) return;
+    const t = window.setTimeout(() => setAssignToast(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [assignToast]);
 
   useEffect(() => {
     if (!isFullscreen) return;
@@ -651,6 +669,225 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         .sort((a, b) => (Number(a.mapNumber) || 999) - (Number(b.mapNumber) || 999)),
     [renderedMap.buildings]
   );
+
+  const effectiveAdminHabOverlay: 'off' | 'used' | 'free' | 'both' =
+    isAdmin && !previewAsVisitor ? adminHabOverlay : 'off';
+
+  const normalizedUserEmail = (currentUserEmail || auth.currentUser?.email || '').trim().toLowerCase();
+  const currentUserUid = auth.currentUser?.uid || '';
+
+  const myAssignedSubscription = useMemo(() => {
+    if (!normalizedUserEmail && !currentUserUid) return null;
+    const matching = subscriptions.filter((sub) => {
+      if (!sub.valbrumeBuildingId) return false;
+      const subEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
+      return (
+        (normalizedUserEmail && subEmail === normalizedUserEmail) ||
+        (currentUserUid && sub.customerUid === currentUserUid)
+      );
+    });
+    if (matching.length === 0) return null;
+    const rank = (s: ShopSubscription) =>
+      s.status === 'active' ? 0 : s.status === 'paused' ? 1 : s.status === 'past_due' ? 2 : 3;
+    return [...matching].sort((a, b) => rank(a) - rank(b) || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  }, [subscriptions, normalizedUserEmail, currentUserUid]);
+
+  const myHomeBuildingId =
+    myAssignedSubscription?.valbrumeBuildingId && !isEditingCanvas
+      ? myAssignedSubscription.valbrumeBuildingId
+      : null;
+
+  const assignedByBuildingId = useMemo(() => {
+    const map = new Map<string, ShopSubscription>();
+    if (!isAdmin || previewAsVisitor) return map;
+    subscriptions.forEach((sub) => {
+      if (sub.valbrumeBuildingId) {
+        const existing = map.get(sub.valbrumeBuildingId);
+        const rank = (s: ShopSubscription) =>
+          s.status === 'active' ? 0 : s.status === 'paused' ? 1 : s.status === 'past_due' ? 2 : 3;
+        if (!existing || rank(sub) < rank(existing)) {
+          map.set(sub.valbrumeBuildingId, sub);
+        }
+      }
+    });
+    return map;
+  }, [subscriptions, isAdmin, previewAsVisitor]);
+
+  const assignedBuildingIds = useMemo(
+    () => new Set<string>(assignedByBuildingId.keys()),
+    [assignedByBuildingId]
+  );
+
+  const unassignedSubscribers = useMemo(() => {
+    if (!isAdmin || previewAsVisitor) return [];
+    return subscriptions.filter((sub) => !sub.valbrumeBuildingId);
+  }, [subscriptions, isAdmin, previewAsVisitor]);
+
+  const unassignedActiveCount = useMemo(
+    () => unassignedSubscribers.filter((s) => s.status === 'active' || s.status === 'paused').length,
+    [unassignedSubscribers]
+  );
+
+  const habitationStats = useMemo(() => {
+    const habs = renderedMap.buildings.filter((b) => b.category === 'habitation');
+    const used = habs.filter(
+      (b) => isValbrumeHabitationUsed(b) || assignedBuildingIds.has(b.id)
+    ).length;
+    return {
+      total: habs.length,
+      used,
+      free: habs.length - used,
+    };
+  }, [renderedMap.buildings, assignedBuildingIds]);
+
+  const activeBuildingAssignedSub = activeBuilding
+    ? assignedByBuildingId.get(activeBuilding.id) || null
+    : null;
+
+  const activeBuildingSuggestedAddress = useMemo(() => {
+    if (!activeBuilding || activeBuilding.category !== 'habitation') return '';
+    return suggestValbrumeStreetAddress(activeBuilding, isAdmin ? draftMap : renderedMap);
+  }, [activeBuilding, isAdmin, draftMap, renderedMap]);
+
+  const activeBuildingIsMyHome = Boolean(
+    activeBuilding &&
+      myAssignedSubscription?.valbrumeBuildingId &&
+      activeBuilding.id === myAssignedSubscription.valbrumeBuildingId
+  );
+
+  const applyAnonymousAddressToDraft = async (buildingId: string, newAddr: string) => {
+    const target = draftMap.buildings.find((b) => b.id === buildingId);
+    if (!target) return;
+    const cleanAddr = newAddr.trim();
+    const prevAddrs = (target.residentialAddresses || []).filter(
+      (a) => a.trim().toLowerCase() !== cleanAddr.toLowerCase()
+    );
+    const shouldRenameGeneric =
+      !target.name?.trim() || /^habitation\b/i.test(target.name.trim());
+    const nextBuilding: ValbrumeBuilding = {
+      ...target,
+      name: shouldRenameGeneric ? `Maison — ${cleanAddr}` : target.name,
+      residentialAddresses: [cleanAddr, ...prevAddrs],
+      details: {
+        ...(target.details || {}),
+        address: cleanAddr,
+      },
+    };
+    const nextDraft: ValbrumeMapData = {
+      ...draftMap,
+      buildings: draftMap.buildings.map((b) => (b.id === buildingId ? nextBuilding : b)),
+    };
+    setDraftMap(nextDraft);
+    setHasUnpublishedChanges(true);
+    setActiveBuilding((prev) => (prev && prev.id === buildingId ? nextBuilding : prev));
+    try {
+      await saveValbrumeDraft(nextDraft);
+    } catch {
+      // Draft save error will not revert the subscription assignment
+    }
+  };
+
+  const handleAssignSubscriberToBuilding = async (
+    sub: ShopSubscription,
+    address: string
+  ) => {
+    if (!activeBuilding || !onSaveSubscription) return;
+    const cleanAddr = address.trim();
+    const updatedSub: ShopSubscription = {
+      ...sub,
+      valbrumeBuildingId: activeBuilding.id,
+      valbrumeAddress: cleanAddr,
+      valbrumeAssignedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await onSaveSubscription(updatedSub);
+    await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr);
+    setAssignToast({
+      tone: 'success',
+      text: `Maison attribuée à ${sub.customer?.fullName || sub.customerEmail} (${cleanAddr}).`,
+    });
+  };
+
+  const handleUpdateAssignedBuildingAddress = async (
+    sub: ShopSubscription,
+    address: string
+  ) => {
+    if (!activeBuilding || !onSaveSubscription) return;
+    const cleanAddr = address.trim();
+    const updatedSub: ShopSubscription = {
+      ...sub,
+      valbrumeAddress: cleanAddr,
+      updatedAt: Date.now(),
+    };
+    await onSaveSubscription(updatedSub);
+    await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr);
+    setAssignToast({
+      tone: 'success',
+      text: `Adresse mise à jour : ${cleanAddr}.`,
+    });
+  };
+
+  const handleUnassignSubscriberFromBuilding = async (sub: ShopSubscription) => {
+    if (!onSaveSubscription) return;
+    await onSaveSubscription({
+      ...sub,
+      valbrumeBuildingId: undefined,
+      valbrumeAddress: undefined,
+      valbrumeAssignedAt: undefined,
+      updatedAt: Date.now(),
+    });
+    setAssignToast({
+      tone: 'success',
+      text: `Maison libérée (${sub.customer?.fullName || sub.customerEmail} n’est plus rattaché à ce bâtiment).`,
+    });
+  };
+
+  const focusOnMyHome = () => {
+    const bid = myAssignedSubscription?.valbrumeBuildingId;
+    if (!bid) return;
+    const b = renderedMap.buildings.find((item) => item.id === bid);
+    if (!b) return;
+    setActiveZone(null);
+    setActiveBuilding(b);
+    focusOnMapCoords(b.x, b.y, 1.85);
+  };
+
+  // Support URL query params: ?hab=free (admin), ?maisonId=<id> (admin), ?maison=1 (subscriber)
+  useEffect(() => {
+    if (isLoading || autoFocusedUrlRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const habParam = params.get('hab');
+    const maisonIdParam = params.get('maisonId');
+    const maisonParam = params.get('maison');
+
+    if (isAdmin && habParam === 'free') {
+      autoFocusedUrlRef.current = true;
+      setAdminHabOverlay('free');
+      return;
+    }
+    if (isAdmin && maisonIdParam) {
+      const target = renderedMap.buildings.find((b) => b.id === maisonIdParam);
+      if (target) {
+        autoFocusedUrlRef.current = true;
+        setAdminHabOverlay('both');
+        setActiveZone(null);
+        setActiveBuilding(target);
+        window.setTimeout(() => focusOnMapCoords(target.x, target.y, 1.85), 120);
+      }
+      return;
+    }
+    if (maisonParam === '1' && myAssignedSubscription?.valbrumeBuildingId) {
+      const target = renderedMap.buildings.find(
+        (b) => b.id === myAssignedSubscription.valbrumeBuildingId
+      );
+      if (target) {
+        autoFocusedUrlRef.current = true;
+        setActiveZone(null);
+        setActiveBuilding(target);
+        window.setTimeout(() => focusOnMapCoords(target.x, target.y, 1.85), 120);
+      }
+    }
+  }, [isLoading, isAdmin, renderedMap.buildings, myAssignedSubscription]);
 
   // Smooth zoom/focus to a map coordinate
   const focusOnMapCoords = (mapX: number, mapY: number, targetZoom = 1.65) => {
@@ -1306,6 +1543,23 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               )}
             </div>
 
+            {/* Connected Subscriber "Ma maison" button */}
+            {myAssignedSubscription?.valbrumeBuildingId && !isEditingCanvas && (
+              <button
+                type="button"
+                onClick={focusOnMyHome}
+                title={myAssignedSubscription.valbrumeAddress || 'Situer ma maison à Valbrume'}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeBuildingIsMyHome
+                    ? 'bg-[#B82E3D] text-white border-[#8E1F2C]'
+                    : 'bg-[#FDF4F5] text-[#8E1F2C] border-[#E7C0C5] hover:bg-[#FCE8EB]'
+                }`}
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Ma maison</span>
+              </button>
+            )}
+
             {/* Printable A5 Export Menu */}
             <div ref={printMenuRef} className="relative">
               <button
@@ -1355,7 +1609,24 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
 
             {/* Admin Direct Page Edit ("Modifier la page") & Map Visual Editor Toggle */}
             {isAdmin && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAdminHabOverlay((prev) => (prev === 'off' ? 'both' : 'off'))
+                  }
+                  title="Mettre en évidence les habitations occupées et libres sur le plan (admin)"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    effectiveAdminHabOverlay !== 'off'
+                      ? 'bg-[#2E7D5B] text-white border-[#174B35] hover:bg-[#24664A]'
+                      : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
+                  }`}
+                >
+                  <Home className={`w-3.5 h-3.5 ${effectiveAdminHabOverlay !== 'off' ? 'text-[#E1F3EB]' : 'text-[#2E7D5B]'}`} />
+                  <span>
+                    Habitations ({habitationStats.used}/{habitationStats.total})
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1721,6 +1992,89 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               </div>
             )}
 
+            {assignToast && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-3.5 py-2 rounded-xl border shadow-lg text-xs font-bold flex items-center gap-2 ${
+                  assignToast.tone === 'error'
+                    ? 'bg-[#FEE2E2] border-[#F5B4B4] text-[#991B1B]'
+                    : 'bg-[#E1F3EB] border-[#8EC5AA] text-[#174B35]'
+                }`}
+              >
+                <span>{assignToast.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setAssignToast(null)}
+                  className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {effectiveAdminHabOverlay !== 'off' && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/95 backdrop-blur-xs border border-[#2E7D5B]/35 shadow-md text-[11px] font-bold"
+              >
+                <span className="inline-flex items-center gap-1 text-[#174B35] pr-1">
+                  <Home className="w-3.5 h-3.5 text-[#2E7D5B]" />
+                  <span className="hidden sm:inline">Vue admin :</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAdminHabOverlay('used')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                    effectiveAdminHabOverlay === 'used'
+                      ? 'bg-[#2E7D5B] text-white border-[#174B35]'
+                      : 'bg-[#F3F8F5] text-[#174B35] border-[#CBE0D5] hover:bg-[#E1F3EB]'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#2E7D5B] border border-white/80" />
+                  <span>Occupées : {habitationStats.used}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminHabOverlay('free')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                    effectiveAdminHabOverlay === 'free'
+                      ? 'bg-[#C98A3A] text-white border-[#7C4D12]'
+                      : 'bg-[#FDF6EB] text-[#7C4D12] border-[#E7C897] hover:bg-[#F7E8CC]'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#C98A3A] border border-white/80" />
+                  <span>Libres : {habitationStats.free}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminHabOverlay('both')}
+                  className={`px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                    effectiveAdminHabOverlay === 'both'
+                      ? 'bg-[#21463A] text-white border-[#17352B]'
+                      : 'bg-white text-[#2E2620] border-[#D4C5AA] hover:bg-[#F5EFE2]'
+                  }`}
+                >
+                  Comparer
+                </button>
+                {unassignedActiveCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-[#FDF4F5] border border-[#E7C0C5] text-[#8E1F2C]">
+                    À attribuer : {unassignedActiveCount}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAdminHabOverlay('off')}
+                  title="Fermer la vue habitations"
+                  aria-label="Fermer la vue habitations"
+                  className="p-0.5 rounded-md text-[#6D5F50] hover:bg-[#EEF2F0] hover:text-[#1D3B31] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div
               className="w-full h-full flex items-center justify-center transition-transform duration-100 ease-out origin-center"
               style={{
@@ -1735,6 +2089,10 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 selectedEntity={isEditingCanvas ? selectedEntity : null}
                 highlightedIds={highlightedIds}
                 auditIssueEntityIds={isEditingCanvas ? auditIssueEntityIds : undefined}
+                adminHabitationOverlay={effectiveAdminHabOverlay}
+                assignedBuildingIds={isAdmin && !previewAsVisitor ? assignedBuildingIds : undefined}
+                isAdminHabitationInteractive={isAdmin && !previewAsVisitor && !isEditingCanvas}
+                myHomeBuildingId={myHomeBuildingId}
                 drawingPoints={drawingPoints}
                 onSelectBuilding={(b) => {
                   setActiveZone(null);
@@ -1912,6 +2270,24 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 <ValbrumePlaceDrawer
                   building={activeBuilding}
                   zone={activeZone}
+                  isMyHome={activeBuildingIsMyHome}
+                  myHomeAddress={activeBuildingIsMyHome ? myAssignedSubscription?.valbrumeAddress : undefined}
+                  adminAssignSlot={
+                    isAdmin &&
+                    !previewAsVisitor &&
+                    activeBuilding?.category === 'habitation' &&
+                    onSaveSubscription ? (
+                      <ValbrumeHabitationAssignCard
+                        building={activeBuilding}
+                        suggestedAddress={activeBuildingSuggestedAddress}
+                        assignedSubscriber={activeBuildingAssignedSub}
+                        unassignedSubscribers={unassignedSubscribers}
+                        onAssign={handleAssignSubscriberToBuilding}
+                        onUpdateAddress={handleUpdateAssignedBuildingAddress}
+                        onUnassign={handleUnassignSubscriberFromBuilding}
+                      />
+                    ) : undefined
+                  }
                   onClose={() => {
                     setActiveBuilding(null);
                     setActiveZone(null);
@@ -2006,6 +2382,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             activeTool={activeTool}
             drawingPointsCount={drawingPoints.length}
             previewAsVisitor={previewAsVisitor}
+            adminHabOverlay={effectiveAdminHabOverlay}
+            onChangeAdminHabOverlay={setAdminHabOverlay}
+            assignedBuildingIds={assignedBuildingIds}
             hasUnpublishedChanges={hasUnpublishedChanges}
             streetSnapMargin={streetSnapMargin}
             streetSnapAlignAngle={streetSnapAlignAngle}
@@ -2160,6 +2539,24 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               <ValbrumePlaceDrawer
                 building={activeBuilding}
                 zone={activeZone}
+                isMyHome={activeBuildingIsMyHome}
+                myHomeAddress={activeBuildingIsMyHome ? myAssignedSubscription?.valbrumeAddress : undefined}
+                adminAssignSlot={
+                  isAdmin &&
+                  !previewAsVisitor &&
+                  activeBuilding?.category === 'habitation' &&
+                  onSaveSubscription ? (
+                    <ValbrumeHabitationAssignCard
+                      building={activeBuilding}
+                      suggestedAddress={activeBuildingSuggestedAddress}
+                      assignedSubscriber={activeBuildingAssignedSub}
+                      unassignedSubscribers={unassignedSubscribers}
+                      onAssign={handleAssignSubscriberToBuilding}
+                      onUpdateAddress={handleUpdateAssignedBuildingAddress}
+                      onUnassign={handleUnassignSubscriberFromBuilding}
+                    />
+                  ) : undefined
+                }
                 onClose={() => {
                   setActiveBuilding(null);
                   setActiveZone(null);

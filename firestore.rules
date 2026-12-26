@@ -1167,6 +1167,7 @@ service cloud.firestore {
           'startedAt', 'currentPeriodStartAt', 'nextBillingAt',
           'lastChargedAt', 'pausedAt', 'cancelledAt', 'cancelReason', 'continuationEmailSentAt',
           'failedAttempts', 'lastError', 'billingHistory', 'adminNotes',
+          'valbrumeBuildingId', 'valbrumeAddress', 'valbrumeAssignedAt',
           'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
@@ -1220,7 +1221,10 @@ service cloud.firestore {
         (!('continuationEmailSentAt' in data) || data.continuationEmailSentAt is number) &&
         (!('failedAttempts' in data) || (data.failedAttempts is number && data.failedAttempts >= 0)) &&
         (!('lastError' in data) || (data.lastError is string && data.lastError.size() <= 500)) &&
-        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000));
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000)) &&
+        (!('valbrumeBuildingId' in data) || (data.valbrumeBuildingId is string && data.valbrumeBuildingId.size() <= 128)) &&
+        (!('valbrumeAddress' in data) || (data.valbrumeAddress is string && data.valbrumeAddress.size() <= 200)) &&
+        (!('valbrumeAssignedAt' in data) || data.valbrumeAssignedAt is number);
     }
 
     match /shop_subscriptions/{subId} {

@@ -46,12 +46,14 @@ import type {
   ValbrumeZoneKind,
 } from '../../types/valbrumeMap';
 import { VALBRUME_PALETTE } from '../../data/defaultValbrumeMap';
-import type { ValbrumeCanvasTool } from './ValbrumeMapSvg';
+import type { ValbrumeCanvasTool, ValbrumeHabitationOverlayMode } from './ValbrumeMapSvg';
 import type { ValbrumeAuditIssue } from '../../utils/valbrumeMapAudit';
 import {
   findNearestStreetForPoint,
   getPolygonCentroid,
+  getValbrumeHabitationAddresses,
   isSafeImageUrl,
+  isValbrumeHabitationUsed,
 } from '../../utils/valbrumeMapGeometry';
 
 export interface ValbrumeMapEditorPanelProps {
@@ -102,6 +104,9 @@ export interface ValbrumeMapEditorPanelProps {
   landmarkPreset?: 'building' | 'church';
   onChangeLandmarkPreset?: (preset: 'building' | 'church') => void;
   onQuickPlaceCurrentTool?: () => void;
+  adminHabOverlay?: ValbrumeHabitationOverlayMode;
+  onChangeAdminHabOverlay?: (mode: ValbrumeHabitationOverlayMode) => void;
+  assignedBuildingIds?: Set<string>;
 }
 
 const COLOR_SWATCHES = [
@@ -215,9 +220,13 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
   landmarkPreset = 'building',
   onChangeLandmarkPreset,
   onQuickPlaceCurrentTool,
+  adminHabOverlay = 'off',
+  onChangeAdminHabOverlay,
+  assignedBuildingIds,
 }) => {
   const [tab, setTab] = useState<'inspector' | 'layers' | 'settings'>('inspector');
   const [layersFilter, setLayersFilter] = useState<'notable' | 'streets' | 'habitation' | 'all'>('notable');
+  const [habUsageFilter, setHabUsageFilter] = useState<'all' | 'used' | 'free'>('used');
   const [layersSearch, setLayersSearch] = useState('');
   const [auditOpen, setAuditOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -1801,7 +1810,12 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
           const notableCount = draftMap.buildings.filter(
             (b) => b.category !== 'habitation' || b.isProvisional || b.isHidden
           ).length;
-          const habCount = draftMap.buildings.filter((b) => b.category === 'habitation').length;
+          const habBuildings = draftMap.buildings.filter((b) => b.category === 'habitation');
+          const habCount = habBuildings.length;
+          const isHabOccupied = (b: ValbrumeBuilding) =>
+            isValbrumeHabitationUsed(b) || Boolean(assignedBuildingIds?.has(b.id));
+          const usedHabCount = habBuildings.filter(isHabOccupied).length;
+          const freeHabCount = habCount - usedHabCount;
           const streetsCount = draftMap.streets.length;
           const filteredStreets = draftMap.streets.filter((st) => {
             if (!q) return true;
@@ -1814,8 +1828,11 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
             if (layersFilter === 'notable' && b.category === 'habitation' && !b.isProvisional && !b.isHidden) {
               return false;
             }
-            if (layersFilter === 'habitation' && b.category !== 'habitation') {
-              return false;
+            if (layersFilter === 'habitation') {
+              if (b.category !== 'habitation') return false;
+              const used = isHabOccupied(b);
+              if (habUsageFilter === 'used' && !used) return false;
+              if (habUsageFilter === 'free' && used) return false;
             }
             if (!q) return true;
             const hay = [
@@ -1886,6 +1903,79 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                   Tout ({draftMap.buildings.length})
                 </button>
               </div>
+
+              {layersFilter === 'habitation' && (
+                <div className="p-2 rounded-xl bg-[#F6EFE2] border border-[#E2D6BF] space-y-2">
+                  <div className="grid grid-cols-3 gap-1 bg-[#EAE0CD] p-0.5 rounded-lg text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setHabUsageFilter('used')}
+                      className={`py-1 rounded-md cursor-pointer transition-colors ${
+                        habUsageFilter === 'used'
+                          ? 'bg-[#2E7D5B] text-white shadow-2xs'
+                          : 'text-[#5A4D3E] hover:bg-white/60'
+                      }`}
+                    >
+                      Occupées ({usedHabCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHabUsageFilter('free')}
+                      className={`py-1 rounded-md cursor-pointer transition-colors ${
+                        habUsageFilter === 'free'
+                          ? 'bg-[#C98A3A] text-white shadow-2xs'
+                          : 'text-[#5A4D3E] hover:bg-white/60'
+                      }`}
+                    >
+                      Libres ({freeHabCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHabUsageFilter('all')}
+                      className={`py-1 rounded-md cursor-pointer transition-colors ${
+                        habUsageFilter === 'all'
+                          ? 'bg-[#FFFDF8] text-[#7A2334] shadow-2xs'
+                          : 'text-[#5A4D3E] hover:bg-white/60'
+                      }`}
+                    >
+                      Toutes ({habCount})
+                    </button>
+                  </div>
+
+                  {onChangeAdminHabOverlay && (
+                    <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                      <span className="font-semibold text-[#5C4E3E]">Sur le plan :</span>
+                      <div className="flex items-center gap-1">
+                        {([
+                          { id: 'off', label: 'Normal' },
+                          { id: 'used', label: 'Occupées' },
+                          { id: 'free', label: 'Libres' },
+                          { id: 'both', label: 'Comparer' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeAdminHabOverlay(opt.id)}
+                            className={`px-1.5 py-0.5 rounded-md font-bold border transition-colors cursor-pointer ${
+                              adminHabOverlay === opt.id
+                                ? opt.id === 'used'
+                                  ? 'bg-[#2E7D5B] text-white border-[#174B35]'
+                                  : opt.id === 'free'
+                                    ? 'bg-[#C98A3A] text-white border-[#7C4D12]'
+                                    : opt.id === 'both'
+                                      ? 'bg-[#21463A] text-white border-[#17352B]'
+                                      : 'bg-[#FFFDF8] text-[#2E2620] border-[#B8A88C]'
+                                : 'bg-[#FFFDF8] text-[#6A5C4D] border-[#D8CBB3] hover:bg-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <input
                 type="search"
@@ -1970,8 +2060,11 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                   {filtered.map((b) => {
                     const isSel = selectedEntity?.type === 'building' && selectedEntity.id === b.id;
                     const isHiddenOrProv = Boolean(b.isHidden || b.isProvisional);
-                    const addrPreview =
-                      b.details.address || (b.residentialAddresses && b.residentialAddresses[0]) || '';
+                    const addrList = getValbrumeHabitationAddresses(b);
+                    const addrPreview = addrList[0] || '';
+                    const isHab = b.category === 'habitation';
+                    const isAssignedSub = isHab && Boolean(assignedBuildingIds?.has(b.id));
+                    const isHabUsed = isHab && (isValbrumeHabitationUsed(b) || isAssignedSub);
                     return (
                       <div
                         key={b.id}
@@ -1991,7 +2084,13 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                         >
                           <span
                             className="w-3 h-3 rounded-xs shrink-0 border border-black/20"
-                            style={{ backgroundColor: b.color }}
+                            style={{
+                              backgroundColor: isHab
+                                ? isHabUsed
+                                  ? '#2E7D5B'
+                                  : '#E7C897'
+                                : b.color,
+                            }}
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
@@ -2011,9 +2110,23 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                                   Logement prov.
                                 </span>
                               )}
+                              {isHab && !b.isProvisional && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase shrink-0 ${
+                                    isHabUsed
+                                      ? 'bg-[#E1F3EB] text-[#1E5643]'
+                                      : 'bg-[#F5EFE2] text-[#7D6E5F]'
+                                  }`}
+                                >
+                                  {isAssignedSub ? 'Attribuée' : isHabUsed ? 'Occupée' : 'Libre'}
+                                </span>
+                              )}
                             </div>
                             {addrPreview && (
-                              <div className="text-[10px] text-[#7D6E5F] truncate">{addrPreview}</div>
+                              <div className="text-[10px] text-[#7D6E5F] truncate">
+                                {addrPreview}
+                                {addrList.length > 1 ? ` (+${addrList.length - 1})` : ''}
+                              </div>
                             )}
                           </div>
                         </button>

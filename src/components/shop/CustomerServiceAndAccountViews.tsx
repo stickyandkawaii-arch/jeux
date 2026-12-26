@@ -13,6 +13,7 @@ import {
   FileText,
   Gift,
   History,
+  Home,
   LogOut,
   Mail,
   MapPin,
@@ -3129,6 +3130,22 @@ export const CustomerAccountView: React.FC<
                               {sub.customer.city} ({sub.customer.countryCode})
                             </span>
                           </p>
+                          {sub.valbrumeAddress && (
+                            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] px-3 py-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E5643]">
+                                <Home className="w-3.5 h-3.5 text-[#2E7D5B] shrink-0" />
+                                <span>Mon adresse à Valbrume : {sub.valbrumeAddress}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigateToPath('/valbrume?maison=1')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E7D5B] hover:bg-[#236347] text-white text-[11px] font-bold cursor-pointer transition-colors"
+                              >
+                                <span>Voir sur le plan</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">

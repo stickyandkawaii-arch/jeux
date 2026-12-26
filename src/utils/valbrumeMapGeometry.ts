@@ -981,3 +981,86 @@ export function computeSnapZoneToStreet(
     streetName: hit.street.name,
   };
 }
+
+/**
+ * Returns the deduplicated list of non-empty residential / street addresses
+ * attributed to a Valbrume building.
+ */
+export function getValbrumeHabitationAddresses(b: ValbrumeBuilding): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const push = (raw?: string) => {
+    const clean = (raw || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(clean);
+  };
+  if (Array.isArray(b.residentialAddresses)) {
+    b.residentialAddresses.forEach(push);
+  }
+  if (b.details?.address) {
+    push(b.details.address);
+  }
+  return result;
+}
+
+/**
+ * Returns true when a residential building ("habitation") has real editorial
+ * occupancy (character name, summary/description, or clickable sheet).
+ * NOTE: Having only a street address (e.g. "3, place du Village") does NOT
+ * mark a house as occupied — real Mail Club occupancy is tracked via
+ * `assignedBuildingIds` from `shop_subscriptions`.
+ */
+export function isValbrumeHabitationUsed(b: ValbrumeBuilding): boolean {
+  if (b.category !== 'habitation') return false;
+  if (b.details?.characterName?.trim()) return true;
+  if (b.details?.summary?.trim()) return true;
+  if (b.details?.description?.trim()) return true;
+  if (b.isClickable) return true;
+  return false;
+}
+
+/**
+ * Suggests an unused fictional street address for a Valbrume house based on
+ * the nearest street and the highest house number already used on that street.
+ */
+export function suggestValbrumeStreetAddress(
+  building: ValbrumeBuilding,
+  mapData: ValbrumeMapData
+): string {
+  const existing = getValbrumeHabitationAddresses(building);
+  if (existing.length > 0) return existing[0];
+
+  const nearest = findNearestStreetForPoint(
+    { x: building.x, y: building.y },
+    mapData.streets.filter((s) => s.roadType !== 'railway' && s.name?.trim())
+  );
+  if (!nearest) return '';
+
+  const streetName = nearest.street.name.trim();
+  const streetNameLower = streetName.toLowerCase();
+  const usedNumbers = new Set<number>();
+
+  for (const b of mapData.buildings) {
+    for (const addr of getValbrumeHabitationAddresses(b)) {
+      if (addr.toLowerCase().includes(streetNameLower)) {
+        const m = addr.match(/^\s*(\d+)/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (Number.isFinite(n) && n > 0) usedNumbers.add(n);
+        }
+      }
+    }
+  }
+
+  let candidate = 1;
+  while (usedNumbers.has(candidate) && candidate < 999) {
+    candidate += 1;
+  }
+  const formattedStreet = streetName.charAt(0).toLowerCase() + streetName.slice(1);
+  return `${candidate}, ${formattedStreet}`;
+}
+
+

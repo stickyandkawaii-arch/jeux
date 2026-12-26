@@ -18,8 +18,11 @@ import {
   buildZonePath,
   getPolygonCentroid,
   isSafeImageUrl,
+  isValbrumeHabitationUsed,
   maskProvisionalBuildingAsHabitation,
 } from '../../utils/valbrumeMapGeometry';
+
+export type ValbrumeHabitationOverlayMode = 'off' | 'used' | 'free' | 'both';
 
 export type ValbrumeCanvasTool =
   | 'select'
@@ -50,6 +53,14 @@ export interface ValbrumeMapSvgProps {
   highlightedIds?: Set<string>;
   /** Entity IDs flagged by collision/overlap quality audit (admin edit mode only) */
   auditIssueEntityIds?: Set<string>;
+  /** Admin-only overlay highlighting used vs free habitations on the map */
+  adminHabitationOverlay?: ValbrumeHabitationOverlayMode;
+  /** Admin-only set of building IDs linked to a Mail Club subscriber */
+  assignedBuildingIds?: Set<string>;
+  /** Admin-only: allow clicking any habitation (empty or occupied) to assign a subscriber */
+  isAdminHabitationInteractive?: boolean;
+  /** Subscriber-only: highlight the logged-in user's assigned fictional home */
+  myHomeBuildingId?: string | null;
   /** Draft points while drawing a new street or zone */
   drawingPoints?: ValbrumePoint[];
   onSelectBuilding?: (building: ValbrumeBuilding) => void;
@@ -110,6 +121,10 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
   selectedEntity = null,
   highlightedIds,
   auditIssueEntityIds,
+  adminHabitationOverlay = 'off',
+  assignedBuildingIds,
+  isAdminHabitationInteractive = false,
+  myHomeBuildingId = null,
   drawingPoints = [],
   onSelectBuilding,
   onSelectZone,
@@ -1306,7 +1321,40 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           const isHighlighted = highlightedIds?.has(b.id);
           const hasAuditIssue = editMode && auditIssueEntityIds?.has(b.id);
           const isHovered = hoveredId === b.id;
-          const clickable = editMode ? activeTool === 'select' : b.isClickable;
+          const isHab = b.category === 'habitation';
+          const isAssignedToSub = Boolean(isHab && assignedBuildingIds?.has(b.id));
+          const isHabUsed = isHab ? isValbrumeHabitationUsed(b) || isAssignedToSub : false;
+          const isMyHome = Boolean(myHomeBuildingId && b.id === myHomeBuildingId);
+          const hasHabOverlay = adminHabitationOverlay !== 'off';
+          const habOverlayMatch =
+            !hasHabOverlay
+              ? true
+              : adminHabitationOverlay === 'used'
+                ? isHab && isHabUsed
+                : adminHabitationOverlay === 'free'
+                  ? isHab && !isHabUsed
+                  : isHab;
+          const habOverlayFill =
+            hasHabOverlay && isHab
+              ? isHabUsed
+                ? '#2E7D5B'
+                : adminHabitationOverlay === 'free'
+                  ? '#C98A3A'
+                  : '#E7C897'
+              : b.color;
+          const habOverlayStroke =
+            hasHabOverlay && isHab
+              ? isHabUsed
+                ? '#174B35'
+                : adminHabitationOverlay === 'free'
+                  ? '#7C4D12'
+                  : '#9A6B2F'
+              : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke);
+
+          const adminCanClickHab = isAdminHabitationInteractive && isHab;
+          const clickable = editMode
+            ? activeTool === 'select'
+            : b.isClickable || isMyHome || adminCanClickHab || (hasHabOverlay && isHab && habOverlayMatch);
           const isNonPublic = Boolean(b.isHidden || b.isProvisional);
           const labelLines = (b.mapLabel || b.name || '').split('\n').filter(Boolean);
 
@@ -1328,7 +1376,12 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
             if (editMode) {
               e.stopPropagation();
               onSelectEntity?.({ type: 'building', id: b.id });
-            } else if (b.isClickable) {
+            } else if (
+              b.isClickable ||
+              isMyHome ||
+              adminCanClickHab ||
+              (hasHabOverlay && isHab && habOverlayMatch)
+            ) {
               e.stopPropagation();
               onSelectBuilding?.(b);
             }
@@ -1336,11 +1389,17 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
 
           const baseBldgOpacity = isNonPublic ? 0.45 : 1;
           const bldgMatches = matchesLegendBuilding(b);
-          const bldgOpacity = activeLegendFilter
-            ? bldgMatches
-              ? baseBldgOpacity
-              : 0.15
-            : baseBldgOpacity;
+          const bldgOpacity = hasHabOverlay
+            ? habOverlayMatch || isMyHome
+              ? isNonPublic
+                ? 0.65
+                : 1
+              : 0.18
+            : activeLegendFilter
+              ? bldgMatches || isMyHome
+                ? baseBldgOpacity
+                : 0.15
+              : baseBldgOpacity;
 
           return (
             <g
@@ -1367,28 +1426,42 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                 {/* Footprint fill */}
                 <path
                   d={localPath}
-                  fill={b.color}
+                  fill={
+                    isMyHome && !hasHabOverlay
+                      ? '#B82E3D'
+                      : hasHabOverlay && isHab && habOverlayMatch
+                        ? habOverlayFill
+                        : b.color
+                  }
                   stroke={
                     hasAuditIssue
                       ? '#DC2626'
                       : isSelected
                         ? '#2563EB'
-                        : isHighlighted
-                          ? '#D97706'
-                          : isHovered && clickable
-                            ? '#2E2620'
-                            : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke)
+                        : isMyHome
+                          ? '#C99A3B'
+                          : isHighlighted
+                            ? '#D97706'
+                            : isHovered && clickable
+                              ? '#2E2620'
+                              : hasHabOverlay && isHab && habOverlayMatch
+                                ? habOverlayStroke
+                                : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke)
                   }
                   strokeWidth={
                     hasAuditIssue
                       ? 2.4
                       : isSelected
                         ? 2.2
-                        : isHovered && clickable
-                          ? 1.9
-                          : b.isLandmark
-                            ? 1.4
-                            : 0.9
+                        : isMyHome
+                          ? 2.4
+                          : isHovered && clickable
+                            ? 1.9
+                            : hasHabOverlay && isHab && habOverlayMatch
+                              ? 1.5
+                              : b.isLandmark
+                                ? 1.4
+                                : 0.9
                   }
                   strokeDasharray={isNonPublic ? '4 2.5' : undefined}
                   strokeLinejoin="miter"
@@ -1431,7 +1504,41 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                     pointerEvents="none"
                   />
                 )}
+
+                {/* Subscriber-only Home Halo */}
+                {isMyHome && (
+                  <path
+                    data-print-exclude="true"
+                    d={localPath}
+                    fill="none"
+                    stroke="#F6D782"
+                    strokeWidth="4"
+                    opacity="0.85"
+                    pointerEvents="none"
+                  />
+                )}
               </g>
+
+              {/* Subscriber-only "Ma maison" floating pin */}
+              {isMyHome && (
+                <g
+                  data-print-exclude="true"
+                  transform={`translate(${b.x}, ${b.y - Math.max(14, b.height / 2 + 8)})`}
+                  pointerEvents="none"
+                >
+                  <circle cx="0" cy="0" r="14" fill="#B82E3D" opacity="0.22" />
+                  <path
+                    d="M0,11 C-7,3 -10,-2 -10,-6 A10,10 0 1,1 10,-6 C10,-2 7,3 0,11 Z"
+                    fill="#B82E3D"
+                    stroke="#FFFDF8"
+                    strokeWidth="1.8"
+                  />
+                  <path
+                    d="M-4.5,-5.5 L0,-9.5 L4.5,-5.5 L4.5,-1.5 L-4.5,-1.5 Z"
+                    fill="#FBE192"
+                  />
+                </g>
+              )}
 
               {/* Landmark Number Cartouche Pin */}
               {b.mapNumber && (

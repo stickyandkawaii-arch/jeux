@@ -10,6 +10,7 @@ import {
   FileText,
   Gift,
   History,
+  Home,
   Mail,
   MapPin,
   PauseCircle,
@@ -53,6 +54,7 @@ import {
 import { ShopInvoiceModal } from './ShopInvoiceModal';
 import { ShopAdminManualSubscriptionModal } from './ShopAdminManualSubscriptionModal';
 import { ShopAdminMailClubExclusivesTab } from './bv/ShopAdminMailClubExclusivesTab';
+import { navigateToPath } from '../../utils/appRouter';
 
 interface ShopAdminSubscriptionsTabProps {
   subscriptions: ShopSubscription[];
@@ -1066,6 +1068,28 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
                         })}
                       </span>
 
+                      {sub.valbrumeAddress ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateToPath(`/valbrume?maisonId=${encodeURIComponent(sub.valbrumeBuildingId || '')}`)}
+                          title="Voir cette maison sur le plan de Valbrume"
+                          className="px-2.5 py-0.5 rounded-lg border border-[#B4DBC8] bg-[#EEF7F2] hover:bg-[#E1F3EB] text-[#1E5643] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Home className="w-3 h-3 text-[#2E7D5B]" />
+                          <span>{sub.valbrumeAddress}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => navigateToPath('/valbrume?hab=free')}
+                          title="Choisir une maison libre sur le plan de Valbrume"
+                          className="px-2.5 py-0.5 rounded-lg border border-[#E7C897] bg-[#FDF6EB] hover:bg-[#F7E8CC] text-[#7C4D12] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Home className="w-3 h-3 text-[#C98A3A]" />
+                          <span>Sans maison</span>
+                        </button>
+                      )}
+
                       {isGifted && (
                         <span className="px-2.5 py-0.5 rounded-lg border border-rose-200 bg-rose-50 text-[#B82E3D] text-[11px] font-bold inline-flex items-center gap-1">
                           <Gift className="w-3 h-3" />
@@ -1537,33 +1561,93 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
                       )}
                     </div>
 
-                    <div className="lg:col-span-5 space-y-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#5C534A]">
-                        Notes internes BV
-                      </h4>
-                      <textarea
-                        rows={3}
-                        value={noteVal}
-                        onChange={(e) =>
-                          setNotesDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                        }
-                        placeholder="Note de préparation ou suivi client…"
-                        className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs select-text"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await onSaveSubscription?.({
-                            ...sub,
-                            adminNotes: noteVal.trim() || undefined,
-                            updatedAt: Date.now(),
-                          });
-                          showToast('Note enregistrée.');
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
-                      >
-                        Enregistrer la note
-                      </button>
+                    <div className="lg:col-span-5 space-y-4">
+                      <div className="rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] p-3.5 space-y-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#1E5643] inline-flex items-center gap-1.5">
+                          <Home className="w-3.5 h-3.5 text-[#2E7D5B]" />
+                          <span>Maison à Valbrume</span>
+                        </h4>
+                        {sub.valbrumeAddress ? (
+                          <div className="space-y-2">
+                            <p className="text-xs font-bold text-[#1D3B31]">
+                              {sub.valbrumeAddress}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigateToPath(
+                                    `/valbrume?maisonId=${encodeURIComponent(sub.valbrumeBuildingId || '')}`
+                                  )
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-[#2E7D5B] hover:bg-[#236347] text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                <span>Voir sur le plan</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onSaveSubscription?.({
+                                    ...sub,
+                                    valbrumeBuildingId: undefined,
+                                    valbrumeAddress: undefined,
+                                    valbrumeAssignedAt: undefined,
+                                    updatedAt: Date.now(),
+                                  });
+                                  showToast('Maison libérée sur le plan de Valbrume.');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FEE2E2] border border-[#E5B8B8] text-[#991B1B] text-[11px] font-bold cursor-pointer"
+                              >
+                                Libérer
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-[11px] text-[#5C534A]">
+                              Aucune adresse fictive attribuée pour le moment.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => navigateToPath('/valbrume?hab=free')}
+                              className="px-3 py-1.5 rounded-lg bg-[#2E7D5B] hover:bg-[#236347] text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <Home className="w-3 h-3" />
+                              <span>Choisir sur le plan</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#5C534A]">
+                          Notes internes BV
+                        </h4>
+                        <textarea
+                          rows={3}
+                          value={noteVal}
+                          onChange={(e) =>
+                            setNotesDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                          }
+                          placeholder="Note de préparation ou suivi client…"
+                          className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-xs select-text"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onSaveSubscription?.({
+                              ...sub,
+                              adminNotes: noteVal.trim() || undefined,
+                              updatedAt: Date.now(),
+                            });
+                            showToast('Note enregistrée.');
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-[#1E1B18] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Enregistrer la note
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

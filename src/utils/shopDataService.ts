@@ -21,6 +21,7 @@ import {
   collection,
   db,
   deleteDoc,
+  deleteField,
   deserializeFromFirestore,
   doc,
   getDoc,
@@ -640,13 +641,43 @@ export const loadShopSubscriptions = async (): Promise<ShopSubscription[]> => {
   return Array.from(byId.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 };
 
-export const saveShopSubscription = (subscription: ShopSubscription) =>
-  upsertCloudRecord(
+export const saveShopSubscription = async (subscription: ShopSubscription) => {
+  const explicitClearValbrume =
+    Object.prototype.hasOwnProperty.call(subscription, 'valbrumeBuildingId') &&
+    !subscription.valbrumeBuildingId;
+
+  const cleanSub: ShopSubscription = { ...subscription };
+  if (explicitClearValbrume) {
+    delete cleanSub.valbrumeBuildingId;
+    delete cleanSub.valbrumeAddress;
+    delete cleanSub.valbrumeAssignedAt;
+  }
+
+  if (explicitClearValbrume && isAdminEmail(auth.currentUser?.email)) {
+    const fsPayload = {
+      ...cleanSub,
+      valbrumeBuildingId: deleteField(),
+      valbrumeAddress: deleteField(),
+      valbrumeAssignedAt: deleteField(),
+    };
+    await Promise.allSettled([
+      setDoc(doc(db, 'shop_subscriptions', cleanSub.id), fsPayload as any, { merge: true }),
+      fetch('/api/shop/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: cleanSub }),
+      }),
+    ]);
+    return;
+  }
+
+  await upsertCloudRecord(
     'shop_subscriptions',
     '/api/shop/subscriptions',
     'subscription',
-    subscription
+    cleanSub
   );
+};
 
 export const deleteShopSubscription = (id: string) =>
   deleteCloudRecord('shop_subscriptions', '/api/shop/subscriptions', id);

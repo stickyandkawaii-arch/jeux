@@ -8,6 +8,7 @@ import {
   ExternalLink,
   ArrowRight,
   Compass,
+  Home,
 } from 'lucide-react';
 import type { ValbrumeBuilding, ValbrumeZone } from '../../types/valbrumeMap';
 import { isSafeImageUrl, isSafeLinkUrl } from '../../utils/valbrumeMapGeometry';
@@ -17,6 +18,9 @@ import { CandyCaneRibbonTrim } from '../common/ChristmasThemeDecor';
 export interface ValbrumePlaceDrawerProps {
   building?: ValbrumeBuilding | null;
   zone?: ValbrumeZone | null;
+  isMyHome?: boolean;
+  myHomeAddress?: string;
+  adminAssignSlot?: React.ReactNode;
   onClose: () => void;
   onNavigateInternal?: (path: string) => void;
 }
@@ -37,6 +41,9 @@ const CATEGORY_LABELS: Record<string, string> = {
 export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
   building,
   zone,
+  isMyHome = false,
+  myHomeAddress,
+  adminAssignSlot,
   onClose,
   onNavigateInternal,
 }) => {
@@ -141,6 +148,23 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
             {details.description}
           </p>
         )}
+
+        {isMyHome && (
+          <div className="rounded-xl border-2 border-[#C99A3B]/60 bg-gradient-to-br from-[#FDF6F6] to-[#FDF8EE] px-3.5 py-3 text-xs space-y-1 shadow-2xs">
+            <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-extrabold text-[#B82E3D]">
+              <Home className="w-3.5 h-3.5 text-[#B82E3D]" />
+              <span>Mon adresse à Valbrume</span>
+            </div>
+            <p className="font-editorial text-sm font-bold text-[#1D3B31]">
+              {myHomeAddress || residentialAddresses[0] || address || title}
+            </p>
+            <p className="text-[11px] text-[#5C534A] leading-snug">
+              Bienvenue chez toi à Valbrume ! Cette maison est rattachée à ton abonnement Mail Club.
+            </p>
+          </div>
+        )}
+
+        {adminAssignSlot}
 
         {residentialAddresses.length > 0 && (
           <div className="rounded-xl border border-[#D4E0DC] bg-[#FAF6EE]/60 px-3.5 py-2.5 text-xs space-y-1">

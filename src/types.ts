@@ -2607,6 +2607,9 @@ export interface ShopSubscription {
   lastError?: string;
   billingHistory: ShopSubscriptionBillingEvent[];
   adminNotes?: string;
+  valbrumeBuildingId?: string;
+  valbrumeAddress?: string;
+  valbrumeAssignedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

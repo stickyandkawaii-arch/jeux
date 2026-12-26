@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "updatedAt": 1797943628675,
-  "publishedAt": 1797943628675,
+  "updatedAt": 1798306961439,
+  "publishedAt": 1798306961439,
   "meta": {
     "title": "VALBRUME",
     "subtitle": "Plan touristique et communal",
-    "municipalityLabel": "Village entre montagne et forêt",
+    "municipalityLabel": "",
     "editionLabel": "Commune de Valbrume",
     "scaleLabel": "100 m",
     "coatOfArmsUrl": "",
@@ -15,14 +15,22 @@
     "showGrid": true,
     "showCompass": true,
     "showLegend": true,
-    "showCoatOfArms": true,
+    "showCoatOfArms": false,
     "announcement": {
       "enabled": true,
       "badgeLabel": "Nouveau à Valbrume",
-      "title": "Arrivée de : Bar-Tabac la havane",
-      "mapNumber": "12",
-      "address": "7, place du Village",
-      "buildingId": "bldg-hab-005"
+      "title": "Arrivée de : Ecole maternelle et élémentaire Georges Sand",
+      "dateLabel": "24 décembre 2026",
+      "mapNumber": "14",
+      "buildingId": "bldg-mxz6hnrl-mvqu"
+    },
+    "introBanner": {
+      "enabled": true,
+      "kicker": "Club Sticky · Le village vivant du Mail Club",
+      "title": "Et si tu venais habiter virtuellement à Valbrume ?",
+      "body": "Valbrume est le village imaginaire de ma création, blotti entre montagne et forêt, qui s’anime et s’enrichit de nouveaux commerces, habitants et histoire au fil des éditions du Mail Club. En t’abonnant, tu reçois chaque mois ton courrier illustré et mes créations papeterie dans ta boîte aux lettres — et tu peux prendre place parmi les habitants de Valbrume pour suivre ses histoires et contribuer à son évolution via la formule résident à 16€, frais de ports inclus.",
+      "ctaLabel": "Découvrir le Mail Club et s’abonner",
+      "ctaUrl": "/mailclub"
     }
   },
   "zones": [
@@ -239,35 +247,6 @@
       "isProvisional": false
     },
     {
-      "id": "zone-jardin-beffroi",
-      "name": "Jardin intérieur nord-ouest",
-      "kind": "garden",
-      "points": [
-        {
-          "x": 394,
-          "y": 274
-        },
-        {
-          "x": 448,
-          "y": 268
-        },
-        {
-          "x": 452,
-          "y": 374
-        },
-        {
-          "x": 392,
-          "y": 382
-        }
-      ],
-      "fillColor": "#D5E0CA",
-      "strokeColor": "#B8CAA6",
-      "showLabel": false,
-      "isClickable": false,
-      "isHidden": false,
-      "isProvisional": false
-    },
-    {
       "id": "zone-ilot-ouest-nord",
       "name": "Îlot ouest nord",
       "kind": "parcel",
@@ -372,20 +351,36 @@
       "kind": "water",
       "points": [
         {
-          "x": 565,
-          "y": 293
+          "x": 584,
+          "y": 306
         },
         {
-          "x": 721,
-          "y": 294
+          "x": 699,
+          "y": 302
         },
         {
-          "x": 697,
-          "y": 373
+          "x": 719,
+          "y": 363
         },
         {
-          "x": 553,
-          "y": 405
+          "x": 664,
+          "y": 396
+        },
+        {
+          "x": 634,
+          "y": 406
+        },
+        {
+          "x": 587,
+          "y": 410
+        },
+        {
+          "x": 518,
+          "y": 414
+        },
+        {
+          "x": 544,
+          "y": 347
         }
       ],
       "fillColor": "#91b2e8",
@@ -492,12 +487,12 @@
       "kind": "garden",
       "points": [
         {
-          "x": 519,
-          "y": 597
+          "x": 528,
+          "y": 650
         },
         {
-          "x": 712,
-          "y": 630
+          "x": 656,
+          "y": 654
         },
         {
           "x": 652,
@@ -558,16 +553,16 @@
           "y": 496
         },
         {
-          "x": 966,
-          "y": 494
+          "x": 990,
+          "y": 490
         },
         {
-          "x": 968,
-          "y": 544
+          "x": 995,
+          "y": 571
         },
         {
-          "x": 866,
-          "y": 542
+          "x": 857,
+          "y": 557
         }
       ],
       "fillColor": "#D5E0CA",
@@ -879,14 +874,6 @@
         {
           "x": 338,
           "y": 434
-        },
-        {
-          "x": 412,
-          "y": 466
-        },
-        {
-          "x": 482,
-          "y": 496
         }
       ],
       "smooth": true,
@@ -935,12 +922,12 @@
       "width": 13,
       "points": [
         {
-          "x": 338,
-          "y": 434
+          "x": 335,
+          "y": 448
         },
         {
-          "x": 358,
-          "y": 536
+          "x": 363,
+          "y": 549
         },
         {
           "x": 428,
@@ -1092,8 +1079,16 @@
           "y": 272
         },
         {
-          "x": 652,
-          "y": 244
+          "x": 728,
+          "y": 261
+        },
+        {
+          "x": 684,
+          "y": 252
+        },
+        {
+          "x": 647,
+          "y": 249
         }
       ],
       "smooth": true,
@@ -1137,7 +1132,7 @@
     },
     {
       "id": "st-mxylq0xq-6m74",
-      "name": "Rue des tulipes",
+      "name": "Rue des mimosas",
       "roadType": "secondary",
       "width": 12,
       "points": [
@@ -1180,6 +1175,27 @@
       "labelOffsetPercent": 50,
       "isHidden": false,
       "isProvisional": false
+    },
+    {
+      "id": "st-mxz6rp64-xuig",
+      "name": "Rue des roses",
+      "roadType": "secondary",
+      "width": 12,
+      "points": [
+        {
+          "x": 484,
+          "y": 496
+        },
+        {
+          "x": 340,
+          "y": 436
+        }
+      ],
+      "smooth": true,
+      "showLabel": true,
+      "labelOffsetPercent": 50,
+      "isHidden": false,
+      "isProvisional": false
     }
   ],
   "buildings": [
@@ -1189,8 +1205,8 @@
       "mapLabel": "Mairie &\nInfo tourisme",
       "category": "landmark",
       "shape": "u_shape",
-      "x": 556,
-      "y": 443,
+      "x": 559,
+      "y": 444,
       "width": 64,
       "height": 34,
       "rotation": 0,
@@ -1219,11 +1235,11 @@
       "mapLabel": "Le Beffroi",
       "category": "landmark",
       "shape": "chamfered",
-      "x": 360,
-      "y": 320,
+      "x": 463,
+      "y": 545.5,
       "width": 28,
       "height": 28,
-      "rotation": 0,
+      "rotation": -62,
       "wingRatio": 0.46,
       "color": "#681C2B",
       "strokeColor": "#4A121D",
@@ -1239,7 +1255,8 @@
         "summary": "Tour horloge emblématique du village de Valbrume.",
         "description": "Repère familier visible depuis les ruelles du bourg, le Beffroi veille sur Valbrume entre les maisons anciennes et la rue des Tilleuls.",
         "businessName": "Le Beffroi",
-        "businessType": "Monument du village"
+        "businessType": "Monument du village",
+        "address": "2, avenue Roger Rougemont"
       }
     },
     {
@@ -1265,9 +1282,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "8, rue des Tilleuls",
+        "address": "18, avenue des Tilleuls",
         "summary": "Lieu calme dédié aux livres, revues et lectures de saison.",
-        "description": "Installée au 8, rue des Tilleuls, la Médiathèque de Valbrume accueille petits et grands lecteurs dans un cadre chaleureux au bord de la forêt.",
+        "description": "Installée au 18, avenue des Tilleuls, la Médiathèque de Valbrume accueille petits et grands lecteurs dans un cadre chaleureux au bord de la forêt.",
         "businessName": "Médiathèque de Valbrume",
         "businessType": "Équipement culturel"
       }
@@ -1295,9 +1312,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "4, avenue de la Gare",
+        "address": "8, avenue de la Gare",
         "summary": "Bureau de poste du village, à quelques pas de la Gare.",
-        "description": "Au 4, avenue de la Gare, La Poste de Valbrume assure le départ des lettres, cartes postales et envois du Club Sticky.",
+        "description": "Au 8, avenue de la Gare, La Poste de Valbrume assure le départ des lettres, cartes postales et envois du Club Sticky.",
         "businessName": "La Poste",
         "businessType": "Service postal",
         "linkUrl": "/poste",
@@ -1357,9 +1374,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "Place du Marché",
-        "summary": "Adresse conviviale installée sur la place du Marché.",
-        "description": "Donnant directement sur la place du Marché, Le Salon des Brumes est un lieu apprécié des habitants de Valbrume pour faire une pause chaleureuse.",
+        "address": "3, place du Marché",
+        "summary": "Adresse conviviale installée sur la 3, place du Marché.",
+        "description": "Donnant directement sur la 3, place du Marché, Le Salon des Brumes est un lieu apprécié des habitants de Valbrume pour faire une pause chaleureuse.",
         "businessName": "Le Salon des Brumes",
         "businessType": "Commerce du village"
       }
@@ -1367,13 +1384,13 @@
     {
       "id": "bldg-rosalie-fleuriste",
       "name": "Rosalie Fleuriste",
-      "mapLabel": "Rosalie\nFleuriste",
+      "mapLabel": "Rosalie Fleuriste",
       "category": "commerce",
-      "shape": "l_shape",
+      "shape": "rect",
       "x": 908,
-      "y": 440,
+      "y": 439,
       "width": 48,
-      "height": 28,
+      "height": 19,
       "rotation": 0,
       "wingRatio": 0.48,
       "color": "#7A2334",
@@ -1387,9 +1404,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "Place du Marché",
-        "summary": "Boutique florale sur la place du Marché.",
-        "description": "Située place du Marché, Rosalie Fleuriste compose bouquets de saison et arrangements inspirés par la montagne et les bois alentour.",
+        "address": "6, place du Marché",
+        "summary": "Boutique florale sur la 6, place du Marché.",
+        "description": "Située 6, place du Marché, Rosalie Fleuriste compose bouquets de saison et arrangements inspirés par la montagne et les bois alentour.",
         "characterName": "Rosalie",
         "businessName": "Rosalie Fleuriste",
         "businessType": "Fleuriste"
@@ -1418,9 +1435,9 @@
       "isHidden": false,
       "isProvisional": true,
       "details": {
-        "address": "Rue des Platanes",
-        "summary": "Papeterie illustrée installée rue des Platanes.",
-        "description": "Installée le long de la rue des Platanes, entre la place du Village et la place du Marché, la Papeterie Les Premières Pages propose carnets, cartes et papeterie délicate.",
+        "address": "5, rue des Platanes",
+        "summary": "Papeterie illustrée installée 5, rue des Platanes.",
+        "description": "Installée le long de la 5, rue des Platanes, entre la place du Village et la place du Marché, la Papeterie Les Premières Pages propose carnets, cartes et papeterie délicate.",
         "businessName": "Papeterie Les Premières Pages",
         "businessType": "Papeterie",
         "linkUrl": "/boutique",
@@ -1433,8 +1450,8 @@
       "mapLabel": "La Halle",
       "category": "landmark",
       "shape": "rect",
-      "x": 970,
-      "y": 392,
+      "x": 969,
+      "y": 378,
       "width": 30,
       "height": 44,
       "rotation": 0,
@@ -1450,9 +1467,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "Place du Marché",
-        "summary": "Halle couverte du village en bordure de la place du Marché.",
-        "description": "Adossée à la place du Marché, La Halle abrite les étals du marché et les rencontres saisonnières des habitants de Valbrume.",
+        "address": "5, place du Marché",
+        "summary": "Halle couverte du village en bordure de la 5, place du Marché.",
+        "description": "Adossée à la 5, place du Marché, La Halle abrite les étals du marché et les rencontres saisonnières des habitants de Valbrume.",
         "businessName": "La Halle",
         "businessType": "Équipement communal & marché"
       }
@@ -1463,11 +1480,11 @@
       "mapLabel": "Salle\ncommunale",
       "category": "landmark",
       "shape": "rect",
-      "x": 416,
-      "y": 496,
-      "width": 46,
+      "x": 340,
+      "y": 239,
+      "width": 34,
       "height": 26,
-      "rotation": 23,
+      "rotation": 135,
       "wingRatio": 0.46,
       "color": "#7A2334",
       "strokeColor": "#4A121D",
@@ -1483,12 +1500,13 @@
         "summary": "Salle communale de Valbrume, proche de la place du Village.",
         "description": "Située à deux pas de la place du Village, la Salle communale accueille les assemblées, ateliers et fêtes du village tout au long de l’année.",
         "businessName": "Salle communale",
-        "businessType": "Équipement communal"
+        "businessType": "Équipement communal",
+        "address": "6, ruelle de la vallée"
       }
     },
     {
       "id": "bldg-hab-001",
-      "name": "Maison — 3, place du Village",
+      "name": "Maison — 2, place du Village",
       "category": "habitation",
       "shape": "rect",
       "x": 517,
@@ -1497,6 +1515,35 @@
       "height": 22,
       "rotation": 0,
       "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, place du Village"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "2, place du Village",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-002",
+      "name": "Maison — 3, place du Village",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 534.5,
+      "y": 570.9,
+      "width": 21,
+      "height": 22,
+      "rotation": 0,
+      "wingRatio": 0.48,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
       "isClickable": false,
@@ -1516,17 +1563,17 @@
       }
     },
     {
-      "id": "bldg-hab-002",
+      "id": "bldg-hab-003",
       "name": "Maison — 4, place du Village",
       "category": "habitation",
-      "shape": "u_shape",
-      "x": 534.5,
-      "y": 570.9,
-      "width": 21,
+      "shape": "rect",
+      "x": 556,
+      "y": 571.5,
+      "width": 22,
       "height": 22,
-      "rotation": 0,
-      "wingRatio": 0.48,
-      "color": "#B6664B",
+      "rotation": -0.7,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
       "strokeColor": "#8B4A33",
       "isClickable": false,
       "isLandmark": false,
@@ -1545,37 +1592,8 @@
       }
     },
     {
-      "id": "bldg-hab-003",
-      "name": "Maison — 5, place du Village",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 556,
-      "y": 571.5,
-      "width": 22,
-      "height": 22,
-      "rotation": -0.7,
-      "wingRatio": 0.46,
-      "color": "#D3896C",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "5, place du Village"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "5, place du Village",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
       "id": "bldg-hab-004",
-      "name": "Maison — 6, place du Village",
+      "name": "Maison — 5, place du Village",
       "category": "habitation",
       "shape": "rect",
       "x": 574.5,
@@ -1592,12 +1610,12 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "6, place du Village"
+        "5, place du Village"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "6, place du Village",
+        "address": "5, place du Village",
         "summary": "",
         "description": ""
       }
@@ -1622,12 +1640,12 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "7, place du Village"
+        "6, place du Village"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "7, place du Village",
+        "address": "6, place du Village",
         "summary": "",
         "description": ""
       }
@@ -1695,8 +1713,8 @@
       "name": "Maison — 4, place du Marché",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 911,
-      "y": 321.7,
+      "x": 915,
+      "y": 321,
       "width": 22,
       "height": 18,
       "rotation": -0.7,
@@ -1720,38 +1738,8 @@
       }
     },
     {
-      "id": "bldg-hab-009",
-      "name": "Boulangerie de la place",
-      "category": "commerce",
-      "shape": "rect",
-      "x": 932,
-      "y": 324,
-      "width": 20,
-      "height": 15,
-      "rotation": -0.7,
-      "wingRatio": 0.46,
-      "color": "#7A2334",
-      "strokeColor": "#4A121D",
-      "isClickable": true,
-      "isLandmark": true,
-      "mapNumber": "11",
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "5, place du Marché"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "5, place du Marché",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
       "id": "bldg-hab-010",
-      "name": "Maison — 8, place du Marché",
+      "name": "Maison — 7, place du Marché",
       "category": "habitation",
       "shape": "l_shape",
       "x": 867.5,
@@ -1768,12 +1756,12 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "8, place du Marché"
+        "7, place du Marché"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "8, place du Marché",
+        "address": "7, place du Marché",
         "summary": "",
         "description": ""
       }
@@ -1783,11 +1771,11 @@
       "name": "Maison — 1, rue des Platanes",
       "category": "habitation",
       "shape": "rect",
-      "x": 628.6,
-      "y": 447.3,
+      "x": 630.3,
+      "y": 450.5,
       "width": 27,
       "height": 18,
-      "rotation": -26.8,
+      "rotation": -27,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -1812,11 +1800,11 @@
       "name": "Maison — 3, rue des Platanes",
       "category": "habitation",
       "shape": "u_shape",
-      "x": 652.7,
-      "y": 436.2,
+      "x": 654.3,
+      "y": 439.4,
       "width": 26,
       "height": 16,
-      "rotation": -26.8,
+      "rotation": -27,
       "wingRatio": 0.52,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -1838,14 +1826,14 @@
     },
     {
       "id": "bldg-hab-013",
-      "name": "Maison — 13, rue des Platanes",
+      "name": "Maison — 7, rue des Platanes",
       "category": "habitation",
       "shape": "u_shape",
-      "x": 737.5,
-      "y": 393.4,
+      "x": 734.9,
+      "y": 398.6,
       "width": 26,
       "height": 16,
-      "rotation": -26.8,
+      "rotation": -27,
       "wingRatio": 0.52,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -1855,26 +1843,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "13, rue des Platanes"
+        "7, rue des Platanes"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "13, rue des Platanes",
+        "address": "7, rue des Platanes",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-014",
-      "name": "Maison — 15, rue des Platanes",
+      "name": "Maison — 9, rue des Platanes",
       "category": "habitation",
       "shape": "rect",
-      "x": 753.5,
-      "y": 380.6,
+      "x": 757.2,
+      "y": 387.9,
       "width": 14,
       "height": 23,
-      "rotation": -27.5,
+      "rotation": 63,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -1884,12 +1872,12 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "15, rue des Platanes"
+        "9, rue des Platanes"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "15, rue des Platanes",
+        "address": "9, rue des Platanes",
         "summary": "",
         "description": ""
       }
@@ -2157,7 +2145,7 @@
     },
     {
       "id": "bldg-hab-025",
-      "name": "Maison — 1, rue des Tilleuls",
+      "name": "Maison — 1, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
       "x": 469,
@@ -2174,19 +2162,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "1, rue des Tilleuls"
+        "1, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "1, rue des Tilleuls",
+        "address": "1, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-026",
-      "name": "Maison — 19, rue des Tilleuls",
+      "name": "Maison — 21, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
       "x": 460.6,
@@ -2203,55 +2191,57 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "19, rue des Tilleuls"
+        "21, ruelle de la vallée"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "19, rue des Tilleuls",
+        "address": "21, ruelle de la vallée",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-027",
-      "name": "Maison — 4, rue des Tilleuls",
-      "category": "habitation",
+      "name": "Boulangerie et moulin du fournil",
+      "category": "commerce",
       "shape": "l_shape",
-      "x": 514.8,
-      "y": 411.2,
+      "x": 510,
+      "y": 419,
       "width": 28,
       "height": 16,
-      "rotation": -91.6,
+      "rotation": 86,
       "wingRatio": 0.46,
-      "color": "#C8785A",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "11",
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "4, rue des Tilleuls"
+        "2, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "4, rue des Tilleuls",
+        "address": "2, avenue des Tilleuls",
         "summary": "",
-        "description": ""
+        "description": "",
+        "businessName": "Boulangerie"
       }
     },
     {
       "id": "bldg-hab-028",
-      "name": "Maison — 6, rue des Tilleuls",
+      "name": "Maison — 4, avenue des Tilleuls",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 513.8,
-      "y": 387.2,
+      "x": 506.5,
+      "y": 390.7,
       "width": 20,
       "height": 16,
-      "rotation": -91.6,
+      "rotation": 85,
       "wingRatio": 0.52,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
@@ -2261,26 +2251,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "6, rue des Tilleuls"
+        "4, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "6, rue des Tilleuls",
+        "address": "4, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-029",
-      "name": "Maison — 10, rue des Tilleuls",
+      "name": "Maison — 6, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
-      "x": 513.1,
-      "y": 366.7,
+      "x": 504.9,
+      "y": 368.6,
       "width": 21,
       "height": 15,
-      "rotation": -92.3,
+      "rotation": 87,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2290,26 +2280,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "10, rue des Tilleuls"
+        "6, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "10, rue des Tilleuls",
+        "address": "6, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-030",
-      "name": "Maison — 12, rue des Tilleuls",
+      "name": "Maison — 8, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
-      "x": 511.6,
-      "y": 348.8,
+      "x": 504,
+      "y": 349,
       "width": 15,
       "height": 16,
-      "rotation": -93,
+      "rotation": -1,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2319,26 +2309,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "12, rue des Tilleuls"
+        "8, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "12, rue des Tilleuls",
+        "address": "8, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-031",
-      "name": "Maison — 14, rue des Tilleuls",
+      "name": "Maison — 10, avenue des Tilleuls",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 514.5,
-      "y": 332.7,
+      "x": 506,
+      "y": 330,
       "width": 17,
       "height": 23,
-      "rotation": -93,
+      "rotation": -89,
       "wingRatio": 0.52,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
@@ -2348,26 +2338,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "14, rue des Tilleuls"
+        "10, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "14, rue des Tilleuls",
+        "address": "10, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-032",
-      "name": "Maison — 16, rue des Tilleuls",
+      "name": "Maison — 12, avenue des Tilleuls",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 510.7,
-      "y": 310.3,
+      "x": 509.6,
+      "y": 310.8,
       "width": 28,
       "height": 16,
-      "rotation": -91.6,
+      "rotation": -1,
       "wingRatio": 0.46,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
@@ -2377,26 +2367,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "16, rue des Tilleuls"
+        "12, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "16, rue des Tilleuls",
+        "address": "12, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-033",
-      "name": "Maison — 18, rue des Tilleuls",
+      "name": "Maison — 14, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
-      "x": 514.3,
-      "y": 288.6,
+      "x": 504.9,
+      "y": 288.4,
       "width": 15,
       "height": 25,
-      "rotation": -91.6,
+      "rotation": 1,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2406,26 +2396,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "18, rue des Tilleuls"
+        "14, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "18, rue des Tilleuls",
+        "address": "14, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-034",
-      "name": "Maison — 20, rue des Tilleuls",
+      "name": "Maison — 16, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
-      "x": 513.1,
-      "y": 267.2,
+      "x": 510.7,
+      "y": 260.4,
       "width": 28,
       "height": 23,
-      "rotation": -92.3,
+      "rotation": -84,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2435,26 +2425,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "20, rue des Tilleuls"
+        "16, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "20, rue des Tilleuls",
+        "address": "16, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-035",
-      "name": "Maison — 22, rue des Tilleuls",
+      "name": "Maison — 2, rue des marguerites",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 535,
-      "y": 168,
+      "x": 532,
+      "y": 167.3,
       "width": 24,
       "height": 22,
-      "rotation": -76,
+      "rotation": 4,
       "wingRatio": 0.5,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
@@ -2464,26 +2454,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "22, rue des Tilleuls"
+        "2, rue des marguerites"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "22, rue des Tilleuls",
+        "address": "2, rue des marguerites",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-036",
-      "name": "Maison — 26, rue des Tilleuls",
+      "name": "Maison — 20, avenue des Tilleuls",
       "category": "habitation",
       "shape": "rect",
-      "x": 541,
-      "y": 143,
+      "x": 537.5,
+      "y": 141.8,
       "width": 17,
       "height": 14,
-      "rotation": -67.4,
+      "rotation": -68,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2493,19 +2483,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "26, rue des Tilleuls"
+        "20, avenue des Tilleuls"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "26, rue des Tilleuls",
+        "address": "20, avenue des Tilleuls",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-037",
-      "name": "Habitation 37",
+      "name": "Maison — 3, rue des roses",
       "category": "habitation",
       "shape": "rect",
       "x": 408,
@@ -2525,12 +2515,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, rue des roses"
+      },
+      "residentialAddresses": [
+        "3, rue des roses"
+      ]
     },
     {
       "id": "bldg-hab-038",
-      "name": "Habitation 38",
+      "name": "Maison — 1, rue des roses",
       "category": "habitation",
       "shape": "rect",
       "x": 424.8,
@@ -2550,19 +2544,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, rue des roses"
+      },
+      "residentialAddresses": [
+        "1, rue des roses"
+      ]
     },
     {
       "id": "bldg-hab-039",
-      "name": "Habitation 39",
+      "name": "Maison — 2, rue des roses",
       "category": "habitation",
       "shape": "rect",
-      "x": 451.1,
-      "y": 510,
+      "x": 453.2,
+      "y": 504.9,
       "width": 26,
       "height": 18,
-      "rotation": 24.1,
+      "rotation": 23,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -2575,19 +2573,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "2, rue des roses"
+      },
+      "residentialAddresses": [
+        "2, rue des roses"
+      ]
     },
     {
       "id": "bldg-hab-040",
-      "name": "Habitation 40",
+      "name": "Maison — 2, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
-      "x": 313,
-      "y": 409,
+      "x": 317.5,
+      "y": 408.6,
       "width": 14,
       "height": 19,
-      "rotation": -89.3,
+      "rotation": -5,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2600,19 +2602,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "2, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "2, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-041",
-      "name": "Habitation 41",
+      "name": "Maison — 4, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
-      "x": 313.4,
-      "y": 303,
+      "x": 315.5,
+      "y": 303.1,
       "width": 14,
       "height": 19,
-      "rotation": -89.3,
+      "rotation": 2,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2625,12 +2631,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "4, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "4, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-042",
-      "name": "Habitation 42",
+      "name": "Maison — 1, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
       "x": 357,
@@ -2650,12 +2660,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "1, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-043",
-      "name": "Habitation 43",
+      "name": "Maison — 3, ruelle de la vallée",
       "category": "habitation",
       "shape": "l_shape",
       "x": 358,
@@ -2675,12 +2689,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "3, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-044",
-      "name": "Habitation 44",
+      "name": "Maison — 5, ruelle de la vallée",
       "category": "habitation",
       "shape": "l_shape",
       "x": 355,
@@ -2700,12 +2718,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "5, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-045",
-      "name": "Habitation 45",
+      "name": "Maison — 7, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
       "x": 355,
@@ -2725,12 +2747,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "7, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-046",
-      "name": "Habitation 46",
+      "name": "Maison — 11, ruelle de la vallée",
       "category": "habitation",
       "shape": "l_shape",
       "x": 359,
@@ -2750,12 +2776,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "11, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-047",
-      "name": "Habitation 47",
+      "name": "Maison — 13, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
       "x": 370,
@@ -2775,12 +2805,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "13, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "13, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-048",
-      "name": "Habitation 48",
+      "name": "Maison — 15, ruelle de la vallée",
       "category": "habitation",
       "shape": "rect",
       "x": 390,
@@ -2800,12 +2834,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "15, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "15, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-049",
-      "name": "Habitation 49",
+      "name": "Maison — 17, ruelle de la vallée",
       "category": "habitation",
       "shape": "l_shape",
       "x": 415,
@@ -2825,12 +2863,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "17, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "17, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-050",
-      "name": "Habitation 50",
+      "name": "Maison — 19, ruelle de la vallée",
       "category": "habitation",
       "shape": "l_shape",
       "x": 436,
@@ -2850,19 +2892,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "19, ruelle de la vallée"
+      },
+      "residentialAddresses": [
+        "19, ruelle de la vallée"
+      ]
     },
     {
       "id": "bldg-hab-051",
-      "name": "Habitation 51",
+      "name": "Maison — 1, route des pins",
       "category": "habitation",
       "shape": "rect",
-      "x": 291,
-      "y": 404,
+      "x": 290.7,
+      "y": 408.4,
       "width": 20,
       "height": 22,
-      "rotation": 1,
+      "rotation": -86,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2875,19 +2921,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, route des pins"
+      },
+      "residentialAddresses": [
+        "1, route des pins"
+      ]
     },
     {
       "id": "bldg-hab-052",
-      "name": "Habitation 52",
+      "name": "Maison — 1, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
-      "x": 366.4,
-      "y": 479.5,
+      "x": 363,
+      "y": 480.2,
       "width": 24,
       "height": 18,
-      "rotation": 78.2,
+      "rotation": 77,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2900,19 +2950,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "1, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-053",
-      "name": "Habitation 53",
+      "name": "Maison — 3, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
-      "x": 369.5,
-      "y": 499.8,
+      "x": 366.5,
+      "y": 500.7,
       "width": 17,
       "height": 15,
-      "rotation": 79.6,
+      "rotation": 74,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2925,19 +2979,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "3, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-054",
-      "name": "Habitation 54",
+      "name": "Maison — 7, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
-      "x": 387.4,
-      "y": 543.4,
+      "x": 385,
+      "y": 544.4,
       "width": 21,
       "height": 23,
-      "rotation": 64.9,
+      "rotation": -22,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -2950,12 +3008,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "7, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-055",
-      "name": "Habitation 55",
+      "name": "Maison — 9, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
       "x": 394,
@@ -2975,12 +3037,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "9, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "9, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-056",
-      "name": "Habitation 56",
+      "name": "Maison — 11, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
       "x": 405.1,
@@ -3000,12 +3066,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "11, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-057",
-      "name": "Habitation 57",
+      "name": "Maison — 13, sentier des fleurs",
       "category": "habitation",
       "shape": "rect",
       "x": 414.8,
@@ -3025,19 +3095,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "13, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "13, sentier des fleurs"
+      ]
     },
     {
       "id": "bldg-hab-058",
       "name": "Pharmacie centrale",
       "category": "landmark",
       "shape": "rect",
-      "x": 638.3,
-      "y": 533.5,
+      "x": 637.7,
+      "y": 535.9,
       "width": 17,
       "height": 20,
-      "rotation": 10.2,
+      "rotation": -77,
       "wingRatio": 0.46,
       "color": "#7A2334",
       "strokeColor": "#4A121D",
@@ -3063,11 +3137,11 @@
       "name": "Maison — 3, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 654.7,
-      "y": 538.3,
+      "x": 654.1,
+      "y": 540.7,
       "width": 17,
       "height": 15,
-      "rotation": 9.5,
+      "rotation": 13,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3092,11 +3166,11 @@
       "name": "Maison — 5, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 674.9,
-      "y": 542,
+      "x": 674.1,
+      "y": 545.4,
       "width": 24,
       "height": 15,
-      "rotation": 9.5,
+      "rotation": 13,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3121,11 +3195,11 @@
       "name": "Maison — 7, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 699.1,
-      "y": 545.6,
+      "x": 698,
+      "y": 550.8,
       "width": 25,
       "height": 15,
-      "rotation": 10.9,
+      "rotation": 12,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -3150,11 +3224,11 @@
       "name": "Maison — 9, avenue de la Gare",
       "category": "habitation",
       "shape": "u_shape",
-      "x": 721.1,
-      "y": 550.4,
+      "x": 720.1,
+      "y": 555.1,
       "width": 20,
       "height": 16,
-      "rotation": 10.2,
+      "rotation": 12,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -3179,11 +3253,11 @@
       "name": "Maison — 11, avenue de la Gare",
       "category": "habitation",
       "shape": "u_shape",
-      "x": 741.8,
-      "y": 551.1,
+      "x": 740.7,
+      "y": 556.7,
       "width": 21,
       "height": 22,
-      "rotation": 10.2,
+      "rotation": -79,
       "wingRatio": 0.48,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3208,11 +3282,11 @@
       "name": "Maison — 13, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 760,
-      "y": 557.3,
+      "x": 758.8,
+      "y": 563.4,
       "width": 17,
       "height": 15,
-      "rotation": 9.5,
+      "rotation": 11,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3234,14 +3308,101 @@
     },
     {
       "id": "bldg-hab-065",
+      "name": "Maison — 15, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 821.7,
+      "y": 576.5,
+      "width": 18,
+      "height": 16,
+      "rotation": 13,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "15, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "15, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-066",
+      "name": "Maison — 17, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 847.8,
+      "y": 578.2,
+      "width": 24,
+      "height": 23,
+      "rotation": 10,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "17, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "17, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-067",
+      "name": "Maison — 19, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 873.8,
+      "y": 584.5,
+      "width": 22,
+      "height": 19,
+      "rotation": 8,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "19, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "19, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-068",
       "name": "Maison — 21, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 832.6,
-      "y": 569.1,
-      "width": 18,
+      "x": 893.8,
+      "y": 589.8,
+      "width": 14,
       "height": 16,
-      "rotation": 10.9,
+      "rotation": -83,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3262,17 +3423,17 @@
       }
     },
     {
-      "id": "bldg-hab-066",
+      "id": "bldg-hab-069",
       "name": "Maison — 23, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 853.9,
-      "y": 569.4,
-      "width": 24,
-      "height": 23,
-      "rotation": 10.9,
+      "x": 905.9,
+      "y": 591,
+      "width": 14,
+      "height": 16,
+      "rotation": -84,
       "wingRatio": 0.46,
-      "color": "#D3896C",
+      "color": "#B6664B",
       "strokeColor": "#8B4A33",
       "isClickable": false,
       "isLandmark": false,
@@ -3291,15 +3452,15 @@
       }
     },
     {
-      "id": "bldg-hab-067",
+      "id": "bldg-hab-070",
       "name": "Maison — 25, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 876.2,
-      "y": 575.4,
+      "x": 927,
+      "y": 590.6,
       "width": 22,
       "height": 19,
-      "rotation": 10.9,
+      "rotation": 5,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -3320,17 +3481,17 @@
       }
     },
     {
-      "id": "bldg-hab-068",
+      "id": "bldg-hab-071",
       "name": "Maison — 27, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 893.6,
-      "y": 580.1,
-      "width": 14,
-      "height": 16,
-      "rotation": 10.9,
+      "x": 950.2,
+      "y": 590.6,
+      "width": 24,
+      "height": 23,
+      "rotation": 4,
       "wingRatio": 0.46,
-      "color": "#B6664B",
+      "color": "#D3896C",
       "strokeColor": "#8B4A33",
       "isClickable": false,
       "isLandmark": false,
@@ -3344,93 +3505,6 @@
       "isProvisional": false,
       "details": {
         "address": "27, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
-      "id": "bldg-hab-069",
-      "name": "Maison — 29, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 907.4,
-      "y": 582.6,
-      "width": 14,
-      "height": 16,
-      "rotation": 10.9,
-      "wingRatio": 0.46,
-      "color": "#B6664B",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "29, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "29, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
-      "id": "bldg-hab-070",
-      "name": "Maison — 31, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 925.4,
-      "y": 584.3,
-      "width": 22,
-      "height": 19,
-      "rotation": 10.9,
-      "wingRatio": 0.46,
-      "color": "#D3896C",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "31, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "31, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
-      "id": "bldg-hab-071",
-      "name": "Maison — 33, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 948.4,
-      "y": 586.4,
-      "width": 24,
-      "height": 23,
-      "rotation": 10.9,
-      "wingRatio": 0.46,
-      "color": "#D3896C",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "33, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "33, avenue de la Gare",
         "summary": "",
         "description": ""
       }
@@ -3466,7 +3540,7 @@
     },
     {
       "id": "bldg-hab-073",
-      "name": "Maison — 6, avenue de la Gare",
+      "name": "Maison — 4, avenue de la Gare",
       "category": "habitation",
       "shape": "l_shape",
       "x": 649.8,
@@ -3475,6 +3549,35 @@
       "height": 19,
       "rotation": 11.3,
       "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "4, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-074",
+      "name": "Maison — 6, avenue de la Gare",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 667.2,
+      "y": 588.5,
+      "width": 14,
+      "height": 16,
+      "rotation": 10.6,
+      "wingRatio": 0.52,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
       "isClickable": false,
@@ -3494,17 +3597,17 @@
       }
     },
     {
-      "id": "bldg-hab-074",
-      "name": "Maison — 8, avenue de la Gare",
+      "id": "bldg-hab-075",
+      "name": "Maison — 29, avenue de la Gare",
       "category": "habitation",
-      "shape": "l_shape",
-      "x": 667.2,
-      "y": 588.5,
-      "width": 14,
-      "height": 16,
-      "rotation": 10.6,
-      "wingRatio": 0.52,
-      "color": "#C8785A",
+      "shape": "rect",
+      "x": 979.3,
+      "y": 593,
+      "width": 29,
+      "height": 22,
+      "rotation": 3,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
       "strokeColor": "#8B4A33",
       "isClickable": false,
       "isLandmark": false,
@@ -3512,26 +3615,84 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "8, avenue de la Gare"
+        "29, avenue de la Gare"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "8, avenue de la Gare",
+        "address": "29, avenue de la Gare",
         "summary": "",
         "description": ""
       }
     },
     {
-      "id": "bldg-hab-075",
+      "id": "bldg-hab-076",
+      "name": "Maison — 31, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1014.5,
+      "y": 596.8,
+      "width": 29,
+      "height": 18,
+      "rotation": 2,
+      "wingRatio": 0.46,
+      "color": "#D3896C",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "31, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "31, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-078",
+      "name": "Maison — 33, avenue de la Gare",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1076.9,
+      "y": 599.3,
+      "width": 22,
+      "height": 17,
+      "rotation": 2,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "33, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "address": "33, avenue de la Gare",
+        "summary": "",
+        "description": ""
+      }
+    },
+    {
+      "id": "bldg-hab-079",
       "name": "Maison — 35, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 979.3,
-      "y": 592.5,
-      "width": 29,
-      "height": 22,
-      "rotation": -0.4,
+      "x": 1101,
+      "y": 599.7,
+      "width": 16,
+      "height": 18,
+      "rotation": 2,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -3552,15 +3713,15 @@
       }
     },
     {
-      "id": "bldg-hab-076",
+      "id": "bldg-hab-080",
       "name": "Maison — 37, avenue de la Gare",
       "category": "habitation",
       "shape": "rect",
-      "x": 1014.6,
-      "y": 593.7,
-      "width": 29,
-      "height": 18,
-      "rotation": 0.8,
+      "x": 1122.6,
+      "y": 601.9,
+      "width": 17,
+      "height": 13,
+      "rotation": -0.4,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -3581,95 +3742,8 @@
       }
     },
     {
-      "id": "bldg-hab-078",
-      "name": "Maison — 41, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 1076.9,
-      "y": 599.3,
-      "width": 22,
-      "height": 17,
-      "rotation": 2,
-      "wingRatio": 0.46,
-      "color": "#B6664B",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "41, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "41, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
-      "id": "bldg-hab-079",
-      "name": "Maison — 43, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 1101,
-      "y": 599.7,
-      "width": 16,
-      "height": 18,
-      "rotation": 2,
-      "wingRatio": 0.46,
-      "color": "#B6664B",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "43, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "43, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
-      "id": "bldg-hab-080",
-      "name": "Maison — 45, avenue de la Gare",
-      "category": "habitation",
-      "shape": "rect",
-      "x": 1122.6,
-      "y": 601.9,
-      "width": 17,
-      "height": 13,
-      "rotation": -0.4,
-      "wingRatio": 0.46,
-      "color": "#D3896C",
-      "strokeColor": "#8B4A33",
-      "isClickable": false,
-      "isLandmark": false,
-      "showLabelOnMap": false,
-      "labelOffsetX": 0,
-      "labelOffsetY": -34,
-      "residentialAddresses": [
-        "45, avenue de la Gare"
-      ],
-      "isHidden": false,
-      "isProvisional": false,
-      "details": {
-        "address": "45, avenue de la Gare",
-        "summary": "",
-        "description": ""
-      }
-    },
-    {
       "id": "bldg-hab-081",
-      "name": "Maison — 51, avenue de la Gare",
+      "name": "Maison — 1, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "u_shape",
       "x": 488.4,
@@ -3686,19 +3760,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "51, avenue de la Gare"
+        "1, avenue Roger Rougemont"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "51, avenue de la Gare",
+        "address": "1, avenue Roger Rougemont",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-082",
-      "name": "Maison — 53, avenue de la Gare",
+      "name": "Maison — 3, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "l_shape",
       "x": 478.7,
@@ -3715,19 +3789,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "53, avenue de la Gare"
+        "3, avenue Roger Rougemont"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "53, avenue de la Gare",
+        "address": "3, avenue Roger Rougemont",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-083",
-      "name": "Maison — 55, avenue de la Gare",
+      "name": "Maison — 5, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "l_shape",
       "x": 470.2,
@@ -3744,19 +3818,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "55, avenue de la Gare"
+        "5, avenue Roger Rougemont"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "55, avenue de la Gare",
+        "address": "5, avenue Roger Rougemont",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-084",
-      "name": "Maison — 57, avenue de la Gare",
+      "name": "Maison — 2, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 458.9,
@@ -3773,19 +3847,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "57, avenue de la Gare"
+        "2, rue des orangers"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "57, avenue de la Gare",
+        "address": "2, rue des orangers",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-085",
-      "name": "Habitation 85",
+      "name": "Maison — 7, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "rect",
       "x": 437.1,
@@ -3805,12 +3879,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, avenue Roger Rougemont"
+      },
+      "residentialAddresses": [
+        "7, avenue Roger Rougemont"
+      ]
     },
     {
       "id": "bldg-hab-086",
-      "name": "Habitation 86",
+      "name": "Maison — 9, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "l_shape",
       "x": 429.3,
@@ -3830,12 +3908,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "9, avenue Roger Rougemont"
+      },
+      "residentialAddresses": [
+        "9, avenue Roger Rougemont"
+      ]
     },
     {
       "id": "bldg-hab-087",
-      "name": "Habitation 87",
+      "name": "Maison — 11, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "l_shape",
       "x": 413,
@@ -3855,12 +3937,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, avenue Roger Rougemont"
+      },
+      "residentialAddresses": [
+        "11, avenue Roger Rougemont"
+      ]
     },
     {
       "id": "bldg-hab-088",
-      "name": "Habitation 88",
+      "name": "Maison — 1, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 846.7,
@@ -3880,12 +3966,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "1, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-089",
-      "name": "Habitation 89",
+      "name": "Maison — 3, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 841.4,
@@ -3905,12 +3995,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "3, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-090",
-      "name": "Habitation 90",
+      "name": "Maison — 5, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 837.3,
@@ -3930,12 +4024,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "5, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-091",
-      "name": "Habitation 91",
+      "name": "Maison — 7, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 831.7,
@@ -3955,12 +4053,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "7, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-092",
-      "name": "Habitation 92",
+      "name": "Maison — 9, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 824.4,
@@ -3980,12 +4082,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "9, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "9, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-093",
-      "name": "Habitation 93",
+      "name": "Maison — 11, ruelle sud du Marché",
       "category": "habitation",
       "shape": "rect",
       "x": 823.5,
@@ -4005,19 +4111,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, ruelle sud du Marché"
+      },
+      "residentialAddresses": [
+        "11, ruelle sud du Marché"
+      ]
     },
     {
       "id": "bldg-hab-094",
-      "name": "Habitation 94",
+      "name": "Maison — 19, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 567.1,
-      "y": 215.5,
+      "x": 567.4,
+      "y": 211.2,
       "width": 16,
       "height": 22,
-      "rotation": 5.2,
+      "rotation": -86,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4030,19 +4140,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "19, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "19, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-095",
-      "name": "Habitation 95",
+      "name": "Maison — 17, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 585.5,
-      "y": 216.8,
+      "x": 585.8,
+      "y": 212.5,
       "width": 16,
       "height": 18,
-      "rotation": 6.4,
+      "rotation": -86,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4055,19 +4169,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "17, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "17, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-096",
-      "name": "Habitation 96",
+      "name": "Maison — 15, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 610,
-      "y": 216.6,
+      "x": 610.1,
+      "y": 215.3,
       "width": 23,
       "height": 18,
-      "rotation": 5.2,
+      "rotation": 4,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4080,19 +4198,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "15, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "15, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-097",
-      "name": "Habitation 97",
+      "name": "Maison — 13, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
       "x": 636.5,
       "y": 216.9,
       "width": 25,
       "height": 17,
-      "rotation": 1.6,
+      "rotation": 4,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4105,19 +4227,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "13, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "13, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-098",
-      "name": "Habitation 98",
+      "name": "Maison — 11, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
       "x": 659.7,
-      "y": 219.1,
+      "y": 219.2,
       "width": 19,
       "height": 18,
-      "rotation": 1.6,
+      "rotation": 5,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4130,19 +4256,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "11, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-099",
-      "name": "Habitation 99",
+      "name": "Maison — 9, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 681.1,
-      "y": 219.1,
+      "x": 681.2,
+      "y": 218.4,
       "width": 21,
       "height": 13,
-      "rotation": 5.2,
+      "rotation": 5,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4155,19 +4285,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "9, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "9, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-100",
-      "name": "Habitation 100",
+      "name": "Maison — 7, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 701.7,
-      "y": 225.1,
+      "x": 702,
+      "y": 221.8,
       "width": 16,
       "height": 18,
-      "rotation": 6.4,
+      "rotation": -85,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4179,20 +4313,25 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, rue des marguerites",
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "characterName": "Perrin"
+      },
+      "residentialAddresses": [
+        "7, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-101",
-      "name": "Habitation 101",
+      "name": "Maison — 5, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
       "x": 724.3,
-      "y": 223.1,
+      "y": 223.4,
       "width": 19,
       "height": 15,
-      "rotation": 5.2,
+      "rotation": 6,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4205,19 +4344,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "5, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-102",
-      "name": "Habitation 102",
+      "name": "Maison — 3, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
-      "x": 743.8,
-      "y": 223.5,
+      "x": 743.6,
+      "y": 225.5,
       "width": 15,
       "height": 15,
-      "rotation": 1.6,
+      "rotation": 7,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4230,12 +4373,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "3, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-103",
-      "name": "Habitation 103",
+      "name": "Maison — 9, impasse du lac",
       "category": "habitation",
       "shape": "l_shape",
       "x": 656.6,
@@ -4255,12 +4402,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "9, impasse du lac"
+      },
+      "residentialAddresses": [
+        "9, impasse du lac"
+      ]
     },
     {
       "id": "bldg-hab-104",
-      "name": "Habitation 104",
+      "name": "Maison — 7, impasse du lac",
       "category": "habitation",
       "shape": "rect",
       "x": 679.2,
@@ -4280,12 +4431,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, impasse du lac"
+      },
+      "residentialAddresses": [
+        "7, impasse du lac"
+      ]
     },
     {
       "id": "bldg-hab-105",
-      "name": "Habitation 105",
+      "name": "Maison — 5, impasse du lac",
       "category": "habitation",
       "shape": "u_shape",
       "x": 705.6,
@@ -4305,12 +4460,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, impasse du lac"
+      },
+      "residentialAddresses": [
+        "5, impasse du lac"
+      ]
     },
     {
       "id": "bldg-hab-106",
-      "name": "Habitation 106",
+      "name": "Maison — 3, impasse du lac",
       "category": "habitation",
       "shape": "l_shape",
       "x": 729.4,
@@ -4330,12 +4489,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, impasse du lac"
+      },
+      "residentialAddresses": [
+        "3, impasse du lac"
+      ]
     },
     {
       "id": "bldg-hab-107",
-      "name": "Habitation 107",
+      "name": "Maison — 1, impasse du lac",
       "category": "habitation",
       "shape": "l_shape",
       "x": 749.8,
@@ -4355,12 +4518,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, impasse du lac"
+      },
+      "residentialAddresses": [
+        "1, impasse du lac"
+      ]
     },
     {
       "id": "bldg-hab-108",
-      "name": "Habitation 108",
+      "name": "Maison — 1, rue des marguerites",
       "category": "habitation",
       "shape": "rect",
       "x": 775,
@@ -4380,19 +4547,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, rue des marguerites"
+      },
+      "residentialAddresses": [
+        "1, rue des marguerites"
+      ]
     },
     {
       "id": "bldg-hab-109",
-      "name": "Habitation 109",
+      "name": "Maison — 1, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 505.3,
-      "y": 714.3,
+      "y": 714.7,
       "width": 27,
       "height": 14,
-      "rotation": -1.3,
+      "rotation": 4,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4405,19 +4576,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, rue des orangers"
+      },
+      "residentialAddresses": [
+        "1, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-110",
-      "name": "Habitation 110",
+      "name": "Maison — 3, rue des orangers",
       "category": "habitation",
       "shape": "u_shape",
       "x": 534.5,
-      "y": 720.3,
+      "y": 719.5,
       "width": 27,
       "height": 21,
-      "rotation": -0.1,
+      "rotation": 2,
       "wingRatio": 0.5,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4430,19 +4605,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, rue des orangers"
+      },
+      "residentialAddresses": [
+        "3, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-111",
-      "name": "Habitation 111",
+      "name": "Maison — 5, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 562.8,
-      "y": 717.3,
+      "y": 718.5,
       "width": 20,
       "height": 18,
-      "rotation": -1.3,
+      "rotation": 1,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4455,19 +4634,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, rue des orangers"
+      },
+      "residentialAddresses": [
+        "5, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-112",
-      "name": "Habitation 112",
+      "name": "Maison — 7, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 585.1,
-      "y": 718.3,
+      "y": 719.8,
       "width": 20,
       "height": 21,
-      "rotation": 1.1,
+      "rotation": -90,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4480,19 +4663,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "7, rue des orangers"
+      },
+      "residentialAddresses": [
+        "7, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-113",
-      "name": "Habitation 113",
+      "name": "Maison — 9, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 611.2,
-      "y": 719.3,
+      "y": 721,
       "width": 30,
       "height": 22,
-      "rotation": 1.1,
+      "rotation": 0,
       "wingRatio": 0.46,
       "color": "#D3896C",
       "strokeColor": "#8B4A33",
@@ -4501,23 +4688,28 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, rue des orangers",
         "summary": "",
-        "description": ""
+        "description": "",
+        "characterName": "Lenoir (Delcourt)"
       }
     },
     {
       "id": "bldg-hab-114",
-      "name": "Habitation 114",
+      "name": "Maison — 11, rue des orangers",
       "category": "habitation",
       "shape": "rect",
       "x": 635.3,
-      "y": 717.2,
+      "y": 717.7,
       "width": 16,
       "height": 15,
-      "rotation": -1.3,
+      "rotation": 1,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4530,19 +4722,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "11, rue des orangers"
+      },
+      "residentialAddresses": [
+        "11, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-115",
-      "name": "Habitation 115",
+      "name": "Maison — 13, rue des orangers",
       "category": "habitation",
       "shape": "u_shape",
       "x": 659,
-      "y": 722.7,
+      "y": 721.3,
       "width": 27,
       "height": 21,
-      "rotation": -0.1,
+      "rotation": 2,
       "wingRatio": 0.5,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4555,12 +4751,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "13, rue des orangers"
+      },
+      "residentialAddresses": [
+        "13, rue des orangers"
+      ]
     },
     {
       "id": "bldg-hab-122",
-      "name": "Habitation 122",
+      "name": "Maison — 1, rue des mimosas",
       "category": "habitation",
       "shape": "rect",
       "x": 994,
@@ -4580,12 +4780,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, rue des mimosas"
+      },
+      "residentialAddresses": [
+        "1, rue des mimosas"
+      ]
     },
     {
       "id": "bldg-hab-123",
-      "name": "Habitation 123",
+      "name": "Maison — 2, route des chênes",
       "category": "habitation",
       "shape": "rect",
       "x": 1040,
@@ -4605,12 +4809,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "2, route des chênes"
+      },
+      "residentialAddresses": [
+        "2, route des chênes"
+      ]
     },
     {
       "id": "bldg-hab-124",
-      "name": "Habitation 124",
+      "name": "Maison — 4, route des chênes",
       "category": "habitation",
       "shape": "l_shape",
       "x": 1070,
@@ -4630,12 +4838,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "4, route des chênes"
+      },
+      "residentialAddresses": [
+        "4, route des chênes"
+      ]
     },
     {
       "id": "bldg-hab-125",
-      "name": "Habitation 125",
+      "name": "Maison — 1, route des chênes",
       "category": "habitation",
       "shape": "l_shape",
       "x": 965,
@@ -4655,8 +4867,12 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, route des chênes"
+      },
+      "residentialAddresses": [
+        "1, route des chênes"
+      ]
     },
     {
       "id": "bldg-atelier-reliure",
@@ -4674,7 +4890,7 @@
       "strokeColor": "#4A121D",
       "isClickable": true,
       "isLandmark": true,
-      "showLabelOnMap": true,
+      "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
       "isHidden": true,
@@ -4685,12 +4901,13 @@
         "description": "Masqué du plan public et de la version A5 tant que son ouverture n’est pas annoncée dans le Club Sticky.",
         "characterName": "Élise Morille",
         "businessName": "Atelier de reliure d'Élise Morille",
-        "businessType": "Reliure artisanale"
+        "businessType": "Reliure artisanale",
+        "address": "11, rue des Platanes"
       }
     },
     {
       "id": "bldg-mxykfe3n-nwqd",
-      "name": "Maison — 5, place du Marché (copie)",
+      "name": "Maison — 3, route des chênes",
       "category": "habitation",
       "shape": "rect",
       "x": 990,
@@ -4707,19 +4924,19 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "5, place du Marché"
+        "3, route des chênes"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "5, place du Marché",
+        "address": "3, route des chênes",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-mxykfyo2-7uyw",
-      "name": "Maison — 5, place du Marché (copie) (copie)",
+      "name": "Maison — 5, route des chênes",
       "category": "habitation",
       "shape": "rect",
       "x": 1016,
@@ -4736,26 +4953,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "5, place du Marché"
+        "5, route des chênes"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "5, place du Marché",
+        "address": "5, route des chênes",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-mxykvld3-nuo9",
-      "name": "Habitation 40 (copie)",
+      "name": "Maison — 3, route des pins",
       "category": "habitation",
       "shape": "rect",
-      "x": 267,
-      "y": 409,
+      "x": 266.9,
+      "y": 410,
       "width": 14,
       "height": 19,
-      "rotation": -89.3,
+      "rotation": -86,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4768,19 +4985,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, route des pins"
+      },
+      "residentialAddresses": [
+        "3, route des pins"
+      ]
     },
     {
       "id": "bldg-mxykvq12-t4cp",
-      "name": "Habitation 40 (copie) (copie)",
+      "name": "Maison — 5, route des pins",
       "category": "habitation",
       "shape": "rect",
       "x": 245,
-      "y": 409,
+      "y": 408.6,
       "width": 14,
       "height": 19,
-      "rotation": -89.3,
+      "rotation": -86,
       "wingRatio": 0.46,
       "color": "#B6664B",
       "strokeColor": "#8B4A33",
@@ -4793,19 +5014,23 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, route des pins"
+      },
+      "residentialAddresses": [
+        "5, route des pins"
+      ]
     },
     {
       "id": "bldg-mxykw6gm-mu5f",
-      "name": "Habitation 39 (copie)",
+      "name": "Maison — 4, avenue Roger Rougemont",
       "category": "habitation",
       "shape": "rect",
-      "x": 462,
-      "y": 556,
+      "x": 452.6,
+      "y": 578.3,
       "width": 26,
       "height": 18,
-      "rotation": -59,
+      "rotation": -61,
       "wingRatio": 0.46,
       "color": "#BE6E52",
       "strokeColor": "#8B4A33",
@@ -4818,12 +5043,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "4, avenue Roger Rougemont"
+      },
+      "residentialAddresses": [
+        "4, avenue Roger Rougemont"
+      ]
     },
     {
       "id": "bldg-mxyltr2k-0q8q",
-      "name": "Habitation",
+      "name": "Maison — 1, impasse des cerisiers",
       "category": "habitation",
       "shape": "rect",
       "x": 1007,
@@ -4843,12 +5072,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "1, impasse des cerisiers"
+      },
+      "residentialAddresses": [
+        "1, impasse des cerisiers"
+      ]
     },
     {
       "id": "bldg-mxyltxp8-wr3n",
-      "name": "Habitation",
+      "name": "Maison — 3, impasse des cerisiers",
       "category": "habitation",
       "shape": "rect",
       "x": 979,
@@ -4868,12 +5101,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "3, impasse des cerisiers"
+      },
+      "residentialAddresses": [
+        "3, impasse des cerisiers"
+      ]
     },
     {
       "id": "bldg-mxylu5tw-748c",
-      "name": "Habitation",
+      "name": "Maison — 5, impasse des cerisiers",
       "category": "habitation",
       "shape": "rect",
       "x": 953,
@@ -4893,12 +5130,16 @@
       "isProvisional": false,
       "details": {
         "summary": "",
-        "description": ""
-      }
+        "description": "",
+        "address": "5, impasse des cerisiers"
+      },
+      "residentialAddresses": [
+        "5, impasse des cerisiers"
+      ]
     },
     {
       "id": "bldg-mxylubpo-i0hx",
-      "name": "Habitation",
+      "name": "Maison — 7, impasse des cerisiers",
       "category": "habitation",
       "shape": "rect",
       "x": 927,
@@ -4918,8 +5159,214 @@
       "isProvisional": false,
       "details": {
         "summary": "",
+        "description": "",
+        "address": "7, impasse des cerisiers"
+      },
+      "residentialAddresses": [
+        "7, impasse des cerisiers"
+      ]
+    },
+    {
+      "id": "bldg-mxz6hnrl-mvqu",
+      "name": "Ecole maternelle et élémentaire Georges Sand",
+      "category": "landmark",
+      "shape": "rect",
+      "x": 358,
+      "y": 331,
+      "width": 34,
+      "height": 26,
+      "rotation": 91,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "14",
+      "showLabelOnMap": false,
+      "labelOffsetX": 10,
+      "labelOffsetY": 30,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "Salle communale de Valbrume, proche de la place du Village.",
+        "description": "Située à deux pas de la place du Village, la Salle communale accueille les assemblées, ateliers et fêtes du village tout au long de l’année.",
+        "businessName": "Salle communale",
+        "businessType": "Équipement communal",
+        "address": "9, ruelle de la vallée"
+      }
+    },
+    {
+      "id": "bldg-mxz6q7v8-m478",
+      "name": "Maison — 5, sentier des fleurs",
+      "category": "habitation",
+      "shape": "u_shape",
+      "x": 376.3,
+      "y": 521.9,
+      "width": 21,
+      "height": 23,
+      "rotation": -19,
+      "wingRatio": 0.46,
+      "color": "#B6664B",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": "",
+        "address": "5, sentier des fleurs"
+      },
+      "residentialAddresses": [
+        "5, sentier des fleurs"
+      ]
+    },
+    {
+      "id": "bldg-mxz6t7sd-joll",
+      "name": "Maison — 9, impasse des cerisiers",
+      "category": "habitation",
+      "shape": "l_shape",
+      "x": 907,
+      "y": 463,
+      "width": 22,
+      "height": 18,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -26,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": "",
+        "address": "9, impasse des cerisiers"
+      },
+      "residentialAddresses": [
+        "9, impasse des cerisiers"
+      ]
+    },
+    {
+      "id": "bldg-my1uhbwg-3srq",
+      "name": "Église de Valbrume",
+      "category": "landmark",
+      "shape": "cross",
+      "x": 939,
+      "y": 536,
+      "width": 58,
+      "height": 35,
+      "rotation": 0,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "mapNumber": "15",
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -32,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "L’église du village et son clocher dominant les toits de Valbrume.",
+        "description": "",
+        "address": "2, impasse des cerisiers"
+      }
+    },
+    {
+      "id": "bldg-my4chr2i-uqc4",
+      "name": "Cabinet médical",
+      "category": "landmark",
+      "shape": "u_shape",
+      "x": 741,
+      "y": 605,
+      "width": 20,
+      "height": 16,
+      "rotation": 12,
+      "wingRatio": 0.46,
+      "color": "#7A2334",
+      "strokeColor": "#4A121D",
+      "isClickable": true,
+      "isLandmark": true,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "residentialAddresses": [
+        "10, avenue de la Gare"
+      ],
+      "isHidden": false,
+      "isProvisional": true,
+      "details": {
+        "address": "10, avenue de la Gare",
+        "summary": "",
         "description": ""
       }
+    },
+    {
+      "id": "bldg-my4ixci2-udln",
+      "name": "Maison — 3, rue des mimosas",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1006,
+      "y": 394,
+      "width": 30,
+      "height": 21,
+      "rotation": -94,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": "",
+        "characterName": "Delcourt",
+        "address": "3, rue des mimosas"
+      },
+      "residentialAddresses": [
+        "3, rue des mimosas"
+      ]
+    },
+    {
+      "id": "bldg-my4ixiiy-o9vr",
+      "name": "Maison — 5, rue des mimosas",
+      "category": "habitation",
+      "shape": "rect",
+      "x": 1010,
+      "y": 427,
+      "width": 30,
+      "height": 21,
+      "rotation": -94,
+      "wingRatio": 0.46,
+      "color": "#BE6E52",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
+      "showLabelOnMap": false,
+      "labelOffsetX": 0,
+      "labelOffsetY": -34,
+      "isHidden": false,
+      "isProvisional": false,
+      "details": {
+        "summary": "",
+        "description": "",
+        "address": "5, rue des mimosas"
+      },
+      "residentialAddresses": [
+        "5, rue des mimosas"
+      ]
     }
   ],
   "decorations": [
@@ -5196,8 +5643,8 @@
     {
       "id": "deco-tree-g1",
       "kind": "tree",
-      "x": 422,
-      "y": 346,
+      "x": 299,
+      "y": 379,
       "scale": 0.68,
       "rotation": 0,
       "isHidden": false,
@@ -5206,8 +5653,8 @@
     {
       "id": "deco-tree-g2",
       "kind": "tree",
-      "x": 575,
-      "y": 291,
+      "x": 550,
+      "y": 308,
       "scale": 0.72,
       "rotation": 0,
       "isHidden": false,
@@ -5306,8 +5753,8 @@
     {
       "id": "deco-mxyl0pd7-6qdh",
       "kind": "tree_cluster",
-      "x": 737,
-      "y": 324,
+      "x": 739,
+      "y": 355,
       "scale": 1,
       "rotation": 0,
       "isHidden": false,
@@ -5326,8 +5773,8 @@
     {
       "id": "deco-mxyl65an-7nem",
       "kind": "tree_cluster",
-      "x": 641,
-      "y": 410,
+      "x": 626,
+      "y": 280,
       "scale": 1,
       "rotation": 0,
       "isHidden": false,
@@ -5336,28 +5783,38 @@
     {
       "id": "deco-mxyl6aag-aony",
       "kind": "tree_cluster",
-      "x": 546,
-      "y": 400,
-      "scale": 1,
-      "rotation": 0,
-      "isHidden": false,
-      "isProvisional": false
-    },
-    {
-      "id": "deco-mxyp7heu-xgr1",
-      "kind": "tree_cluster",
-      "x": 644,
-      "y": 645,
-      "scale": 1,
-      "rotation": 0,
-      "isHidden": false,
-      "isProvisional": false
-    },
-    {
-      "id": "deco-mxyp7mv3-9807",
-      "kind": "tree_cluster",
       "x": 550,
-      "y": 624,
+      "y": 270,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-my2rbkay-3mej",
+      "kind": "playground",
+      "x": 428,
+      "y": 362,
+      "scale": 1,
+      "rotation": 0,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-my2tnde9-s42t",
+      "kind": "cemetery",
+      "x": 87,
+      "y": 378,
+      "scale": 1,
+      "rotation": 5,
+      "isHidden": false,
+      "isProvisional": false
+    },
+    {
+      "id": "deco-my4cg86c-pqvg",
+      "kind": "tree_cluster",
+      "x": 727,
+      "y": 317,
       "scale": 1,
       "rotation": 0,
       "isHidden": false,
