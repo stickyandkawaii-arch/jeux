@@ -94,6 +94,7 @@ import {
 import { DirectText } from '../common/DirectEditPrimitives';
 import { TreasureHuntProductStar } from './TreasureHuntProductStar';
 import { navigateToPath } from '../../utils/appRouter';
+import { getTreasureHuntReturnPath } from '../../utils/treasureHuntService';
 
 export type ShopCatalogFilter = 'all' | ShopCollectionCategory | string;
 
@@ -831,7 +832,7 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                 isAdmin={isAdmin}
                 onReturnToHunt={() => {
                   onSelectProduct(null);
-                  navigateToPath('/');
+                  navigateToPath(getTreasureHuntReturnPath());
                 }}
               />
             </div>

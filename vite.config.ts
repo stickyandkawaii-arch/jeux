@@ -59,13 +59,21 @@ function earlyFirestoreBootPlugin(): Plugin {
     if (savedTheme || savedCustom) applyEarlyAmbiance(savedTheme, savedCustom);
   } catch(e){}
   if (typeof fetch !== 'function' || location.pathname.indexOf('/__/auth') === 0) return;
+  var p = location.pathname || '/';
+  var isHomeOrShop = (p === '/' || p === '' || p.indexOf('/boutique') === 0 || p.indexOf('/panier') === 0 || p.indexOf('/commande') === 0 || p.indexOf('/bv') === 0);
+  var nowTs = Date.now();
+  var freshTtl = function(k){ try { var t = Number(localStorage.getItem(k) || '0'); return t > 0 && (nowTs - t) < 300000; } catch(e){ return false; } };
+  var hasWarmHome = freshTtl('sk_ttl_home_settings') && !!localStorage.getItem('mailclub_home_settings');
+  var hasWarmShopSet = freshTtl('sk_ttl_shop_settings') && !!localStorage.getItem('sticky_shop_settings');
+  var hasWarmProds = freshTtl('sk_ttl_shop_products');
+  if (!isHomeOrShop && hasWarmShopSet) return;
   var base = ${JSON.stringify(base)};
   var key = ${JSON.stringify(key)};
-  var safeJson = function(p){ return p.then(function(r){ return r && r.ok ? r.json() : null; }).catch(function(){ return null; }); };
-  var homePromise = safeJson(fetch(base + '/home_settings/default' + key, { cache: 'no-store' }));
-  var shopSettingsPromise = safeJson(fetch(base + '/shop_settings/default' + key, { cache: 'no-store' }));
-  var shopSettingsApiPromise = safeJson(fetch('/api/shop/settings', { cache: 'no-store' }));
-  var productsPromise = safeJson(fetch(base + ':runQuery' + key, {
+  var safeJson = function(pr){ return pr.then(function(r){ return r && r.ok ? r.json() : null; }).catch(function(){ return null; }); };
+  var homePromise = (isHomeOrShop && !hasWarmHome) ? safeJson(fetch(base + '/home_settings/default' + key, { cache: 'no-store' })) : Promise.resolve(null);
+  var shopSettingsPromise = !hasWarmShopSet ? safeJson(fetch(base + '/shop_settings/default' + key, { cache: 'no-store' })) : Promise.resolve(null);
+  var shopSettingsApiPromise = !hasWarmShopSet ? safeJson(fetch('/api/shop/settings', { cache: 'no-store' })) : Promise.resolve(null);
+  var productsPromise = (isHomeOrShop && !hasWarmProds) ? safeJson(fetch(base + ':runQuery' + key, {
     method: 'POST',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
@@ -75,44 +83,48 @@ function earlyFirestoreBootPlugin(): Plugin {
         where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'active' } } }
       }
     })
-  }));
-  Promise.all([shopSettingsPromise, shopSettingsApiPromise]).then(function(pair){
-    try {
-      var fsDoc = pair[0];
-      var apiJson = pair[1];
-      var fsTheme = fsDoc && fsDoc.fields && fsDoc.fields.siteTheme && fsDoc.fields.siteTheme.stringValue;
-      var fsUpdated = Number((fsDoc && fsDoc.fields && fsDoc.fields.updatedAt && (fsDoc.fields.updatedAt.integerValue || fsDoc.fields.updatedAt.doubleValue)) || 0);
-      var apiSet = apiJson && apiJson.settings ? apiJson.settings : null;
-      var apiTheme = apiSet && apiSet.siteTheme;
-      var apiUpdated = Number((apiSet && apiSet.updatedAt) || 0);
-      var t = (fsTheme && (!apiTheme || fsUpdated >= apiUpdated)) ? fsTheme : (apiTheme || fsTheme);
-      if (t) {
-        applyEarlyAmbiance(t, null);
-        localStorage.setItem('sk_site_theme', t);
-      }
-    } catch(e){}
-  });
-  productsPromise.then(function(rows){
-    try {
-      if (!Array.isArray(rows)) return;
-      var urls = [];
-      for (var i = 0; i < rows.length && urls.length < 6; i++) {
-        var f = rows[i] && rows[i].document && rows[i].document.fields;
-        if (!f) continue;
-        var isNew = f.isNew && f.isNew.booleanValue;
-        var u = f.imageUrl && f.imageUrl.stringValue;
-        if (u && u.indexOf('images.sumup.com/') !== -1 && (isNew || urls.length < 4)) {
-          urls.push('https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=480&output=webp&q=80&we');
+  })) : Promise.resolve(null);
+  if (!hasWarmShopSet) {
+    Promise.all([shopSettingsPromise, shopSettingsApiPromise]).then(function(pair){
+      try {
+        var fsDoc = pair[0];
+        var apiJson = pair[1];
+        var fsTheme = fsDoc && fsDoc.fields && fsDoc.fields.siteTheme && fsDoc.fields.siteTheme.stringValue;
+        var fsUpdated = Number((fsDoc && fsDoc.fields && fsDoc.fields.updatedAt && (fsDoc.fields.updatedAt.integerValue || fsDoc.fields.updatedAt.doubleValue)) || 0);
+        var apiSet = apiJson && apiJson.settings ? apiJson.settings : null;
+        var apiTheme = apiSet && apiSet.siteTheme;
+        var apiUpdated = Number((apiSet && apiSet.updatedAt) || 0);
+        var t = (fsTheme && (!apiTheme || fsUpdated >= apiUpdated)) ? fsTheme : (apiTheme || fsTheme);
+        if (t) {
+          applyEarlyAmbiance(t, null);
+          localStorage.setItem('sk_site_theme', t);
         }
-      }
-      urls.forEach(function(href){
-        var img = new Image();
-        img.referrerPolicy = 'no-referrer';
-        img.decoding = 'async';
-        img.src = href;
-      });
-    } catch(e){}
-  });
+      } catch(e){}
+    });
+  }
+  if (isHomeOrShop && !hasWarmProds) {
+    productsPromise.then(function(rows){
+      try {
+        if (!Array.isArray(rows)) return;
+        var urls = [];
+        for (var i = 0; i < rows.length && urls.length < 4; i++) {
+          var f = rows[i] && rows[i].document && rows[i].document.fields;
+          if (!f) continue;
+          var isNew = f.isNew && f.isNew.booleanValue;
+          var u = f.imageUrl && f.imageUrl.stringValue;
+          if (u && u.indexOf('images.sumup.com/') !== -1 && (isNew || urls.length < 4)) {
+            urls.push('https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=480&output=webp&q=80&we');
+          }
+        }
+        urls.forEach(function(href){
+          var img = new Image();
+          img.referrerPolicy = 'no-referrer';
+          img.decoding = 'async';
+          img.src = href;
+        });
+      } catch(e){}
+    });
+  }
   window.__SK_EARLY_BOOT__ = {
     homePromise: homePromise,
     shopSettingsPromise: shopSettingsPromise,

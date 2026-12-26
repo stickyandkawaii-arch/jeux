@@ -78,6 +78,12 @@ export const Footer: React.FC<FooterProps> = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const prefetchRoute = (route: string) => {
+    try {
+      (window as any).__skPrefetchRoute?.(route);
+    } catch {}
+  };
+
   const openCookies = (e: React.MouseEvent) => {
     e.preventDefault();
     if (typeof (window as any).__openCookiePreferences === 'function') {
@@ -210,13 +216,23 @@ export const Footer: React.FC<FooterProps> = () => {
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <a href={footerHref('/contact')} onClick={(e) => openRoute(e, '__onOpenContact', '/contact')} className={linkCls}>
+                <a
+                  href={footerHref('/contact')}
+                  onPointerEnter={() => prefetchRoute('contact')}
+                  onFocus={() => prefetchRoute('contact')}
+                  onTouchStart={() => prefetchRoute('contact')}
+                  onClick={(e) => openRoute(e, '__onOpenContact', '/contact')}
+                  className={linkCls}
+                >
                   Me contacter
                 </a>
               </li>
               <li>
                 <a
                   href={footerHref('/mon-compte')}
+                  onPointerEnter={() => prefetchRoute('account')}
+                  onFocus={() => prefetchRoute('account')}
+                  onTouchStart={() => prefetchRoute('account')}
                   onClick={(e) => openRoute(e, '__onOpenAccount', '/mon-compte')}
                   className={linkCls}
                 >

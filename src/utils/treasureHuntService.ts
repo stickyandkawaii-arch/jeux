@@ -9,6 +9,7 @@ import type {
 
 const PLAYER_ID_STORAGE_KEY = 'sk_treasure_hunt_player_id_v1';
 const ADMIN_PREVIEW_STORAGE_KEY = 'sk_treasure_hunt_admin_preview_v1';
+const HUNT_RETURN_PATH_KEY = 'sk_treasure_hunt_return_path_v1';
 export const TREASURE_HUNT_UPDATED_EVENT = 'sk-treasure-hunt-updated';
 
 export function getOrCreateTreasureHuntPlayerId(): string {
@@ -35,25 +36,47 @@ export function getOrCreateTreasureHuntPlayerId(): string {
   }
 }
 
-export function getTreasureHuntAdminPreviewFlag(): boolean {
-  if (typeof window === 'undefined') return false;
+export function getTreasureHuntAdminPreviewPreference(): boolean | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage.getItem(ADMIN_PREVIEW_STORAGE_KEY) === '1';
+    const val = window.sessionStorage.getItem(ADMIN_PREVIEW_STORAGE_KEY);
+    if (val === '1') return true;
+    if (val === '0') return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function getTreasureHuntAdminPreviewFlag(): boolean {
+  return getTreasureHuntAdminPreviewPreference() === true;
 }
 
 export function setTreasureHuntAdminPreviewFlag(enabled: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    if (enabled) {
-      window.sessionStorage.setItem(ADMIN_PREVIEW_STORAGE_KEY, '1');
-    } else {
-      window.sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY);
-    }
+    window.sessionStorage.setItem(ADMIN_PREVIEW_STORAGE_KEY, enabled ? '1' : '0');
   } catch {
     // ignore storage errors
+  }
+}
+
+export function rememberTreasureHuntReturnPath(path?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const p = (path || window.location.pathname || '/').trim() || '/';
+    window.sessionStorage.setItem(HUNT_RETURN_PATH_KEY, p);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getTreasureHuntReturnPath(): string {
+  if (typeof window === 'undefined') return '/';
+  try {
+    return window.sessionStorage.getItem(HUNT_RETURN_PATH_KEY) || '/';
+  } catch {
+    return '/';
   }
 }
 

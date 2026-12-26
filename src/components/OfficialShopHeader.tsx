@@ -129,6 +129,12 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
     return { visible: Boolean(f.enabled && f.showInMenu), label: f.menuLabel || 'FAQ' };
   });
 
+  const prefetchRoute = (route: string) => {
+    try {
+      (window as any).__skPrefetchRoute?.(route);
+    } catch {}
+  };
+
   const [isAdminState, setIsAdminState] = useState<boolean>(() => isAdminEmail(currentUserEmail));
 
   useEffect(() => {
@@ -376,6 +382,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       {/* 1. TOP ANNOUNCEMENT BANNER — Refined festive bar, auto-updates on the 1st of every month & opens Mail Club */}
       <a
         href="/mailclub"
+        onPointerEnter={() => prefetchRoute('mailclub')}
+        onFocus={() => prefetchRoute('mailclub')}
+        onTouchStart={() => prefetchRoute('mailclub')}
         onClick={(e) => {
           e.preventDefault();
           handleGoMailClub();
@@ -437,6 +446,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         {/* CENTER MASCOT LOGO */}
         <a
           href={MAIN_HOME_URL}
+          onPointerEnter={() => prefetchRoute('home')}
+          onFocus={() => prefetchRoute('home')}
+          onTouchStart={() => prefetchRoute('home')}
           onClick={handleGoHome}
           className="shrink-0 flex flex-col items-center group transition-transform hover:scale-105 my-0.5 sm:my-1 relative"
           title="Sticky & Kawaii"
@@ -448,6 +460,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <div className="flex-1 flex items-center justify-end gap-0.5 sm:gap-5 min-w-0 text-[#21463A]">
           <a
             href="/boutique"
+            onPointerEnter={() => prefetchRoute('shop')}
+            onFocus={() => prefetchRoute('shop')}
+            onTouchStart={() => prefetchRoute('shop')}
             onClick={(e) => handleGoShop(e, 'all')}
             className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
             title="Rechercher dans la boutique"
@@ -457,6 +472,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </a>
           <a
             href="/mon-compte"
+            onPointerEnter={() => prefetchRoute('account')}
+            onFocus={() => prefetchRoute('account')}
+            onTouchStart={() => prefetchRoute('account')}
             onClick={handleGoAccount}
             className="p-1 sm:p-1.5 hover:text-[#B82E3D] transition-colors cursor-pointer"
             title={currentUserEmail ? 'Mon espace client' : 'Connexion / Mon espace client'}
@@ -504,6 +522,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
       <nav className="hidden md:flex items-center justify-center gap-4 lg:gap-8 px-4 pb-5 pt-2 font-menu-jost text-[12px] lg:text-[14px] font-bold tracking-wider text-[#21463A]">
         <a
           href={MAIN_HOME_URL}
+          onPointerEnter={() => prefetchRoute('home')}
+          onFocus={() => prefetchRoute('home')}
+          onTouchStart={() => prefetchRoute('home')}
           onClick={handleGoHome}
           className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap"
         >
@@ -511,9 +532,11 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         </a>
 
         {/* BOUTIQUE WITH SUBMENU */}
-        <div className="relative group">
+        <div className="relative group" onPointerEnter={() => prefetchRoute('shop')}>
           <a
             href="/boutique"
+            onFocus={() => prefetchRoute('shop')}
+            onTouchStart={() => prefetchRoute('shop')}
             onClick={(e) => handleGoShop(e, 'all')}
             className="flex items-center gap-1 hover:text-[#B82E3D] transition-colors py-1 cursor-pointer"
           >
@@ -554,9 +577,17 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         </div>
 
         {/* LE MAIL CLUB WITH VALBRUME MAP SUBMENU */}
-        <div className="relative group">
+        <div
+          className="relative group"
+          onPointerEnter={() => {
+            prefetchRoute('mailclub');
+            prefetchRoute('valbrume');
+          }}
+        >
           <a
             href="/mailclub"
+            onFocus={() => prefetchRoute('mailclub')}
+            onTouchStart={() => prefetchRoute('mailclub')}
             onClick={(e) => {
               e.preventDefault();
               handleGoMailClub();
@@ -569,6 +600,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           <div className="absolute top-full left-1/2 -translate-x-1/2 hidden group-hover:block bg-white border border-[#D4E0DC] rounded-xl shadow-xl py-2 px-2 w-60 z-50 animate-fade-in font-menu-jost">
             <a
               href="/mailclub"
+              onFocus={() => prefetchRoute('mailclub')}
               onClick={(e) => {
                 e.preventDefault();
                 handleGoMailClub();
@@ -579,6 +611,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             </a>
             <a
               href="/valbrume"
+              onPointerEnter={() => prefetchRoute('valbrume')}
+              onFocus={() => prefetchRoute('valbrume')}
+              onTouchStart={() => prefetchRoute('valbrume')}
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
@@ -594,6 +629,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         <a
           href="/blog"
+          onPointerEnter={() => prefetchRoute('blog')}
+          onFocus={() => prefetchRoute('blog')}
+          onTouchStart={() => prefetchRoute('blog')}
           onClick={handleGoBlog}
           className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap cursor-pointer"
         >
@@ -603,6 +641,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         {faqMenuState.visible && (
           <a
             href="/faq"
+            onPointerEnter={() => prefetchRoute('faq')}
+            onFocus={() => prefetchRoute('faq')}
+            onTouchStart={() => prefetchRoute('faq')}
             onClick={handleGoFaq}
             className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap cursor-pointer uppercase"
           >
@@ -612,6 +653,9 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
         <a
           href="/contact"
+          onPointerEnter={() => prefetchRoute('contact')}
+          onFocus={() => prefetchRoute('contact')}
+          onTouchStart={() => prefetchRoute('contact')}
           onClick={handleGoContact}
           className="hover:text-[#B82E3D] transition-colors py-1 whitespace-nowrap"
         >
@@ -624,6 +668,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
         <nav className="md:hidden bg-[#F3F8F6] border-t border-[#D4E0DC] p-4 space-y-2 animate-fade-in font-menu-jost text-[15px] font-bold text-[#1E3A30]">
           <a
             href={MAIN_HOME_URL}
+            onTouchStart={() => prefetchRoute('home')}
             onClick={handleGoHome}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#21463A]"
           >
@@ -633,6 +678,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
             <div className="flex items-center justify-between px-2 py-1">
               <a
                 href="/boutique"
+                onTouchStart={() => prefetchRoute('shop')}
                 onClick={(e) => handleGoShop(e, 'all')}
                 className="text-[#1E3A30] font-extrabold"
               >
@@ -684,6 +730,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           {/* MOBILE LE MAIL CLUB & PLAN DE VALBRUME LINKS */}
           <a
             href="/mailclub"
+            onTouchStart={() => prefetchRoute('mailclub')}
             onClick={(e) => {
               e.preventDefault();
               handleGoMailClub();
@@ -694,6 +741,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           </a>
           <a
             href="/valbrume"
+            onTouchStart={() => prefetchRoute('valbrume')}
             onClick={(e) => {
               e.preventDefault();
               setMobileMenuOpen(false);
@@ -707,6 +755,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
           <a
             href="/blog"
+            onTouchStart={() => prefetchRoute('blog')}
             onClick={handleGoBlog}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30]"
           >
@@ -715,6 +764,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           {faqMenuState.visible && (
             <a
               href="/faq"
+              onTouchStart={() => prefetchRoute('faq')}
               onClick={handleGoFaq}
               className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30] uppercase"
             >
@@ -723,6 +773,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           )}
           <a
             href="/contact"
+            onTouchStart={() => prefetchRoute('contact')}
             onClick={handleGoContact}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30]"
           >
@@ -747,6 +798,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
 
           <a
             href="/mon-compte"
+            onTouchStart={() => prefetchRoute('account')}
             onClick={handleGoAccount}
             className="block py-2 px-3 rounded-lg hover:bg-white text-[#1E3A30] flex items-center justify-between border-t border-[#D4E0DC]/70 pt-3"
           >

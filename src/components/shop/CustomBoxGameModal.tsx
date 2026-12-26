@@ -250,6 +250,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
   const [flyingCard, setFlyingCard] = useState<FlyingCardState | null>(null);
   const [starBurst, setStarBurst] = useState<StarBurstOrigin | null>(null);
 
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const stepSlotRefs = useRef<Array<HTMLButtonElement | HTMLDivElement | null>>([]);
   const lastStepDealKeyRef = useRef<string>('');
@@ -379,6 +380,9 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
     setPickingKey(null);
     triggerBoosterFlipReveal();
 
+    if (mobileScrollRef.current) {
+      mobileScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -453,7 +457,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
       const cardCenterX = cardRect.left + cardRect.width / 2;
       const cardCenterY = cardRect.top + cardRect.height / 2;
       const targetCenterX = targetRect.left + targetRect.width / 2;
-      const targetCenterY = targetRect.top + targetRect.height / 2;
+      const targetCenterY = Math.max(48, targetRect.top + targetRect.height / 2);
 
       setFlyingCard({
         left: cardRect.left,
@@ -608,9 +612,9 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
             className={`${sizeClass} object-contain drop-shadow-[0_6px_12px_rgba(20,40,60,0.18)]`}
           />
           <span
-            className={`absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center shadow-sm ${checkBadgeClass}`}
+            className={`absolute -top-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center shadow-sm ${checkBadgeClass}`}
           >
-            <Check className="w-3 h-3 stroke-[3]" />
+            <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
           </span>
         </div>
       );
@@ -620,7 +624,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
       return (
         <div className="relative">
           <div
-            className={`${sizeClass} rounded-2xl overflow-hidden border-2 border-white shadow-md bg-white`}
+            className={`${sizeClass} rounded-xl sm:rounded-2xl overflow-hidden border-2 border-white shadow-md bg-white`}
           >
             <img
               src={getOptimizedProductImageUrl(chosen.imageUrl)}
@@ -630,9 +634,9 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
             />
           </div>
           <span
-            className={`absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center shadow-sm ${checkBadgeClass}`}
+            className={`absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center shadow-sm ${checkBadgeClass}`}
           >
-            <Check className="w-3 h-3 stroke-[3]" />
+            <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
           </span>
         </div>
       );
@@ -653,12 +657,12 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
             customImageUrl={stageStepTokenImageUrl}
             sizeClass={sizeClass}
           />
-          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#F2C357] text-[#3A280A] ring-2 ring-white flex items-center justify-center shadow-sm">
+          <span className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#F2C357] text-[#3A280A] ring-2 ring-white flex items-center justify-center shadow-sm">
             <FourPointStarSvg
               filled
               fillColor="#FFFDF8"
               strokeColor="#FFFDF8"
-              className="w-3 h-3"
+              className="w-2.5 h-2.5 sm:w-3 sm:h-3"
             />
           </span>
         </div>
@@ -676,9 +680,9 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
           sizeClass={sizeClass}
         />
         <span
-          className={`absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-110 ${checkBadgeClass}`}
+          className={`absolute -top-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-110 ${checkBadgeClass}`}
         >
-          <Check className="w-3 h-3 stroke-[3]" />
+          <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
         </span>
       </div>
     );
@@ -688,7 +692,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
     if (effectiveMaxRerolls <= 0) return null;
     if (effectiveMaxRerolls <= 5) {
       return (
-        <span className="inline-flex items-center gap-0.5 ml-1" aria-hidden="true">
+        <span className="inline-flex items-center gap-0.5 ml-0.5 sm:ml-1" aria-hidden="true">
           {Array.from({ length: effectiveMaxRerolls }).map((_, idx) => {
             const isAvailable = idx < rerollsLeft;
             return (
@@ -705,7 +709,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
                     ? 'rgba(255,255,255,0.38)'
                     : 'rgba(63,92,115,0.35)'
                 }
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform duration-200 ${
                   isAvailable ? 'scale-100' : 'scale-90 opacity-65'
                 }`}
               />
@@ -772,210 +776,251 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
             </div>
           )}
 
-          {/* Quiet Floating Close Button */}
+          {/* Mobile Compact Sticky Top Bar (< 640px) */}
+          <div
+            className={`sm:hidden relative z-20 shrink-0 px-4 py-2 border-b flex items-center justify-between gap-2 ${
+              isDark ? 'border-white/12 bg-[#12192E]/40' : 'border-[#C2DDEF]/65 bg-white/45'
+            } backdrop-blur-sm`}
+          >
+            <div className="min-w-0 flex items-center gap-1.5 text-xs font-semibold tracking-wide">
+              <span className={`${stageTheme.eyebrowClass} truncate`}>{product.name}</span>
+              {!isComplete && progressCounterText && (
+                <>
+                  <span className={`shrink-0 opacity-45 ${stageTheme.descClass}`} aria-hidden="true">
+                    ·
+                  </span>
+                  <span className={`shrink-0 tabular-nums ${stageTheme.priceMutedClass}`}>
+                    {progressCounterText}
+                  </span>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (!submitting) onClose();
+              }}
+              disabled={submitting}
+              className={`shrink-0 -mr-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 ${closeBtnClass}`}
+              aria-label="Fermer la fenêtre du jeu"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Desktop Floating Close Button (>= 640px) */}
           <button
             type="button"
             onClick={() => {
               if (!submitting) onClose();
             }}
             disabled={submitting}
-            className={`absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-30 p-2 rounded-full transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 ${closeBtnClass}`}
+            className={`hidden sm:inline-flex items-center justify-center absolute top-4 right-4 z-30 p-2 rounded-full transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 ${closeBtnClass}`}
             aria-label="Fermer la fenêtre du jeu"
           >
             <X className="w-5 h-5" />
           </button>
 
-          {/* CENTERED HEADER + THEME-ADAPTED STEP PROGRESS RIBBON */}
-          <header className="relative z-10 shrink-0 px-5 sm:px-8 pt-5 sm:pt-6 pb-3 text-center">
-            <div className="flex items-center justify-center gap-2 text-xs font-semibold tracking-wide">
-              <span className={`${stageTheme.eyebrowClass} truncate max-w-[220px] sm:max-w-xs`}>
-                {product.name}
-              </span>
-              {!isComplete && progressCounterText && (
-                <>
-                  <span className={`opacity-45 ${stageTheme.descClass}`} aria-hidden="true">
-                    ·
-                  </span>
-                  <span className={`tabular-nums ${stageTheme.priceMutedClass}`}>
-                    {progressCounterText}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <h2
-              className={`font-editorial text-xl sm:text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] mt-1.5 [text-wrap:balance] ${stageTheme.titleClass}`}
-            >
-              {activeHeading}
-            </h2>
-            {activeSubtitle && (
-              <p className={`text-xs sm:text-sm mt-1 ${stageTheme.descClass}`}>
-                {activeSubtitle}
-              </p>
-            )}
-            {!isComplete && optionalProgressNote && (
-              <p className={`text-[11px] font-semibold mt-0.5 opacity-85 ${stageTheme.eyebrowClass}`}>
-                {optionalProgressNote}
-              </p>
-            )}
-
-            {/* Theme-Adapted Progress Visuals */}
-            {!isComplete && (
-              <div
-                className="mt-4 flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap"
-                role="list"
-                aria-label="Progression de ta sélection"
-              >
-                {Array.from({ length: requiredCount }).map((_, idx) => {
-                  const chosen = selectedItems[idx];
-                  const isFilled = Boolean(chosen);
-                  const isActive = idx === currentStepIndex;
-                  const isJustFilled = justFilledIndex === idx;
-
-                  if (isFilled && chosen) {
-                    return (
-                      <button
-                        key={`step-slot-${idx}`}
-                        ref={(el) => {
-                          stepSlotRefs.current[idx] = el;
-                        }}
-                        type="button"
-                        role="listitem"
-                        onClick={() => onRemoveSelectedAt(idx)}
-                        title={`Étape ${idx + 1} : ${chosen.illustrationName} — cliquer pour changer`}
-                        className={`group relative flex flex-col items-center p-1 rounded-2xl transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                          isJustFilled ? 'sk-box-gift-fill' : ''
-                        }`}
-                      >
-                        {renderCompletedStepVisual(chosen, idx, 'w-11 h-11 sm:w-13 sm:h-13')}
-                      </button>
-                    );
-                  }
-
-                  return (
-                    <div
-                      key={`step-slot-${idx}`}
-                      ref={(el) => {
-                        stepSlotRefs.current[idx] = el;
-                      }}
-                      role="listitem"
-                      aria-current={isActive ? 'step' : undefined}
-                      className={`relative flex flex-col items-center p-1 rounded-2xl transition-all duration-300 ${
-                        isActive ? `${activeStepAnimClass} z-10 scale-105` : 'opacity-45 scale-90'
-                      }`}
-                    >
-                      {isActive && (
-                        <span
-                          className="pointer-events-none absolute inset-0 rounded-full blur-md"
-                          style={{
-                            background: isDark
-                              ? 'rgba(243, 210, 138, 0.32)'
-                              : 'rgba(105, 163, 204, 0.34)',
-                          }}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <div className="relative">
-                        <AdventureStepVisual
-                          index={idx}
-                          tokenStyle={stageStepTokenStyle}
-                          paletteKey={effectiveGiftPalette}
-                          customImageUrl={stageStepTokenImageUrl}
-                          sizeClass={
-                            isActive
-                              ? 'w-12 h-12 sm:w-14 sm:h-14'
-                              : 'w-11 h-11 sm:w-12 sm:h-12'
-                          }
-                        />
-                      </div>
-                      {isActive && (
-                        <FourPointStarSvg
-                          filled
-                          fillColor={isDark ? '#F5D281' : '#E2AF4C'}
-                          strokeColor="transparent"
-                          className="w-3 h-3 -mt-0.5"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* PLAYFUL REROLL (DICE + STARS) & DISCREET SEARCH TOOLBAR */}
-            {!isComplete && stateData?.available && (
-              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-                {effectiveMaxRerolls > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleReroll}
-                    disabled={
-                      rerollsLeft <= 0 ||
-                      loadingState ||
-                      compatiblePool.length === 0 ||
-                      Boolean(pickingKey)
-                    }
-                    className={`px-4 py-2 rounded-full border text-xs sm:text-[13px] font-bold inline-flex items-center gap-2 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98] ${rerollBtnClass}`}
-                    title={
-                      rerollsLeft > 0
-                        ? `${rerollBtnLabel} (${rerollsLeft} restante${rerollsLeft > 1 ? 's' : ''})`
-                        : rerollBtnLabel
-                    }
-                  >
-                    <Dices
-                      className={`w-4 h-4 shrink-0 ${
-                        isDark ? 'text-[#F5D281]' : stageTheme.eyebrowClass
-                      } ${diceRolling ? 'sk-dice-tumble' : ''}`}
-                    />
-                    <span className="whitespace-nowrap">{rerollBtnLabel}</span>
-                    {renderRerollStars()}
-                  </button>
+          {/* MOBILE SCROLLABLE STAGE + DESKTOP FIXED HEADER / SCROLLABLE BODY */}
+          <div
+            ref={mobileScrollRef}
+            className="relative z-10 flex-1 min-h-0 overflow-y-auto sm:overflow-hidden flex flex-col"
+          >
+            {/* CENTERED HEADER + THEME-ADAPTED STEP PROGRESS RIBBON */}
+            <header className="relative z-10 shrink-0 px-3.5 sm:px-8 pt-2.5 sm:pt-6 pb-2 sm:pb-3 text-center">
+              <div className="hidden sm:flex items-center justify-center gap-2 text-xs font-semibold tracking-wide">
+                <span className={`${stageTheme.eyebrowClass} truncate max-w-xs`}>
+                  {product.name}
+                </span>
+                {!isComplete && progressCounterText && (
+                  <>
+                    <span className={`opacity-45 ${stageTheme.descClass}`} aria-hidden="true">
+                      ·
+                    </span>
+                    <span className={`tabular-nums ${stageTheme.priceMutedClass}`}>
+                      {progressCounterText}
+                    </span>
+                  </>
                 )}
+              </div>
 
-                <label
-                  className={`relative inline-flex items-center rounded-full border px-3 py-1.5 transition-all duration-200 w-52 sm:w-56 focus-within:w-64 ${searchBoxClass}`}
+              <h2
+                className={`font-editorial text-[17px] sm:text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] sm:mt-1.5 [text-wrap:balance] ${stageTheme.titleClass}`}
+              >
+                {activeHeading}
+              </h2>
+              {activeSubtitle && (
+                <p className={`text-[11px] sm:text-sm mt-0.5 sm:mt-1 leading-snug ${stageTheme.descClass}`}>
+                  {activeSubtitle}
+                </p>
+              )}
+              {!isComplete && optionalProgressNote && (
+                <p className={`text-[10px] sm:text-[11px] font-semibold mt-0.5 opacity-85 ${stageTheme.eyebrowClass}`}>
+                  {optionalProgressNote}
+                </p>
+              )}
+
+              {/* Theme-Adapted Progress Visuals — single horizontal row on mobile */}
+              {!isComplete && (
+                <div
+                  className="mt-2 sm:mt-4 w-full overflow-x-auto sm:overflow-visible py-0.5"
+                  role="list"
+                  aria-label="Progression de ta sélection"
                 >
-                  <Search
-                    className={`w-3.5 h-3.5 shrink-0 mr-2 ${
-                      isDark ? 'text-white/60' : 'text-[#5A7D96]'
-                    }`}
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={searchPlaceholderText}
-                    aria-label={searchPlaceholderText}
-                    className={`w-full bg-transparent text-xs font-medium outline-none ${
-                      isDark
-                        ? 'text-white placeholder:text-white/55'
-                        : 'text-[#152B3D] placeholder:text-[#66859C]'
-                    }`}
-                  />
-                  {searchQuery && (
+                  <div className="flex items-center justify-center gap-1 sm:gap-3.5 sm:flex-wrap mx-auto w-max sm:w-auto px-1">
+                    {Array.from({ length: requiredCount }).map((_, idx) => {
+                      const chosen = selectedItems[idx];
+                      const isFilled = Boolean(chosen);
+                      const isActive = idx === currentStepIndex;
+                      const isJustFilled = justFilledIndex === idx;
+
+                      if (isFilled && chosen) {
+                        return (
+                          <button
+                            key={`step-slot-${idx}`}
+                            ref={(el) => {
+                              stepSlotRefs.current[idx] = el;
+                            }}
+                            type="button"
+                            role="listitem"
+                            onClick={() => onRemoveSelectedAt(idx)}
+                            title={`Étape ${idx + 1} : ${chosen.illustrationName} — cliquer pour changer`}
+                            className={`group relative flex flex-col items-center p-0.5 sm:p-1 rounded-xl sm:rounded-2xl transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                              isJustFilled ? 'sk-box-gift-fill' : ''
+                            }`}
+                          >
+                            {renderCompletedStepVisual(chosen, idx, 'w-8 h-8 sm:w-13 sm:h-13')}
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={`step-slot-${idx}`}
+                          ref={(el) => {
+                            stepSlotRefs.current[idx] = el;
+                          }}
+                          role="listitem"
+                          aria-current={isActive ? 'step' : undefined}
+                          className={`relative flex flex-col items-center p-0.5 sm:p-1 rounded-xl sm:rounded-2xl transition-all duration-300 ${
+                            isActive ? `${activeStepAnimClass} z-10 scale-105` : 'opacity-45 scale-90'
+                          }`}
+                        >
+                          {isActive && (
+                            <span
+                              className="pointer-events-none absolute inset-0 rounded-full blur-md"
+                              style={{
+                                background: isDark
+                                  ? 'rgba(243, 210, 138, 0.32)'
+                                  : 'rgba(105, 163, 204, 0.34)',
+                              }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="relative">
+                            <AdventureStepVisual
+                              index={idx}
+                              tokenStyle={stageStepTokenStyle}
+                              paletteKey={effectiveGiftPalette}
+                              customImageUrl={stageStepTokenImageUrl}
+                              sizeClass={
+                                isActive
+                                  ? 'w-9 h-9 sm:w-14 sm:h-14'
+                                  : 'w-7 h-7 sm:w-12 sm:h-12'
+                              }
+                            />
+                          </div>
+                          {isActive && (
+                            <FourPointStarSvg
+                              filled
+                              fillColor={isDark ? '#F5D281' : '#E2AF4C'}
+                              strokeColor="transparent"
+                              className="w-2.5 h-2.5 sm:w-3 sm:h-3 -mt-0.5"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* PLAYFUL REROLL (DICE + STARS) & DISCREET SEARCH TOOLBAR */}
+              {!isComplete && stateData?.available && (
+                <div className="mt-2 sm:mt-3.5 flex flex-nowrap sm:flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-xl mx-auto">
+                  {effectiveMaxRerolls > 0 && (
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
-                      className={`ml-1 p-0.5 rounded-full cursor-pointer transition-colors ${
-                        isDark
-                          ? 'text-white/70 hover:text-white hover:bg-white/15'
-                          : 'text-[#5A7D96] hover:text-[#152B3D] hover:bg-[#E1F0FA]'
-                      }`}
-                      aria-label="Effacer la recherche"
+                      onClick={handleReroll}
+                      disabled={
+                        rerollsLeft <= 0 ||
+                        loadingState ||
+                        compatiblePool.length === 0 ||
+                        Boolean(pickingKey)
+                      }
+                      className={`shrink-0 min-h-[38px] sm:min-h-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 sm:gap-2 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98] ${rerollBtnClass}`}
+                      title={
+                        rerollsLeft > 0
+                          ? `${rerollBtnLabel} (${rerollsLeft} restante${rerollsLeft > 1 ? 's' : ''})`
+                          : rerollBtnLabel
+                      }
                     >
-                      <X className="w-3 h-3" />
+                      <Dices
+                        className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
+                          isDark ? 'text-[#F5D281]' : stageTheme.eyebrowClass
+                        } ${diceRolling ? 'sk-dice-tumble' : ''}`}
+                      />
+                      <span className="whitespace-nowrap max-w-[40vw] sm:max-w-none truncate">
+                        {rerollBtnLabel}
+                      </span>
+                      {renderRerollStars()}
                     </button>
                   )}
-                </label>
-              </div>
-            )}
-          </header>
 
-          {/* SCROLLABLE MAIN GAME STAGE */}
-          <div
-            ref={scrollBodyRef}
-            className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-7 md:px-8 pt-2 pb-6"
-          >
+                  <label
+                    className={`relative inline-flex items-center rounded-full border px-2.5 sm:px-3 min-h-[38px] sm:min-h-0 py-1.5 transition-all duration-200 flex-1 min-w-0 sm:flex-initial sm:w-56 sm:focus-within:w-64 ${searchBoxClass}`}
+                  >
+                    <Search
+                      className={`w-3.5 h-3.5 shrink-0 mr-1.5 sm:mr-2 ${
+                        isDark ? 'text-white/60' : 'text-[#5A7D96]'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={searchPlaceholderText}
+                      aria-label={searchPlaceholderText}
+                      className={`w-full min-w-0 bg-transparent text-xs font-medium outline-none ${
+                        isDark
+                          ? 'text-white placeholder:text-white/55'
+                          : 'text-[#152B3D] placeholder:text-[#66859C]'
+                      }`}
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className={`ml-1 p-1 rounded-full cursor-pointer transition-colors ${
+                          isDark
+                            ? 'text-white/70 hover:text-white hover:bg-white/15'
+                            : 'text-[#5A7D96] hover:text-[#152B3D] hover:bg-[#E1F0FA]'
+                        }`}
+                        aria-label="Effacer la recherche"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </label>
+                </div>
+              )}
+            </header>
+
+            {/* SCROLLABLE MAIN GAME STAGE */}
+            <div
+              ref={scrollBodyRef}
+              className="relative z-10 sm:flex-1 sm:overflow-y-auto px-3.5 sm:px-7 md:px-8 pt-1.5 sm:pt-2 pb-5 sm:pb-6"
+            >
             {stateError ? (
               <div
                 className={`max-w-md mx-auto my-8 p-6 rounded-2xl border text-center space-y-2 ${
@@ -1004,9 +1049,9 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
               </div>
             ) : isComplete ? (
               /* FESTIVE FINAL RECAP SCREEN */
-              <div className="max-w-4xl mx-auto pt-1 pb-2 space-y-6">
-                <div className="relative flex flex-col items-center py-2">
-                  <div className="relative inline-flex items-center justify-center gap-2 sm:gap-3.5 flex-wrap px-6">
+              <div className="max-w-4xl mx-auto pt-1 pb-2 space-y-4 sm:space-y-6">
+                <div className="relative flex flex-col items-center py-1 sm:py-2">
+                  <div className="relative inline-flex items-center justify-center gap-1.5 sm:gap-3.5 flex-wrap px-2 sm:px-6">
                     <FourPointStarSvg
                       filled
                       fillColor={isDark ? '#F5D281' : '#E2AF4C'}
@@ -1025,7 +1070,7 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
                         className="sk-festive-gift-pop relative flex flex-col items-center"
                         style={{ animationDelay: `${idx * 75}ms` }}
                       >
-                        {renderCompletedStepVisual(item, idx, 'w-14 h-14 sm:w-16 sm:h-16')}
+                        {renderCompletedStepVisual(item, idx, 'w-10 h-10 sm:w-16 sm:h-16')}
                       </div>
                     ))}
                   </div>
@@ -1223,11 +1268,12 @@ export const CustomBoxGameModal: React.FC<CustomBoxGameModalProps> = ({
                 })}
               </div>
             )}
+            </div>
           </div>
 
           {/* MATCHING FROSTED FOOTER BAR */}
           <footer
-            className={`relative z-10 shrink-0 px-4 sm:px-7 py-3.5 border-t flex flex-wrap items-center justify-between gap-3 ${footerSurfaceClass}`}
+            className={`relative z-10 shrink-0 px-3.5 sm:px-7 py-2.5 sm:py-3.5 border-t flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${footerSurfaceClass}`}
           >
             <div className="flex items-center gap-2.5">
               {selectedItems.length > 0 && (

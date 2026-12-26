@@ -37,8 +37,6 @@ import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
-import { GAME_TEMPLATES_SPECIFICATION } from './utils/gameTemplatesSpecification';
-import { downloadAdventureSpecificationJson } from './utils/adventureSpecification';
 import {
   collectAdventureGameIdSet,
   deleteAdventureFromFirestore,
@@ -67,8 +65,6 @@ import {
 } from './utils/universalSaveEngine';
 import { GuestMergeRecoveryModal } from './components/SaveStatusAndResumeModals';
 import { AdventureCatalogCard } from './components/common/AdventureCatalogCard';
-import { parseAndValidateMazeData } from './utils/mazeEngine';
-import { HomePage } from './components/home/HomePage';
 import { DEFAULT_HOME_SETTINGS } from './data/defaultHomeSettings';
 import { DEFAULT_CONTACT_SETTINGS } from './data/defaultContactSettings';
 import { ShopSlideCartDrawer } from './components/shop/ShopSlideCartDrawer';
@@ -77,6 +73,7 @@ import type { ShopBVTab } from './components/shop/ShopAdminBV';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Shared route/component chunk loaders so we can both lazy-load and silently prefetch them in background
+const loadHomePage = () => import('./components/home/HomePage');
 const loadHeader = () => import('./components/Header');
 const loadGameCard = () => import('./components/GameCard');
 const loadGameCreator = () => import('./components/GameCreator');
@@ -104,6 +101,7 @@ const loadAdventurePortalView = () => import('./components/AdventurePortalView')
 const loadValbrumeMapPortal = () => import('./components/valbrume/ValbrumeMapPortal');
 
 // Route-level & modal-level code splitting with automatic retry on transient module fetch errors
+const HomePage = lazyWithRetry(() => loadHomePage().then((m) => ({ default: m.HomePage })));
 const Header = lazyWithRetry(() => loadHeader().then((m) => ({ default: m.Header })));
 const GameCard = lazyWithRetry(() => loadGameCard().then((m) => ({ default: m.GameCard })));
 const GameCreator = lazyWithRetry(() => loadGameCreator().then((m) => ({ default: m.GameCreator })));
@@ -1306,7 +1304,7 @@ export default function App() {
         setIsHomeSettingsHydrated(true);
         setIsSiteBootstrapDone(true);
       }
-    }, 4500);
+    }, 2500);
 
     const bootstrapFirstPage = async () => {
       const initRoute = resolveAppRoute();
@@ -1344,7 +1342,7 @@ export default function App() {
             ]);
           case 'home':
           default:
-            return Promise.resolve();
+            return loadHomePage().catch(() => null);
         }
       })();
 
@@ -1417,11 +1415,15 @@ export default function App() {
       let fsContact: ContactPageSettings | null = null;
       let fsAdventSettings: AdventCalendarSettings | null = null;
 
-      // 2a. Try shared Edge/Server Public Snapshot FIRST (protects Firestore quotas across all visitors
-      //     AND serves the 30-day disaster-recovery backup if Firestore is temporarily unavailable!)
+      // 2a. Reuse already-hydrated <head> early boot data first; only call /api/public-snapshot if missing
+      const earlyHydrated = getHydratedBootSnapshot();
       let serverSnap = null;
-      if (!allCoreCachesFresh) {
-        serverSnap = await fetchPublicSnapshotFromServer(5500).catch(() => null);
+      if (earlyHydrated?.homeSettings || earlyHydrated?.shopSettings || (earlyHydrated?.shopProducts && earlyHydrated.shopProducts.length > 0)) {
+        fsHome = earlyHydrated.homeSettings || null;
+        fsShopSettings = earlyHydrated.shopSettings || null;
+        fsActiveProducts = earlyHydrated.shopProducts || null;
+      } else if (!allCoreCachesFresh) {
+        serverSnap = await fetchPublicSnapshotFromServer(3500).catch(() => null);
       }
 
       if (serverSnap && serverSnap.ok) {
@@ -1433,7 +1435,8 @@ export default function App() {
         fsAdventSettings = (serverSnap.adventSettings as AdventCalendarSettings | null) || null;
       }
 
-      const needDirectFallback = !allCoreCachesFresh && !serverSnap?.ok;
+      const hasHydratedCore = Boolean(fsHome || fsShopSettings || (Array.isArray(fsActiveProducts) && fsActiveProducts.length > 0));
+      const needDirectFallback = !allCoreCachesFresh && !serverSnap?.ok && !hasHydratedCore;
       const [
         fbHome,
         fbShopSettings,
@@ -1614,16 +1617,18 @@ export default function App() {
         }
       })();
 
-      await Promise.all([
-        initialChunkPromise,
-        preloadImagesAndDecode(criticalImageUrls, 1400),
-      ]);
+      await initialChunkPromise;
 
       if (!active) return;
       window.clearTimeout(hardCapTimer);
       setIsHomeSettingsHydrated(true);
       setIsSiteBootstrapDone(true);
       setIsInitialAppReady(true);
+
+      // Warm critical images non-blockingly so initial paint and interactivity are never delayed
+      if (criticalImageUrls.length > 0) {
+        void preloadImagesAndDecode(criticalImageUrls, 1200).catch(() => {});
+      }
 
       // Background check for local dev /api/home-settings without blocking reveal
       fetch('/api/home-settings')
@@ -1697,47 +1702,50 @@ export default function App() {
       }, delayMs);
     };
 
+    // Respect data-saver & slow mobile connections; avoid flooding bandwidth right after load
+    const navConn = (typeof navigator !== 'undefined' ? (navigator as any).connection : null) || null;
+    if (navConn?.saveData || navConn?.effectiveType === '2g' || navConn?.effectiveType === 'slow-2g') {
+      hasStartedBgPrefetchRef.current = true;
+      return;
+    }
+
     const timers: number[] = [];
 
-    // Batch 1 (+100ms): Preload JS chunks only (zero extra Firestore reads on Home)
-    timers.push(
-      schedule(() => {
-        loadShopPortal().catch(() => null);
-        loadBlogPortal().catch(() => null);
-        loadMailClubPage().catch(() => null);
-      }, 100)
-    );
-
-    // Batch 2 (+350ms): Secondary visitor pages
-    timers.push(
-      schedule(() => {
-        loadContactPage().catch(() => null);
-        loadShopFaqPage().catch(() => null);
-        loadCustomerViews().catch(() => null);
-        loadAdventCalendarPortal().catch(() => null);
-      }, 350)
-    );
-
-    // Batch 3 (+650ms): Games & Post Office visitor views + warm lightweight WebP product photo cache
+    // Wave 1 (+350ms idle): warm the lightest and most-clicked visitor navigation pages immediately
+    // (pure JS chunks, zero Firestore reads) so clicking Me contacter / Boutique / Mail Club / FAQ is instant.
     timers.push(
       schedule(() => {
         hasStartedBgPrefetchRef.current = true;
-        loadPostOfficePortal().catch(() => null);
-        loadVisitorPortalView().catch(() => null);
-        loadMemberDashboardView().catch(() => null);
-        loadHeader().catch(() => null);
+        loadContactPage().catch(() => null);
+        loadShopFaqPage().catch(() => null);
+        loadMailClubPage().catch(() => null);
+        loadShopPortal().catch(() => null);
+      }, 350)
+    );
 
+    // Wave 2 (+1200ms idle): warm remaining visitor pages (Blog, Mon compte/légal, Valbrume, Poste, Avent)
+    timers.push(
+      schedule(() => {
+        loadBlogPortal().catch(() => null);
+        loadCustomerViews().catch(() => null);
+        loadValbrumeMapPortal().catch(() => null);
+        loadPostOfficePortal().catch(() => null);
+        loadAdventCalendarPortal().catch(() => null);
+      }, 1200)
+    );
+
+    // Wave 3 (+2500ms idle): preload up to 6 active product thumbnails without competing with first paint
+    timers.push(
+      schedule(() => {
         const snap = latestCatalogForPrefetchRef.current;
         const activeProdImages = (snap.products || [])
           .filter((p) => p && p.status === 'active' && !p.isGiftCard)
-          .slice(0, 16)
+          .slice(0, 6)
           .map((p) => getOptimizedProductImageUrl(getPrimaryProductImage(p), 480))
           .filter(Boolean);
 
-        const extraHeroImages = [snap.homeHero, snap.mailClubHero].filter(Boolean);
-
-        preloadImagesInBackground([...activeProdImages, ...extraHeroImages], 4);
-      }, 650)
+        preloadImagesInBackground(activeProdImages, 3);
+      }, 2500)
     );
 
     return () => {
@@ -3753,9 +3761,13 @@ export default function App() {
         return;
       }
       const mazeWarnings: string[] = [];
+      const hasMazeImport = importedGames.some((g: any) => g && g.gameType === 'maze');
+      const mazeValidator = hasMazeImport
+        ? (await import('./utils/mazeEngine')).parseAndValidateMazeData
+        : null;
       const normalizedImported = importedGames.map((g: any) => {
-        if (g && g.gameType === 'maze') {
-          const check = parseAndValidateMazeData(g.data);
+        if (g && g.gameType === 'maze' && mazeValidator) {
+          const check = mazeValidator(g.data);
           if (check.status === 'invalid') {
             mazeWarnings.push(
               `Labyrinthe « ${g.title || g.id || 'Sans titre'} » incomplet : ${check.errors.join(' ')}`
@@ -3792,8 +3804,9 @@ export default function App() {
     }
   };
 
-  const handleExportAllGameTemplatesJson = () => {
+  const handleExportAllGameTemplatesJson = async () => {
     try {
+      const { GAME_TEMPLATES_SPECIFICATION } = await import('./utils/gameTemplatesSpecification');
       const dataStr = JSON.stringify(GAME_TEMPLATES_SPECIFICATION, null, 2);
       const blob = new Blob([dataStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -3947,10 +3960,12 @@ export default function App() {
 
       // 0. Handle Bureau de Poste Virtuel URLs (#poste, #p=JANVIER, #poste/JANVIER)
       if (resolved.subApp === 'poste') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActiveAdventDayNum(null);
-        setSubApp('poste');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActiveAdventDayNum(null);
+          setSubApp('poste');
+        });
         if (resolved.postCode) {
           const foundLocal = resolvePostInteractionSynchronously(resolved.postCode, postInteractionsRef.current);
           setActivePostInteraction(foundLocal);
@@ -3974,72 +3989,86 @@ export default function App() {
 
       // 0b. Handle Calendrier de l'Avent URLs (#avent, #avent/1, /avent, ?avent)
       if (resolved.subApp === 'avent') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(resolved.adventDay);
-        setSubApp('avent');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(resolved.adventDay);
+          setSubApp('avent');
+        });
         return;
       }
 
       // 0c. Handle Mail Club presentation URLs (#mailclub, /mailclub, ?mailclub)
       if (resolved.subApp === 'mailclub') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setSubApp('mailclub');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setSubApp('mailclub');
+        });
         return;
       }
 
       // 0d. Handle Storefront Home Page URLs (stickyandkawaii.eu/, www.stickyandkawaii.eu/, /accueil, #accueil)
       if (resolved.subApp === 'home' || resolved.subApp === 'home_draft') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setSubApp(resolved.subApp);
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setSubApp(resolved.subApp);
+        });
         return;
       }
 
       // 0e. Handle Contactez-moi Page URLs (#contact, /contact, ?contact)
       if (resolved.subApp === 'contact') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setSubApp('contact');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setSubApp('contact');
+        });
         return;
       }
 
       // 0e2. Handle Imported Blog URLs (#blog, #blog/:slug, /blog)
       if (resolved.subApp === 'blog') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setActiveBlogSlug(resolved.blogSlug || null);
-        setSubApp('blog');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setActiveBlogSlug(resolved.blogSlug || null);
+          setSubApp('blog');
+        });
         return;
       }
 
       // 0e3. Handle FAQ Page URLs (#faq, /faq)
       if (resolved.subApp === 'faq') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setSubApp('faq');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setSubApp('faq');
+        });
         return;
       }
 
       // 0e4. Handle Plan de Valbrume URLs (/valbrume, /plan-valbrume, /plan-de-valbrume)
       if (resolved.subApp === 'valbrume') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setSubApp('valbrume');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setSubApp('valbrume');
+        });
         return;
       }
 
@@ -4050,30 +4079,36 @@ export default function App() {
         resolved.subApp === 'newsletter' ||
         resolved.subApp === 'account'
       ) {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        if (resolved.legalSlug) setActiveLegalSlug(resolved.legalSlug);
-        setSubApp(resolved.subApp);
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          if (resolved.legalSlug) setActiveLegalSlug(resolved.legalSlug);
+          setSubApp(resolved.subApp);
+        });
         return;
       }
 
       // 0f. Handle Integrated E-Commerce Shop & Admin BV URLs (#boutique, #panier, #commande, #bv)
       if (resolved.subApp === 'shop') {
-        setSharedImageViewing(null);
-        setPlayingGame(null);
-        setActivePostInteraction(null);
-        setActiveAdventDayNum(null);
-        setShopTab(resolved.shopTab || 'all');
-        setSelectedShopProductSlug(resolved.productSlug || null);
-        setSubApp('shop');
+        React.startTransition(() => {
+          setSharedImageViewing(null);
+          setPlayingGame(null);
+          setActivePostInteraction(null);
+          setActiveAdventDayNum(null);
+          setShopTab(resolved.shopTab || 'all');
+          setSelectedShopProductSlug(resolved.productSlug || null);
+          setSubApp('shop');
+        });
         return;
       }
 
-      setSubApp('games');
-      setActivePostInteraction(null);
-      setActiveAdventDayNum(null);
+      React.startTransition(() => {
+        setSubApp('games');
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+      });
 
       // 1. Handle Shortened Image URL
       if (resolved.isImageHash) {
@@ -5143,42 +5178,50 @@ export default function App() {
   };
 
   const handleOpenMailClub = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('mailclub');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('mailclub');
+    });
     navigateToPath('/mailclub', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenPostOffice = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('poste');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('poste');
+    });
     navigateToPath('/poste', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenAdvent = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('avent');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('avent');
+    });
     navigateToPath('/avent', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenHome = () => {
     navigateToMainHome(() => {
-      setPlayingGame(null);
-      setSharedImageViewing(null);
-      setActivePostInteraction(null);
-      setActiveAdventDayNum(null);
-      setSubApp('home');
+      React.startTransition(() => {
+        setPlayingGame(null);
+        setSharedImageViewing(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setSubApp('home');
+      });
       window.scrollTo({ top: 0, behavior: 'instant' as any });
     });
   };
@@ -5188,74 +5231,86 @@ export default function App() {
       handleOpenHome();
       return;
     }
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('home_draft');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('home_draft');
+    });
     navigateToPath('/accueil-brouillon', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenGames = () => {
     navigateToGamesSalon(() => {
-      setPlayingGame(null);
-      setSharedImageViewing(null);
-      setActivePostInteraction(null);
-      setActiveAdventDayNum(null);
-      setViewingAdventurePortalId(null);
-      setActiveAdventureId(null);
-      setActiveAdventureStepId(null);
-      setEditingGame(null);
-      setActiveTab('games');
-      try {
-        sessionStorage.removeItem('sticky_viewing_adventure_id');
-        sessionStorage.removeItem('sticky_active_adventure_ctx');
-      } catch {}
-      setSubApp('games');
+      React.startTransition(() => {
+        setPlayingGame(null);
+        setSharedImageViewing(null);
+        setActivePostInteraction(null);
+        setActiveAdventDayNum(null);
+        setViewingAdventurePortalId(null);
+        setActiveAdventureId(null);
+        setActiveAdventureStepId(null);
+        setEditingGame(null);
+        setActiveTab('games');
+        try {
+          sessionStorage.removeItem('sticky_viewing_adventure_id');
+          sessionStorage.removeItem('sticky_active_adventure_ctx');
+        } catch {}
+        setSubApp('games');
+      });
       window.scrollTo({ top: 0, behavior: 'instant' as any });
     });
   };
 
   const handleOpenContact = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('contact');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('contact');
+    });
     navigateToPath('/contact', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenBlog = (slug: string | null = null) => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setActiveBlogSlug(slug);
-    setSubApp('blog');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setActiveBlogSlug(slug);
+      setSubApp('blog');
+    });
     navigateToPath(slug ? `/blog/${encodeURIComponent(slug)}` : '/blog', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenFaq = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('faq');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('faq');
+    });
     navigateToPath('/faq', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleChangeShopTab = (nextTab: ShopTabRoute, productSlug: string | null = null) => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setShopTab(nextTab);
-    setSelectedShopProductSlug(productSlug);
-    setSubApp('shop');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setShopTab(nextTab);
+      setSelectedShopProductSlug(productSlug);
+      setSubApp('shop');
+    });
 
     if (nextTab === 'bv') navigateToPath('/bv', { silent: true });
     else if (nextTab === 'cart') navigateToPath('/panier', { silent: true });
@@ -5280,52 +5335,62 @@ export default function App() {
   };
 
   const handleOpenLegalPage = (slug: ShopLegalPageSlug) => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setActiveLegalSlug(slug);
-    setSubApp('legal');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setActiveLegalSlug(slug);
+      setSubApp('legal');
+    });
     navigateToPath(`/${slug}`, { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenRetraction = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('retraction');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('retraction');
+    });
     navigateToPath('/retractation', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenTracking = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('tracking');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('tracking');
+    });
     navigateToPath('/suivi-commande', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenNewsletter = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('newsletter');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('newsletter');
+    });
     navigateToPath('/newsletter', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
 
   const handleOpenAccount = () => {
-    setPlayingGame(null);
-    setSharedImageViewing(null);
-    setActivePostInteraction(null);
-    setActiveAdventDayNum(null);
-    setSubApp('account');
+    React.startTransition(() => {
+      setPlayingGame(null);
+      setSharedImageViewing(null);
+      setActivePostInteraction(null);
+      setActiveAdventDayNum(null);
+      setSubApp('account');
+    });
     navigateToPath('/mon-compte', { silent: true });
     window.scrollTo({ top: 0, behavior: 'instant' as any });
   };
@@ -6491,6 +6556,46 @@ export default function App() {
       handleOpenShop('all');
       window.dispatchEvent(new Event('sk-open-gift-card'));
     };
+    (window as any).__skPrefetchRoute = (route: string) => {
+      switch (route) {
+        case 'contact':
+          loadContactPage().catch(() => null);
+          break;
+        case 'shop':
+          loadShopPortal().catch(() => null);
+          break;
+        case 'mailclub':
+          loadMailClubPage().catch(() => null);
+          break;
+        case 'blog':
+          loadBlogPortal().catch(() => null);
+          break;
+        case 'faq':
+          loadShopFaqPage().catch(() => null);
+          break;
+        case 'valbrume':
+          loadValbrumeMapPortal().catch(() => null);
+          break;
+        case 'home':
+          loadHomePage().catch(() => null);
+          break;
+        case 'poste':
+          loadPostOfficePortal().catch(() => null);
+          break;
+        case 'avent':
+          loadAdventCalendarPortal().catch(() => null);
+          break;
+        case 'account':
+        case 'legal':
+        case 'tracking':
+        case 'retraction':
+        case 'newsletter':
+          loadCustomerViews().catch(() => null);
+          break;
+        default:
+          break;
+      }
+    };
   }
 
   const stripUndefinedFields = <T extends Record<string, any>>(obj: T): T => {
@@ -7048,7 +7153,14 @@ export default function App() {
 
     return (
       <>
-        <HomePage
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
+              <div className="w-8 h-8 rounded-full border-2 border-[#E5DDD0] border-t-[#B82E3D] animate-spin" />
+            </div>
+          }
+        >
+          <HomePage
           key={isPrivateDraftActive ? 'home-draft-workspace' : 'home-live-public'}
           isDraftWorkspace={isPrivateDraftActive}
           settings={effectiveHomeSettings}
@@ -7101,7 +7213,8 @@ export default function App() {
           onSubscribeFormula={(formula, initialPlan) =>
             setSubscribeModalState({ formula, initialPlan })
           }
-        />
+          />
+        </Suspense>
         {renderSubscribeModal()}
         {renderGlobalCartDrawer()}
         {showPostLoginModal && (
@@ -8330,7 +8443,11 @@ export default function App() {
             onDeleteAdventure={handleDeleteAdventure}
             onImportAdventureBundle={handleImportAdventureBundle}
             onOpenAdventurePreview={(advId) => handleOpenAdventure(advId)}
-            onExportAdventureSpecs={downloadAdventureSpecificationJson}
+            onExportAdventureSpecs={() => {
+              void import('./utils/adventureSpecification').then((m) =>
+                m.downloadAdventureSpecificationJson()
+              );
+            }}
           />
         ) : activeTab === 'uploader' ? (
           <ImageUploader />
@@ -8795,7 +8912,11 @@ export default function App() {
                       <span>Exporter tous les modèles de jeux</span>
                     </button>
                     <button
-                      onClick={downloadAdventureSpecificationJson}
+                      onClick={() => {
+                        void import('./utils/adventureSpecification').then((m) =>
+                          m.downloadAdventureSpecificationJson()
+                        );
+                      }}
                       className="bg-[#21463A] hover:bg-[#17332A] text-[#FAF6EE] border border-[#F3D27A]/45 px-3 py-1.5 rounded-full text-xs font-bold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       title="Télécharger la spécification JSON complète des Aventures multi-jeux, embranchements et objets virtuels pour IA externe"
                     >

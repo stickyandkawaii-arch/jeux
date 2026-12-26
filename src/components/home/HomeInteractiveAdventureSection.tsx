@@ -2620,19 +2620,19 @@ export const HomeInteractiveAdventureSection: React.FC<
   const giftCount = norm.requiredCount;
   const giftSizeClass =
     giftCount <= 5
-      ? 'w-[4.5rem] h-[4.5rem] sm:w-[5.75rem] sm:h-[5.75rem]'
+      ? 'w-11 h-11 sm:w-[5.75rem] sm:h-[5.75rem]'
       : giftCount <= 8
-      ? 'w-16 h-16 sm:w-[4.75rem] sm:h-[4.75rem]'
+      ? 'w-8 h-8 sm:w-[4.75rem] sm:h-[4.75rem]'
       : giftCount <= 12
-      ? 'w-14 h-14 sm:w-16 sm:h-16'
-      : 'w-11 h-11 sm:w-14 sm:h-14';
+      ? 'w-7 h-7 sm:w-16 sm:h-16'
+      : 'w-6 h-6 sm:w-14 sm:h-14';
 
   const giftGapClass =
     giftCount <= 6
-      ? 'gap-3 sm:gap-5'
+      ? 'gap-2 sm:gap-5'
       : giftCount <= 10
-      ? 'gap-2.5 sm:gap-4'
-      : 'gap-2 sm:gap-3';
+      ? 'gap-1 sm:gap-4'
+      : 'gap-1 sm:gap-3';
 
   return (
     <section className="scroll-mt-8 py-1">
@@ -2672,7 +2672,7 @@ export const HomeInteractiveAdventureSection: React.FC<
 
         {/* Subtle Inner Event Frame Hairline */}
         <div
-          className={`pointer-events-none absolute inset-3 sm:inset-4 rounded-2xl border ${
+          className={`pointer-events-none absolute inset-2.5 sm:inset-4 rounded-2xl border ${
             useLightTextOnStage ? 'border-white/14' : 'border-[#3A2E26]/10'
           }`}
           aria-hidden="true"
@@ -2690,7 +2690,7 @@ export const HomeInteractiveAdventureSection: React.FC<
         {/* Discreet Admin Toolbar Bar (outside direct-edit mode) */}
         {(isAdmin || isDraftWorkspace) && !editMode && (
           <div
-            className={`relative z-20 px-5 sm:px-8 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
+            className={`relative z-20 px-4 sm:px-8 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
               useLightTextOnStage
                 ? 'bg-black/25 border-white/12 text-white/90 backdrop-blur-[2px]'
                 : 'bg-white/65 border-[#3A2E26]/10 text-[#5C534A] backdrop-blur-[2px]'
@@ -2712,7 +2712,7 @@ export const HomeInteractiveAdventureSection: React.FC<
         )}
 
         {/* Centered Full-Width Event Stage */}
-        <div className="relative z-10 px-6 sm:px-10 lg:px-16 py-10 sm:py-14 lg:py-16 flex flex-col items-center text-center">
+        <div className="relative z-10 px-4 sm:px-10 lg:px-16 py-6 sm:py-14 lg:py-16 flex flex-col items-center text-center">
           {/* Quiet Optional Kicker (unboxed, no pill) */}
           {editMode && onUpdateConfigDirect ? (
             <DirectText
@@ -2726,12 +2726,12 @@ export const HomeInteractiveAdventureSection: React.FC<
                 }))
               }
               placeholder="Sur-titre d’événement"
-              className={`text-xs sm:text-[13px] font-semibold tracking-wide mb-2.5 ${effectiveEyebrowClass}`}
+              className={`text-xs sm:text-[13px] font-semibold tracking-wide mb-2 sm:mb-2.5 ${effectiveEyebrowClass}`}
             />
           ) : (
             resolvedEyebrow && (
               <p
-                className={`text-xs sm:text-[13px] font-semibold tracking-wide mb-2.5 ${effectiveEyebrowClass}`}
+                className={`text-xs sm:text-[13px] font-semibold tracking-wide mb-2 sm:mb-2.5 ${effectiveEyebrowClass}`}
               >
                 {resolvedEyebrow}
               </p>
@@ -2752,11 +2752,11 @@ export const HomeInteractiveAdventureSection: React.FC<
                 }))
               }
               placeholder="Titre de l’aventure interactive"
-              className={`font-editorial text-[clamp(1.75rem,3.6vw,2.85rem)] font-bold leading-[1.14] max-w-3xl [text-wrap:balance] ${effectiveTitleClass}`}
+              className={`font-editorial text-[clamp(1.5rem,3.6vw,2.85rem)] font-bold leading-[1.14] max-w-3xl [text-wrap:balance] ${effectiveTitleClass}`}
             />
           ) : (
             <h2
-              className={`font-editorial text-[clamp(1.75rem,3.6vw,2.85rem)] font-bold leading-[1.14] max-w-3xl [text-wrap:balance] ${effectiveTitleClass}`}
+              className={`font-editorial text-[clamp(1.5rem,3.6vw,2.85rem)] font-bold leading-[1.14] max-w-3xl [text-wrap:balance] ${effectiveTitleClass}`}
             >
               {resolvedTitle}
             </h2>
@@ -2777,58 +2777,62 @@ export const HomeInteractiveAdventureSection: React.FC<
                 }))
               }
               placeholder="Courte introduction invitant à jouer…"
-              className={`mt-3.5 text-sm sm:text-base leading-relaxed max-w-xl ${effectiveDescClass}`}
+              className={`mt-2.5 sm:mt-3.5 text-[13px] sm:text-base leading-relaxed max-w-xl ${effectiveDescClass}`}
             />
           ) : (
             resolvedDescription && (
               <p
-                className={`mt-3.5 text-sm sm:text-base leading-relaxed max-w-xl ${effectiveDescClass}`}
+                className={`mt-2.5 sm:mt-3.5 text-[13px] sm:text-base leading-relaxed max-w-xl ${effectiveDescClass}`}
               >
                 {resolvedDescription}
               </p>
             )
           )}
 
-          {/* Theme-Adaptable Step Visuals — Exact Count Configured */}
+          {/* Theme-Adaptable Step Visuals — Single compact horizontal row on mobile */}
           <div
-            className={`mt-8 sm:mt-10 mb-8 sm:mb-10 flex flex-wrap items-end justify-center max-w-4xl mx-auto ${giftGapClass}`}
+            className="mt-5 sm:mt-10 mb-5 sm:mb-10 w-full overflow-x-auto sm:overflow-visible py-1"
             aria-label={resolvedSubCtaCaption || `${giftCount} créations à découvrir`}
           >
-            {Array.from({ length: giftCount }).map((_, idx) => {
-              const tiltDeg = (idx % 2 === 0 ? -1 : 1) * (1.2 + (idx % 3) * 0.7);
-              const durSec = 4.0 + (idx % 4) * 0.45;
-              const delaySec = (idx % 5) * 0.32;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={handleOpenAdventurePortal}
-                  aria-label={`Lancer l’aventure — étape ${idx + 1} sur ${giftCount}`}
-                  style={{
-                    ['--gift-tilt' as string]: `${tiltDeg}deg`,
-                    ['--gift-dur' as string]: `${durSec}s`,
-                    ['--gift-delay' as string]: `${delaySec}s`,
-                  }}
-                  className={`${stepAnimClass} group relative p-1 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5B45C] transition-transform duration-200 hover:scale-[1.08] active:scale-[0.97]`}
-                >
-                  <AdventureStepVisual
-                    index={idx}
-                    tokenStyle={norm.stepTokenStyle}
-                    paletteKey={norm.giftPalette}
-                    customImageUrl={norm.stepTokenImageUrl}
-                    sizeClass={giftSizeClass}
-                  />
-                </button>
-              );
-            })}
+            <div
+              className={`flex items-end justify-center sm:flex-wrap mx-auto w-max sm:w-auto max-w-none sm:max-w-4xl px-1 ${giftGapClass}`}
+            >
+              {Array.from({ length: giftCount }).map((_, idx) => {
+                const tiltDeg = (idx % 2 === 0 ? -1 : 1) * (1.2 + (idx % 3) * 0.7);
+                const durSec = 4.0 + (idx % 4) * 0.45;
+                const delaySec = (idx % 5) * 0.32;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={handleOpenAdventurePortal}
+                    aria-label={`Lancer l’aventure — étape ${idx + 1} sur ${giftCount}`}
+                    style={{
+                      ['--gift-tilt' as string]: `${tiltDeg}deg`,
+                      ['--gift-dur' as string]: `${durSec}s`,
+                      ['--gift-delay' as string]: `${delaySec}s`,
+                    }}
+                    className={`${stepAnimClass} group relative p-0.5 sm:p-1 rounded-xl sm:rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5B45C] transition-transform duration-200 hover:scale-[1.08] active:scale-[0.97]`}
+                  >
+                    <AdventureStepVisual
+                      index={idx}
+                      tokenStyle={norm.stepTokenStyle}
+                      paletteKey={norm.giftPalette}
+                      customImageUrl={norm.stepTokenImageUrl}
+                      sizeClass={giftSizeClass}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Central Focal CTA Button + Customizable Mention & Discreet Price Underneath */}
-          <div className="flex flex-col items-center space-y-3">
+          <div className="flex flex-col items-center space-y-2.5 sm:space-y-3">
             <button
               type="button"
               onClick={handleOpenAdventurePortal}
-              className={`px-7 sm:px-9 py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#E5B45C] ${effectiveCtaClass}`}
+              className={`px-6 sm:px-9 py-3 sm:py-4 rounded-2xl text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#E5B45C] ${effectiveCtaClass}`}
             >
               <span>{resolvedCtaLabel}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -2872,16 +2876,16 @@ export const HomeInteractiveAdventureSection: React.FC<
             role="dialog"
             aria-modal="true"
             aria-label={`Choisis ton mode de jeu — ${norm.title}`}
-            className="fixed inset-0 z-50 bg-[#191512]/72 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#191512]/72 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setIsModeChooserOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="sk-box-modal-enter relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-[#FFFDF8] border border-[#E6DAC8] rounded-3xl shadow-2xl"
+              className="sk-box-modal-enter relative w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-[#FFFDF8] border border-[#E6DAC8] rounded-t-3xl sm:rounded-3xl shadow-2xl"
             >
               {/* Theatrical Modal Header */}
               <div
-                className={`relative px-6 sm:px-8 pt-7 pb-6 text-center border-b overflow-hidden ${
+                className={`relative shrink-0 px-4 sm:px-8 pt-3.5 sm:pt-7 pb-3 sm:pb-6 pr-12 sm:pr-8 text-left sm:text-center border-b overflow-hidden ${
                   stageTheme.isDark
                     ? `${stageTheme.bgClass} border-white/10`
                     : `${stageTheme.bgClass} border-[#E8DEC9]`
@@ -2890,7 +2894,7 @@ export const HomeInteractiveAdventureSection: React.FC<
                 <button
                   type="button"
                   onClick={() => setIsModeChooserOpen(false)}
-                  className={`absolute top-4 right-4 p-2 rounded-xl transition-colors cursor-pointer ${
+                  className={`absolute top-2.5 right-2.5 sm:top-4 sm:right-4 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                     stageTheme.isDark
                       ? 'text-white/80 hover:text-white hover:bg-white/12'
                       : 'text-[#6E6256] hover:text-[#1E1B18] hover:bg-black/5'
@@ -2901,17 +2905,17 @@ export const HomeInteractiveAdventureSection: React.FC<
                 </button>
 
                 <p
-                  className={`text-xs font-semibold tracking-wide mb-1.5 ${stageTheme.eyebrowClass}`}
+                  className={`text-[11px] sm:text-xs font-semibold tracking-wide mb-0.5 sm:mb-1.5 ${stageTheme.eyebrowClass}`}
                 >
                   {interpolateAdventureText(norm.texts.modeChooserEyebrow, stageVars)}
                 </p>
                 <h3
-                  className={`font-editorial text-2xl sm:text-[1.75rem] font-bold leading-tight [text-wrap:balance] max-w-lg mx-auto ${stageTheme.titleClass}`}
+                  className={`font-editorial text-lg sm:text-[1.75rem] font-bold leading-tight [text-wrap:balance] sm:max-w-lg sm:mx-auto ${stageTheme.titleClass}`}
                 >
                   {resolvedTitle}
                 </h3>
                 <p
-                  className={`mt-2 text-xs sm:text-[13px] flex items-center justify-center gap-2 ${stageTheme.priceMutedClass}`}
+                  className={`mt-1 sm:mt-2 text-[11px] sm:text-[13px] flex items-center sm:justify-center gap-1.5 sm:gap-2 ${stageTheme.priceMutedClass}`}
                 >
                   {resolvedSubCtaCaption && (
                     <>
@@ -2926,9 +2930,9 @@ export const HomeInteractiveAdventureSection: React.FC<
               </div>
 
               {/* Two Interactive Game Mode Cards */}
-              <div className="p-6 sm:p-8">
+              <div className="p-3.5 sm:p-8 overflow-y-auto">
                 <div
-                  className={`grid gap-4 sm:gap-5 ${
+                  className={`grid gap-3 sm:gap-5 ${
                     norm.allowCustomMode && norm.allowSurpriseMode
                       ? 'grid-cols-1 sm:grid-cols-2'
                       : 'grid-cols-1 max-w-md mx-auto'
@@ -2938,24 +2942,24 @@ export const HomeInteractiveAdventureSection: React.FC<
                     <button
                       type="button"
                       onClick={handleChooseCustomMode}
-                      className="group text-left p-6 rounded-2xl bg-white border border-[#E5DDD0] hover:border-[#21463A] shadow-2xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21463A]"
+                      className="group text-left p-3.5 sm:p-6 rounded-2xl bg-white border border-[#E5DDD0] hover:border-[#21463A] shadow-2xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex flex-col justify-between gap-3 sm:gap-5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21463A]"
                     >
-                      <div className="space-y-3.5">
-                        <div className="flex justify-center">
-                          <ModeComposeIllustration className="w-20 h-20 transition-transform duration-200 group-hover:scale-105" />
+                      <div className="flex flex-row sm:flex-col items-center sm:items-stretch gap-3 sm:gap-3.5">
+                        <div className="shrink-0 flex justify-center">
+                          <ModeComposeIllustration className="w-12 h-12 sm:w-20 sm:h-20 transition-transform duration-200 group-hover:scale-105" />
                         </div>
-                        <div className="text-center space-y-1.5">
-                          <h4 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                        <div className="text-left sm:text-center space-y-0.5 sm:space-y-1.5 min-w-0">
+                          <h4 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18] leading-snug">
                             {interpolateAdventureText(norm.texts.customModeTitle, stageVars)}
                           </h4>
-                          <p className="text-xs sm:text-[13px] text-[#5C534A] leading-relaxed">
+                          <p className="text-[11.5px] sm:text-[13px] text-[#5C534A] leading-snug sm:leading-relaxed">
                             {interpolateAdventureText(norm.texts.customModeDescription, stageVars)}
                           </p>
                         </div>
                       </div>
 
                       <div className="pt-2 border-t border-[#F0E9DE] flex items-center justify-center">
-                        <span className="px-4 py-2.5 rounded-xl bg-[#21463A] group-hover:bg-[#17332A] text-white text-xs sm:text-[13px] font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap">
+                        <span className="w-full sm:w-auto justify-center px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-[#21463A] group-hover:bg-[#17332A] text-white text-xs sm:text-[13px] font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap">
                           <span>
                             {interpolateAdventureText(norm.texts.customModeButtonLabel, stageVars)}
                           </span>
@@ -2969,20 +2973,20 @@ export const HomeInteractiveAdventureSection: React.FC<
                     <button
                       type="button"
                       onClick={handleChooseSurpriseMode}
-                      className="group text-left p-6 rounded-2xl bg-white border border-[#E5DDD0] hover:border-[#C83E4D] shadow-2xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C83E4D]"
+                      className="group text-left p-3.5 sm:p-6 rounded-2xl bg-white border border-[#E5DDD0] hover:border-[#C83E4D] shadow-2xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex flex-col justify-between gap-3 sm:gap-5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C83E4D]"
                     >
-                      <div className="space-y-3.5">
-                        <div className="flex justify-center">
-                          <ModeSurpriseIllustration className="w-20 h-20 transition-transform duration-200 group-hover:scale-105" />
+                      <div className="flex flex-row sm:flex-col items-center sm:items-stretch gap-3 sm:gap-3.5">
+                        <div className="shrink-0 flex justify-center">
+                          <ModeSurpriseIllustration className="w-12 h-12 sm:w-20 sm:h-20 transition-transform duration-200 group-hover:scale-105" />
                         </div>
-                        <div className="text-center space-y-1.5">
-                          <h4 className="font-editorial text-lg font-bold text-[#1E1B18]">
+                        <div className="text-left sm:text-center space-y-0.5 sm:space-y-1.5 min-w-0">
+                          <h4 className="font-editorial text-base sm:text-lg font-bold text-[#1E1B18] leading-snug">
                             {interpolateAdventureText(
                               norm.surpriseCtaLabel || 'Surprise intégrale',
                               stageVars
                             )}
                           </h4>
-                          <p className="text-xs sm:text-[13px] text-[#5C534A] leading-relaxed">
+                          <p className="text-[11.5px] sm:text-[13px] text-[#5C534A] leading-snug sm:leading-relaxed">
                             {interpolateAdventureText(
                               norm.texts.surpriseModeDescription,
                               stageVars
@@ -2992,7 +2996,7 @@ export const HomeInteractiveAdventureSection: React.FC<
                       </div>
 
                       <div className="pt-2 border-t border-[#F0E9DE] flex items-center justify-center">
-                        <span className="px-4 py-2.5 rounded-xl bg-[#C83E4D] group-hover:bg-[#A82D3B] text-white text-xs sm:text-[13px] font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap">
+                        <span className="w-full sm:w-auto justify-center px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-[#C83E4D] group-hover:bg-[#A82D3B] text-white text-xs sm:text-[13px] font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap">
                           <span>
                             {interpolateAdventureText(
                               norm.texts.surpriseModeButtonLabel,
@@ -3068,42 +3072,42 @@ export const HomeInteractiveAdventureSection: React.FC<
             role="dialog"
             aria-modal="true"
             aria-label={`Mode surprise — ${norm.title}`}
-            className="fixed inset-0 z-50 bg-[#1E1B18]/65 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#1E1B18]/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setIsSurpriseModalOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#FFFDF8] border border-[#E5DDD0] rounded-3xl shadow-2xl overflow-hidden"
+              className="w-full max-w-lg max-h-[92dvh] flex flex-col bg-[#FFFDF8] border border-[#E5DDD0] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-3 px-6 py-5 border-b border-[#EFE7DC]">
-                <div className="space-y-1">
+              <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 py-4 sm:py-5 border-b border-[#EFE7DC]">
+                <div className="space-y-0.5 sm:space-y-1 min-w-0">
                   <p className={`text-xs font-semibold ${accentText}`}>
                     {interpolateAdventureText(
                       norm.surpriseCtaLabel || 'Surprise intégrale',
                       stageVars
                     )}
                   </p>
-                  <h3 className="font-editorial text-xl font-bold text-[#1E1B18]">
+                  <h3 className="font-editorial text-lg sm:text-xl font-bold text-[#1E1B18] leading-snug">
                     {norm.title}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsSurpriseModalOpen(false)}
-                  className="p-1.5 rounded-lg text-[#6E655B] hover:text-[#1E1B18] hover:bg-[#F4EFE6] cursor-pointer"
+                  className="shrink-0 -mr-1 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl text-[#6E655B] hover:text-[#1E1B18] hover:bg-[#F4EFE6] cursor-pointer"
                   aria-label="Fermer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-6 space-y-5">
-                <p className="text-sm text-[#5C534A] leading-relaxed">
+              <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
+                <p className="text-[13px] sm:text-sm text-[#5C534A] leading-relaxed">
                   {interpolateAdventureText(norm.texts.surpriseModeDescription, stageVars)}
                 </p>
 
                 {session.surpriseLoading ? (
-                  <div className="p-6 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center gap-2.5 text-sm text-[#5C534A]">
+                  <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center gap-2.5 text-sm text-[#5C534A]">
                     <Loader2 className="w-4 h-4 animate-spin text-[#C83E4D]" />
                     <span>Préparation de ton assortiment surprise…</span>
                   </div>
@@ -3120,10 +3124,10 @@ export const HomeInteractiveAdventureSection: React.FC<
                     </button>
                   </div>
                 ) : session.surpriseData ? (
-                  <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <Package className="w-5 h-5 text-[#21463A] shrink-0" />
-                      <div className="text-xs text-[#5C534A]">
+                      <div className="text-xs text-[#5C534A] min-w-0">
                         <p className="font-bold text-[#1E1B18]">
                           Assortiment secret prêt ({session.surpriseData.itemCount} créations)
                         </p>
@@ -3184,7 +3188,7 @@ export const HomeInteractiveAdventureSection: React.FC<
                   <p className="text-xs font-semibold text-[#C83E4D]">{session.submitError}</p>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-1">
                   {norm.allowCustomMode ? (
                     <button
                       type="button"
@@ -3192,12 +3196,12 @@ export const HomeInteractiveAdventureSection: React.FC<
                         setIsSurpriseModalOpen(false);
                         setIsGameModalOpen(true);
                       }}
-                      className="text-xs font-semibold text-[#5C534A] hover:text-[#1E1B18] underline underline-offset-4 cursor-pointer"
+                      className="text-xs font-semibold text-[#5C534A] hover:text-[#1E1B18] underline underline-offset-4 cursor-pointer py-1.5 text-center sm:text-left"
                     >
                       Je préfère choisir mes créations
                     </button>
                   ) : (
-                    <span />
+                    <span className="hidden sm:inline" />
                   )}
 
                   <button
@@ -3209,7 +3213,7 @@ export const HomeInteractiveAdventureSection: React.FC<
                         setIsSurpriseModalOpen(false);
                       }
                     }}
-                    className={`px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${primaryBtnClass}`}
+                    className={`w-full sm:w-auto justify-center px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${primaryBtnClass}`}
                   >
                     {session.submitting ? (
                       <Loader2 className="w-4 h-4 animate-spin" />

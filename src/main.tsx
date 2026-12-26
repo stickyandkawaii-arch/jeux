@@ -249,12 +249,16 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
       hasMatchingWarmTheme = false;
     }
 
-    // Even with a warm cache, resolve live /api + Firestore theme before first React mount (capped at 550ms/850ms)
-    // so changing theme from another session NEVER flashes the previous theme on Frame 1.
-    const maxBootWaitMs = hasMatchingWarmTheme ? 350 : 850;
-    Promise.race([
-      consumeEarlyBootData().catch(() => null),
-      new Promise<void>((resolve) => window.setTimeout(resolve, maxBootWaitMs)),
-    ]).finally(mountApp);
+    // Mount immediately when warm cache is present; on cold load wait at most 250ms
+    // so the site paints right away instead of blocking behind remote fetches.
+    if (hasMatchingWarmTheme) {
+      void consumeEarlyBootData().catch(() => null);
+      mountApp();
+    } else {
+      Promise.race([
+        consumeEarlyBootData().catch(() => null),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+      ]).finally(mountApp);
+    }
   }
 }

@@ -1573,6 +1573,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                         <img
                           src={resolvedAtelierImg}
                           alt="Bureau d’illustration et de papeterie Sticky & Kawaii"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() => setImgError(true)}
                           className="w-full h-full object-cover"

@@ -1,20 +1,30 @@
-import { PostChristmasCalendarConfig, PostChristmasDayItem } from '../types';
+import {
+  CachetsCollectionConfig,
+  CachetsFinaleConfig,
+  CachetsRulesConfig,
+  PostChristmasCalendarConfig,
+  PostChristmasDayItem,
+} from '../types';
+import { VALBRUME_15_CACHETS_SEED } from './valbrume15CachetsSeed';
 
 export const POST_CHRISTMAS_BLOCK_ID = '__post_christmas_15';
-export const DEFAULT_TREASURE_HUNT_ID = 'les-tresors-de-valbrume';
+export const DEFAULT_TREASURE_HUNT_ID =
+  VALBRUME_15_CACHETS_SEED.id || 'valbrume-registre-hiver-2026-2027';
 
 export interface PostChristmasDateInfo {
   day: number;
   shortDateLabel: string;
   fullDateLabel: string;
   specialLabel?: string;
-  unlockDateKey: string; // YYYY-MM-DD in Europe/Paris
-  unlockTimeLabel: string; // e.g. "8 h"
+  unlockDateKey: string; // YYYY-MM-DD
+  unlockTimeLabel: string; // e.g. "minuit" or "8 h"
+  todayDateKey: string; // YYYY-MM-DD in target timezone
   isUnlocked: boolean;
   isToday: boolean;
+  isClosed: boolean;
 }
 
-const getParisNowParts = (
+const getZonedNowParts = (
   nowMs: number,
   timeZone: string = 'Europe/Paris'
 ): { year: number; month: number; day: number; hour: number; minute: number } => {
@@ -50,12 +60,21 @@ const getParisNowParts = (
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+export function getPostChristmasNowDateKey(
+  nowMs: number = Date.now(),
+  timeZone: string = 'Europe/Paris'
+): string {
+  const parts = getZonedNowParts(nowMs, timeZone);
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+}
+
 export function formatUnlockTimeFr(unlockAt?: string): string {
-  const clean = (unlockAt || '08:00').trim();
+  const clean = (unlockAt || '00:00').trim();
   const match = /^(\d{1,2}):(\d{2})$/.exec(clean);
-  if (!match) return '8 h';
+  if (!match) return 'minuit';
   const h = Number(match[1]);
   const m = Number(match[2]);
+  if (h === 0 && m === 0) return 'minuit';
   return m === 0 ? `${h} h` : `${h} h ${pad2(m)}`;
 }
 
@@ -106,9 +125,10 @@ export function formatIsoDateLabelsFr(dateIso: string): {
 }
 
 /**
- * Returns the date label and 08:00 Europe/Paris unlock status for each of the 15 days.
- * Supports optional custom dateIso & unlockAt from the server for reusable future treasure hunts.
- * Default schedule: Day 1 = 26 décembre -> Day 6 = 31 décembre -> Day 7 = 1er janvier -> Day 15 = 9 janvier, at 08:00 Europe/Paris.
+ * Computes Paris unlock state for each envelope.
+ * - Unlocks at `unlockAt` (default "00:00" = minuit Europe/Paris) on `dateIso`.
+ * - Past days stay accessible when `catchUp !== false` (default true).
+ * - `lastUnlockDate` (Jan 9) is NOT a closing date; only a configured `closeDate` closes it.
  */
 export function getPostChristmasDayDateInfo(
   dayNumber: number,
@@ -118,17 +138,19 @@ export function getPostChristmasDayDateInfo(
     customDateLabel?: string;
     unlockAt?: string;
     timeZone?: string;
+    catchUp?: boolean;
+    closeDate?: string | null;
   }
 ): PostChristmasDateInfo {
   const safeDay = Math.max(1, Math.min(31, Math.round(dayNumber)));
   const tz = options?.timeZone || 'Europe/Paris';
-  const unlockAt = options?.unlockAt || '08:00';
+  const unlockAt = options?.unlockAt || '00:00';
   const unlockTimeLabel = formatUnlockTimeFr(unlockAt);
-  const paris = getParisNowParts(nowMs, tz);
-  const todayKey = `${paris.year}-${pad2(paris.month)}-${pad2(paris.day)}`;
+  const paris = getZonedNowParts(nowMs, tz);
+  const todayDateKey = `${paris.year}-${pad2(paris.month)}-${pad2(paris.day)}`;
 
   const unlockMatch = /^(\d{1,2}):(\d{2})$/.exec(unlockAt.trim());
-  const unlockHour = unlockMatch ? Number(unlockMatch[1]) : 8;
+  const unlockHour = unlockMatch ? Number(unlockMatch[1]) : 0;
   const unlockMinute = unlockMatch ? Number(unlockMatch[2]) : 0;
 
   let unlockDateKey = '';
@@ -141,7 +163,6 @@ export function getPostChristmasDayDateInfo(
     shortDateLabel = isoLabels.shortDateLabel;
     fullDateLabel = options.customDateLabel?.trim() || isoLabels.fullDateLabel;
   } else {
-    // Default post-Christmas dates: Dec 26 .. Dec 31, Jan 1 .. Jan 9
     const anchorYear = paris.month === 1 && paris.day <= 20 ? paris.year - 1 : paris.year;
     const isDecember = safeDay <= 6;
     const calendarDay = isDecember ? 25 + safeDay : safeDay - 6;
@@ -166,12 +187,23 @@ export function getPostChristmasDayDateInfo(
   let specialLabel: string | undefined;
   if (unlockDateKey.endsWith('-12-31')) specialLabel = 'Réveillon';
   else if (unlockDateKey.endsWith('-01-01')) specialLabel = 'Nouvel An';
-  else if (safeDay === 15) specialLabel = 'Dernier timbre';
+  else if (safeDay === 15) specialLabel = 'Dernier pli';
 
-  const isToday = todayKey === unlockDateKey;
+  const isClosed =
+    typeof options?.closeDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(options.closeDate.trim()) &&
+    todayDateKey > options.closeDate.trim();
+
+  const isToday = todayDateKey === unlockDateKey;
   const passedTodayUnlockTime =
     paris.hour > unlockHour || (paris.hour === unlockHour && paris.minute >= unlockMinute);
-  const isUnlocked = todayKey > unlockDateKey || (isToday && passedTodayUnlockTime);
+  const allowCatchUp = options?.catchUp !== false;
+
+  const isUnlocked =
+    !isClosed &&
+    (allowCatchUp
+      ? todayDateKey > unlockDateKey || (isToday && passedTodayUnlockTime)
+      : isToday && passedTodayUnlockTime);
 
   return {
     day: safeDay,
@@ -180,294 +212,274 @@ export function getPostChristmasDayDateInfo(
     specialLabel,
     unlockDateKey,
     unlockTimeLabel,
+    todayDateKey,
     isUnlocked,
     isToday,
+    isClosed,
   };
 }
 
-/**
- * Public player-facing riddles for "Les Trésors de Valbrume" (from tresors-valbrume.json).
- * IMPORTANT: Never store answers, product IDs, hints, or promo reward formulas in this public client file.
- */
-export const DEFAULT_POST_CHRISTMAS_DAYS: PostChristmasDayItem[] = [
-  {
-    day: 1,
-    date: '26 décembre',
-    title: 'Un drôle de réveil',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🧦',
-    message:
-      'On m’avait suspendue près de la cheminée pour y glisser des friandises. Ce matin, je ronronne. Qui s’est installé à l’intérieur ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 2,
-    date: '27 décembre',
-    title: 'Concert au beffroi',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🎵',
-    message:
-      'Mon habit est rayé. Mon instrument respire quand j’écarte les pattes et chante quand je les rapproche. Qui donne le concert ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 3,
-    date: '28 décembre',
-    title: 'Signature effacée',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🎨',
-    message:
-      'Le peintre signe de trois lettres. Prends la première de Kiwi, la deuxième de pinceau et la dernière de portrait. Qui a signé ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 4,
-    date: '29 décembre',
-    title: 'Le bal masqué',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🦖',
-    message:
-      'Au vestiaire, on m’a rendu une peau de reptile préhistorique. Dessous, je porte déjà un habit noir et blanc et j’ai deux ailes. Qui suis-je ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 5,
-    date: '30 décembre',
-    title: 'Petites annonces',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '✂️',
-    message:
-      '« Recherche modèle pour coupe courte. Paiement accepté en os à ronger. » Quel artisan a publié cette annonce ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 6,
-    date: '31 décembre',
-    title: 'Minuit moins une',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🕰️',
-    message:
-      'Le maire cherche l’heure exacte pour lancer les festivités. Qui peut l’aider avec ses longues oreilles et son garde-temps en métal précieux ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 7,
-    date: '1er janvier',
-    title: 'Premier portrait de l’année',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '⛄',
-    message:
-      'Lis le début de chaque ligne pour trouver mon prénom.\nTout blanc au réveil,\nOrange au bout du nez,\nMe voilà en danger dès le premier dégel.',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 8,
-    date: '2 janvier',
-    title: 'Avis de circulation',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🚲',
-    message:
-      'On a vu passer deux roues, quatre sabots et une tête à hauteur du premier étage. Qui pédalait dans la rue du beffroi ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 9,
-    date: '3 janvier',
-    title: 'Le goûter invisible',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🍪',
-    message:
-      'On voit les miettes à travers mon ventre. Je peux traverser les murs, mais je préfère passer par la cuisine. Quel gourmand faut-il retrouver ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 10,
-    date: '4 janvier',
-    title: 'Commande en terrasse',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🍽️',
-    message:
-      'Pour retrouver mon nom, remets ces lettres en ordre\u2009: C A N O U T. Puis cherche celui qui prend les commandes en terrasse.',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 11,
-    date: '5 janvier',
-    title: 'Descente express',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🛷',
-    message:
-      'Déchiffre mon nom en décalant chaque lettre d’un cran en arrière dans l’alphabet. N P S T F. Retrouve-moi sur la pente, installé sur deux patins reliés par une planche.',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 12,
-    date: '6 janvier',
-    title: 'Le vol à la pâtisserie',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🦊',
-    message:
-      'Deux coques rondes, une ganache au milieu… et une queue rousse qui dépasse du comptoir. Qui a emporté la boîte ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 13,
-    date: '7 janvier',
-    title: 'Portrait en double',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🪞',
-    message:
-      'Je compte deux cornes, mais une seule créature. Quand elle baisse la tête, l’autre fait pareil. Quel objet explique ce mystère ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 14,
-    date: '8 janvier',
-    title: 'Le métier secret',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🌱',
-    message:
-      'D’habitude, j’enterre mes réserves et j’oublie où. Cette fois, j’ai préparé des rangées et je compte bien arroser. Quel métier ai-je adopté ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-  {
-    day: 15,
-    date: '9 janvier',
-    title: 'Le cachet du Bureau de poste',
-    categoryLabel: 'Énigme de Valbrume',
-    stampEmoji: '🐝',
-    message:
-      'Le dernier timbre porte deux indices. Mon pelage évoque la couleur du renard et mon nom celui d’un ours noir et blanc. Autour de moi, de minuscules ouvrières fabriquent de la cire. Qui sommes-nous ?',
-    promoCode: '',
-    ctaLabel: 'Explorer la boutique',
-    ctaUrl: '/boutique',
-    imageUrl: '',
-  },
-];
+function cloneSeedConfig(): PostChristmasCalendarConfig {
+  return JSON.parse(JSON.stringify(VALBRUME_15_CACHETS_SEED)) as PostChristmasCalendarConfig;
+}
 
-export const DEFAULT_POST_CHRISTMAS_CONFIG: PostChristmasCalendarConfig = {
-  huntId: DEFAULT_TREASURE_HUNT_ID,
-  kicker: 'Du 26 décembre au 9 janvier · Chasse aux trésors gratuite',
-  title: 'Les Trésors de Valbrume',
-  subtitle:
-    'Quinze timbres se sont échappés du registre du Bureau de poste ! Chaque matin, ouvre une enveloppe, retrouve le dessin dans la boutique et touche son étoile dorée. Tous les cinq trésors, un coffre te révèle un code promo. Tu peux rattraper les jours manqués dans l’ordre que tu veux.',
-  unlockAt: '08:00',
-  days: DEFAULT_POST_CHRISTMAS_DAYS,
-};
+export const DEFAULT_POST_CHRISTMAS_DAYS: PostChristmasDayItem[] = cloneSeedConfig().days;
+
+export const DEFAULT_POST_CHRISTMAS_CONFIG: PostChristmasCalendarConfig = cloneSeedConfig();
 
 const LEGACY_POST_XMAS_TITLES = new Set([
   '15 jours de douceur après noël',
   '15 jours de douceur apres noel',
+  'les trésors de valbrume',
+  'les tresors de valbrume',
 ]);
 
-const LEGACY_DAY1_TITLES = new Set([
-  'pause chocolat chaud & papeterie',
-]);
+function normalizeRules(
+  raw?: Partial<CachetsRulesConfig> | null,
+  fallback?: CachetsRulesConfig
+): CachetsRulesConfig {
+  const base = fallback || {};
+  return {
+    dailyUnlockAt:
+      typeof raw?.dailyUnlockAt === 'string' && /^\d{1,2}:\d{2}$/.test(raw.dailyUnlockAt.trim())
+        ? raw.dailyUnlockAt.trim().padStart(5, '0')
+        : base.dailyUnlockAt || '00:00',
+    catchUp: raw?.catchUp !== undefined ? Boolean(raw.catchUp) : base.catchUp ?? true,
+    closeDate:
+      raw?.closeDate === null
+        ? null
+        : typeof raw?.closeDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.closeDate.trim())
+        ? raw.closeDate.trim()
+        : base.closeDate ?? null,
+    unlimitedAttempts:
+      raw?.unlimitedAttempts !== undefined
+        ? Boolean(raw.unlimitedAttempts)
+        : base.unlimitedAttempts ?? true,
+    hintAvailableImmediately:
+      raw?.hintAvailableImmediately !== undefined
+        ? Boolean(raw.hintAvailableImmediately)
+        : base.hintAvailableImmediately ?? true,
+    requiresPurchase:
+      raw?.requiresPurchase !== undefined
+        ? Boolean(raw.requiresPurchase)
+        : base.requiresPurchase ?? false,
+    requiresAccount:
+      raw?.requiresAccount !== undefined
+        ? Boolean(raw.requiresAccount)
+        : base.requiresAccount ?? false,
+    stampsOnSuccessOnly:
+      raw?.stampsOnSuccessOnly !== undefined
+        ? Boolean(raw.stampsOnSuccessOnly)
+        : base.stampsOnSuccessOnly ?? true,
+    progressStorageKey:
+      typeof raw?.progressStorageKey === 'string' && raw.progressStorageKey.trim()
+        ? raw.progressStorageKey.trim()
+        : base.progressStorageKey || 'valbrume-registre-hiver-2026-2027-v3',
+  };
+}
+
+function normalizeCollection(
+  raw?: Partial<CachetsCollectionConfig> | null,
+  fallback?: CachetsCollectionConfig
+): CachetsCollectionConfig | undefined {
+  const base = fallback;
+  if (!base && !raw) return undefined;
+  const rawCollectionTitle =
+    typeof raw?.title === 'string' ? raw.title.trim() : '';
+  const resolvedCollectionTitle =
+    rawCollectionTitle && rawCollectionTitle !== 'Mon registre de cachets'
+      ? rawCollectionTitle
+      : base?.title || 'Ma collection de cachets';
+  return {
+    title: resolvedCollectionTitle,
+    counterLabel:
+      typeof raw?.counterLabel === 'string' && raw.counterLabel.trim()
+        ? raw.counterLabel.trim()
+        : base?.counterLabel || 'Cachets retrouvés',
+    total:
+      typeof raw?.total === 'number' && Number.isInteger(raw.total) && raw.total > 0
+        ? raw.total
+        : base?.total || 15,
+    milestones:
+      Array.isArray(raw?.milestones) && raw.milestones.length > 0
+        ? raw.milestones.map((m) => ({
+            count: Number(m.count) || 5,
+            title: String(m.title || ''),
+            message: String(m.message || ''),
+          }))
+        : (base?.milestones || []).map((m) => ({ ...m })),
+    optionalRewards: Array.isArray(raw?.optionalRewards)
+      ? raw.optionalRewards.map((r) => ({
+          count: Number(r.count) || 5,
+          enabled: Boolean(r.enabled),
+          label: String(r.label || ''),
+          promoCode: String(r.promoCode || ''),
+        }))
+      : (base?.optionalRewards || []).map((r) => ({ ...r })),
+  };
+}
+
+function normalizeFinale(
+  raw?: Partial<CachetsFinaleConfig> | null,
+  fallback?: CachetsFinaleConfig
+): CachetsFinaleConfig | undefined {
+  const base = fallback;
+  if (!base && !raw) return undefined;
+  const acceptedAnswers = Array.isArray(raw?.acceptedAnswers)
+    ? raw.acceptedAnswers.map((a) => String(a || '').trim()).filter(Boolean)
+    : [];
+  return {
+    requiresCompletedDays:
+      typeof raw?.requiresCompletedDays === 'number' && raw.requiresCompletedDays > 0
+        ? Math.round(raw.requiresCompletedDays)
+        : base?.requiresCompletedDays || 15,
+    title:
+      typeof raw?.title === 'string' && raw.title.trim()
+        ? raw.title.trim()
+        : base?.title || 'Le dernier message de Valbrume',
+    prompt:
+      typeof raw?.prompt === 'string' && raw.prompt.trim()
+        ? raw.prompt.trim()
+        : base?.prompt || '',
+    acceptedAnswers:
+      acceptedAnswers.length > 0 ? acceptedAnswers : [...(base?.acceptedAnswers || [])],
+    successTitle:
+      typeof raw?.successTitle === 'string' && raw.successTitle.trim()
+        ? raw.successTitle.trim()
+        : base?.successTitle || 'Gardien·ne des cachets d’hiver',
+    message:
+      typeof raw?.message === 'string' && raw.message.trim()
+        ? raw.message
+        : base?.message || '',
+    badge:
+      typeof raw?.badge === 'string' && raw.badge.trim()
+        ? raw.badge.trim()
+        : base?.badge || 'Gardien·ne des cachets d’hiver',
+    rewardEnabled:
+      raw?.rewardEnabled !== undefined
+        ? Boolean(raw.rewardEnabled)
+        : Boolean(base?.rewardEnabled),
+    rewardLabel:
+      typeof raw?.rewardLabel === 'string' ? raw.rewardLabel : base?.rewardLabel || '',
+    rewardCode:
+      typeof raw?.rewardCode === 'string' ? raw.rewardCode : base?.rewardCode || '',
+  };
+}
 
 export function normalizePostChristmasConfig(
   raw?: Partial<PostChristmasCalendarConfig> | null
 ): PostChristmasCalendarConfig {
-  // If an untouched legacy placeholder calendar was previously saved, upgrade transparently to Les Trésors de Valbrume
+  const seed = cloneSeedConfig();
+  const rawSchemaVersion = Number(raw?.schemaVersion || 0);
   const rawTitleLower = typeof raw?.title === 'string' ? raw.title.trim().toLowerCase() : '';
-  const rawDay1Lower =
-    Array.isArray(raw?.days) && typeof raw.days[0]?.title === 'string'
-      ? raw.days[0].title.trim().toLowerCase()
-      : '';
-  const isUntouchedLegacy =
-    Boolean(raw) &&
-    LEGACY_POST_XMAS_TITLES.has(rawTitleLower) &&
-    (!rawDay1Lower || LEGACY_DAY1_TITLES.has(rawDay1Lower));
+  const hasV3Challenges =
+    Array.isArray(raw?.days) && raw.days.some((d) => Boolean(d?.challenge && d?.stamp));
 
-  if (!raw || isUntouchedLegacy) {
-    return {
-      ...DEFAULT_POST_CHRISTMAS_CONFIG,
-      days: DEFAULT_POST_CHRISTMAS_DAYS.map((d) => ({ ...d })),
-    };
+  // Automatically upgrade any pre-v3 / legacy calendar ("Les Trésors de Valbrume" or older 15-day configs)
+  // to the new "Les quinze cachets de Valbrume" v3 interactive calendar.
+  const isPreV3Legacy =
+    Boolean(raw) &&
+    rawSchemaVersion < 3 &&
+    !hasV3Challenges &&
+    (LEGACY_POST_XMAS_TITLES.has(rawTitleLower) ||
+      raw?.huntId === 'les-tresors-de-valbrume' ||
+      raw?.id === 'les-tresors-de-valbrume');
+
+  if (!raw || isPreV3Legacy) {
+    return seed;
   }
 
-  const byDay = new Map<number, PostChristmasDayItem>();
-  DEFAULT_POST_CHRISTMAS_DAYS.forEach((d) => byDay.set(d.day, { ...d }));
+  const seedByDay = new Map<number, PostChristmasDayItem>();
+  seed.days.forEach((d) => seedByDay.set(d.day, d));
+
+  const mergedByDay = new Map<number, PostChristmasDayItem>();
+  seed.days.forEach((d) => mergedByDay.set(d.day, JSON.parse(JSON.stringify(d))));
 
   if (Array.isArray(raw.days)) {
     raw.days.forEach((item) => {
       const dayNum = Number(item?.day);
-      if (Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= 15) {
-        const base = byDay.get(dayNum) || DEFAULT_POST_CHRISTMAS_DAYS[dayNum - 1];
-        byDay.set(dayNum, {
-          ...base,
-          ...item,
-          day: dayNum,
-          date:
-            typeof item.date === 'string' && item.date.trim()
-              ? item.date.trim()
-              : base.date,
-          title: typeof item.title === 'string' && item.title.trim() ? item.title : base.title,
-          message: typeof item.message === 'string' ? item.message : base.message,
-        });
-      }
+      if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 15) return;
+      const base = seedByDay.get(dayNum) || seed.days[dayNum - 1];
+      const itemStampEmoji =
+        typeof item.stampEmoji === 'string' && item.stampEmoji.trim()
+          ? item.stampEmoji.trim()
+          : item.stamp?.emoji || base.stampEmoji;
+
+      mergedByDay.set(dayNum, {
+        ...base,
+        ...item,
+        day: dayNum,
+        date:
+          typeof item.date === 'string' && item.date.trim()
+            ? item.date.trim()
+            : base.date,
+        dateISO:
+          typeof item.dateISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.dateISO.trim())
+            ? item.dateISO.trim()
+            : base.dateISO,
+        title: typeof item.title === 'string' && item.title.trim() ? item.title : base.title,
+        message: typeof item.message === 'string' ? item.message : base.message,
+        stampEmoji: itemStampEmoji,
+        challenge: item.challenge ? JSON.parse(JSON.stringify(item.challenge)) : base.challenge,
+        stamp: item.stamp ? JSON.parse(JSON.stringify(item.stamp)) : base.stamp,
+        successMessage:
+          typeof item.successMessage === 'string'
+            ? item.successMessage
+            : base.successMessage,
+      });
     });
   }
 
-  const rawKicker = typeof raw.kicker === 'string' ? raw.kicker.trim() : '';
-  const rawSubtitle = typeof raw.subtitle === 'string' ? raw.subtitle : undefined;
-  const rawHuntId = typeof raw.huntId === 'string' ? raw.huntId.trim() : '';
+  const normalizedRules = normalizeRules(raw.rules, seed.rules);
+  const dailyUnlockAt =
+    normalizedRules.dailyUnlockAt ||
+    (typeof raw.unlockAt === 'string' && /^\d{1,2}:\d{2}$/.test(raw.unlockAt.trim())
+      ? raw.unlockAt.trim()
+      : '00:00');
 
   return {
-    huntId: rawHuntId || DEFAULT_TREASURE_HUNT_ID,
-    kicker: rawKicker || DEFAULT_POST_CHRISTMAS_CONFIG.kicker,
+    schemaVersion: rawSchemaVersion >= 3 ? rawSchemaVersion : 3,
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim()
+        : seed.id,
+    huntId:
+      typeof raw.huntId === 'string' && raw.huntId.trim()
+        ? raw.huntId.trim()
+        : undefined,
+    kicker:
+      typeof raw.kicker === 'string' && raw.kicker.trim()
+        ? raw.kicker.trim()
+        : seed.kicker,
     title:
-      typeof raw.title === 'string' && raw.title.trim()
-        ? raw.title
-        : DEFAULT_POST_CHRISTMAS_CONFIG.title,
+      typeof raw.title === 'string' &&
+      raw.title.trim() &&
+      raw.title.trim() !== 'Les quinze cachets de Valbrume'
+        ? raw.title.trim()
+        : seed.title,
     subtitle:
-      rawSubtitle !== undefined ? rawSubtitle : DEFAULT_POST_CHRISTMAS_CONFIG.subtitle,
-    unlockAt:
-      typeof raw.unlockAt === 'string' && /^\d{1,2}:\d{2}$/.test(raw.unlockAt.trim())
-        ? raw.unlockAt.trim()
-        : DEFAULT_POST_CHRISTMAS_CONFIG.unlockAt,
-    days: Array.from({ length: 15 }, (_, i) => byDay.get(i + 1)!),
+      typeof raw.subtitle === 'string' &&
+      !raw.subtitle.trim().startsWith('Le registre des cachets d’hiver attend d’être complété.')
+        ? raw.subtitle
+        : seed.subtitle,
+    startDate:
+      typeof raw.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate.trim())
+        ? raw.startDate.trim()
+        : seed.startDate,
+    lastUnlockDate:
+      typeof raw.lastUnlockDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastUnlockDate.trim())
+        ? raw.lastUnlockDate.trim()
+        : seed.lastUnlockDate,
+    timezone:
+      typeof raw.timezone === 'string' && raw.timezone.trim()
+        ? raw.timezone.trim()
+        : seed.timezone || 'Europe/Paris',
+    access: typeof raw.access === 'string' && raw.access.trim() ? raw.access.trim() : 'public',
+    unlockAt: dailyUnlockAt,
+    rules: normalizedRules,
+    collection: normalizeCollection(raw.collection, seed.collection),
+    finale: normalizeFinale(raw.finale, seed.finale),
+    days: Array.from({ length: 15 }, (_, i) => mergedByDay.get(i + 1)!),
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : undefined,
   };
 }

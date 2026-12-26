@@ -21,6 +21,10 @@ const TREASURE_PROGRESS_FILE = path.join(
   process.cwd(),
   "shared_treasure_hunt_progress.json"
 );
+const CACHETS_PROGRESS_FILE = path.join(
+  process.cwd(),
+  "shared_cachets_progress.json"
+);
 
 export const DEFAULT_VALBRUME_HUNT_ID = "les-tresors-de-valbrume";
 
@@ -1296,6 +1300,308 @@ export function registerTreasureHuntRoutes(
       res.status(500).json({
         success: false,
         error: err?.message || "Impossible de réinitialiser la progression de test.",
+      });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // LES QUINZE CACHETS DE VALBRUME — ACCOUNT / DEVICE PROGRESS SYNC
+  // Separate visitor vs test buckets, never interferes with other games.
+  // -------------------------------------------------------------------------
+
+  type CachetsRecordMap = Record<string, any>;
+  interface CachetsProgressStore {
+    visitor: Record<string, CachetsRecordMap>;
+    test: Record<string, CachetsRecordMap>;
+  }
+
+  function sanitizeCachetsCalendarId(raw?: unknown): string {
+    const clean = String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80);
+    return clean || "valbrume-registre-hiver-2026-2027";
+  }
+
+  function loadCachetsProgressStore(): CachetsProgressStore {
+    try {
+      if (fs.existsSync(CACHETS_PROGRESS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(CACHETS_PROGRESS_FILE, "utf-8"));
+        if (parsed && typeof parsed === "object") {
+          return {
+            visitor:
+              parsed.visitor && typeof parsed.visitor === "object" ? parsed.visitor : {},
+            test: parsed.test && typeof parsed.test === "object" ? parsed.test : {},
+          };
+        }
+      }
+    } catch (err) {
+      console.error("Error reading shared_cachets_progress.json:", err);
+    }
+    return { visitor: {}, test: {} };
+  }
+
+  function saveCachetsProgressStore(store: CachetsProgressStore) {
+    try {
+      fs.writeFileSync(CACHETS_PROGRESS_FILE, JSON.stringify(store, null, 2), "utf-8");
+    } catch (err) {
+      console.error("Error writing shared_cachets_progress.json:", err);
+    }
+  }
+
+  interface CachetsRecordShape {
+    version: number;
+    calendarId: string;
+    openedDays: number[];
+    solvedDays: Record<string, { day: number; stampId: string; solvedAt: number }>;
+    hintsUsed: number[];
+    milestonesRead: number[];
+    finaleSolved: boolean;
+    finaleSolvedAt?: number;
+    drafts: Record<string, any>;
+    updatedAt: number;
+  }
+
+  function createEmptyCachetsRecord(calendarId: string): CachetsRecordShape {
+    return {
+      version: 3,
+      calendarId,
+      openedDays: [],
+      solvedDays: {},
+      hintsUsed: [],
+      milestonesRead: [],
+      finaleSolved: false,
+      drafts: {},
+      updatedAt: Date.now(),
+    };
+  }
+
+  function sanitizeIncomingCachetsRecord(raw: any, calendarId: string): CachetsRecordShape {
+    const empty = createEmptyCachetsRecord(calendarId);
+    if (!raw || typeof raw !== "object") return empty;
+
+    const openedSet = new Set<number>();
+    if (Array.isArray(raw.openedDays)) {
+      raw.openedDays.forEach((n: unknown) => {
+        const num = Number(n);
+        if (Number.isInteger(num) && num >= 1 && num <= 15) openedSet.add(num);
+      });
+    }
+
+    const solvedDays: Record<string, { day: number; stampId: string; solvedAt: number }> = {};
+    if (raw.solvedDays && typeof raw.solvedDays === "object") {
+      for (const [k, rec] of Object.entries(raw.solvedDays)) {
+        const r = rec as any;
+        const dayNum = Number(r?.day || k);
+        if (Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= 15 && r?.stampId) {
+          solvedDays[String(dayNum)] = {
+            day: dayNum,
+            stampId: String(r.stampId).slice(0, 64),
+            solvedAt: Number(r.solvedAt) || Date.now(),
+          };
+          openedSet.add(dayNum);
+        }
+      }
+    }
+
+    const hintsUsed: number[] = Array.isArray(raw.hintsUsed)
+      ? Array.from(
+          new Set<number>(
+            raw.hintsUsed
+              .map((n: unknown) => Number(n))
+              .filter((n: number) => Number.isInteger(n) && n >= 1 && n <= 15)
+          )
+        ).sort((a, b) => a - b)
+      : [];
+
+    const milestonesRead: number[] = Array.isArray(raw.milestonesRead)
+      ? Array.from(
+          new Set<number>(
+            raw.milestonesRead
+              .map((n: unknown) => Number(n))
+              .filter((n: number) => Number.isInteger(n) && n >= 1 && n <= 15)
+          )
+        ).sort((a, b) => a - b)
+      : [];
+
+    return {
+      version: 3,
+      calendarId,
+      openedDays: Array.from(openedSet).sort((a, b) => a - b),
+      solvedDays,
+      hintsUsed,
+      milestonesRead,
+      finaleSolved: Boolean(raw.finaleSolved),
+      ...(typeof raw.finaleSolvedAt === "number" ? { finaleSolvedAt: raw.finaleSolvedAt } : {}),
+      drafts: raw.drafts && typeof raw.drafts === "object" ? raw.drafts : {},
+      updatedAt: Number(raw.updatedAt) || Date.now(),
+    };
+  }
+
+  function mergeCachetsRecords(base: any, incoming: any, calendarId: string): CachetsRecordShape {
+    const a = sanitizeIncomingCachetsRecord(base, calendarId);
+    const b = sanitizeIncomingCachetsRecord(incoming, calendarId);
+    const openedDays = Array.from(new Set<number>([...a.openedDays, ...b.openedDays])).sort(
+      (x, y) => x - y
+    );
+    const solvedDays = { ...a.solvedDays };
+    for (const [k, rec] of Object.entries(b.solvedDays)) {
+      if (!solvedDays[k]) {
+        solvedDays[k] = rec;
+      } else if (rec.solvedAt < solvedDays[k].solvedAt) {
+        solvedDays[k] = rec;
+      }
+    }
+    const hintsUsed = Array.from(new Set<number>([...a.hintsUsed, ...b.hintsUsed])).sort(
+      (x, y) => x - y
+    );
+    const milestonesRead = Array.from(
+      new Set<number>([...a.milestonesRead, ...b.milestonesRead])
+    ).sort((x, y) => x - y);
+    const finaleSolved = Boolean(a.finaleSolved || b.finaleSolved);
+    const finaleSolvedAt = finaleSolved
+      ? a.finaleSolvedAt || b.finaleSolvedAt
+      : undefined;
+
+    return {
+      version: 3,
+      calendarId,
+      openedDays,
+      solvedDays,
+      hintsUsed,
+      milestonesRead,
+      finaleSolved,
+      ...(finaleSolvedAt ? { finaleSolvedAt } : {}),
+      drafts: { ...a.drafts, ...b.drafts },
+      updatedAt: Math.max(a.updatedAt, b.updatedAt, Date.now()),
+    };
+  }
+
+  app.get("/api/cachets-calendar/progress", async (req, res) => {
+    try {
+      const authUser = await deps.verifyFirebaseAuthRequest(req);
+      const requestedMode = String(req.query.mode || "visitor").toLowerCase();
+      if (requestedMode === "test" && !authUser?.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Mode Test réservé à l’administration.",
+        });
+      }
+      const modeBucket = requestedMode === "test" ? "test" : "visitor";
+      const calendarId = sanitizeCachetsCalendarId(req.query.calendarId);
+      const playerId = sanitizePlayerId(req.query.playerId);
+
+      const store = loadCachetsProgressStore();
+      if (!store[modeBucket][calendarId]) {
+        store[modeBucket][calendarId] = {};
+      }
+      const bucketMap = store[modeBucket][calendarId];
+      const guestKey = `guest:${playerId}`;
+      const userKey = authUser?.email ? `user:${authUser.email.toLowerCase()}` : null;
+      const targetKey = userKey || guestKey;
+
+      let record = bucketMap[targetKey];
+      if (!record) {
+        record = createEmptyCachetsRecord(calendarId);
+        bucketMap[targetKey] = record;
+      }
+
+      // If signed in and visitor bucket also has guest progress from this device, merge seamlessly
+      if (modeBucket === "visitor" && userKey && bucketMap[guestKey] && guestKey !== userKey) {
+        record = mergeCachetsRecords(record, bucketMap[guestKey], calendarId);
+        bucketMap[targetKey] = record;
+        saveCachetsProgressStore(store);
+      }
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        success: true,
+        mode: modeBucket,
+        serverNowMs: Date.now(),
+        progress: record,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || "Erreur lors du chargement du registre.",
+      });
+    }
+  });
+
+  app.post("/api/cachets-calendar/progress", async (req, res) => {
+    try {
+      const authUser = await deps.verifyFirebaseAuthRequest(req);
+      const requestedMode = String(req.body?.mode || "visitor").toLowerCase();
+      if (requestedMode === "test" && !authUser?.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Mode Test réservé à l’administration.",
+        });
+      }
+      const modeBucket = requestedMode === "test" ? "test" : "visitor";
+      const calendarId = sanitizeCachetsCalendarId(req.body?.calendarId);
+      const playerId = sanitizePlayerId(req.body?.playerId);
+      const incoming = sanitizeIncomingCachetsRecord(req.body?.progress, calendarId);
+
+      const store = loadCachetsProgressStore();
+      if (!store[modeBucket][calendarId]) {
+        store[modeBucket][calendarId] = {};
+      }
+      const bucketMap = store[modeBucket][calendarId];
+      const targetKey = authUser?.email
+        ? `user:${authUser.email.toLowerCase()}`
+        : `guest:${playerId}`;
+
+      const existing = bucketMap[targetKey];
+      const next = existing
+        ? mergeCachetsRecords(existing, incoming, calendarId)
+        : incoming;
+      bucketMap[targetKey] = next;
+      saveCachetsProgressStore(store);
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ success: true, mode: modeBucket, progress: next });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || "Erreur lors de l’enregistrement du registre.",
+      });
+    }
+  });
+
+  app.post("/api/cachets-calendar/reset", async (req, res) => {
+    try {
+      const authUser = await deps.verifyFirebaseAuthRequest(req);
+      const requestedMode = String(req.body?.mode || "visitor").toLowerCase();
+      if (requestedMode === "test" && !authUser?.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Mode Test réservé à l’administration.",
+        });
+      }
+      const modeBucket = requestedMode === "test" ? "test" : "visitor";
+      const calendarId = sanitizeCachetsCalendarId(req.body?.calendarId);
+      const playerId = sanitizePlayerId(req.body?.playerId);
+
+      const store = loadCachetsProgressStore();
+      const empty = createEmptyCachetsRecord(calendarId);
+      if (store[modeBucket][calendarId]) {
+        if (authUser?.email) {
+          delete store[modeBucket][calendarId][`user:${authUser.email.toLowerCase()}`];
+        }
+        delete store[modeBucket][calendarId][`guest:${playerId}`];
+        saveCachetsProgressStore(store);
+      }
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ success: true, mode: modeBucket, progress: empty });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || "Impossible de réinitialiser le registre.",
       });
     }
   });

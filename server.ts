@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import https from "https";
 import crypto from "crypto";
+import zlib from "zlib";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import {
@@ -59,6 +60,8 @@ const SHOP_BOX_SURPRISE_SECRETS_FILE = path.join(process.cwd(), "shared_shop_box
 const SHOP_BOX_RESERVATIONS_FILE = path.join(process.cwd(), "shared_shop_box_reservations.json");
 const SHOP_ORDER_SECRETS_FILE = path.join(process.cwd(), "shared_shop_order_secrets.json");
 const SHOP_SEEDS_FILE = path.join(process.cwd(), "shared_shop_seeds.json");
+const SHOP_DELETED_PRODUCTS_FILE = path.join(process.cwd(), "shared_shop_deleted_products.json");
+const PUBLIC_SNAPSHOT_FILE = path.join(process.cwd(), "shared_public_snapshot.json");
 const REWARD_FILES_DIR = path.join(process.cwd(), "uploaded_rewards");
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
@@ -787,8 +790,98 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
-  // Prevent browser, Cloudflare & proxy caching of dynamic app files and responses (allow fonts & static images to cache cleanly for email proxies)
+  // Built-in gzip compression for JS, CSS, HTML, JSON and SVG responses (cuts transfer size ~70-80%)
+  const COMPRESSIBLE_CONTENT_TYPE =
+    /^(text\/|application\/(javascript|x-javascript|json|xml|wasm|manifest\+json)|image\/svg\+xml)/i;
   app.use((req, res, next) => {
+    const acceptEncoding = String(req.headers["accept-encoding"] || "");
+    if (!/\bgzip\b/i.test(acceptEncoding) || req.method === "HEAD") {
+      return next();
+    }
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    let gzipStream: zlib.Gzip | null = null;
+    let compressionDecided = false;
+    let shouldCompress = false;
+
+    const decideCompression = () => {
+      if (compressionDecided) return shouldCompress;
+      compressionDecided = true;
+      if (res.headersSent) return false;
+      const status = res.statusCode;
+      if (status === 204 || status === 206 || status === 304) return false;
+      if (res.getHeader("Content-Encoding")) return false;
+      const ct = String(res.getHeader("Content-Type") || "");
+      if (!COMPRESSIBLE_CONTENT_TYPE.test(ct) || /text\/event-stream/i.test(ct)) return false;
+      const contentLen = Number(res.getHeader("Content-Length") || 0);
+      if (contentLen > 0 && contentLen < 1024) return false;
+
+      shouldCompress = true;
+      res.removeHeader("Content-Length");
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Vary", "Accept-Encoding");
+      gzipStream = zlib.createGzip({ level: 6 });
+      gzipStream.on("data", (chunk: Buffer) => {
+        origWrite(chunk);
+      });
+      gzipStream.on("end", () => {
+        origEnd();
+      });
+      gzipStream.on("error", () => {
+        if (!res.writableEnded) origEnd();
+      });
+      res.on("close", () => {
+        if (gzipStream && !gzipStream.destroyed) gzipStream.destroy();
+      });
+      return true;
+    };
+
+    res.write = ((chunk: any, encoding?: any, cb?: any): boolean => {
+      if (!decideCompression() || !gzipStream) {
+        return origWrite(chunk, encoding, cb);
+      }
+      if (typeof encoding === "function") {
+        return gzipStream.write(chunk, encoding);
+      }
+      return gzipStream.write(chunk, encoding, cb);
+    }) as typeof res.write;
+
+    res.end = ((chunk?: any, encoding?: any, cb?: any): typeof res => {
+      if (chunk !== undefined && chunk !== null && typeof chunk !== "function") {
+        const chunkLen = Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk));
+        if (!compressionDecided && chunkLen < 1024 && !res.getHeader("Content-Length")) {
+          compressionDecided = true;
+          shouldCompress = false;
+        }
+      }
+      if (!decideCompression() || !gzipStream) {
+        return origEnd(chunk, encoding, cb);
+      }
+      if (typeof chunk === "function") {
+        gzipStream.end(chunk);
+      } else if (typeof encoding === "function") {
+        gzipStream.end(chunk, encoding);
+      } else if (chunk !== undefined && chunk !== null) {
+        gzipStream.end(chunk, encoding, cb);
+      } else {
+        gzipStream.end(cb);
+      }
+      return res;
+    }) as typeof res.end;
+
+    next();
+  });
+
+  // Cache content-hashed Vite bundles immutably; keep HTML & dynamic API responses always fresh
+  app.use((req, res, next) => {
+    if (
+      /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|mjs|css|woff2?|ttf|otf|eot|webp|png|jpe?g|gif|svg)$/i.test(
+        req.path
+      )
+    ) {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return next();
+    }
     if (/\.(woff2?|ttf|otf|eot)(\?.*)?$/i.test(req.path)) {
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       return next();
@@ -2424,7 +2517,51 @@ async function startServer() {
     return { ...prod, boxConfig: safeBoxConfig };
   }
 
-  function loadSharedShopProducts(): any[] {
+  const PUBLIC_SNAPSHOT_TTL_MS = 10 * 60 * 1000;
+  let publicSnapshotMemCache: any = null;
+  let publicSnapshotFetchedAt = 0;
+  let publicSnapshotInFlight: Promise<any> | null = null;
+  let publicSnapshotLastInvalidatedAt = 0;
+
+  const loadDiskPublicSnapshot = (): any => {
+    try {
+      if (fs.existsSync(PUBLIC_SNAPSHOT_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(PUBLIC_SNAPSHOT_FILE, "utf-8"));
+        if (parsed && parsed.ok) return parsed;
+      }
+    } catch {}
+    return null;
+  };
+
+  const saveDiskPublicSnapshot = (snap: any) => {
+    try {
+      fs.writeFileSync(PUBLIC_SNAPSHOT_FILE, JSON.stringify(snap), "utf-8");
+    } catch {}
+  };
+
+  function loadDeletedShopProductIds(): Set<string> {
+    try {
+      if (fs.existsSync(SHOP_DELETED_PRODUCTS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SHOP_DELETED_PRODUCTS_FILE, "utf-8"));
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map((x) => String(x || "").trim()).filter(Boolean));
+        }
+      }
+    } catch {}
+    return new Set();
+  }
+
+  function saveDeletedShopProductIds(ids: Set<string>) {
+    try {
+      fs.writeFileSync(
+        SHOP_DELETED_PRODUCTS_FILE,
+        JSON.stringify(Array.from(ids), null, 2),
+        "utf-8"
+      );
+    } catch {}
+  }
+
+  function loadLocalOnlyShopProducts(): any[] {
     try {
       if (fs.existsSync(SHOP_PRODUCTS_FILE)) {
         const parsed = JSON.parse(fs.readFileSync(SHOP_PRODUCTS_FILE, "utf-8"));
@@ -2432,6 +2569,36 @@ async function startServer() {
       }
     } catch (e) {}
     return [];
+  }
+
+  function loadSharedShopProducts(): any[] {
+    const localList = loadLocalOnlyShopProducts();
+    const deletedIds = loadDeletedShopProductIds();
+    const snapProducts = Array.isArray(publicSnapshotMemCache?.shopProducts)
+      ? publicSnapshotMemCache.shopProducts
+      : loadDiskPublicSnapshot()?.shopProducts;
+
+    const byId = new Map<string, any>();
+    if (Array.isArray(snapProducts)) {
+      for (const sp of snapProducts) {
+        if (!sp || !sp.id || deletedIds.has(sp.id)) continue;
+        byId.set(sp.id, sanitizePublicProductForStorefront(sp));
+      }
+    }
+    for (const lp of localList) {
+      if (!lp || !lp.id || deletedIds.has(lp.id)) continue;
+      const existing = byId.get(lp.id);
+      if (!existing) {
+        byId.set(lp.id, lp);
+      } else {
+        const localTs = Number(lp.updatedAt || lp.createdAt || 0);
+        const snapTs = Number(existing.updatedAt || existing.createdAt || 0);
+        if (localTs >= snapTs) {
+          byId.set(lp.id, lp);
+        }
+      }
+    }
+    return Array.from(byId.values());
   }
 
   function saveSharedShopProducts(list: any[]) {
@@ -2615,7 +2782,7 @@ async function startServer() {
       }
       if (seeds.calendrier_apres_noel_v1) return;
 
-      const products = loadSharedShopProducts();
+      const products = loadLocalOnlyShopProducts();
       const boxId = "coffret_calendrier_apres_noel";
       const boxSlug = "le-calendrier-de-l-apres-noel";
       const exists = products.some((p) => p && (p.id === boxId || p.slug === boxSlug));
@@ -2936,6 +3103,11 @@ async function startServer() {
       const incoming = req.body?.products;
       if (Array.isArray(incoming)) {
         const clean = incoming.map(sanitizePublicProductForStorefront);
+        const deleted = loadDeletedShopProductIds();
+        clean.forEach((p) => {
+          if (p?.id) deleted.delete(p.id);
+        });
+        saveDeletedShopProductIds(deleted);
         saveSharedShopProducts(clean);
         syncFormatsFromCatalogToSettings(clean);
         return res.json({ success: true, products: clean });
@@ -2945,12 +3117,18 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Produit invalide." });
       }
       const cleanSingle = sanitizePublicProductForStorefront(single);
-      const list = loadSharedShopProducts();
+      const deleted = loadDeletedShopProductIds();
+      if (deleted.has(cleanSingle.id)) {
+        deleted.delete(cleanSingle.id);
+        saveDeletedShopProductIds(deleted);
+      }
+      const list = loadLocalOnlyShopProducts();
       const idx = list.findIndex((p) => p.id === cleanSingle.id);
       if (idx >= 0) list[idx] = cleanSingle;
       else list.unshift(cleanSingle);
       saveSharedShopProducts(list);
-      syncFormatsFromCatalogToSettings(list);
+      const mergedAll = loadSharedShopProducts();
+      syncFormatsFromCatalogToSettings(mergedAll);
       res.json({ success: true, product: cleanSingle });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -2960,9 +3138,19 @@ async function startServer() {
   app.delete("/api/shop/products/:id", (req, res) => {
     try {
       const cleanId = decodeURIComponent(req.params.id).trim();
-      const next = loadSharedShopProducts().filter((p) => p.id !== cleanId);
-      saveSharedShopProducts(next);
-      syncFormatsFromCatalogToSettings(next);
+      const deleted = loadDeletedShopProductIds();
+      if (cleanId) {
+        deleted.add(cleanId);
+        saveDeletedShopProductIds(deleted);
+      }
+      const nextLocal = loadLocalOnlyShopProducts().filter((p) => p.id !== cleanId);
+      saveSharedShopProducts(nextLocal);
+      if (Array.isArray(publicSnapshotMemCache?.shopProducts)) {
+        publicSnapshotMemCache.shopProducts = publicSnapshotMemCache.shopProducts.filter(
+          (p: any) => p?.id !== cleanId
+        );
+      }
+      syncFormatsFromCatalogToSettings(loadSharedShopProducts());
       const privMap = loadSharedBoxPrivateMap();
       if (privMap[cleanId]) {
         delete privMap[cleanId];
@@ -10824,13 +11012,6 @@ Sticky & Kawaii`;
   // SERVER-SIDE PUBLIC SITE SNAPSHOT CACHE (10-MIN TTL + DISK BACKUP FALLBACK)
   // Shields Firestore from visitor read bursts and protects storefront if Firestore is unavailable
   // =========================================================================
-  const PUBLIC_SNAPSHOT_FILE = path.join(process.cwd(), "shared_public_snapshot.json");
-  const PUBLIC_SNAPSHOT_TTL_MS = 10 * 60 * 1000;
-  let publicSnapshotMemCache: any = null;
-  let publicSnapshotFetchedAt = 0;
-  let publicSnapshotInFlight: Promise<any> | null = null;
-  let publicSnapshotLastInvalidatedAt = 0;
-
   const decodeServerFsValue = (val: any): any => {
     if (!val || typeof val !== "object") return null;
     if ("stringValue" in val) return String(val.stringValue);
@@ -10878,22 +11059,6 @@ Sticky & Kawaii`;
       decoded[k] = decodeServerFsValue(v);
     }
     return deserializeServerFs(decoded);
-  };
-
-  const loadDiskPublicSnapshot = (): any => {
-    try {
-      if (fs.existsSync(PUBLIC_SNAPSHOT_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(PUBLIC_SNAPSHOT_FILE, "utf-8"));
-        if (parsed && parsed.ok) return parsed;
-      }
-    } catch {}
-    return null;
-  };
-
-  const saveDiskPublicSnapshot = (snap: any) => {
-    try {
-      fs.writeFileSync(PUBLIC_SNAPSHOT_FILE, JSON.stringify(snap), "utf-8");
-    } catch {}
   };
 
   const fetchServerPublicSnapshotFromFirestore = async (): Promise<any> => {
@@ -11078,6 +11243,8 @@ Sticky & Kawaii`;
           res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store, no-cache');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
+        } else if (/[\\/]assets[\\/].+-[A-Za-z0-9_-]{6,}\.(js|mjs|css|woff2?|webp|png|jpe?g|svg)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       }
     }));

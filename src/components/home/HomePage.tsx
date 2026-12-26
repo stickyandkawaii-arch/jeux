@@ -102,7 +102,9 @@ import {
   resolveAmbianceById,
   useSiteTheme,
 } from '../../utils/siteTheme';
-import { AmbianceCreatorModal } from '../common/AmbianceCreatorModal';
+const AmbianceCreatorModal = lazyWithRetry(() =>
+  import('../common/AmbianceCreatorModal').then((m) => ({ default: m.AmbianceCreatorModal }))
+);
 import { getEffectiveCompanySettings } from '../../utils/shopDataService';
 import { getCalaisChristmasMarketBannerState } from '../../utils/seasonalNotices';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -136,12 +138,18 @@ const ThumbnailCropModal = lazyWithRetry(() => import('../common/ThumbnailCropMo
 const ProductDraftConfirmModal = lazyWithRetry(() => import('../common/ProductDraftConfirmModal').then((m) => ({ default: m.ProductDraftConfirmModal })));
 const ProductQuickEditModal = lazyWithRetry(() => import('../shop/ProductQuickEditModal').then((m) => ({ default: m.ProductQuickEditModal })));
 import { ProductCardFlashNotice } from '../shop/FlashSaleCountdown';
-import { HomeGiftFinderCard } from './HomeGiftFinderCard';
-import { PostChristmasCalendarSection } from './PostChristmasCalendarSection';
-import {
-  HomeCommunityWallEditor,
-  HomeCommunityWallSection,
-} from './HomeCommunityWallSection';
+const HomeGiftFinderCard = lazyWithRetry(() =>
+  import('./HomeGiftFinderCard').then((m) => ({ default: m.HomeGiftFinderCard }))
+);
+const PostChristmasCalendarSection = lazyWithRetry(() =>
+  import('./PostChristmasCalendarSection').then((m) => ({ default: m.PostChristmasCalendarSection }))
+);
+const HomeCommunityWallSection = lazyWithRetry(() =>
+  import('./HomeCommunityWallSection').then((m) => ({ default: m.HomeCommunityWallSection }))
+);
+const HomeCommunityWallEditor = lazyWithRetry(() =>
+  import('./HomeCommunityWallSection').then((m) => ({ default: m.HomeCommunityWallEditor }))
+);
 import {
   HomeInteractiveAdventureEditor,
   HomeInteractiveAdventureSection,
@@ -455,6 +463,40 @@ const isSectionCurrentlyHidden = (
     return nowMs < reopenAt;
   }
   return true;
+};
+
+const isPostChristmasSeasonParis = (nowMs: number = Date.now()): boolean => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Paris',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(nowMs));
+    const month = Number(parts.find((p) => p.type === 'month')?.value || 0);
+    const day = Number(parts.find((p) => p.type === 'day')?.value || 0);
+    return (month === 12 && day >= 25) || month === 1 || month === 2;
+  } catch {
+    const d = new Date(nowMs);
+    const month = d.getMonth() + 1;
+    const day = d.getDate();
+    return (month === 12 && day >= 25) || month === 1 || month === 2;
+  }
+};
+
+const shouldShowPostChristmasCalendar = (
+  blockData: Record<string, any> | undefined,
+  isDraftWorkspace: boolean,
+  nowMs: number,
+  postXmasConfig?: PostChristmasCalendarConfig
+): boolean => {
+  const mode = blockData?.adventCalendarMode;
+  if (mode === 'post_christmas') return true;
+  if (mode === 'christmas_advent') return false;
+  return (
+    isDraftWorkspace ||
+    Boolean(postXmasConfig) ||
+    isPostChristmasSeasonParis(nowMs)
+  );
 };
 
 const defaultTomorrowMorningMs = (): number => {
@@ -3173,7 +3215,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     if (editMode) {
       setDraft((prev) => applyTo(prev));
-      showToast('Calendrier des 15 surprises mis à jour dans le brouillon d’édition !');
+      showToast('Calendrier des quinze cachets mis à jour dans le brouillon d’édition !');
       return;
     }
 
@@ -3181,7 +3223,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const payload = buildCleanedPayload(applyTo(base));
     await saveAndNotifyCloud(
       payload,
-      'Calendrier des 15 surprises d’après-Noël enregistré !'
+      'Les quinze cachets de Valbrume enregistrés !'
     );
   };
 
@@ -3973,22 +4015,24 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderGiftFinderSection = (compactInPair: boolean = false) => {
     const card = (
-      <HomeGiftFinderCard
-        homeSettings={settings}
-        shopProducts={shopProducts || []}
-        currency={storeSettings?.currency || 'EUR'}
-        isAdmin={isAdmin}
-        onSaveHomeSettings={async (next) => {
-          const res = await onSaveSettings(next);
-          if (!res || res.cloudSaved !== false) {
-            showToast('La Boussole d’Hiver a été enregistrée !', 'success');
-          }
-          return res;
-        }}
-        onOpenShopProduct={onOpenShopProduct}
-        onSwitchToShop={onSwitchToShop}
-        onSwitchToMailClub={onSwitchToMailClub}
-      />
+      <Suspense fallback={<div className="min-h-[260px] rounded-[26px] bg-white/60 border border-[#E5DDD0]" />}>
+        <HomeGiftFinderCard
+          homeSettings={settings}
+          shopProducts={shopProducts || []}
+          currency={storeSettings?.currency || 'EUR'}
+          isAdmin={isAdmin}
+          onSaveHomeSettings={async (next) => {
+            const res = await onSaveSettings(next);
+            if (!res || res.cloudSaved !== false) {
+              showToast('La Boussole d’Hiver a été enregistrée !', 'success');
+            }
+            return res;
+          }}
+          onOpenShopProduct={onOpenShopProduct}
+          onSwitchToShop={onSwitchToShop}
+          onSwitchToMailClub={onSwitchToMailClub}
+        />
+      </Suspense>
     );
     if (compactInPair) {
       return <div className="flex-1 h-full">{card}</div>;
@@ -4004,35 +4048,42 @@ export const HomePage: React.FC<HomePageProps> = ({
     blockData: Record<string, any>,
     compactInPair: boolean = false
   ) => {
-    // Strictly on the private draft workspace: replace the Christmas tree + Boussole combo
-    // with the standalone 15-day Post-Christmas Envelopes Calendar (Dec 25 -> Jan 8).
-    if (isDraftWorkspace) {
-      const postXmasConfig = extractPostChristmasConfig(activeData.customBlocks);
+    const postXmasConfig = extractPostChristmasConfig(activeData.customBlocks);
+    if (
+      shouldShowPostChristmasCalendar(
+        blockData,
+        isDraftWorkspace,
+        nowMs,
+        postXmasConfig
+      )
+    ) {
       return (
         <div className={compactInPair ? 'flex-1 h-full' : 'scroll-mt-8 py-1'}>
-          <PostChristmasCalendarSection
-            config={postXmasConfig}
-            isAdmin={isAdmin}
-            compact={compactInPair}
-            nowMs={nowMs}
-            catalogProducts={shopProducts || []}
-            onSaveConfig={handleSavePostChristmasConfig}
-            onOpenProduct={onOpenShopProduct}
-            onNavigateInternal={(path) => {
-              const p = path.toLowerCase();
-              if (p.startsWith('/boutique')) {
-                onSwitchToShop?.();
-              } else if (p.startsWith('/mailclub')) {
-                onSwitchToMailClub();
-              } else if (p.startsWith('/jeux')) {
-                onSwitchToGames();
-              } else if (p.startsWith('/poste')) {
-                onSwitchToPostOffice();
-              } else {
-                navigateToPath(path);
-              }
-            }}
-          />
+          <Suspense fallback={<div className="min-h-[320px] rounded-[26px] bg-white/60 border border-[#E5DDD0]" />}>
+            <PostChristmasCalendarSection
+              config={postXmasConfig}
+              isAdmin={isAdmin}
+              compact={compactInPair}
+              nowMs={nowMs}
+              catalogProducts={shopProducts || []}
+              onSaveConfig={handleSavePostChristmasConfig}
+              onOpenProduct={onOpenShopProduct}
+              onNavigateInternal={(path) => {
+                const p = path.toLowerCase();
+                if (p.startsWith('/boutique')) {
+                  onSwitchToShop?.();
+                } else if (p.startsWith('/mailclub')) {
+                  onSwitchToMailClub();
+                } else if (p.startsWith('/jeux')) {
+                  onSwitchToGames();
+                } else if (p.startsWith('/poste')) {
+                  onSwitchToPostOffice();
+                } else {
+                  navigateToPath(path);
+                }
+              }}
+            />
+          </Suspense>
         </div>
       );
     }
@@ -4426,22 +4477,24 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* RIGHT SIBLING BLOCK: PAS D'IDÉE DE CADEAU ? (QUIZ DE PERSONNALITÉ) */}
           <div className="lg:col-span-5">
-            <HomeGiftFinderCard
-              homeSettings={settings}
-              shopProducts={shopProducts || []}
-              currency={storeSettings?.currency || 'EUR'}
-              isAdmin={isAdmin}
-              onSaveHomeSettings={async (next) => {
-                const res = await onSaveSettings(next);
-                if (!res || res.cloudSaved !== false) {
-                  showToast('L’Atelier des Lutins a été enregistré et publié !', 'success');
-                }
-                return res;
-              }}
-              onOpenShopProduct={onOpenShopProduct}
-              onSwitchToShop={onSwitchToShop}
-              onSwitchToMailClub={onSwitchToMailClub}
-            />
+            <Suspense fallback={<div className="min-h-[260px] rounded-[26px] bg-white/60 border border-[#E5DDD0]" />}>
+              <HomeGiftFinderCard
+                homeSettings={settings}
+                shopProducts={shopProducts || []}
+                currency={storeSettings?.currency || 'EUR'}
+                isAdmin={isAdmin}
+                onSaveHomeSettings={async (next) => {
+                  const res = await onSaveSettings(next);
+                  if (!res || res.cloudSaved !== false) {
+                    showToast('L’Atelier des Lutins a été enregistré et publié !', 'success');
+                  }
+                  return res;
+                }}
+                onOpenShopProduct={onOpenShopProduct}
+                onSwitchToShop={onSwitchToShop}
+                onSwitchToMailClub={onSwitchToMailClub}
+              />
+            </Suspense>
           </div>
         </div>
       </section>
@@ -5917,35 +5970,37 @@ export const HomePage: React.FC<HomePageProps> = ({
       case 'community_wall': {
         const wallData = resolved.customBlock || DEFAULT_COMMUNITY_WALL_BLOCK;
         return (
-          <HomeCommunityWallSection
-            eyebrow={
-              wallData.communityWallEyebrow ??
-              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallEyebrow
-            }
-            title={
-              wallData.communityWallTitle ??
-              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallTitle
-            }
-            subtitle={
-              wallData.communityWallSubtitle ??
-              DEFAULT_COMMUNITY_WALL_BLOCK.communityWallSubtitle
-            }
-            autoScroll={wallData.communityWallAutoScroll !== false}
-            speed={wallData.communityWallSpeed || 'normal'}
-            items={
-              Array.isArray(wallData.communityWallItems) &&
-              wallData.communityWallItems.length > 0
-                ? wallData.communityWallItems
-                : DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []
-            }
-            isWinter={isWinter}
-            isAdmin={isAdmin}
-            editMode={isDirectEditing}
-            onUpdateField={(field, val) =>
-              updateBlock(secId, (p) => ({ ...p, [field]: val }))
-            }
-            onEditSection={() => startEditing(secId)}
-          />
+          <Suspense fallback={null}>
+            <HomeCommunityWallSection
+              eyebrow={
+                wallData.communityWallEyebrow ??
+                DEFAULT_COMMUNITY_WALL_BLOCK.communityWallEyebrow
+              }
+              title={
+                wallData.communityWallTitle ??
+                DEFAULT_COMMUNITY_WALL_BLOCK.communityWallTitle
+              }
+              subtitle={
+                wallData.communityWallSubtitle ??
+                DEFAULT_COMMUNITY_WALL_BLOCK.communityWallSubtitle
+              }
+              autoScroll={wallData.communityWallAutoScroll !== false}
+              speed={wallData.communityWallSpeed || 'normal'}
+              items={
+                Array.isArray(wallData.communityWallItems) &&
+                wallData.communityWallItems.length > 0
+                  ? wallData.communityWallItems
+                  : DEFAULT_COMMUNITY_WALL_BLOCK.communityWallItems || []
+              }
+              isWinter={isWinter}
+              isAdmin={isAdmin}
+              editMode={isDirectEditing}
+              onUpdateField={(field, val) =>
+                updateBlock(secId, (p) => ({ ...p, [field]: val }))
+              }
+              onEditSection={() => startEditing(secId)}
+            />
+          </Suspense>
         );
       }
       case 'universes':
@@ -6939,21 +6994,74 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderAdventEditor = (secId: string) => {
-    if (isDraftWorkspace) {
+    const b = getBlockFields(secId, draft);
+    const currentMode: 'auto' | 'post_christmas' | 'christmas_advent' =
+      b.adventCalendarMode === 'post_christmas' || b.adventCalendarMode === 'christmas_advent'
+        ? b.adventCalendarMode
+        : 'auto';
+    const postXmasShown = shouldShowPostChristmasCalendar(
+      b,
+      isDraftWorkspace,
+      nowMs,
+      extractPostChristmasConfig(draft.customBlocks)
+    );
+    const modeSelector = (
+      <div className="p-3.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl space-y-2">
+        <label className="block text-xs font-semibold text-[#37322D]">
+          Calendrier affiché dans ce bloc
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {[
+            {
+              id: 'auto' as const,
+              label: 'Auto (Avent 1–24 déc., puis Les quinze cachets à partir du 25 déc.)',
+            },
+            {
+              id: 'post_christmas' as const,
+              label: 'Les quinze cachets de Valbrume (26 déc.–9 janv.)',
+            },
+            {
+              id: 'christmas_advent' as const,
+              label: 'Calendrier de l’Avent (boules 1 à 24)',
+            },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() =>
+                updateBlock(secId, (p) => ({ ...p, adventCalendarMode: opt.id }))
+              }
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                currentMode === opt.id
+                  ? 'bg-[#21463A] border-[#21463A] text-white'
+                  : 'bg-white border-[#D6CEC2] text-[#37322D] hover:border-[#21463A]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+
+    if (postXmasShown) {
       return (
-        <div className="p-4 bg-[#EEF6F3] border border-[#D4E0DC] rounded-xl space-y-2 text-xs text-[#21463A]">
-          <p className="font-bold">
-            15 Surprises d’Après-Noël (du 26 décembre au 9 janvier)
-          </p>
-          <p className="text-[#4E463E] leading-relaxed">
-            Ce bloc remplace le calendrier de l’Avent uniquement sur ton accueil brouillon privé. Tu peux modifier l’en-tête et chacune des 15 enveloppes directement sur la page (en cliquant sur l’icône crayon de chaque enveloppe ou sur « Modifier l’en-tête »).
-          </p>
+        <div className="space-y-3">
+          {modeSelector}
+          <div className="p-4 bg-[#EEF6F3] border border-[#D4E0DC] rounded-xl space-y-2 text-xs text-[#21463A]">
+            <p className="font-bold">
+              Les quinze cachets de Valbrume (du 26 décembre au 9 janvier)
+            </p>
+            <p className="text-[#4E463E] leading-relaxed">
+              Tu peux modifier l’en-tête, le registre et chacune des 15 enveloppes directement sur la carte du calendrier (boutons « En-tête », « Registre & JSON » ou l’icône crayon sur chaque enveloppe).
+            </p>
+          </div>
         </div>
       );
     }
-    const b = getBlockFields(secId, draft);
     return (
       <div className="space-y-4">
+        {modeSelector}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-[#37322D] mb-1">
@@ -8522,10 +8630,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {info.type === 'hero' && renderHeroEditor(secId)}
                     {info.type === 'pillars' && renderPillarsEditor(secId)}
                     {info.type === 'community_wall' && (
-                      <HomeCommunityWallEditor
-                        blockData={getBlockFields(secId, draft)}
-                        onChange={(updater) => updateBlock(secId, updater)}
-                      />
+                      <Suspense fallback={null}>
+                        <HomeCommunityWallEditor
+                          blockData={getBlockFields(secId, draft)}
+                          onChange={(updater) => updateBlock(secId, updater)}
+                        />
+                      </Suspense>
                     )}
                     {info.type === 'interactive_adventure' && (
                       <HomeInteractiveAdventureEditor
@@ -8608,13 +8718,29 @@ export const HomePage: React.FC<HomePageProps> = ({
                 const nextInfo = nextId
                   ? resolveBlockTypeAndData(nextId, activeData)
                   : null;
-                const isPairedRow =
-                  isDraftWorkspace &&
-                  !isDirectEditing &&
-                  curInfo &&
-                  nextInfo &&
-                  ((curInfo.type === 'advent' && nextInfo.type === 'gift_finder') ||
-                    (curInfo.type === 'gift_finder' && nextInfo.type === 'advent'));
+                const isAdventPostXmas =
+                  curInfo && nextInfo &&
+                  ((curInfo.type === 'advent' &&
+                    nextInfo.type === 'gift_finder' &&
+                    shouldShowPostChristmasCalendar(
+                      curInfo.isDuplicate && curInfo.customBlock
+                        ? curInfo.customBlock
+                        : activeData,
+                      isDraftWorkspace,
+                      nowMs,
+                      extractPostChristmasConfig(activeData.customBlocks)
+                    )) ||
+                    (curInfo.type === 'gift_finder' &&
+                      nextInfo.type === 'advent' &&
+                      shouldShowPostChristmasCalendar(
+                        nextInfo.isDuplicate && nextInfo.customBlock
+                          ? nextInfo.customBlock
+                          : activeData,
+                        isDraftWorkspace,
+                        nowMs,
+                        extractPostChristmasConfig(activeData.customBlocks)
+                      )));
+                const isPairedRow = Boolean(!isDirectEditing && isAdventPostXmas);
 
                 if (isPairedRow && nextId) {
                   const firstColClass =
@@ -9300,21 +9426,25 @@ export const HomePage: React.FC<HomePageProps> = ({
           />
         </Suspense>
       )}
-      <AmbianceCreatorModal
-        isOpen={ambianceModalOpen}
-        initialAmbiance={editingCustomAmbiance}
-        contextHint={
-          isDraftWorkspace
-            ? 'Appliquée uniquement à ce nouvel accueil (sans changer l’accueil actuel) et ajoutée automatiquement dans les choix du BV.'
-            : 'Appliquée à cette page d’accueil et ajoutée automatiquement dans les choix du BV.'
-        }
-        onClose={() => {
-          setAmbianceModalOpen(false);
-          setEditingCustomAmbiance(null);
-        }}
-        onSave={handleSaveCustomAmbianceFromHome}
-        onDelete={handleDeleteCustomAmbianceFromHome}
-      />
+      {ambianceModalOpen && (
+        <Suspense fallback={null}>
+          <AmbianceCreatorModal
+            isOpen={ambianceModalOpen}
+            initialAmbiance={editingCustomAmbiance}
+            contextHint={
+              isDraftWorkspace
+                ? 'Appliquée uniquement à ce nouvel accueil (sans changer l’accueil actuel) et ajoutée automatiquement dans les choix du BV.'
+                : 'Appliquée à cette page d’accueil et ajoutée automatiquement dans les choix du BV.'
+            }
+            onClose={() => {
+              setAmbianceModalOpen(false);
+              setEditingCustomAmbiance(null);
+            }}
+            onSave={handleSaveCustomAmbianceFromHome}
+            onDelete={handleDeleteCustomAmbianceFromHome}
+          />
+        </Suspense>
+      )}
     </div>
     </ScopedSiteThemeProvider>
   );

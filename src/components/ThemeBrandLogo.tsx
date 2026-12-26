@@ -1,7 +1,7 @@
 import React from 'react';
-import christmasLogoUrl from '../assets/images/logo_noel_fast.webp?inline';
-import winterLogoUrl from '../assets/images/logo_hiver_fast.webp?inline';
-import violetLogoUrl from '../assets/images/logo_violet_fast.webp?inline';
+import christmasLogoUrl from '../assets/images/logo_noel_fast.webp';
+import winterLogoUrl from '../assets/images/logo_hiver_fast.webp';
+import violetLogoUrl from '../assets/images/logo_violet_fast.webp';
 import { useSiteTheme } from '../utils/siteTheme';
 import { SiteThemeMode } from '../types';
 

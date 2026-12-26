@@ -1003,9 +1003,204 @@ export interface HomeInteractiveAdventureTexts {
   finalAddToCartLabel?: string;
 }
 
+export type CachetsChallengeType =
+  | 'order'
+  | 'text'
+  | 'number'
+  | 'matching'
+  | 'word_grid'
+  | 'multi_select'
+  | 'grid_select'
+  | 'choice'
+  | 'sudoku';
+
+export interface CachetsChallengeItem {
+  id: string;
+  label: string;
+  weight?: number;
+}
+
+export interface CachetsWordGridTarget {
+  answer: string;
+  cells: [number, number][]; // 1-indexed [row, col]
+}
+
+export interface CachetsChallengeEdge {
+  from: string;
+  to: string;
+  minutes: number;
+}
+
+export interface CachetsChallengeOrder {
+  type: 'order';
+  prompt: string;
+  clues?: string[];
+  items: CachetsChallengeItem[];
+  answer: string[];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeText {
+  type: 'text';
+  prompt: string;
+  display?: string;
+  format?: 'digits' | 'text';
+  length?: number;
+  clues?: string[];
+  acceptedAnswers: string[];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeNumber {
+  type: 'number';
+  prompt: string;
+  clues?: string[];
+  answer: number;
+  unit?: string;
+  min?: number;
+  max?: number;
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeMatching {
+  type: 'matching';
+  prompt: string;
+  clues?: string[];
+  items: CachetsChallengeItem[];
+  options: CachetsChallengeItem[];
+  answer: Record<string, string>;
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeWordGrid {
+  type: 'word_grid';
+  prompt: string;
+  grid: string[][];
+  definitions: string[];
+  words: CachetsWordGridTarget[];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeMultiSelect {
+  type: 'multi_select';
+  prompt: string;
+  options: CachetsChallengeItem[];
+  requiredCount: number;
+  targetWeight?: number;
+  answer: string[];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeGridSelect {
+  type: 'grid_select';
+  prompt: string;
+  rowLabels: string[];
+  columnLabels: string[];
+  coordinateFormat: 'row_column' | 'column_row';
+  grid: string[][];
+  start?: string;
+  requiredCount: number;
+  answer: string[];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeChoice {
+  type: 'choice';
+  prompt: string;
+  clues?: string[];
+  edges?: CachetsChallengeEdge[];
+  edgesBidirectional?: boolean;
+  options: CachetsChallengeItem[];
+  answer: string;
+  hint: string;
+  solutionExplanation: string;
+}
+
+export interface CachetsChallengeSudoku {
+  type: 'sudoku';
+  prompt: string;
+  grid: number[][];
+  boxSize?: number;
+  answer: number[][];
+  hint: string;
+  solutionExplanation: string;
+}
+
+export type CachetsChallenge =
+  | CachetsChallengeOrder
+  | CachetsChallengeText
+  | CachetsChallengeNumber
+  | CachetsChallengeMatching
+  | CachetsChallengeWordGrid
+  | CachetsChallengeMultiSelect
+  | CachetsChallengeGridSelect
+  | CachetsChallengeChoice
+  | CachetsChallengeSudoku;
+
+export interface CachetsStamp {
+  id: string;
+  label: string;
+  emoji: string;
+  letter: string;
+}
+
+export interface CachetsRulesConfig {
+  dailyUnlockAt?: string;
+  catchUp?: boolean;
+  closeDate?: string | null;
+  unlimitedAttempts?: boolean;
+  hintAvailableImmediately?: boolean;
+  requiresPurchase?: boolean;
+  requiresAccount?: boolean;
+  stampsOnSuccessOnly?: boolean;
+  progressStorageKey?: string;
+}
+
+export interface CachetsMilestoneConfig {
+  count: number;
+  title: string;
+  message: string;
+}
+
+export interface CachetsOptionalRewardConfig {
+  count: number;
+  enabled: boolean;
+  label: string;
+  promoCode: string;
+}
+
+export interface CachetsCollectionConfig {
+  title: string;
+  counterLabel: string;
+  total: number;
+  milestones: CachetsMilestoneConfig[];
+  optionalRewards?: CachetsOptionalRewardConfig[];
+}
+
+export interface CachetsFinaleConfig {
+  requiresCompletedDays: number;
+  title: string;
+  prompt: string;
+  acceptedAnswers: string[];
+  successTitle: string;
+  message: string;
+  badge: string;
+  rewardEnabled?: boolean;
+  rewardLabel?: string;
+  rewardCode?: string;
+}
+
 export interface PostChristmasDayItem {
   day: number;
   date?: string;
+  dateISO?: string;
   title: string;
   categoryLabel?: string;
   message: string;
@@ -1014,16 +1209,47 @@ export interface PostChristmasDayItem {
   ctaUrl?: string;
   imageUrl?: string;
   stampEmoji?: string;
+  challenge?: CachetsChallenge;
+  stamp?: CachetsStamp;
+  successMessage?: string;
 }
 
 export interface PostChristmasCalendarConfig {
+  schemaVersion?: number;
+  id?: string;
   huntId?: string;
   kicker?: string;
   title?: string;
   subtitle?: string;
+  startDate?: string;
+  lastUnlockDate?: string;
+  timezone?: string;
+  access?: string;
   unlockAt?: string;
+  rules?: CachetsRulesConfig;
+  collection?: CachetsCollectionConfig;
+  finale?: CachetsFinaleConfig;
   days: PostChristmasDayItem[];
   updatedAt?: number;
+}
+
+export interface CachetsSolvedDayRecord {
+  day: number;
+  stampId: string;
+  solvedAt: number;
+}
+
+export interface CachetsProgressState {
+  version: number;
+  calendarId: string;
+  openedDays: number[];
+  solvedDays: Record<string, CachetsSolvedDayRecord>;
+  hintsUsed: number[];
+  milestonesRead: number[];
+  finaleSolved: boolean;
+  finaleSolvedAt?: number;
+  drafts?: Record<string, any>;
+  updatedAt: number;
 }
 
 export interface TreasureHuntTargetAdmin {
@@ -1176,6 +1402,7 @@ export interface HomeCustomBlock {
   adventBlockTitle?: string;
   adventBlockCtaLabel?: string;
   adventDoorSequence?: 'sequential' | 'scrambled';
+  adventCalendarMode?: 'auto' | 'post_christmas' | 'christmas_advent';
   pillarsTitle?: string;
   pillars?: HomeReassuranceItem[];
   communityWallEyebrow?: string;
@@ -1259,6 +1486,7 @@ export interface HomePageSettings {
   adventBlockTitle?: string;
   adventBlockCtaLabel?: string;
   adventDoorSequence?: 'sequential' | 'scrambled';
+  adventCalendarMode?: 'auto' | 'post_christmas' | 'christmas_advent';
   giftFinderByTheme?: Partial<Record<SiteThemeMode, HomeGiftFinderConfig>>;
   pillarsTitle?: string;
   pillars?: HomeReassuranceItem[];
