@@ -985,9 +985,27 @@ export const ShopCatalogView: React.FC<ShopCatalogViewProps> = ({
                   <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDF8EE] border border-[#E7C675] text-[#6B3A4B] text-xs font-bold">
                     Imaginé, illustré et préparé à la main
                   </span>
-                  <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDF8EE] border border-[#E7C675] text-[#6B3A4B] text-xs font-bold">
-                    Livraison offerte dès 45 € en France (suivie France &amp; UE)
-                  </span>
+                  {(() => {
+                    const globalThr = Number(settings?.freeShippingGlobalThresholdCents || 0);
+                    const frRules = (settings?.shippingRules || []).filter(
+                      (r) => r.active && r.zone === 'FR' && Number(r.freeThresholdCents || 0) > 0
+                    );
+                    const thresholdCents =
+                      globalThr > 0
+                        ? globalThr
+                        : frRules.length > 0
+                          ? Math.min(...frRules.map((r) => Number(r.freeThresholdCents)))
+                          : 3000;
+                    const formattedThreshold =
+                      thresholdCents % 100 === 0
+                        ? `${Math.round(thresholdCents / 100)} €`
+                        : formatPriceCents(thresholdCents, currency);
+                    return (
+                      <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDF8EE] border border-[#E7C675] text-[#6B3A4B] text-xs font-bold">
+                        Livraison offerte dès {formattedThreshold} en France (suivie France &amp; UE)
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
 

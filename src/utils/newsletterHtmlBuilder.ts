@@ -253,7 +253,7 @@ export function createNewsletterPresetCampaign(
           id: `hl_${now}_1`,
           eyebrow: 'Expédition suivie',
           title: 'Envoi soigné en Lettre Verte Suivie',
-          body: 'Livraison suivie dès 1,80 € et offerte automatiquement dès 45 € d’achats en France.',
+          body: 'Livraison suivie dès 1,80 € et offerte automatiquement dès 30 € d’achats en France.',
           linkLabel: 'Voir la boutique →',
           linkUrl: 'https://stickyandkawaii.eu/boutique',
         },
